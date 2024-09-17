@@ -1,0 +1,92 @@
+const Feedback = require('../models/feedback');
+const Restaurant = require('../models/restaurat');
+const Reply = require("../models/reply")
+
+
+exports.submitFeedback = async (req, res) => {
+    const { userId, restaurantId, feedbackText, rating } = req.body;
+
+    try {
+
+        const feedback = new Feedback({
+            userId,
+            restaurantId,
+            feedbackText,
+            rating
+        });
+
+        await feedback.save()
+
+        // const restaurant = await Restaurant.findById(restaurantId);
+        // await restaurant.updateRating(rating);
+
+        res.status(201).json({ message: 'Feedback Submitted Successfully', feedback });
+    } catch (err) {
+        res.status(500).json({ error: 'An error occured by submitting a feedback ' });
+    }
+};
+
+exports.getFeedbackForRestaurant = async (req, res) => {
+    const { restaurantId } = req.params;
+
+    try {
+        const feedback = await Feedback.find({ restaurantId })
+            // .populate('userId', 'name')
+            // .populate('replies');
+
+        res.status(200).json({ feedback });
+    } catch (error) {
+        res.status(500).json({ error: 'Error retriving feedback' });
+    }
+}
+
+exports.replyToFeedback = async (req, res) => {
+    const { feedbackId } = req.params;
+    const { replyText } = req.body;
+
+    try {
+        const reply = new Reply({ feedbackId, replyText });
+        await reply.save();
+
+        // Add reply to feedback
+        // const feedback = await Feedback.findById(feedbackId);
+        // feedback.replies.push(reply);
+        // await feedback.save();
+
+        res.status(201).json({ message: 'Reply added successfully', reply });
+    } catch (error) {
+        res.status(500).json({ error: 'An error occurred while adding the reply' });
+    }
+}
+
+exports.feedbackCountAndRating = async (req, res) => {
+    const { restaurantId } = req.params;
+
+    try {
+        const restaurant = await Restaurant.findById(restaurantId).select('feedbackCount averageRating');
+
+        res.status(200).json({
+            feedbackCount: restaurant.feedbackCount,
+            averageRating: restaurant.averageRating
+        });
+    } catch (error) {
+        res.status(500).json({ error: 'Error retrieving restaurant summary' });
+    }
+}
+
+exports.addRestaurant = async(req, res) => {
+    try {
+        const { name, address, rating, feedbackCount } = req.body;
+        const newRestaurant = new Restaurant({
+          name,
+          address,
+          rating,
+          feedbackCount
+        });
+        
+        const savedRestaurant = await newRestaurant.save();
+        res.status(201).json(savedRestaurant);
+      } catch (error) {
+        res.status(500).json({ message: error.message });
+      }
+}
