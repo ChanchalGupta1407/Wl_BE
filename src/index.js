@@ -1,3 +1,6 @@
+
+require('dotenv').config();
+
 const express = require('express');
 const connectDB = require('./database/db');
 const reservationRoutes = require("./routes/reservation");
