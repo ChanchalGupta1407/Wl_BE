@@ -28,6 +28,8 @@ app.use("/api", tableRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 
+
+
 app.get('/', function(req, res){
     res.send("hello world");
 })
@@ -35,3 +37,9 @@ app.get('/', function(req, res){
 app.listen(3000, () => {
     console.log('Server listening on port 3000');
 });
+
+
+// app.use('/api/auth', require('./routes/auth'));
+// app.use('/api/restaurant', require('./routes/restaurants'));
+// const cloudinaryconnection=require("./config/cloudinary");
+// cloudinaryconnection();
