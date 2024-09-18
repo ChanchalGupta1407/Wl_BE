@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { createReservation, getReservations, getReservationById } = require("../controllers/reservation");
+const { createReservation, getReservations, getReservationById } = require("../controllers/reservation.js");
 const { updateReservation, deleteReservations }  = require("../controllers/reservation.js")
 
 router.post("/reservations", createReservation);

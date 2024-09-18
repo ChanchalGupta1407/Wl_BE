@@ -1,4 +1,4 @@
-const Reservation = require('../models/reservation');
+const Reservation  = require("../models/reservation");
 
 
 exports.createReservation = async (req, res) => {

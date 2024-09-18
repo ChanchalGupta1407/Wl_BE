@@ -1,15 +1,15 @@
 require('dotenv').config();
 
 const express = require('express');
-const connectDB = require('./database/db');
-const reservationRoutes = require("./routes/reservation");
-const auditRoutes = require("./routes/audit");
-const subscriptionRoutes = require("./routes/subscription");
-const feedbackRoutes = require("./routes/feedback");
-const notificationRoutes = require("./routes/notification");
-const tableRoutes = require("./routes/tables");
-const amenityRoutes = require("./routes/amenities");
-const spacetypeRoutes = require("./routes/space-type");
+const connectDB = require('./src/database/db');
+const reservationRoutes = require("./src/routes/reservation");
+const auditRoutes = require("./src/routes/audit");
+const subscriptionRoutes = require("./src/routes/subscription");
+const feedbackRoutes = require("./src/routes/feedback");
+const notificationRoutes = require("./src/routes/notification");
+const tableRoutes = require("./src/routes/tables");
+const amenityRoutes = require("./src/routes/amenities");
+const spacetypeRoutes = require("./src/routes/space-type");
 
 
 const app = express();
