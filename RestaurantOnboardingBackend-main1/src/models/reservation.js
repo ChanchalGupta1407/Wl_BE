@@ -42,4 +42,4 @@ const reservationSchema = new mongoose.Schema({
 
 
 const Reservation = mongoose.model('Reservation', reservationSchema);
-module.exports = { Reservation };
+module.exports = Reservation;

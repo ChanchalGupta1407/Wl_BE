@@ -1,5 +1,5 @@
 const Feedback = require('../models/feedback');
-const Restaurant = require('../models/restaurat');
+const Restaurant = require('../models/restaurant');
 const Reply = require("../models/reply")
 
 

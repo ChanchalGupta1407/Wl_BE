@@ -1,12 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const { addData, getAllTables, getTableById, updateTableById, deleteTableById } = require("../controllers/tables");
+const { addTables, getTablesByRestaurant, editTableById, deleteTableById, getTableByNumber } = require("../controllers/tables");
+const auth = require('../middlewares/auth');
 
-router.post("/tables", addData);
-router.get("/tables", getAllTables);
-router.get("/tables/:id", getTableById);
-router.put("/tables/:id", updateTableById);
-router.delete("/tables/:id", deleteTableById);
+router.post("/tables", auth, addTables);
+router.get("/tables", auth, getTablesByRestaurant);
+
+router.get("/tables/search", auth, getTableByNumber);
+router.put("/tables/:id", auth, editTableById);
+router.delete("/tables/:id", auth, deleteTableById);
 
 
 module.exports = router;

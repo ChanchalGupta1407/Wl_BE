@@ -1,4 +1,4 @@
-const Reservation  = require("../models/reservation");
+const Reservation = require("../models/reservation");
 
 
 exports.createReservation = async (req, res) => {
@@ -18,7 +18,7 @@ exports.createReservation = async (req, res) => {
             visiting_date,
             seats_requested,
             duration
-            
+
         });
 
         await reservation.save();
@@ -48,6 +48,48 @@ exports.getReservationById = async (req, res) => {
     }
 };
 
+
+
+exports.filterReservationsByVisitingDate = async (req, res) => {
+    const { startDate, endDate } = req.query;
+
+    const query = {};
+
+    // Check if startDate is provided and convert to Date
+    if (startDate) {
+        query.visiting_date = { $gte: new Date(startDate) }; // Greater than or equal to startDate
+    }
+
+    // Check if endDate is provided and convert to Date
+    if (endDate) {
+        query.visiting_date = {
+            ...query.visiting_date,
+            $lte: new Date(endDate) // Less than or equal to endDate
+        };
+    }
+
+    try {
+
+
+        const reservations = await Reservation.find(query)
+            .populate('restaurant_id')
+            .populate('table_id')
+            .populate('customer_id');
+
+        res.status(200).json({
+            success: true,
+            data: reservations,
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            message: 'Error fetching reservations',
+            error: err.message,
+        });
+    }
+};
+
+
 exports.updateReservation = async (req, res) => {
     try {
         const { id } = req.params;
@@ -56,7 +98,7 @@ exports.updateReservation = async (req, res) => {
 
         const updatedReservation = await Reservation.findByIdAndUpdate(
             id,
-            { status, seats_requested, duration }, 
+            { status, seats_requested, duration },
             { new: true }
         );
 
@@ -68,7 +110,7 @@ exports.updateReservation = async (req, res) => {
         if (seats_requested) updatedReservation.seats_requested = seats_requested;
 
         if (duration) updatedReservation.duration = duration;
-        
+
 
         await updatedReservation.save();
 

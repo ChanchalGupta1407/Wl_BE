@@ -2,50 +2,82 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Restaurant = require("../models/restaurant");
 require("dotenv").config();
 
 exports.register = async (req, res) => {
     try {
         const { name, email, password, restaurant_name, address, opening_time, closing_time, status, role } = req.body;
 
-        if (!restaurant_name || restaurant_name.trim() === '') {
-            return res.status(400).json({
-                success: false,
-                message: 'Restaurant name is required',
-            });
-        }
 
-        const existingUser = await User.findOne({ email });
+        let user = await User.findOne({ email });
 
-        if (existingUser) {
+        if (user) {
             return res.status(400).json({
                 success: false,
                 message: 'User already exists',
             });
         }
 
-        const hashPassword = await bcrypt.hash(password, 10);
-        
-        const newUser = await User.create({
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        const userRole = role || 'restaurant_owner';
+
+        user = new User({
             name,
             email,
-            password: hashPassword,
+            password: hashedPassword,
             restaurant_name,
             address,
             opening_time,
             closing_time,
-            status,
-            role // Adding the role to the user
-        });
+            role: userRole,
+        })
 
+        const newUser = await user.save();
+
+        if(userRole === 'restaurant_owner'){
+            if(!restaurant_name || !address || !opening_time || !closing_time){
+                return res.status(400).json({
+                    success: false,
+                    message: 'Restaurant Name, address , opening time & closing time are required for restaurant owners.',    
+                });
+            }
+
+            const restaurant = new Restaurant({
+                name: restaurant_name,
+                address,
+                opening_time,
+                closing_time,
+                status: 'Closed',
+                owner: newUser._id
+            });
+    
+            const newRestaurant = await restaurant.save();
+    
+            newUser.restaurantId = newRestaurant._id;
+            await newUser.save();
+
+        }
+        
+
+        const token = jwt.sign({ userId: newUser._id, role: newUser.role }, process.env.JWT_SECRET, {
+            expiresIn: '2h',
+        });
+        
         res.status(200).json({
             success: true,
             message: 'User created successfully',
-            data: newUser
+            token,
+            user: newUser
         });
     } catch (err) {
-        console.error(err.message);
-        res.status(500).send('Server error');
+        // console.error(err.message);
+        res.status(500).json({
+            success: false,
+            message: "Error during Registraion",
+            error: err.message
+        });
     }
 };
 
@@ -61,6 +93,7 @@ exports.login = async (req, res) => {
         }
 
         let user = await User.findOne({ email });
+
         if (!user) {
             return res.status(401).json({
                 success: false,
@@ -71,7 +104,8 @@ exports.login = async (req, res) => {
         const payload = {
             id: user._id,
             email: user.email,
-            role: user.role // Adding role to the JWT payload
+            role: user.role, // Adding role to the JWT payload
+            restaurantId: user.restaurantId 
         };
 
         if (await bcrypt.compare(password, user.password)) {
@@ -96,7 +130,8 @@ exports.login = async (req, res) => {
                     opening_time: user.opening_time,
                     closing_time: user.closing_time,
                     status: user.status,
-                    role: user.role
+                    role: user.role,
+                    restaurantId: user.restaurantId
                 },
             });
         } else {

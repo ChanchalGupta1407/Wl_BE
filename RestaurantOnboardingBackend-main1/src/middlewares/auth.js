@@ -14,14 +14,15 @@ const auth = async (req, res, next) => {
         // Verify token
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         
-        // Find user by ID from token
-        const user = await User.findById(decoded.id).select('-password');
+        const user = await User.findById(decoded.id).select('-password').populate('restaurantId', '_id.name');
+
         if (!user) {
             return res.status(401).json({ msg: 'Token is not valid' });
         }
         
-        // Attach user to request object
         req.user = user;
+        req.restaurantId = decoded.restaurantId;
+        
         next();
     } catch (err) {
         console.error('Auth Middleware Error:', err);

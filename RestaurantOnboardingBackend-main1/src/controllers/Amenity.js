@@ -1,29 +1,148 @@
 const Amenity = require("../models/Amenities");
+const Restaurant = require("../models/restaurant");
 
-exports.addAmenities = async (req, res) => {
+
+exports.getAllAmenities = async(req, res) => {
     try {
-        const newAmenity = new Amenity(req.body);
-        await newAmenity.save();
-        res.json(newAmenity);
+        const amenities = await Amenity.find({});
+        res.status(200).json({
+            success: true,
+            data: amenities
+        });
     } catch (error) {
-        res.status(400).json({ error: err.message });
+        res.status(500).json({
+            success: false,
+            message: 'Error fetching amenities',
+            error: error.message
+        });
     }
 }
 
-exports.getAmenities = async(req, res) => {
+exports.chooseAmenitiesForRestaurant = async (req, res) => {
+    const { amenities } = req.body;
+    const restaurantId = req.restaurantId;
+
     try {
-        const amenities = await Amenity.find();
-        res.status(200).json(amenities);
-    } catch (error) {
-        res.status(400).json({ error: err.message });
+        if(!amenities || !Array.isArray(amenities)){
+            return res.status(400).json({
+                success: true,
+                message: 'Please provide list of Amenities'
+            });
+        }
+
+        const updatedRestaurant = await Restaurant.findByIdAndUpdate(
+            restaurantId,
+            { amenities },
+            { new: true }
+        );
+
+        res.status(200).json({
+            success: true,
+            message: 'Amenities uupdated successfully',
+            data: updatedRestaurant
+        })
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            message: 'Error updating amenities',
+            error: err.message
+        });
     }
 }
 
-exports.getAmenity = async (req, res) => {
+exports.addAmenity = async (req, res) => {
+
+    const { title, description, logo, status } = req.body;
+    console.log(req.body);
+
     try {
-        const amenity = await Amenity.findById(req.params);
-        res.status(200).json(amenity);
-    } catch (error) {
-        res.status(400).json({ error: err.message });
+        if(!title || !description ){
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide both title and description'
+            });
+        }
+
+        const newAmenity = new Amenity({
+            title,
+            description,
+            logo,
+            status
+        });
+
+        const savedAmenity = await newAmenity.save();
+
+        res.status(201).json({
+            success: true,
+            message: 'Amenity added successfully',
+            data: savedAmenity
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            message: 'Error adding amenity',
+            error: err.message
+        });
     }
-}
+};
+
+
+exports.updateAmenityById = async (req, res) => {
+    const { amenityId } = req.params; 
+    const { title, description, logo, status } = req.body;
+
+    try {
+        const updatedAmenity = await Amenity.findByIdAndUpdate(
+            amenityId,
+            { title, description, logo, status },
+            { new: true }
+        );
+
+        if (!updatedAmenity) {
+            return res.status(404).json({
+                success: false,
+                message: 'Amenity not found'
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Amenity updated successfully!',
+            data: updatedAmenity
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            message: 'Error updating amenity',
+            error: err.message
+        });
+    }
+};
+
+
+
+exports.deleteAmenityById = async (req, res) => {
+    const { amenityId } = req.params; 
+
+    try {
+        const deletedAmenity = await Amenity.findByIdAndDelete(amenityId);
+
+        if (!deletedAmenity) {
+            return res.status(404).json({
+                success: false,
+                message: 'Amenity not found'
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: 'Amenity deleted successfully!'
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            message: 'Error deleting amenity',
+            error: err.message
+        });
+    }
+};

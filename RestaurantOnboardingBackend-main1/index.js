@@ -8,8 +8,8 @@ const subscriptionRoutes = require("./src/routes/subscription");
 const feedbackRoutes = require("./src/routes/feedback");
 const notificationRoutes = require("./src/routes/notification");
 const tableRoutes = require("./src/routes/tables");
+const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
-const spacetypeRoutes = require("./src/routes/space-type");
 
 
 const app = express();
@@ -25,8 +25,8 @@ app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", notificationRoutes);
 app.use("/api", tableRoutes);
+app.use("/api", authRoutes);
 app.use("/api", amenityRoutes);
-app.use("/api", spacetypeRoutes);
 
 
 
@@ -34,8 +34,8 @@ app.get('/', function(req, res){
     res.send("hello world");
 })
 
-app.listen(3000, () => {
-    console.log('Server listening on port 3000');
+app.listen(process.env.PORT, () => {
+    console.log(`Server listening on ${process.env.PORT}`);
 });
 
 

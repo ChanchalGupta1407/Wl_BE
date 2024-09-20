@@ -1,9 +1,16 @@
 const express = require("express");
 const router = express.Router();
-const { addAmenities, getAmenities, getAmenity } = require("../controllers/Amenity");
+const { getAllAmenities, chooseAmenitiesForRestaurant, addAmenity, updateAmenityById, deleteAmenityById } = require("../controllers/Amenity");
+const auth = require("../middlewares/auth");
+const { adminAuth } = require("../middlewares/adminAuth");
 
-router.post("/amenities", addAmenities);
-router.get("/amenities", getAmenities);
-router.get("/amenities/:id", getAmenity);
+router.get("/amenities", getAllAmenities);
+router.put("/amenites/select", auth, chooseAmenitiesForRestaurant);
+
+// admin routes
+router.post("/amenities", adminAuth, addAmenity);
+router.put("/amenities/:amenityId", adminAuth, updateAmenityById);
+router.delete("/amenities/:amenityId", adminAuth, deleteAmenityById);
+
 
 module.exports = router;
