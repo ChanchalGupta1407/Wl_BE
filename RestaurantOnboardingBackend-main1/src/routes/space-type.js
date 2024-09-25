@@ -1,10 +1,12 @@
 const express = require("express");
 const router = express.Router();
-const { addSpacetype, getSpacetypes, getSpacetype } = require("../controllers/space-type");
+const { addSpacetype, getSpacetypes, updateSpacetype, deleteSpacetype } = require("../controllers/space-type");
+const auth = require("../middlewares/auth");
 
-router.post("spacetype", addSpacetype);
-router.get("/spacetype", getSpacetypes);
-router.get("/spacetype/:id", getSpacetype);
+router.post("/spacetypes",auth, addSpacetype);
+router.get("/spacetypes",auth, getSpacetypes);
+router.put("/spacetypes/:id", auth, updateSpacetype);
+router.delete("/spacetypes/:id", auth, deleteSpacetype);
 
 
 

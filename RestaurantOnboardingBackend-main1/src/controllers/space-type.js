@@ -2,28 +2,123 @@ const Spacetype = require("../models/space-types")
 
 exports.addSpacetype = async(req, res) => {
     try {
-        const newSpacetype = new Spacetype(req.body);
-        await newSpacetype.save();
-        res.json(newSpacetype);
+        const { title, description, logo, status } = req.body;
+
+        if(!title || !description){
+            return res.status(400).json({
+                susscess: failed,
+                message: "Title and description are required."
+            })
+        }
+
+        const newSpacetype = new Spacetype({
+            title,
+            description,
+            logo,
+            status,
+        });
+
+        const savedSpaceTypes = await newSpacetype.save();
+
+
+        res.status(201).json({
+            status: true,
+            message: "Space type added successfully.",
+            data: savedSpaceTypes
+        });
     } catch (error) {
-        res.status(400).json({ error: err.message });
+        res.status(400).json({ 
+            success: false,
+            message: "Error ading SpaceType",
+            error: error.message
+        });
     }
-}
+};
 
 exports.getSpacetypes = async(req, res) => {
     try {
+        
         const spacetypes = await Spacetype.find();
-        res.status(200).json(spacetypes);
+
+        if(spacetypes.length === 0){
+            return res.status(404).json({
+                success: false,
+                message: "No space type found",
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "successfully fetched all the spacetypes",
+            data: spacetypes
+        });
     } catch (error) {
-        res.status(400).json({ error: err.message });
+        res.status(400).json({
+            success: false,
+            message: "Error finding Spacetypes.",
+            error: error.message,
+        });
     }
 }
 
-exports.getSpacetype = async (req, res) => {
+exports.updateSpacetype = async(req, res) => {
     try {
-        const spacetype = await Spacetype.findById(req.params);
-        res.status(200).json(spacetype);
+        
+        const { id } = req.params;
+        const { title, description, logo, status } = req.body;
+
+        const updatedSpacetype = await Spacetype.findByIdAndUpdate(
+            id, 
+            { title, description, logo, status },
+            { new: true }
+        ).select("-__v");
+
+        if( !updatedSpacetype ){
+            return res.status(404).json({
+                success: false,
+                message: "Space Type not found."
+            })
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Space Type successfully updated.",
+            data: updatedSpacetype,
+        });
+
     } catch (error) {
-        res.status(400).json({ error: err.message });
+        console.error(error);
+        res.status(500).json({
+            success: false,
+            messgae: "Error Updating Space Type.",
+            error: error.message,
+        });       
     }
-}
+};
+
+exports.deleteSpacetype = async (req, res) => {
+    try {
+        const { id } = req.params;  
+
+        const deletedSpaceType = await Spacetype.findByIdAndDelete(id);
+
+        if (!deletedSpaceType) {
+            return res.status(404).json({
+                success: false,
+                message: "Space type not found."
+            });
+        }
+
+        res.status(200).json({
+            success: true,
+            message: "Space type deleted successfully.",
+            data: deletedSpaceType
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Error deleting space type.",
+            error: error.message
+        });
+    }
+};

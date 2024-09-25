@@ -10,6 +10,7 @@ const notificationRoutes = require("./src/routes/notification");
 const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
+const spacetypeRoutes = require("./src/routes/space-type");
 
 
 const app = express();
@@ -27,6 +28,7 @@ app.use("/api", notificationRoutes);
 app.use("/api", tableRoutes);
 app.use("/api", authRoutes);
 app.use("/api", amenityRoutes);
+app.use("/api", spacetypeRoutes);
 
 
 
