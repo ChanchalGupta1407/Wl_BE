@@ -7,6 +7,10 @@ const auditSchema = new mongoose.Schema(
       ref: "Restaurant",
       required: true,
     },
+    restaurant_name: {
+      type: String,
+      required: true,
+    },
     actions: {
       type: String,
       enum: ["ONBOARD", "ACTIVATE", "DEACTIVATE", "MODIFY"],
@@ -45,7 +49,7 @@ const auditSchema = new mongoose.Schema(
           required: true,
           unique: true,
         },
-        image_url: {
+        verification_image_url: {
           type: String,
           required: true,
         },
