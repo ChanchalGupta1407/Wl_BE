@@ -1,6 +1,5 @@
 const Audit = require('../models/audit');
 
-
 // exports.createAudit = async (req, res) => {
 //     try {
 //         const { restaurant_id, actions, action_details, performed_by } = req.body;
@@ -38,8 +37,7 @@ const Audit = require('../models/audit');
 
 exports.createAudit = async function (req, res) {
    try { 
-    const {restaurant_id, actions, gst_no, space_types, amenities, address} = req.body;
-    const audit = await Audit.create({restaurant_id, gst_no, actions, space_types, amenities, address});
+    const audit = await Audit.create(req.body);
     await audit.save();
     res.status(200).json({
         sucess: true,
@@ -57,8 +55,8 @@ exports.createAudit = async function (req, res) {
 
 exports.getAuditReportById = async function (req, res) {
     try { 
-        const restaurantId = req.user.id;
-        const audits = await Audit.find({restaurant_id: restaurantId});
+        // const restaurantId = req.user.id; 
+        const audits = await Audit.findById(req.params.id);
 
         res.status(200).json({
             sucess: true,
