@@ -6,11 +6,11 @@ const auditSchema = new mongoose.Schema({
     ref: "Restaurant",
     unique: true,
     required: true
-},
+  },
   verifiedAmenities: [{
     name: {
-        type: String,
-        required: true
+      type: String,
+      required: true
     },
     id: {
       type: mongoose.Schema.Types.ObjectId,
@@ -21,27 +21,27 @@ const auditSchema = new mongoose.Schema({
       required: true
     },
     identified_object: {
-        type: [String],
-        default: []
+      type: [String],
+      default: []
     },
     description: {
-        type: String,
-        required: true
+      type: String,
+      required: true
     },
     clarity: {
-        type: Number,
-        required: true
+      type: Number,
+      required: true
     },
     status: {
-        type: String,
-        enum: ['APPROVED', 'REJECTED'],
-        required: true
+      type: String,
+      enum: ['APPROVED', 'REJECTED'],
+      required: true
     }
-}],
+  }],
   verifiedSpaceType: [{
     name: {
-        type: String,
-        required: true
+      type: String,
+      required: true
     },
     id: {
       type: mongoose.Schema.Types.ObjectId,
@@ -52,38 +52,42 @@ const auditSchema = new mongoose.Schema({
       required: true
     },
     identified_object: {
-        type: [String],
-        default: []
+      type: [String],
+      default: []
     },
     description: {
-        type: String,
-        required: true
+      type: String,
+      required: true
     },
     clarity: {
-        type: Number,
-        required: true
+      type: Number,
+      required: true
     },
     status: {
-        type: String,
-        enum: ['APPROVED', 'REJECTED'],
-        required: true
+      type: String,
+      enum: ['APPROVED', 'REJECTED'],
+      required: true
     }
-}],
+  }],
   gst_verification: [{
     gst_no: {
       type: String,
       required: true,
       unique: true,
     },
-  gstVerificationStatus: {
-    type: String,
-    required: true
-},
-statusReason: {
-    type: String,
-    required: true
-}
-}]
+    gstVerificationStatus: {
+      type: String,
+      required: true
+    },
+    statusReason: {
+      type: String,
+      required: true
+    },
+    pdf_url: {
+      type: String,
+      required: true
+    },
+  }]
 });
 
 const Audit = mongoose.model("Audit", auditSchema);
