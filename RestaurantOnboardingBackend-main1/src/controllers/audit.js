@@ -1,37 +1,62 @@
 const Audit = require('../models/audit');
+const Restaurant = require('../models/restaurant');
 
+exports.createAudit = async function (req, res) {
+   try { 
+    const audit = await Audit.create(req.body);
+    await audit.save();
+    res.status(200).json({
+        sucess: true,
+        data: audit
+    });
+   }catch (err) {
+        res.status(500).json({
+            sucess: false,
+            message: 'An error has occured in creating the audit',
+            error: err.message
+        });
 
-exports.createAudit = async (req, res) => {
-    try {
-        const { restaurant_id, actions, action_details, performed_by } = req.body;
-        const audit = new Audit({
-            restaurant_id,
-            actions,
-            action_details,
-            performed_by
-        })
-        await audit.save();
-        res.status(201).json(audit)
-    } catch (err) {
-        res.status(400).json({ error: err.message });
     }
 }
 
-exports.getAudits = async(req, res) => {
-    try {
-        const audits = await Audit.find();
-        res.status(200).json({ audits })
+exports.getAuditReportByRestaurantId = async function (req, res) {
+    try { 
+        // const restaurantId = req.user.id;
+        const restaurantId = req.params.id;
+        const query = { restaurant_id: restaurantId }; 
+        const audit = await Audit.find(query);
+    
+        res.status(200).json({
+            success: true,
+            data: audit,
+            
+        });
     } catch (err) {
-        res.status(500).json({ error: err.message })
+        res.status(500).json({
+            success: false,
+            message: 'An error has occurred in getting the audit report by id',
+            error: err.message
+        });
     }
     
 }
 
-exports.getAuditsById = async (req, res) => {
-    try {
-        const audit = await Audit.findById();
-        res.status(200).json({audit})
-    } catch (err) {
-        res.status(500).json({error: err.message});
-    }
+exports.getAllAudits = async function (req, res) {
+    try { 
+        const audits = await Audit.find();
+        const auditCount = await Audit.countDocuments();
+
+
+        res.status(200).json({
+            sucess: true,
+            count: auditCount,
+            data: audits
+        });
+       }catch (err) {
+            res.status(500).json({
+                sucess: false,
+                message: 'An error has occured in getting all the audits',
+                error: err.message
+            });
+        }
 }
