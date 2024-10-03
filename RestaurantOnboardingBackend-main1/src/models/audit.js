@@ -2,8 +2,10 @@ const mongoose = require("mongoose");
 
 const auditSchema = new mongoose.Schema({
   restaurant_id: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "Restaurant",
+    // type: mongoose.Schema.Types.ObjectId,
+    // ref: "Restaurant",
+    // Remove modify it whenever the create restaurant API is ready
+    type:String,
     unique: true,
     required: true
   },

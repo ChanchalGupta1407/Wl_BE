@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { createAudit, getAllAudits, getAuditReportById } = require("../controllers/audit");
+const { createAudit, getAllAudits, getAuditReportByRestaurantId } = require("../controllers/audit");
 
 
 router.post("/audit", createAudit);
 router.get("/audit", getAllAudits);
-router.get('/audit/:id', getAuditReportById);
+router.get('/audit/restaurant/:id', getAuditReportByRestaurantId);
 
 module.exports = router;

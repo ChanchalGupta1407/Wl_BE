@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 const restaurantSchema = new mongoose.Schema({
     name: { type: String, required: true, unique: true },
     address: { type: String, required: true },
-    amenities: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Amenity'
-    },
+    // amenities: {
+    //     type: mongoose.Schema.Types.ObjectId,
+    //     ref: 'Amenity'
+    // },
     opening_time: { type: String, required: true },
     closing_time: { type: String, required: true },
     status: {
