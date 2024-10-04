@@ -20,8 +20,12 @@ const auth = async (req, res, next) => {
             return res.status(401).json({ msg: 'Token is not valid' });
         }
         
-        req.user = user;
-        req.restaurantId = decoded.restaurantId;
+        req.user = {
+            _id: user._id,
+            name: user.name,
+            restaurantId: user.restaurantId?._id
+        };
+        req.restaurantId = user.restaurantId?._id;
         
         next();
     } catch (err) {
