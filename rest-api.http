@@ -1,0 +1,39 @@
+
+### Audit get all
+GET http://localhost:3000/api/audit
+
+### verify audit
+POST http://localhost:3000/api/auditVerification
+Content-Type: application/json
+
+{
+    "restaurant_id": "rest_12345",
+    "gst_details": {
+        "gst_number": "22AAAAA1234A1Z5",
+        "gst_certificate": "base64_encoded_pdf_content"
+    },
+    "amenity_details": [
+        {
+            "name": "WiFi",
+            "id": "amenity_001",
+            "image_url": "https://example.com/image1.jpg"
+        },
+        {
+            "name": "Parking",
+            "id": "amenity_002",
+            "image_url": "https://example.com/image2.jpg"
+        }
+    ],
+    "space_details": [
+        {
+            "name": "Bar",
+            "id": "space_001",
+            "image_url": "https://example.com/image3.jpg"
+        },
+        {
+            "name": "Live Music",
+            "id": "space_002",
+            "image_url": "https://example.com/image4.jpg"
+        }
+    ]
+}
