@@ -9,31 +9,21 @@ Content-Type: application/json
 {
     "restaurant_id": "rest_12345",
     "gst_details": {
-        "gst_number": "22AAAAA1234A1Z5",
-        "gst_certificate": "base64_encoded_pdf_content"
+        "gst_number": "29ABCDE1234F2Z5",
+        "gst_certificate": "wifi.jpeg"
     },
     "amenity_details": [
         {
             "name": "WiFi",
             "id": "amenity_001",
-            "image_url": "https://example.com/image1.jpg"
-        },
-        {
-            "name": "Parking",
-            "id": "amenity_002",
-            "image_url": "https://example.com/image2.jpg"
+            "image_url": "https://images.pexels.com/photos/4218546/pexels-photo-4218546.jpeg?auto=compress&cs=tinysrgb&w=50"
         }
     ],
     "space_details": [
         {
-            "name": "Bar",
+            "name": "Coffee",
             "id": "space_001",
-            "image_url": "https://example.com/image3.jpg"
-        },
-        {
-            "name": "Live Music",
-            "id": "space_002",
-            "image_url": "https://example.com/image4.jpg"
+            "image_url": "https://images.pexels.com/photos/2775827/pexels-photo-2775827.jpeg?auto=compress&cs=tinysrgb&w=1260&h=750&dpr=1"
         }
     ]
 }

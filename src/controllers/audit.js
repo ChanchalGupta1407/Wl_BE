@@ -67,9 +67,10 @@ exports.getAuditVerfied = async function (req, res) {
       data: response,
     });
   } catch (err) {
+    console.log("ERROR >>>>> ", err);
     res.status(500).json({
       sucess: false,
-      message: "An error has occured in verifing the audits",
+      message: "An error has occured in verifing the audit",
       error: err.message,
     });
   }

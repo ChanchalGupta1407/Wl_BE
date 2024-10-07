@@ -6,14 +6,8 @@ const onnx = require("onnxruntime-node"); // ONNX model loading for YOLO
 // Amenities and space types predefined mappings
 const amenities = {
   WiFi: new Set(["wifi", "router", "laptop", "wifi symbol"]),
-  Coffee: new Set(["coffee cup", "coffee machine", "espresso"]),
   Parking: new Set(["car", "parking sign", "parking lot"]),
-  Restrooms: new Set([
-    "restroom sign",
-    "restroom door",
-    "male symbol",
-    "female symbol",
-  ]),
+  Restrooms: new Set(["restroom sign", "restroom door", "male symbol", "female symbol"]),
   Outdoor_Seating: new Set(["outdoor table", "umbrella", "patio"]),
   Handicap_Accessibility: new Set(["ramp", "wide door", "handicap symbol"]),
   Power_Outlets: new Set(["power outlet", "charging outlet"]),
@@ -22,17 +16,22 @@ const amenities = {
 
 const spaceTypes = {
   Bar: new Set(["bar counter", "alcohol bottles", "high stools"]),
+  Coffee: new Set(["coffee cup", "coffee machine", "espresso"]),
   Live_Music: new Set(["stage", "musical instruments", "microphone"]),
   Television_Sports_Viewing: new Set(["tv", "screen", "projector"]),
   Pet_Friendly: new Set(["water bowl", "pet", "pet sign"]),
 };
 
-// Load YOLO model
+// Load YOLO ONNX model using onnxruntime-node
 let session = null;
 async function loadModel(modelPath = "yolov8n.onnx") {
   if (!session) {
-    session = await onnx.InferenceSession.create(modelPath);
-    console.log("YOLO model loaded successfully.");
+    try {
+      session = await onnx.InferenceSession.create(modelPath);
+      console.log("YOLO model loaded successfully.");
+    } catch (error) {
+      console.error("Failed to load YOLO model:", error.message);
+    }
   }
 }
 
@@ -42,26 +41,34 @@ async function fetchImage(url) {
     const response = await axios.get(url, { responseType: "arraybuffer" });
     return await sharp(response.data).toBuffer();
   } catch (error) {
-    console.error(`Failed to fetch image from ${url}:`, error);
-    return null;
+    console.error(`Failed to fetch image from ${url}:`, error.message);
+    return null; // Return null if there’s an error
   }
 }
 
 // Analyze the image using YOLO
 async function analyzeImage(imgBuffer) {
   await loadModel();
-  if (!imgBuffer) return { labels: [], scores: [] };
+  if (!imgBuffer || !session) return { labels: [], scores: [] };
 
-  const tensor = new onnx.Tensor(
-    "uint8",
-    new Uint8Array(imgBuffer),
-    [1, 3, 640, 640]
-  );
-  const output = await session.run({ input: tensor });
+  try {
+    const tensor = new onnx.Tensor(
+      "uint8",
+      new Uint8Array(imgBuffer),
+      [1, 3, 640, 640] // Adjust this shape based on your model input
+    );
 
-  const detectedLabels = output[0].data; // assuming the output structure
-  const confidenceScores = output[1].data; // assuming the output structure
-  return { labels: detectedLabels, scores: confidenceScores };
+    const feeds = { input: tensor }; // The 'input' should match the name of your input node in the model
+    const output = await session.run(feeds);
+
+    const detectedLabels = output.output[0].data; // Adjust the indexing based on your model output
+    const confidenceScores = output.output[1].data; // Adjust the indexing based on your model output
+
+    return { labels: detectedLabels, scores: confidenceScores };
+  } catch (error) {
+    console.error("Error analyzing image:", error.message);
+    return { labels: [], scores: [] }; // Return empty arrays on failure
+  }
 }
 
 // Analyze detected objects against visual cues
@@ -118,8 +125,8 @@ async function extractGstFromPdf(pdfBuffer) {
     const match = gstRegex.exec(data.text);
     return match ? match[0] : null;
   } catch (error) {
-    console.error("Failed to extract text from GST certificate:", error);
-    return null;
+    console.error("Failed to extract text from GST certificate:", error.message);
+    return null; // Return null if extraction fails
   }
 }
 
@@ -137,6 +144,15 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
       gst_no: gstNumberFromFrontend,
       gstVerificationStatus: "REJECTED",
       statusReason: "Provided GST number format is invalid.",
+    };
+  }
+
+  if (!extractedGstNumber) {
+    return {
+      gst_no: gstNumberFromFrontend,
+      gstVerificationStatus: "REJECTED",
+      statusReason: "Failed to extract GST number from the certificate.",
+      pdf_url: gstCertificate,
     };
   }
 
@@ -159,8 +175,7 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
 
 // Main audit processing logic
 const processAudit = async function (requestData) {
-  const { restaurant_id, gst_details, amenity_details, space_details } =
-    requestData;
+  const { restaurant_id, gst_details, amenity_details, space_details } = requestData;
 
   const auditResponse = {
     restaurant_id,
@@ -191,9 +206,7 @@ const processAudit = async function (requestData) {
       status,
       description:
         matchedCues.length > 0
-          ? `${matchedCues.join(
-              ", "
-            )} detected, confirming ${amenity.name.toLowerCase()} availability.`
+          ? `${matchedCues.join(", ")} detected, confirming ${amenity.name.toLowerCase()} availability.`
           : `No relevant visual cues detected for ${amenity.name.toLowerCase()}.`,
     });
   }
@@ -217,9 +230,7 @@ const processAudit = async function (requestData) {
       status,
       description:
         matchedCues.length > 0
-          ? `${matchedCues.join(
-              ", "
-            )} detected, confirming ${space.name.toLowerCase()} availability.`
+          ? `${matchedCues.join(", ")} detected, confirming ${space.name.toLowerCase()} availability.`
           : `No relevant visual cues detected for ${space.name.toLowerCase()}.`,
     });
   }
