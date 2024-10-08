@@ -2,43 +2,23 @@ const mongoose = require("mongoose");
 
 
 const tableSchema = new mongoose.Schema({
-    tableNumber: {
+    table_no: {
         type: Number,
         required: true
     },
-    tableSize: {
+    occupancy: {
         type: Number,
         enum: [2, 4, 8],
         default: 2,
         required: true
     },
-    availableSeats: {
+    available_seats: {
         type: Number,
         required: false
     },
-    restaurantId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Restaurant",
-        required: true
-    },
-    // reservationsId : {
-    //     type: mongoose.Schema.Types.ObjectId,
-    //     ref: "Reservation",
-    //     required: true
-    // },
-    // userId: {
-    //     type: mongoose.Schema.Types.ObjectId,
-    //     ref: 'User',
-    // },
-    // status: {
-    //     type: String,
-    //     enum: ["AVAILABLE", "NOT AVAILABLE"],
-    //     default: "NOT AVAILABLE",
-    // },
-    // totalCustomerVisited: {
-    //     type: Number,
-    //     default: 0
-    // }
+    isAvailable:{
+        type: Boolean,
+    }
 }, { timestamps: true });
 
 const Table = mongoose.model('Table', tableSchema)

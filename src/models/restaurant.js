@@ -1,49 +1,54 @@
 const mongoose = require('mongoose');
 
 const restaurantSchema = new mongoose.Schema({
-    name: { type: String, required: true, unique: true },
-    address: { type: String, required: true },
-    // amenities: {
-    //     type: mongoose.Schema.Types.ObjectId,
-    //     ref: 'Amenity'
-    // },
-    opening_time: { type: String, required: true },
-    closing_time: { type: String, required: true },
+    name: {
+        type: String, 
+        required: true, 
+        unique: true,
+        trim: true
+    },
+    address: { 
+        type: String, 
+        required: true 
+    },
+    email: {
+        type: String,
+        trim: true,
+        required: true
+    },
+    contact_no: {
+        type: String,
+        trim: true,
+        required: true
+    },
+    date:{
+        type: Date,
+    },
+    opening_time: {
+        type: Date,
+        required: true
+    },
+    closing_time: {
+        type: Date,
+        required: true
+    },
     status: {
         type: String,
         enum: ['Open', 'Closed'],
         default: 'Closed',
     },
-    owner: {
+    amenities: [{
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'User', // Reference to the User model
-        required: true,
-    },
-    
-    // totalTables: {
-    //     type: Number,
-    //     required: true
-    // },
-    // feedbackCount: {
-    //     type: Number,
-    //     default: 0
-    // },
-    // totalRating: {
-    //     type: Number,
-    //     default: 0
-    // },
-    // averageRating: {
-    //     type: Number,
-    //     default: 0
-    // },
-    // feedback: [{
-    //     type: mongoose.Schema.Types.ObjectId,
-    //     ref: 'Feedback'
-    // }],
-    // createdAt: {
-    //     type: Date,
-    //     default: Date.now
-    // }
+        ref: 'Amenity', 
+    }],
+    spacetypes: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Spacetype'
+    }],
+    tables: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Table',
+    }]
 });
 
 restaurantSchema.methods.updateRating = function (newRating) {

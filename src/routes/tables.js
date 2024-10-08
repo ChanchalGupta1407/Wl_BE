@@ -1,9 +1,10 @@
 const express = require('express');
 const router = express.Router();
-const { addTables, getTablesByRestaurant, editTableById, deleteTableById, getTableByNumber } = require("../controllers/tables");
+const { addTables, getTables, getTablesByRestaurant, editTableById, deleteTableById, getTableByNumber } = require("../controllers/tables");
 const auth = require('../middlewares/auth');
 
 router.post("/tables", auth, addTables);
+router.get("/tables", getTables);
 router.get("/tables", auth, getTablesByRestaurant);
 
 router.get("/tables/search", auth, getTableByNumber);
