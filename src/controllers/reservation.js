@@ -5,9 +5,8 @@ exports.createReservation = async (req, res) => {
     try {
         const { restaurant_id, customer_id, table_id, reservation_date, visiting_date, seats_requested, duration } = req.body;
 
-        // Ensure that the body is correctly passed
         if (!restaurant_id || !table_id || !customer_id) {
-            return res.status(400).json({ error: "Missing required fields" });
+            return res.status(404).json({ error: "Restaurant, table, or customer not found" });
         }
 
         const reservation = new Reservation({
@@ -18,22 +17,56 @@ exports.createReservation = async (req, res) => {
             visiting_date,
             seats_requested,
             duration
-
         });
 
         await reservation.save();
-        res.status(201).json(reservation);
+        res.status(200).json({
+            success: true,
+            msg: "fetched reservation",
+            data: reservation
+        });
     } catch (err) {
-        res.status(400).json({ error: err.message });
+        res.status(500).json({
+            success: false,
+            msg: "server error",
+            error: err.message
+        });
     }
 }
 
 exports.getReservations = async (req, res) => {
     try {
-        const reservations = await Reservation.find();
-        res.status(200).json(reservations);
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+
+        const skip = (page - 1) * limit;
+
+        const totalDocuments = await Reservation.countDocuments();
+
+        const reservations = await Reservation.find()
+            .populate("restaurant_id")
+            .populate("customer_id")
+            .populate("table_id")
+            .skip(skip)
+            .limit(limit);
+
+        const totalPages = Math.ceil(totalDocuments / limit);
+
+        res.status(200).json({
+            success: true,
+            msg: "fetched all reservations",
+            data: reservations,
+            totalDocuments,  
+            totalPages,      
+            currentPage: page, 
+            reservationsPerPage: limit  
+        });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(500).json({
+            success: false,
+            msg: "server error",
+            error: err.message
+        });
     }
 };
 

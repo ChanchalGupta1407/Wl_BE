@@ -1,4 +1,5 @@
 require('dotenv').config();
+const cors = require("cors")
 
 const express = require('express');
 const connectDB = require('./src/database/db');
@@ -11,9 +12,12 @@ const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-
+const restaurantRoutes = require("./src/routes/restaurantRoutes");
+const customerRoutes = require("./src/routes/customerRourtes")
 
 const app = express();
+
+app.use(cors());
 
 app.use(express.json());
 
@@ -29,7 +33,8 @@ app.use("/api", tableRoutes);
 app.use("/api", authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
-
+app.use("/api", restaurantRoutes);
+app.use("/api", customerRoutes);
 
 
 app.get('/', function(req, res){

@@ -1,7 +1,7 @@
 // controllers/restaurantController.js
 const Menu = require('../models/Menu');
-const Amenity = require('../models/Amenity');
-const Space = require('../models/Space');
+const Amenity = require('../models/Amenities');
+const Space = require('../models/space-types');
 const User = require('../models/User');
 const cloudinary = require("cloudinary").v2;
 
