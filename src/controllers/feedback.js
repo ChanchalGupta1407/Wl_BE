@@ -31,8 +31,8 @@ exports.getFeedbackForRestaurant = async (req, res) => {
 
     try {
         const feedback = await Feedback.find({ restaurantId })
-            // .populate('userId', 'name')
-            // .populate('replies');
+            .populate("userId")
+            .populate('restaurantId');
 
         res.status(200).json({ feedback });
     } catch (error) {

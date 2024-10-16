@@ -18,6 +18,11 @@ const tableSchema = new mongoose.Schema({
     },
     isAvailable:{
         type: Boolean,
+    },
+    restaurant: { 
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Restaurant',
+        required: true 
     }
 }, { timestamps: true });
 

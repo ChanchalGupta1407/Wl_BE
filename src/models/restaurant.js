@@ -1,62 +1,73 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const restaurantSchema = new mongoose.Schema({
-    name: {
-        type: String, 
-        required: true, 
-        unique: true,
-        trim: true
+  name: {
+    type: String,
+    required: true,
+    trim: true,
+  },
+  address: {
+    type: String,
+    required: true,
+  },
+  email: {
+    type: String,
+    trim: true,
+    required: false,
+  },
+  contact_no: {
+    type: String,
+    trim: true,
+    required: false,
+  },
+  date: {
+    type: Date,
+  },
+  opening_time: {
+    type: Date,
+    required: false,
+  },
+  closing_time: {
+    type: Date,
+    required: false,
+  },
+  status: {
+    type: String,
+    enum: ["Open", "Closed"],
+    default: "Closed",
+  },
+  amenities: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Amenity",
     },
-    address: { 
-        type: String, 
-        required: true 
+  ],
+  spacetypes: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Spacetype",
     },
-    email: {
-        type: String,
-        trim: true,
-        required: true
+  ],
+  tables: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Table",
     },
-    contact_no: {
-        type: String,
-        trim: true,
-        required: true
+  ],
+  reservations: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Reservation",
     },
-    date:{
-        type: Date,
-    },
-    opening_time: {
-        type: Date,
-        required: true
-    },
-    closing_time: {
-        type: Date,
-        required: true
-    },
-    status: {
-        type: String,
-        enum: ['Open', 'Closed'],
-        default: 'Closed',
-    },
-    amenities: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Amenity', 
-    }],
-    spacetypes: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Spacetype'
-    }],
-    tables: [{
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Table',
-    }]
+  ],
 });
 
 restaurantSchema.methods.updateRating = function (newRating) {
-    this.totalRating += newRating;
-    this.feedbackCount += 1;
-    this.averageRating = this.totalRating / this.feedbackCount;
-    return this.save()
-}
+  this.totalRating += newRating;
+  this.feedbackCount += 1;
+  this.averageRating = this.totalRating / this.feedbackCount;
+  return this.save();
+};
 
-const Restaurant = mongoose.model('Restaurant', restaurantSchema);
+const Restaurant = mongoose.model("Restaurant", restaurantSchema);
 module.exports = Restaurant;
