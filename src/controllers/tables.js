@@ -34,6 +34,24 @@ exports.addTables = async (req, res) => {
     }
 };
 
+exports.getTables = async function(req, res) {
+    try {
+        const tables = await Table.find();
+        
+        res.status(200).json({
+            success: true,
+            msg: "Fetched all the tables",
+            data: tables
+        })
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            msg: "Server Error",
+            error: error.message
+        })
+    }
+}
+
 
 exports.getTablesByRestaurant = async (req, res) => {
     try {

@@ -14,5 +14,5 @@ const cloudinaryconnection=()=>{
         console.log("Error connecting to cloudinary",error);
     }
 }
-    
+
 module.exports=cloudinaryconnection;

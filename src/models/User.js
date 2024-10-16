@@ -1,36 +1,39 @@
 const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema({
-  name: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
-  password: { type: String, required: true },
-  restaurant_name: { type: String, required: false, unique: true },
-  address: { type: String, required: false },
-  opening_time: { type: String },    
-  closing_time: { type: String },
-  // opening_time: {
-  //   type: String,
-  //   required: function () { return this.status === 'Open'; },
-  // },
-  // closing_time: {
-  //   type: String,
-  //   required: function () { return this.status === 'Open'; },
-  // },
-  status: {
+  name: { 
+    type: String, 
+    required: true,
+    trim: true
+  },
+  email: { 
+    type: String, 
+    required: true, 
+    unique: true,
+    trim: true
+  },
+  password: { 
+    type: String, 
+    required: true 
+  },
+  contact_no: {
     type: String,
-    enum: ['Open', 'Closed'],
-    default: 'Closed',
+    trim: true
   },
   role: {
     type: String,
-    enum: ['admin', 'restaurant_manager'],
-    required: true,
+    enum: ["restaurant_manager", "admin", "referral_partner"],
+    required: false,
     default: 'restaurant_manager'
   },
-  restaurantId: {
+  restaurant_id: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Restaurant'
+    ref: 'Restaurant',
+    default: null,
+  },
+  referral_code: {
+    type: String
   }
-});
+}, {timestamps: true});
 
 module.exports = mongoose.model('User', UserSchema);

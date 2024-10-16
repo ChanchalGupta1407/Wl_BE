@@ -13,6 +13,10 @@ const MenuSchema = new mongoose.Schema({
         type: Number,
         required: true,
     },
+    discription: {
+        type: String,
+        trim: true
+    }
 });
 
 
