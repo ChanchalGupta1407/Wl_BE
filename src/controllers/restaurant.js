@@ -2,20 +2,22 @@ const Restaurant = require("../models/restaurant");
 
 exports.addRestaurat = async function (req, res) {
     try {
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables } = req.body;
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations } = req.body;
 
+        console.log(req.body);
         const newRestaurant = new Restaurant({
             name,
             email,
             address,
             contact_no,
-            date: new Date,
-            opening_time: new Date(opening_time),
-            closing_time: new Date(closing_time),
+            date: new Date(),
+            opening_time,
+            closing_time,
             status,
             amenities,
             spacetypes,
-            tables
+            tables,
+            reservations
         })
 
         await newRestaurant.save();
@@ -48,6 +50,7 @@ exports.getRestaurants = async function(req, res) {
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
+        .populate("reservations")
         .skip(skip)
         .limit(limit);
 
@@ -67,6 +70,25 @@ exports.getRestaurants = async function(req, res) {
         res.status(500).json({
             success: false,
             msg: "Server Side Error",
+            error: error.message
+        })
+    }
+}
+
+exports.getRestaurantById = async function (req, res){
+    try {
+        const restaurant_id = req.params;
+        const restaurant = await Restaurant.findById( restaurant_id );
+
+        res.status(200).json({
+            success: true,
+            msg: "Restaurant fetched",
+            data: restaurant
+        })
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            msg: "server error",
             error: error.message
         })
     }

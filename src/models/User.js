@@ -16,14 +16,14 @@ const UserSchema = new mongoose.Schema({
     type: String, 
     required: true 
   },
-  phone_no: {
+  contact_no: {
     type: String,
     trim: true
   },
   role: {
     type: String,
     enum: ["restaurant_manager", "admin", "referral_partner"],
-    required: true,
+    required: false,
     default: 'restaurant_manager'
   },
   restaurant_id: {

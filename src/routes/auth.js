@@ -5,8 +5,8 @@ const auth = require('../middlewares/auth');
 const router = express.Router();
 
 
-router.post('/register', register);
-router.post('/login', login);
+router.post('/auth/register', register);
+router.post('/auth/login', login);
 
 // router.get("/user", auth, userdetails)
 // router.put("/user", auth, updateUserDetails)

@@ -1,4 +1,5 @@
 // controllers/authController.js
+const mongoose = require("mongoose")
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
@@ -6,12 +7,20 @@ const Restaurant = require("../models/restaurant");
 require("dotenv").config();
 
 exports.register = async (req, res) => {
-    try {
-        const { name, email, password, restaurant_name, address, opening_time, closing_time, status, role } = req.body;
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
+    try {
+        const { name, email, password, restaurant_name, address, contact_no, role } = req.body;
+        // console.log('Request data:', req.body);
+        if (!name || !email || !password || !contact_no) {
+            return res.status(400).json({
+                success: false,
+                message: 'Name, email, password, and contact number are required.',
+            });
+        }
 
         let user = await User.findOne({ email });
-
         if (user) {
             return res.status(400).json({
                 success: false,
@@ -20,46 +29,45 @@ exports.register = async (req, res) => {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-
-        const userRole = role || 'restaurant_owner';
+        const userRole = role || 'restaurant_manager';
 
         user = new User({
             name,
             email,
             password: hashedPassword,
-            restaurant_name,
-            address,
-            opening_time,
-            closing_time,
+            contact_no,
             role: userRole,
-        })
+        });
 
-        const newUser = await user.save();
+        const newUser = await user.save({session});
 
-        if(userRole === 'restaurant_owner'){
-            if(!restaurant_name || !address || !opening_time || !closing_time){
+        if(userRole === 'restaurant_manager'){
+            if(!restaurant_name || !address ){
+                await session.abortTransaction();
+                session.endSession();
                 return res.status(400).json({
                     success: false,
-                    message: 'Restaurant Name, address , opening time & closing time are required for restaurant owners.',    
+                    message: 'Restaurant Name, address are required for restaurant owners.',    
                 });
             }
 
             const restaurant = new Restaurant({
                 name: restaurant_name,
                 address,
-                opening_time,
-                closing_time,
+                // opening_time,
+                // closing_time,
                 status: 'Closed',
                 owner: newUser._id
             });
+            // console.log('Restaurant object:', restaurant);
+            const newRestaurant = await restaurant.save({session});
     
-            const newRestaurant = await restaurant.save();
-    
-            newUser.restaurantId = newRestaurant._id;
-            await newUser.save();
+            newUser.restaurant_id = newRestaurant._id;
+            await newUser.save({session});
 
         }
-        
+        await session.commitTransaction();
+        session.endSession();
 
         const token = jwt.sign({ userId: newUser._id, role: newUser.role }, process.env.JWT_SECRET, {
             expiresIn: '2h',
@@ -72,7 +80,9 @@ exports.register = async (req, res) => {
             user: newUser
         });
     } catch (err) {
-        // console.error(err.message);
+        await session.abortTransaction();
+        session.endSession();
+        console.error(err.message);
         res.status(500).json({
             success: false,
             message: "Error during Registraion",

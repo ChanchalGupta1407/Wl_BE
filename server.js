@@ -13,7 +13,7 @@ const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
 const restaurantRoutes = require("./src/routes/restaurantRoutes");
-const customerRoutes = require("./src/routes/customerRourtes")
+const customerRoutes = require("./src/routes/customerRourtes");
 
 const app = express();
 
@@ -40,6 +40,8 @@ app.use("/api", customerRoutes);
 app.get('/', function(req, res){
     res.send("hello world");
 })
+
+
 
 app.listen(process.env.PORT, () => {
     console.log(`Server listening on ${process.env.PORT}`);
