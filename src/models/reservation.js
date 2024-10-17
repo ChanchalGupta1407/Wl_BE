@@ -2,20 +2,20 @@ const mongoose = require("mongoose");
 
 const reservationSchema = new mongoose.Schema(
   {
-    restaurant_id: 
+    restaurant: 
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Restaurant",
         required: true,
       },
-    table_id: 
+    table: 
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Table",
         required: true,
       },
     
-    customer_id: 
+    customer: 
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Customer",
