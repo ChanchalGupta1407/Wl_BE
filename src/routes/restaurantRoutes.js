@@ -1,5 +1,5 @@
 const express = require("express");
-const { addRestaurat, getRestaurants, getRestaurantById } = require("../controllers/restaurant");
+const { addRestaurat, getRestaurants, getRestaurantById, updateRestaurantById } = require("../controllers/restaurant");
 const restaurantRouter = express.Router();
 
 
@@ -7,6 +7,7 @@ const restaurantRouter = express.Router();
 restaurantRouter.post("/restaurants", addRestaurat);
 restaurantRouter.get("/restaurants", getRestaurants);
 restaurantRouter.get("/restaurants/:_id", getRestaurantById);
+restaurantRouter.put("/restaurants/:id", updateRestaurantById);
 
 
 module.exports = restaurantRouter;

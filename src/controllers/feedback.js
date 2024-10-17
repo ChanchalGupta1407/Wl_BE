@@ -29,14 +29,32 @@ exports.submitFeedback = async (req, res) => {
 exports.getFeedbackForRestaurant = async (req, res) => {
     const { restaurantId } = req.params;
 
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+
     try {
         const feedback = await Feedback.find({ restaurantId })
             .populate("userId")
-            .populate('restaurantId');
+            .populate('restaurantId')
+            .limit(limit)
+            .skip((page - 1) * limit);
 
-        res.status(200).json({ feedback });
+            const totalFeedback = await Feedback.countDocuments({ restaurantId });
+
+        res.status(200).json({ 
+            success: true,
+            msg: "Successfully fetched feedbacks",
+            data: feedback,
+            currentPage: page,
+            totalPages: Math.ceil(totalFeedback / limit),
+            totalFeedback
+        });
     } catch (error) {
-        res.status(500).json({ error: 'Error retriving feedback' });
+        res.status(500).json({
+            success: false,
+            msg: "Sever error in Fetching Feedbacks",
+            error: error.message 
+        });
     }
 }
 

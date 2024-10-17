@@ -78,7 +78,11 @@ exports.getRestaurants = async function(req, res) {
 exports.getRestaurantById = async function (req, res){
     try {
         const restaurant_id = req.params;
-        const restaurant = await Restaurant.findById( restaurant_id );
+        const restaurant = await Restaurant.findById( restaurant_id )
+        .populate("amenities")
+        .populate("spacetypes")
+        .populate("tables")
+        .populate("reservations");
 
         res.status(200).json({
             success: true,
@@ -89,6 +93,35 @@ exports.getRestaurantById = async function (req, res){
         res.status(500).json({
             success: false,
             msg: "server error",
+            error: error.message
+        })
+    }
+}
+
+exports.updateRestaurantById = async function(req, res){
+    try {
+        const { id } = req.params;
+        const updateDate = req.body;
+
+        const updatedRestaurant = await Restaurant.findByIdAndUpdate(
+            id,
+            { $set: updateDate },
+            { new: true, runValidators: true }
+        );
+
+        if(!updatedRestaurant){
+            return res.status(404).json({ message: "Restaurant not found." });
+        }
+
+        res.status(200).json({
+            success: true,
+            msg: "Restaurant Updated Successfully",
+            data: updatedRestaurant
+        })
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            msg: "Server Error",
             error: error.message
         })
     }

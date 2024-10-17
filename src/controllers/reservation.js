@@ -3,25 +3,25 @@ const Reservation = require("../models/reservation");
 exports.createReservation = async (req, res) => {
   try {
     const {
-      restaurant_id,
-      customer_id,
-      table_id,
+      restaurant,
+      customer,
+      table,
       reservation_date,
       visiting_date,
       seats_requested,
       duration,
     } = req.body;
 
-    if (!restaurant_id || !table_id || !customer_id) {
+    if (!restaurant || !table || !customer) {
       return res
         .status(404)
         .json({ error: "Restaurant, table, or customer not found" });
     }
 
     const reservation = new Reservation({
-      restaurant_id,
-      table_id,
-      customer_id,
+      restaurant,
+      table,
+      customer,
       reservation_date,
       visiting_date,
       seats_requested,
@@ -53,9 +53,9 @@ exports.getReservations = async (req, res) => {
     const totalDocuments = await Reservation.countDocuments();
 
     const reservations = await Reservation.find()
-      .populate("restaurant_id")
-      .populate("customer_id")
-      .populate("table_id")
+      .populate("restaurant")
+      .populate("customer")
+      .populate("table")
       .skip(skip)
       .limit(limit);
 
@@ -81,7 +81,10 @@ exports.getReservations = async (req, res) => {
 
 exports.getReservationById = async (req, res) => {
   try {
-    const reservation = await Reservation.findById(req.params.id);
+    const reservation = await Reservation.findById(req.params.id)
+      .populate("restaurant")
+      .populate("customer")
+      .populate("table");
     if (!reservation)
       return res.status(404).json({ error: "Reservation not found" });
 
@@ -146,9 +149,10 @@ exports.deleteReservations = async (req, res) => {
   }
 };
 
-exports.filterByDate = async (req, res) => {
+exports.filterByDateForRestaurant = async (req, res) => {
   try {
-    const { fromDate, toDate, status, page=1, limit=10 } = req.query;
+    const { restaurantId } = req.params;
+    const { fromDate, toDate, status, page = 1, limit = 10 } = req.query;
 
     if (!fromDate || !toDate) {
       return res
@@ -166,22 +170,27 @@ exports.filterByDate = async (req, res) => {
     const limitNum = parseInt(limit, 10);
     const skip = (pageNum - 1) * limitNum;
 
-
     const filter = {
+      restaurant: restaurantId,
       visiting_date: { $gte: from, $lte: to },
     };
 
-    if (status && ["PENDING", "ACCEPTED", "REJECTED"].includes(status.toUpperCase())) {
+    if (
+      status &&
+      ["PENDING", "ACCEPTED", "REJECTED"].includes(status.toUpperCase())
+    ) {
       filter.status = status.toUpperCase();
     }
-
+    console.log(filter)
     const totalReservations = await Reservation.countDocuments(filter);
     const reservations = await Reservation.find(filter)
-      .populate("restaurant_id")
-      .populate("table_id")
-      .populate("customer_id")
+      .populate("restaurant")
+      .populate("table")
+      .populate("customer")
       .limit(limitNum)
       .skip(skip);
+    
+    console.log(reservations)
 
     const totalPages = Math.ceil(totalReservations / limitNum);
 
