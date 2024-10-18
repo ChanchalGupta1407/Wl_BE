@@ -7,7 +7,7 @@ const restaurantRouter = express.Router();
 
 restaurantRouter.post("/restaurants", addRestaurat);
 restaurantRouter.get("/restaurants", getRestaurants);
-restaurantRouter.get("/restaurants/:_id", auth, getRestaurantById);
+restaurantRouter.get("/restaurantDetails", auth, getRestaurantById);
 restaurantRouter.put("/restaurants", auth, updateRestaurantById);
 
 
