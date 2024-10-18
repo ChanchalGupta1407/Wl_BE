@@ -77,7 +77,8 @@ exports.getRestaurants = async function(req, res) {
 
 exports.getRestaurantById = async function (req, res){
     try {
-        const restaurant_id = req.params;
+        // const restaurant_id = req.params;
+        const restaurant_id = req.user.restaurant_id;
         const restaurant = await Restaurant.findById( restaurant_id )
         .populate("amenities")
         .populate("spacetypes")
@@ -100,7 +101,7 @@ exports.getRestaurantById = async function (req, res){
 
 exports.updateRestaurantById = async function(req, res){
     try {
-        const { id } = req.params;
+        const { id } = req.user.restaurant_id;
         const updateDate = req.body;
 
         const updatedRestaurant = await Restaurant.findByIdAndUpdate(

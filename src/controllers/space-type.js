@@ -149,7 +149,7 @@ exports.getSpacetypesByRestaurantId = async (req, res) => {
 exports.chooseSpacetypesForRestaurant = async (req, res) => {
   try {
     const { spacetypes } = req.body;
-    const restaurantId = req.params.restaurantId;
+    const restaurantId = req.user.restaurant_id;
 
     if (!spacetypes || !Array.isArray(spacetypes)) {
       return res.status(400).json({

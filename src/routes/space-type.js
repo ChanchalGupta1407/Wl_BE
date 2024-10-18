@@ -6,7 +6,7 @@ const auth = require("../middlewares/auth");
 router.post("/spacetypes",auth, addSpacetype);
 router.get("/spacetypes", getSpacetypes);
 router.get("/restaurants/:restaurantId/spacetypes", getSpacetypesByRestaurantId);
-router.put("/restaurants/:restaurantId/spacetypes/select", chooseSpacetypesForRestaurant);
+router.put("/restaurants/spacetypes/select",auth, chooseSpacetypesForRestaurant);
 router.put("/spacetypes/:id", auth, updateSpacetype);
 router.delete("/spacetypes/:id", auth, deleteSpacetype);
 

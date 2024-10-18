@@ -1,4 +1,5 @@
 const Reservation = require("../models/reservation");
+const Restaurant = require("../models/restaurant");
 
 exports.createReservation = async (req, res) => {
   try {
@@ -28,7 +29,15 @@ exports.createReservation = async (req, res) => {
       duration,
     });
 
-    await reservation.save();
+    const savedReservation = await reservation.save();
+    const reservedRestaurant = await Restaurant.findById(restaurant);
+    if(!reservedRestaurant){
+      return res.status(404).json({ error: 'Restaurant not found'});
+    }
+    reservedRestaurant.reservations.push(savedReservation._id);
+    await reservedRestaurant.save();
+    
+
     res.status(200).json({
       success: true,
       msg: "fetched reservation",
@@ -160,9 +169,6 @@ exports.filterByDateForRestaurant = async (req, res) => {
         .json({ error: "Please provide both fromDate and toDate" });
     }
 
-    // console.log(fromDate);
-    // console.log(toDate);
-
     const from = new Date(fromDate);
     const to = new Date(toDate);
 
@@ -181,7 +187,7 @@ exports.filterByDateForRestaurant = async (req, res) => {
     ) {
       filter.status = status.toUpperCase();
     }
-    console.log(filter)
+    
     const totalReservations = await Reservation.countDocuments(filter);
     const reservations = await Reservation.find(filter)
       .populate("restaurant")
@@ -190,7 +196,7 @@ exports.filterByDateForRestaurant = async (req, res) => {
       .limit(limitNum)
       .skip(skip);
     
-    console.log(reservations)
+    
 
     const totalPages = Math.ceil(totalReservations / limitNum);
 
