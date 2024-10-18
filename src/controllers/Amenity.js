@@ -20,7 +20,7 @@ exports.getAllAmenities = async (req, res) => {
 exports.chooseAmenitiesForRestaurant = async (req, res) => {
   try {
     const { amenities } = req.body;
-    const restaurantId = req.params.restaurantId;
+    const restaurantId = req.user.restaurant_id;
 
     if (!amenities || !Array.isArray(amenities)) {
       return res.status(400).json({

@@ -3,7 +3,7 @@ const router = express.Router();
 const { addTables, getTables, getTablesByRestaurant, editTableById, deleteTableById, getTableByNumber } = require("../controllers/tables");
 const auth = require('../middlewares/auth');
 
-router.post("/tables", auth, addTables);
+router.post("/restaurant/tables", auth, addTables);
 router.get("/tables", getTables);
 router.get("/tables", auth, getTablesByRestaurant);
 

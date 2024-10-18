@@ -5,7 +5,7 @@ const auth = require("../middlewares/auth");
 const { adminAuth } = require("../middlewares/adminAuth");
 
 router.get("/amenities", getAllAmenities);
-router.put("/restaurants/:restaurantId/amenities/select", chooseAmenitiesForRestaurant);
+router.put("/restaurants/amenities/select", auth, chooseAmenitiesForRestaurant);
 router.get("/restaurants/:restaurantId/amenities", getAmenitiesByRestaurantId);
 
 // admin routes

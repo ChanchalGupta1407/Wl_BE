@@ -1,3 +1,4 @@
+const { string } = require("@tensorflow/tfjs");
 const mongoose = require("mongoose");
 
 const restaurantSchema = new mongoose.Schema({
@@ -60,6 +61,20 @@ const restaurantSchema = new mongoose.Schema({
       ref: "Reservation",
     },
   ],
+  customers: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Customer",
+    },  
+  ],
+  images: [{
+    type: String
+  }],
+  owner: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true,
+  },
 });
 
 restaurantSchema.methods.updateRating = function (newRating) {
