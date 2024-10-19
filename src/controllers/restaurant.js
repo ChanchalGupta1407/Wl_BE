@@ -79,7 +79,8 @@ exports.getRestaurantById = async function (req, res){
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
-        .populate("reservations");
+        .populate("reservations")
+        .populate("owner");
 
         res.status(200).json({
             success: true,
