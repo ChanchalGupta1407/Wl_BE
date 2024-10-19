@@ -145,18 +145,19 @@ exports.login = async (req, res) => {
         success: true,
         message: "login successfull",
         token,
-        // user: {
-        //   id: user._id,
-        //   name: user.name,
-        //   email: user.email,
-        //   restaurant_name: user.restaurant_name,
-        //   address: user.address,
-        //   opening_time: user.opening_time,
-        //   closing_time: user.closing_time,
-        //   status: user.status,
-        //   role: user.role,
-        //   restaurantId: user.restaurantId,
-        // },
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          restaurant_name: user.restaurant_name,
+          address: user.address,
+          opening_time: user.opening_time,
+          closing_time: user.closing_time,
+          status: user.status,
+          role: user.role,
+          isNewUser: user.isNewUser,
+          restaurantId: user.restaurant_id,
+        },
       });
     } else {
       res.status(401).json({

@@ -33,6 +33,10 @@ const UserSchema = new mongoose.Schema({
   },
   referral_code: {
     type: String
+  },
+  isNewUser: {
+    type: Boolean,
+    default: true
   }
 }, {timestamps: true});
 
