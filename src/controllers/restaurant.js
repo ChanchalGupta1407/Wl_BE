@@ -2,7 +2,7 @@ const Restaurant = require("../models/restaurant");
 
 exports.addRestaurat = async function (req, res) {
     try {
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations } = req.body;
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images} = req.body;
 
         console.log(req.body);
         const newRestaurant = new Restaurant({
@@ -17,7 +17,9 @@ exports.addRestaurat = async function (req, res) {
             amenities,
             spacetypes,
             tables,
-            reservations
+            reservations,
+            customers,
+            images
         })
 
         await newRestaurant.save();
@@ -40,11 +42,9 @@ exports.getRestaurants = async function(req, res) {
     try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.skip) || 5;
-
         const skip = (page - 1) * limit;
-
         const totalDocuments = await Restaurant.countDocuments();
-
+        const totalPages = Math.ceil(totalDocuments / limit);
 
         const restaurants = await Restaurant.find()
         .populate("amenities")
@@ -53,9 +53,6 @@ exports.getRestaurants = async function(req, res) {
         .populate("reservations")
         .skip(skip)
         .limit(limit);
-
-        const totalPages = Math.ceil(totalDocuments / limit);
-
 
         res.status(200).json({
             success: true,
@@ -77,13 +74,13 @@ exports.getRestaurants = async function(req, res) {
 
 exports.getRestaurantById = async function (req, res){
     try {
-        // const restaurant_id = req.params;
         const restaurant_id = req.user.restaurant_id;
         const restaurant = await Restaurant.findById( restaurant_id )
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
-        .populate("reservations");
+        .populate("reservations")
+        .populate("owner");
 
         res.status(200).json({
             success: true,

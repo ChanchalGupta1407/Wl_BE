@@ -155,7 +155,8 @@ exports.login = async (req, res) => {
           closing_time: user.closing_time,
           status: user.status,
           role: user.role,
-          restaurantId: user.restaurantId,
+          isNewUser: user.isNewUser,
+          restaurantId: user.restaurant_id,
         },
       });
     } else {
