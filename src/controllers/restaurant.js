@@ -98,7 +98,7 @@ exports.getRestaurantById = async function (req, res){
 
 exports.updateRestaurantById = async function(req, res){
     try {
-        const { id } = req.user.restaurant_id;
+        const id = req.user.restaurant_id;
         const updateDate = req.body;
 
         const updatedRestaurant = await Restaurant.findByIdAndUpdate(
