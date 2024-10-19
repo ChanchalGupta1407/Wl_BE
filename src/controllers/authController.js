@@ -69,9 +69,9 @@ exports.register = async (req, res) => {
         owner: newUser._id,
       });
       // console.log('Restaurant object:', restaurant);
-      
+
       const newRestaurant = await restaurant.save({ session });
-    //   console.log('New Restaurant Created:', newRestaurant);
+      //   console.log('New Restaurant Created:', newRestaurant);
 
       newUser.restaurant_id = newRestaurant._id;
       await newUser.save({ session });
@@ -80,7 +80,11 @@ exports.register = async (req, res) => {
     session.endSession();
 
     const token = jwt.sign(
-      { userId: newUser._id, role: newUser.role, restaurant_id: newUser.restaurant_id },
+      {
+        userId: newUser._id,
+        role: newUser.role,
+        restaurant_id: newUser.restaurant_id,
+      },
       process.env.JWT_SECRET,
       {
         expiresIn: "2h",
@@ -132,31 +136,31 @@ exports.login = async (req, res) => {
         role: user.role,
         restaurant_id: user.restaurant_id,
       };
-    //   console.log('Restaurant ID in payload:', payload.restaurant_id);
+      //   console.log('Restaurant ID in payload:', payload.restaurant_id);
       const token = jwt.sign(payload, process.env.JWT_SECRET, {
         expiresIn: "2h",
         algorithm: "HS256",
       });
-    //   user = user.toObject();
-    //   user.token = token;
-    //   user.password = undefined;
+      //   user = user.toObject();
+      //   user.token = token;
+      //   user.password = undefined;
 
       res.status(200).json({
         success: true,
         message: "login successfull",
         token,
-        // user: {
-        //   id: user._id,
-        //   name: user.name,
-        //   email: user.email,
-        //   restaurant_name: user.restaurant_name,
-        //   address: user.address,
-        //   opening_time: user.opening_time,
-        //   closing_time: user.closing_time,
-        //   status: user.status,
-        //   role: user.role,
-        //   restaurantId: user.restaurantId,
-        // },
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          restaurant_name: user.restaurant_name,
+          address: user.address,
+          opening_time: user.opening_time,
+          closing_time: user.closing_time,
+          status: user.status,
+          role: user.role,
+          restaurantId: user.restaurantId,
+        },
       });
     } else {
       res.status(401).json({
@@ -169,7 +173,7 @@ exports.login = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Server error",
-      error: err.message
+      error: err.message,
     });
   }
 };
@@ -245,69 +249,72 @@ exports.getAllRestaurants = async (req, res) => {
 };
 
 exports.getUserDetails = async (req, res) => {
-    try {
-        const { user_id, role, restaurant_id } = req.user;
-        console.log('Decoded Restaurant ID:', restaurant_id);
-        console.log('Decoded User ID:', user_id);
-        console.log('Decoded Role:', role);
+  try {
+    const { user_id, role, restaurant_id } = req.user;
+    console.log("Decoded Restaurant ID:", restaurant_id);
+    console.log("Decoded User ID:", user_id);
+    console.log("Decoded Role:", role);
 
-        const user = await User.findById(user_id).select('-password');
+    const user = await User.findById(user_id).select("-password");
 
-        if (!user) {
-            return res.status(404).json({ success: false, message: 'User not found.' });
-        }
-
-        let response = {};
-
-        if(role === 'admin'){
-            response = {
-                success: true,
-                user: {
-                    user_id: user._id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role
-                }
-            }
-        } else if (role === 'restaurant_manager'){
-            const restaurant = await Restaurant.findById(restaurant_id);
-
-            if(!restaurant){
-                return res.status(404).json({
-                    success: false,
-                    message: 'Restaurant not found.'
-                });
-            }
-
-            response = {
-                success: true,
-                user: {
-                    user_id: user._id,
-                    name: user.name,
-                    email: user.email,
-                    role: user.role,
-                    restaurant: {
-                        restaurant_id: restaurant._id,
-                        restaurant_name: restaurant.name,
-                        address: restaurant.address,
-                        opening_time: restaurant.opening_time,
-                        closing_time: restaurant.closing_time,
-                        status: restaurant.status
-                    }
-
-                }
-            }
-        } else {
-            return res.status(403).json({ success: false, message: 'Access denied for this role.' });
-        }
-
-        return res.status(200).json(response);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({
-            success: false,
-            message: 'Server error.',
-            error: error.message
-        })
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "User not found." });
     }
-}
+
+    let response = {};
+
+    if (role === "admin") {
+      response = {
+        success: true,
+        user: {
+          user_id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        },
+      };
+    } else if (role === "restaurant_manager") {
+      const restaurant = await Restaurant.findById(restaurant_id);
+
+      if (!restaurant) {
+        return res.status(404).json({
+          success: false,
+          message: "Restaurant not found.",
+        });
+      }
+
+      response = {
+        success: true,
+        user: {
+          user_id: user._id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          restaurant: {
+            restaurant_id: restaurant._id,
+            restaurant_name: restaurant.name,
+            address: restaurant.address,
+            opening_time: restaurant.opening_time,
+            closing_time: restaurant.closing_time,
+            status: restaurant.status,
+          },
+        },
+      };
+    } else {
+      return res
+        .status(403)
+        .json({ success: false, message: "Access denied for this role." });
+    }
+
+    return res.status(200).json(response);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      message: "Server error.",
+      error: error.message,
+    });
+  }
+};

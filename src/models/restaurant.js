@@ -25,11 +25,11 @@ const restaurantSchema = new mongoose.Schema({
     type: Date,
   },
   opening_time: {
-    type: Date,
+    type: String,
     required: false,
   },
   closing_time: {
-    type: Date,
+    type: String,
     required: false,
   },
   status: {
@@ -65,14 +65,16 @@ const restaurantSchema = new mongoose.Schema({
     {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Customer",
-    },  
+    },
   ],
-  images: [{
-    type: String
-  }],
+  images: [
+    {
+      type: String,
+    },
+  ],
   owner: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
+    ref: "User",
     required: true,
   },
 });
