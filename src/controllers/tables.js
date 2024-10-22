@@ -4,9 +4,9 @@ const Restaurant = require("../models/restaurant");
 
 exports.addTables = async (req, res) => {
   try {
-    const { restaurant_id } = req.user.restaurant_id;
+    const  restaurant_id  = req.user.restaurant_id;
     const tables = req.body.tables; // Expecting an array of table objects
-    console.log(req.user);
+    // console.log(req.user);
     const restaurant = await Restaurant.findById(restaurant_id);
     if (!restaurant) {
       return res.status(404).json({ error: 'Restaurant not found' });
