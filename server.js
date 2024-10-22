@@ -19,9 +19,9 @@ const { Callback } = require('@tensorflow/tfjs');
 const app = express();
 
 const whitelist = [
-    'http://locolhost:3000', 
+    'http://localhost:3000', 
     'https://restaurant-be.workleisure.in/',
-    'http://locolhost:5173',
+    'http://localhost:5173',
     'https://frontend.workleisure.in/',
     'https://workleisure.in/'
 ]
