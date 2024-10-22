@@ -1,6 +1,5 @@
 require('dotenv').config();
 const cors = require("cors")
-
 const express = require('express');
 const connectDB = require('./src/database/db');
 const reservationRoutes = require("./src/routes/reservation");
@@ -14,7 +13,7 @@ const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
 const restaurantRoutes = require("./src/routes/restaurantRoutes");
 const customerRoutes = require("./src/routes/customerRourtes");
-const { Callback } = require('@tensorflow/tfjs');
+
 
 const app = express();
 
@@ -46,6 +45,7 @@ app.use(express.json());
 
 connectDB();
 
+
 app.use("/api", reservationRoutes);
 app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
@@ -63,14 +63,6 @@ app.get('/', function(req, res){
     res.send("hello world");
 })
 
-
-
 app.listen(process.env.PORT, () => {
     console.log(`Server listening on ${process.env.PORT}`);
 });
-
-
-// app.use('/api/auth', require('./routes/auth'));
-// app.use('/api/restaurant', require('./routes/restaurants'));
-// const cloudinaryconnection=require("./config/cloudinary");
-// cloudinaryconnection();
