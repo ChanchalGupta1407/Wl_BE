@@ -1,4 +1,5 @@
 const Restaurant = require("../models/restaurant");
+const User = require("../models/User");
 
 exports.addRestaurat = async function (req, res) {
     try {
@@ -96,31 +97,53 @@ exports.getRestaurantById = async function (req, res){
     }
 }
 
-exports.updateRestaurantById = async function(req, res){
+exports.updateRestaurantById = async function(req, res) {
     try {
         const id = req.user.restaurant_id;
-        const updateDate = req.body;
+        let updateData = { ...req.body };
 
-        const updatedRestaurant = await Restaurant.findByIdAndUpdate(
-            id,
-            { $set: updateDate },
-            { new: true, runValidators: true }
-        );
+        if (req.body.hasOwnProperty('isNewUser')) {
+            const restaurant = await Restaurant.findById(id);
+            if (!restaurant) {
+                return res.status(404).json({ message: "Restaurant not found." });
+            }
+            await User.findByIdAndUpdate(
+                restaurant.owner,
+                { $set: { isNewUser: req.body.isNewUser } },
+                { new: true }
+            );
+            delete updateData.isNewUser;
+        }
 
-        if(!updatedRestaurant){
+        if (Object.keys(updateData).length > 0) {
+            await Restaurant.findByIdAndUpdate(
+                id,
+                { $set: updateData },
+                { new: true, runValidators: true }
+            );
+        }
+
+        const updatedRestaurant = await Restaurant.findById(id)
+            .populate('owner')
+            .populate('tables')
+            .populate('reservations')
+            .populate('customers');
+
+        if (!updatedRestaurant) {
             return res.status(404).json({ message: "Restaurant not found." });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             msg: "Restaurant Updated Successfully",
             data: updatedRestaurant
-        })
+        });
+
     } catch (error) {
         res.status(500).json({
             success: false,
             msg: "Server Error",
             error: error.message
-        })
+        });
     }
 }
