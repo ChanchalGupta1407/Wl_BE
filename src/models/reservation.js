@@ -42,6 +42,14 @@ const reservationSchema = new mongoose.Schema(
     duration: {
       type: Number,
       required: true,
+    },
+    fromTime: {
+      type: String,
+      required: true
+    },
+    toTime: {
+      type: String,
+      required: true
     }
   },
   { timestamps: true }

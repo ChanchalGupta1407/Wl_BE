@@ -14,10 +14,32 @@ const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
 const restaurantRoutes = require("./src/routes/restaurantRoutes");
 const customerRoutes = require("./src/routes/customerRourtes");
+const { Callback } = require('@tensorflow/tfjs');
 
 const app = express();
 
-app.use(cors());
+const whitelist = [
+    'http://localhost:3000', 
+    'https://restaurant-be.workleisure.in/',
+    'http://localhost:5173',
+    'https://frontend.workleisure.in/',
+    'https://workleisure.in/'
+]
+
+const corsOptions = {
+    origin: (origin, callback) => {
+
+        if(!origin) return callback(null, true);
+
+        if(whitelist.includes(origin)){
+            callback(null, true);
+        } else {
+            callback(new Error('Not allowed by CORS'));
+        }
+    },
+}
+
+app.use(cors(corsOptions));
 
 app.use(express.json());
 

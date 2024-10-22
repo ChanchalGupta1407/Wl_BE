@@ -11,6 +11,8 @@ exports.createReservation = async (req, res) => {
       visiting_date,
       seats_requested,
       duration,
+      fromTime,
+      toTime
     } = req.body;
 
     if (!restaurant || !table || !customer) {
@@ -27,6 +29,8 @@ exports.createReservation = async (req, res) => {
       visiting_date,
       seats_requested,
       duration,
+      fromTime,
+      toTime
     });
 
     const savedReservation = await reservation.save();
@@ -37,7 +41,6 @@ exports.createReservation = async (req, res) => {
     reservedRestaurant.reservations.push(savedReservation._id);
     await reservedRestaurant.save();
     
-
     res.status(200).json({
       success: true,
       msg: "fetched reservation",
@@ -160,34 +163,41 @@ exports.deleteReservations = async (req, res) => {
 
 exports.filterByDateForRestaurant = async (req, res) => {
   try {
-    const { restaurantId } = req.params;
-    const { fromDate, toDate, status, page = 1, limit = 10 } = req.query;
-
-    if (!fromDate || !toDate) {
-      return res
-        .status(400)
-        .json({ error: "Please provide both fromDate and toDate" });
-    }
-
-    const from = new Date(fromDate);
-    const to = new Date(toDate);
+    const restaurantId = req.user.restaurant_id;
+    const { fromDate, toDate, visiting_date, fromTime, toTime, status, page = 1, limit = 10 } = req.query;
 
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
     const skip = (pageNum - 1) * limitNum;
 
-    const filter = {
-      restaurant: restaurantId,
-      visiting_date: { $gte: from, $lte: to },
-    };
+    const filter = { restaurant: restaurantId };
 
-    if (
-      status &&
-      ["PENDING", "ACCEPTED", "REJECTED"].includes(status.toUpperCase())
-    ) {
-      filter.status = status.toUpperCase();
+    if (fromDate && toDate) {     // Filter by date range and status
+      const from = new Date(fromDate);
+      from.setUTCHours(0, 0, 0, 0); 
+      const to = new Date(toDate);
+      to.setUTCHours(23, 59, 59, 999); 
+      filter.visiting_date = { $gte: from, $lte: to };
+
+      if (status && ["PENDING", "ACCEPTED", "REJECTED"].includes(status.toUpperCase())) {
+        filter.status = status.toUpperCase();
+      }
     }
-    
+
+    if (visiting_date) {      // Filter by visiting_date and time range
+      const startOfDay = new Date(visiting_date);
+      startOfDay.setUTCHours(0, 0, 0, 0); 
+      const endOfDay = new Date(visiting_date);
+      endOfDay.setUTCHours(23, 59, 59, 999);
+      filter.visiting_date = { $gte: startOfDay, $lte: endOfDay };
+      if (fromTime && toTime) {
+        filter.$and = [
+          { fromTime: { $gte: fromTime } }, 
+          { toTime: { $lte: toTime } }      
+        ];
+      }
+    }
+
     const totalReservations = await Reservation.countDocuments(filter);
     const reservations = await Reservation.find(filter)
       .populate("restaurant")
@@ -195,8 +205,6 @@ exports.filterByDateForRestaurant = async (req, res) => {
       .populate("customer")
       .limit(limitNum)
       .skip(skip);
-    
-    
 
     const totalPages = Math.ceil(totalReservations / limitNum);
 
