@@ -22,17 +22,19 @@ const whitelist = [
     'https://restaurant-be.workleisure.in/',
     'http://localhost:5173',
     'https://frontend.workleisure.in/',
-    'https://workleisure.in/'
+    'https://workleisure.in'
 ]
 
 const corsOptions = {
     origin: (origin, callback) => {
+        console.log('Incoming Origin:', origin);
 
         if(!origin) return callback(null, true);
 
         if(whitelist.includes(origin)){
             callback(null, true);
         } else {
+            console.log('Blocked Origin:', origin);
             callback(new Error('Not allowed by CORS'));
         }
     },
