@@ -37,6 +37,8 @@ const corsOptions = {
         }
     },
     credentials: true, // Allow credentials (cookies/auth headers)
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
 }
 
 app.use(cors(corsOptions));
