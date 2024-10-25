@@ -39,7 +39,7 @@ const corsOptions = {
     credentials: true, // Allow credentials (cookies/auth headers)
 }
 
-app.use('*',cors(corsOptions));
+app.use(cors(corsOptions));
 
 app.use(express.json());
 
