@@ -135,7 +135,8 @@ exports.getTables = async function (req, res) {
 
 exports.getTablesByRestaurant = async (req, res) => {
   try {
-    const restaurantId = req.restaurantId;
+    const restaurantId = req.user.restaurant_id;
+    console.log(restaurantId);
 
     if (!restaurantId) {
       return res.status(400).json({
@@ -144,8 +145,8 @@ exports.getTablesByRestaurant = async (req, res) => {
       });
     }
 
-    const tables = await Table.find({ restaurantId })
-      .populate("restaurantId", "name")
+    const tables = await Table.find({ restaurant: restaurantId })
+      .populate("restaurant", "name")
       .exec();
 
     if (tables.length === 0) {

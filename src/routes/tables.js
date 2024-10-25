@@ -5,7 +5,7 @@ const auth = require('../middlewares/auth');
 
 router.post("/restaurant/tables", auth, addTables);
 router.get("/tables", getTables);
-router.get("/tables", auth, getTablesByRestaurant);
+router.get("/restaurant/tables", auth, getTablesByRestaurant);
 
 router.get("/tables/search", auth, getTableByNumber);
 router.put("/tables/:id", auth, editTableById);
