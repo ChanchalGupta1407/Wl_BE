@@ -6,7 +6,7 @@ exports.addTables = async (req, res) => {
   try {
     const  restaurant_id  = req.user.restaurant_id;
     const tables = req.body.tables; // Expecting an array of table objects
-    // console.log(req.user);
+
     const restaurant = await Restaurant.findById(restaurant_id);
     if (!restaurant) {
       return res.status(404).json({ error: 'Restaurant not found' });
@@ -61,60 +61,6 @@ exports.addTables = async (req, res) => {
 };
 
 
-
-//   try {
-//     const { restaurantId } = req.user.restaurant_id;
-//     const tables = req.body.tables;
-
-//     const restaurant = await Restaurant.findById(restaurantId);
-//     if (!restaurant) {
-//       return res.status(404).json({ error: 'Restaurant not found' });
-//     }
-
-//     if (!tables || !Array.isArray(tables) || tables.length === 0) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "Please provide an array of tables.",
-//       });
-//     }
-
-//     const savedTables = [];
-
-//     for (const tableData of tables) {
-//       const { table_no, occupancy, available_seats, isAvailable } = tableData;
-
-//       if (!table_no || !occupancy) {
-//         return res.status(400).json({
-//           success: false,
-//           message: "Each table must include Table Number and Size of the table.",
-//         });
-//       }
-
-//       const newTable = new Table({
-//         table_no,
-//         occupancy,
-//         available_seats: available_seats || occupancy,
-//         isAvailable: isAvailable !== undefined ? isAvailable : true,
-//         restaurant: restaurantId,
-//       });
-
-//       const savedTable = await newTable.save();
-//       savedTables.push(savedTable._id)
-
-//       res.status(201).json({
-//         success: true,
-//         message: "Table added Successfully !",
-//         data: savedTable,
-//       });
-//   } catch (err) {
-//     res.status(500).json({
-//       success: false,
-//       message: "Error adding table",
-//       error: err.message,
-//     });
-//   }
-// };
-
 exports.getTables = async function (req, res) {
   try {
     const tables = await Table.find();
@@ -136,7 +82,6 @@ exports.getTables = async function (req, res) {
 exports.getTablesByRestaurant = async (req, res) => {
   try {
     const restaurantId = req.user.restaurant_id;
-    console.log(restaurantId);
 
     if (!restaurantId) {
       return res.status(400).json({
@@ -205,31 +150,7 @@ exports.getTableByNumber = async (req, res) => {
   }
 };
 
-// exports.getTableById = async (req, res) => {
-//     try {
-//         const table = await Table.findById(req.params.id)
-//             .populate('restaurantId', 'name')
-//             .populate('reservationsId', 'status');
 
-//         if (!table) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: 'Table not found'
-//             });
-//         }
-
-//         res.status(200).json({
-//             success: true,
-//             data: table
-//         });
-//     } catch (error) {
-//         res.status(500).json({
-//             success: false,
-//             message: 'Error fetching the table',
-//             error: error.message
-//         });
-//     }
-// }
 
 exports.editTableById = async (req, res) => {
   try {
@@ -286,24 +207,3 @@ exports.deleteTableById = async (req, res) => {
   }
 };
 
-// exports.approveTableById = async (req, res) => {
-//     try {
-//         const table = await Table.findByIdAndUpdate(
-//             req.params.id,
-//             { status: 'Approved' },
-//             { new: true }
-//         );
-
-//         res.status(200).json({
-//             success: true,
-//             message: 'Table Approved Successfully',
-//             data: table
-//         });
-//     } catch (error) {
-//         res.status(500).json({
-//             success: false,
-//             message: 'Error approving table',
-//             error: err.message
-//         });
-//     }
-// }
