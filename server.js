@@ -27,14 +27,14 @@ const whitelist = [
 
 const corsOptions = {
     origin: (origin, callback) => {
-        console.log('Incoming Origin:', origin);
+        // console.log('Incoming Origin:', origin);
 
         if(!origin) return callback(null, true);
 
         if(whitelist.includes(origin)){
             callback(null, true);
         } else {
-            console.log('Blocked Origin:', origin);
+            // console.log('Blocked Origin:', origin);
             callback(new Error('Not allowed by CORS'));
         }
     },

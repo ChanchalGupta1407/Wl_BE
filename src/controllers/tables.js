@@ -1,15 +1,16 @@
 const Table = require("../models/tables");
 const Restaurant = require("../models/restaurant");
+const Reservation = require("../models/reservation");
 
-
-exports.addTables = async (req, res) => {
+// Add multiple Tables
+exports.addMultipleTablesForRest = async (req, res) => {
   try {
-    const  restaurant_id  = req.user.restaurant_id;
+    const restaurant_id = req.user.restaurant_id;
     const tables = req.body.tables; // Expecting an array of table objects
 
     const restaurant = await Restaurant.findById(restaurant_id);
     if (!restaurant) {
-      return res.status(404).json({ error: 'Restaurant not found' });
+      return res.status(404).json({ error: "Restaurant not found" });
     }
 
     if (!tables || !Array.isArray(tables) || tables.length === 0) {
@@ -27,7 +28,8 @@ exports.addTables = async (req, res) => {
       if (!table_no || !occupancy) {
         return res.status(400).json({
           success: false,
-          message: "Each table must include Table Number and Size of the table.",
+          message:
+            "Each table must include Table Number and Size of the table.",
         });
       }
 
@@ -59,7 +61,6 @@ exports.addTables = async (req, res) => {
     });
   }
 };
-
 
 exports.getTables = async function (req, res) {
   try {
@@ -150,23 +151,19 @@ exports.getTableByNumber = async (req, res) => {
   }
 };
 
-
-
-exports.editTableById = async (req, res) => {
+exports.updatsTableForRestaurat = async (req, res) => {
   try {
-    const { tableNumber, tableSize, availableSeats } = req.body;
-
-    const updatedTable = await Table.findByIdAndUpdate(
-      req.params.id,
-      { tableNumber, tableSize, availableSeats },
-      { new: true }
-    );
+    const { tableId }  = req.params;
+    const updates = req.body;
+    
+    const updatedTable = await Table.findByIdAndUpdate(tableId, updates, {
+      new: true,
+    });
 
     if (!updatedTable) {
-      return res.status(404).json({
-        success: false,
-        message: "Table not found",
-      });
+      return res
+        .status(404)
+        .json({ success: false, message: "Table not found" });
     }
 
     res.status(200).json({
@@ -185,13 +182,21 @@ exports.editTableById = async (req, res) => {
 
 exports.deleteTableById = async (req, res) => {
   try {
-    const deletedTable = await Table.findByIdAndDelete(req.params.id);
+    const { tableId } = req.params;
 
-    if (!deletedTable) {
-      return res.status(404).json({
+    const reservationExists = await Reservation.exists({ table: tableId });
+    if (reservationExists) {
+      return res.status(400).json({
         success: false,
-        message: "Table not found",
+        message: "Can not delete this table as it has attached reservations.",
       });
+    }
+
+    const deletedTable = await Table.findByIdAndDelete(tableId);
+    if (!deletedTable) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Table not found" });
     }
 
     res.status(200).json({
@@ -207,3 +212,48 @@ exports.deleteTableById = async (req, res) => {
   }
 };
 
+// CURD operations for a Single tables of a rest
+exports.addTableForRest = async (req, res) => {
+  try {
+    const { table_no, occupancy, available_seats, isAvailable } = req.body;
+    const restaurant_id = req.user.restaurant_id;
+
+    if (!table_no || !occupancy) {
+      return res
+        .status(400)
+        .json({
+          success: false,
+          message: "Table Number and Occupancy are required.",
+        });
+    }
+
+    const restaurant = await Restaurant.findById(restaurant_id);
+    if (!restaurant) {
+      res.status(404).json({ success: false, message: "Restaurnat not found" });
+    }
+
+    const newTable = new Table({
+      table_no,
+      occupancy,
+      available_seats: available_seats || occupancy,
+      isAvailable: isAvailable !== undefined ? isAvailable : true,
+      restaurant: restaurant_id,
+    });
+
+    const savedTable = await newTable.save();
+    restaurant.tables.push(savedTable._id);
+    await restaurant.save();
+
+    res.status(201).json({
+      success: true,
+      message: `Table ${table_no} added to the Restaurant.`,
+      data: savedTable,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: `Sever Error`,
+      error: error.message,
+    });
+  }
+};
