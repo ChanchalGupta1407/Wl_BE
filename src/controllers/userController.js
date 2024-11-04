@@ -5,12 +5,10 @@ const User = require("../models/User");
 exports.getUserDetails = async (req, res) => {
     try {
         const { user_id, role, restaurant_id } = req.user;
-  
         const user = await User.findById(user_id).select('-password');
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found.' });
         }
-  
         let response = {};
         if(role === 'admin'){
             response = {
@@ -51,7 +49,6 @@ exports.getUserDetails = async (req, res) => {
         } else {
             return res.status(403).json({ success: false, message: 'Access denied for this role.' });
         }
-  
         return res.status(200).json({
           success: true,
           msg: `Fetched logged in User Details `,
@@ -72,13 +69,11 @@ exports.updateUserDetails = async (req, res) => {
 try {
     const userId = req.user._id;
     const { name, email, password, restaurant_name, address, opening_time, closing_time, status } = req.body;
-
     const updatedUser = await User.findByIdAndUpdate(
     userId,
     { name, email, password, restaurant_name, address, opening_time, closing_time, status },
     { new: true }
     );
-
     res.status(200).json({
     success: true,
     message: "Userdetails updated successfully",
