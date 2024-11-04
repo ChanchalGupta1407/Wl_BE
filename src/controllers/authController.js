@@ -4,12 +4,10 @@ const User = require("../models/User");
 const Restaurant = require("../models/restaurant");
 require("dotenv").config();
 
-
 // Register Functions
 exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
-
   try {
     const {name,email,password,restaurant_name,address,contact_no,role} = req.body;
     if (!name || !email || !password || !contact_no) {
@@ -66,14 +64,12 @@ exports.register = async (req, res) => {
         expiresIn: "2h",
       }
     );
-
     res.status(200).json({
       success: true,
       message: "User created successfully",
       token,
       user: newUser,
     });
-    
   } catch (err) {
     await session.abortTransaction();
     session.endSession();
@@ -86,22 +82,17 @@ exports.register = async (req, res) => {
   }
 };
 
-
-
 // singin funciton
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
-
     if (!email || !password) {
       return res.status(400).json({
         success: false,
         message: "Please provide email and password",
       });
     }
-
     let user = await User.findOne({ email });
-
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -119,7 +110,6 @@ exports.login = async (req, res) => {
         expiresIn: "2h",
         algorithm: "HS256",
       });
-
       res.status(200).json({
         success: true,
         message: "login successfull",

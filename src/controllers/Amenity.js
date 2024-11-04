@@ -52,7 +52,6 @@ exports.chooseAmenitiesForRestaurant = async (req, res) => {
       data: updatedRestaurant,
     });
   } catch (err) {
-    // console.error(err);
     res.status(500).json({
       success: false,
       message: "Error updating amenities",
