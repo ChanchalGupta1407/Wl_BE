@@ -13,6 +13,7 @@ const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
 const restaurantRoutes = require("./src/routes/restaurantRoutes");
 const customerRoutes = require("./src/routes/customerRourtes");
+const UserRoutes = require("./src/routes/userRoutes");
 
 
 const app = express();
@@ -43,8 +44,8 @@ const corsOptions = {
     allowedHeaders: ['Content-Type', 'Authorization'],
 }
 
-app.use(cors(corsOptions));
 
+app.use(cors(corsOptions));
 app.use(express.json());
 
 
@@ -62,10 +63,11 @@ app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 app.use("/api", restaurantRoutes);
 app.use("/api", customerRoutes);
+app.use("/api", UserRoutes);
 
 
 app.get('/', function(req, res){
-    res.send("hello world");
+    res.send("Restaurant Portal Backend is Up-n-Running !!!");
 })
 
 app.listen(process.env.PORT, () => {
