@@ -1,32 +1,36 @@
 const Amenity = require("../models/Amenities");
 const Restaurant = require("../models/restaurant");
 
+// Restaurant
+
+// Get all amenities
 exports.getAllAmenities = async (req, res) => {
   try {
     const amenities = await Amenity.find({});
     res.status(200).json({
       success: true,
+      message: "Fetched all the amenities",
       data: amenities,
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: "Error fetching amenities",
+      message: "Server Error, error fetching amenities",
       error: error.message,
     });
   }
 };
 
+// Select amenities
 exports.chooseAmenitiesForRestaurant = async (req, res) => {
   try {
     const { amenities } = req.body;
     const restaurantId = req.user.restaurant_id;
 
     if (!amenities || !Array.isArray(amenities)) {
-      return res.status(400).json({
-        success: true,
-        message: "Please provide list of Amenities",
-      });
+      return res
+        .status(400)
+        .json({ success: true, message: "Please provide list of Amenities" });
     }
 
     const updatedRestaurant = await Restaurant.findByIdAndUpdate(
@@ -48,7 +52,6 @@ exports.chooseAmenitiesForRestaurant = async (req, res) => {
       data: updatedRestaurant,
     });
   } catch (err) {
-    console.error(err);
     res.status(500).json({
       success: false,
       message: "Error updating amenities",
@@ -57,6 +60,38 @@ exports.chooseAmenitiesForRestaurant = async (req, res) => {
   }
 };
 
+// Get amenites for a Restaurant
+exports.getAmenitiesByRestaurantId = async (req, res) => {
+  try {
+    const { restaurantId } = req.params;
+
+    const restaurant = await Restaurant.findById(restaurantId).populate(
+      "amenities"
+    );
+
+    if (!restaurant) {
+      return res.status(404).json({
+        msg: "Restaurant was not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      msg: "Fetched all the Amenities for this Restaurant.",
+      amenities: restaurant.amenities,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      msg: "Server Error in amenity",
+      error: error.message,
+    });
+  }
+};
+
+// ADMIN
+
+// add amenities
 exports.addAmenity = async (req, res) => {
   const { title, description, logo, status } = req.body;
   console.log(req.body);
@@ -92,6 +127,7 @@ exports.addAmenity = async (req, res) => {
   }
 };
 
+// update amenities
 exports.updateAmenityById = async (req, res) => {
   const { amenityId } = req.params;
   const { title, description, logo, status } = req.body;
@@ -124,6 +160,7 @@ exports.updateAmenityById = async (req, res) => {
   }
 };
 
+// delete amenities
 exports.deleteAmenityById = async (req, res) => {
   const { amenityId } = req.params;
 
@@ -146,34 +183,6 @@ exports.deleteAmenityById = async (req, res) => {
       success: false,
       message: "Error deleting amenity",
       error: err.message,
-    });
-  }
-};
-
-exports.getAmenitiesByRestaurantId = async (req, res) => {
-  try {
-    const { restaurantId } = req.params;
-
-    const restaurant = await Restaurant.findById(restaurantId).populate(
-      "amenities"
-    );
-
-    if (!restaurant) {
-      return res.status(404).json({
-        msg: "Restaurant was not found",
-      });
-    }
-
-    res.status(200).json({
-      success: true,
-      msg: "Fetched all the Amenities for this Restaurant.",
-      amenities: restaurant.amenities,
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      msg: "Server Error in amenity",
-      error: error.message,
     });
   }
 };

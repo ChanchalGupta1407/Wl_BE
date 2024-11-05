@@ -42,7 +42,7 @@ async function fetchImage(url) {
     return await sharp(response.data).toBuffer();
   } catch (error) {
     console.error(`Failed to fetch image from ${url}:`, error.message);
-    return null; // Return null if there’s an error
+    return null; 
   }
 }
 
@@ -50,24 +50,20 @@ async function fetchImage(url) {
 async function analyzeImage(imgBuffer) {
   await loadModel();
   if (!imgBuffer || !session) return { labels: [], scores: [] };
-
   try {
     const tensor = new onnx.Tensor(
       "uint8",
       new Uint8Array(imgBuffer),
       [1, 3, 640, 640] // Adjust this shape based on your model input
     );
-
     const feeds = { input: tensor }; // The 'input' should match the name of your input node in the model
     const output = await session.run(feeds);
-
-    const detectedLabels = output.output[0].data; // Adjust the indexing based on your model output
-    const confidenceScores = output.output[1].data; // Adjust the indexing based on your model output
-
+    const detectedLabels = output.output[0].data; 
+    const confidenceScores = output.output[1].data; 
     return { labels: detectedLabels, scores: confidenceScores };
   } catch (error) {
     console.error("Error analyzing image:", error.message);
-    return { labels: [], scores: [] }; // Return empty arrays on failure
+    return { labels: [], scores: [] }; 
   }
 }
 
@@ -75,7 +71,6 @@ async function analyzeImage(imgBuffer) {
 function analyzeResults(detectedLabels, confidenceScores, visualCues) {
   const dynamicThresholds = getDynamicThresholds();
   const matchedCues = [];
-
   for (let i = 0; i < detectedLabels.length; i++) {
     const label = detectedLabels[i];
     const score = confidenceScores[i];
@@ -83,7 +78,6 @@ function analyzeResults(detectedLabels, confidenceScores, visualCues) {
       matchedCues.push(label);
     }
   }
-
   const clarity = Math.min(5, matchedCues.length);
   const status = clarity >= 3 ? "APPROVED" : "REJECTED";
   return { matchedCues, clarity, status };
@@ -126,10 +120,9 @@ async function extractGstFromPdf(pdfBuffer) {
     return match ? match[0] : null;
   } catch (error) {
     console.error("Failed to extract text from GST certificate:", error.message);
-    return null; // Return null if extraction fails
+    return null; 
   }
 }
-
 // Validate the GST format using regex
 function validateGstFormat(gstNumber) {
   const gstRegex = /^\d{2}[A-Z]{5}\d{4}[A-Z]\d[Z]\d$/;
@@ -146,7 +139,6 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
       statusReason: "Provided GST number format is invalid.",
     };
   }
-
   if (!extractedGstNumber) {
     return {
       gst_no: gstNumberFromFrontend,
@@ -155,7 +147,6 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
       pdf_url: gstCertificate,
     };
   }
-
   if (extractedGstNumber === gstNumberFromFrontend) {
     return {
       gst_no: gstNumberFromFrontend,
@@ -164,7 +155,6 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
       pdf_url: gstCertificate,
     };
   }
-
   return {
     gst_no: gstNumberFromFrontend,
     gstVerificationStatus: "REJECTED",
@@ -176,7 +166,6 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
 // Main audit processing logic
 const processAudit = async function (requestData) {
   const { restaurant_id, gst_details, amenity_details, space_details } = requestData;
-
   const auditResponse = {
     restaurant_id,
     gst_verification: await verifyGst(
@@ -186,7 +175,6 @@ const processAudit = async function (requestData) {
     verifiedAmenities: [],
     verifiedSpaceType: [],
   };
-
   // Process amenities
   for (const amenity of amenity_details) {
     const img = await fetchImage(amenity.image_url);
@@ -196,7 +184,6 @@ const processAudit = async function (requestData) {
       scores,
       amenities[amenity.name]
     );
-
     auditResponse.verifiedAmenities.push({
       name: amenity.name,
       id: amenity.id,
@@ -210,7 +197,6 @@ const processAudit = async function (requestData) {
           : `No relevant visual cues detected for ${amenity.name.toLowerCase()}.`,
     });
   }
-
   // Process space types
   for (const space of space_details) {
     const img = await fetchImage(space.image_url);
@@ -234,8 +220,8 @@ const processAudit = async function (requestData) {
           : `No relevant visual cues detected for ${space.name.toLowerCase()}.`,
     });
   }
-
   return auditResponse;
 };
+
 
 module.exports = { processAudit };

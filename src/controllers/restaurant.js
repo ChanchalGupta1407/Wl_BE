@@ -4,8 +4,6 @@ const User = require("../models/User");
 exports.addRestaurat = async function (req, res) {
     try {
         const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images} = req.body;
-
-        console.log(req.body);
         const newRestaurant = new Restaurant({
             name,
             email,
@@ -22,9 +20,7 @@ exports.addRestaurat = async function (req, res) {
             customers,
             images
         })
-
         await newRestaurant.save();
-
         res.status(201).json({
             success: true,
             msg: "Restaurant added successfully",
@@ -46,7 +42,6 @@ exports.getRestaurants = async function(req, res) {
         const skip = (page - 1) * limit;
         const totalDocuments = await Restaurant.countDocuments();
         const totalPages = Math.ceil(totalDocuments / limit);
-
         const restaurants = await Restaurant.find()
         .populate("amenities")
         .populate("spacetypes")
@@ -54,7 +49,6 @@ exports.getRestaurants = async function(req, res) {
         .populate("reservations")
         .skip(skip)
         .limit(limit);
-
         res.status(200).json({
             success: true,
             msg: "Restaurants fetched successfully",
@@ -82,7 +76,6 @@ exports.getRestaurantById = async function (req, res){
         .populate("tables")
         .populate("reservations")
         .populate("owner");
-
         res.status(200).json({
             success: true,
             msg: "Restaurant fetched",
@@ -101,7 +94,6 @@ exports.updateRestaurantById = async function(req, res) {
     try {
         const id = req.user.restaurant_id;
         let updateData = { ...req.body };
-
         if (req.body.hasOwnProperty('isNewUser')) {
             const restaurant = await Restaurant.findById(id);
             if (!restaurant) {
@@ -114,7 +106,6 @@ exports.updateRestaurantById = async function(req, res) {
             );
             delete updateData.isNewUser;
         }
-
         if (Object.keys(updateData).length > 0) {
             await Restaurant.findByIdAndUpdate(
                 id,
@@ -122,7 +113,6 @@ exports.updateRestaurantById = async function(req, res) {
                 { new: true, runValidators: true }
             );
         }
-
         const updatedRestaurant = await Restaurant.findById(id)
             .populate('owner')
             .populate('tables')
@@ -132,7 +122,6 @@ exports.updateRestaurantById = async function(req, res) {
         if (!updatedRestaurant) {
             return res.status(404).json({ message: "Restaurant not found." });
         }
-
         return res.status(200).json({
             success: true,
             msg: "Restaurant Updated Successfully",

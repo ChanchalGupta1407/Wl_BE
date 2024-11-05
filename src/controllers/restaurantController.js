@@ -16,17 +16,14 @@ exports.addMenuItem = async (req, res) => {
     try {
         const { itemTitle, price } = req.body;
         const file = req.files.file;
-
         if (!file) {
             return res.status(400).json({
                 success: false,
                 message: "No file uploaded"
             });
         }
-
         const formattypes = ["jpeg", "jpg", "png"];
         const fileformat = file.name.split(".")[1].toLowerCase();
-
         if (!formattypes.includes(fileformat)) {
             return res.status(400).json({
                 success: false,
@@ -34,9 +31,7 @@ exports.addMenuItem = async (req, res) => {
             });
         }
         const response = await cloudinaryFileUpload(file, "uploadFolder");
-
         let menu = await Menu.create({ imageUrl: response.secure_url, itemTitle, price });
-
         res.status(200).json({
             success: true,
             message: 'Menu item added successfully',
@@ -55,7 +50,6 @@ exports.addMenuItem = async (req, res) => {
 exports.getMenuItem = async (req, res) => {
     try {
         const response = await Menu.find({});
-
         res.status(200).json({
             success: true,
             data: response,
@@ -74,7 +68,6 @@ exports.getMenuItemById = async (req, res) => {
     try {
         const id = req.params.id;
         const response = await Menu.findById({ _id: id });
-
         if (!response) {
             return res.status(404).json({
                 success: false,
@@ -82,7 +75,6 @@ exports.getMenuItemById = async (req, res) => {
                 message: "Item not found",
             });
         }
-
         res.status(200).json({
             success: true,
             data: response,
@@ -101,7 +93,6 @@ exports.deleteMenuItem = async (req, res) => {
     try {
         const { id } = req.params;
         await Menu.findByIdAndDelete(id);
-
         res.status(200).json({
             success: true,
             message: 'Item deleted successfully',
@@ -121,12 +112,10 @@ exports.editMenuItem = async (req, res) => {
     try {
         const { id } = req.params;
         const { imageUrl, itemTitle, price } = req.body;
-
         const response = await Menu.findByIdAndUpdate(
             { _id: id },
             { imageUrl, itemTitle, price },
         );
-
         res.status(200).json({
             success: true,
             data: response,
@@ -152,17 +141,14 @@ exports.addAmenity = async (req, res) => {
     try {
         const { amenityTitle } = req.body;
         const file = req.files.file;
-
         if (!file) {
             return res.status(400).json({
                 success: false,
                 message: "No file uploaded"
             });
         }
-
         const formattypes = ["jpeg", "jpg", "png"];
         const fileformat = file.name.split(".")[1].toLowerCase();
-
         if (!formattypes.includes(fileformat)) {
             return res.status(400).json({
                 success: false,
@@ -170,9 +156,7 @@ exports.addAmenity = async (req, res) => {
             });
         }
         const response = await cloudinaryFileUpload(file, "uploadFolder");
-
         let amenity = await Amenity.create({ imageUrl: response.secure_url, amenityTitle });
-
         res.status(200).json({
             success: true,
             message: 'Amenity added successfully',
@@ -192,7 +176,6 @@ exports.addAmenity = async (req, res) => {
 exports.getAmenity = async (req, res) => {
     try {
         const response = await Amenity.find({});
-
         res.status(200).json({
             success: true,
             data: response,
@@ -211,7 +194,6 @@ exports.getAmenityById = async (req, res) => {
     try {
         const id = req.params.id;
         const response = await Amenity.findById({ _id: id });
-
         if (!response) {
             return res.status(404).json({
                 success: false,
@@ -219,7 +201,6 @@ exports.getAmenityById = async (req, res) => {
                 message: "Amenity not found",
             });
         }
-
         res.status(200).json({
             success: true,
             data: response,
@@ -238,7 +219,6 @@ exports.deleteAmenity = async (req, res) => {
     try {
         const { id } = req.params;
         await Amenity.findByIdAndDelete(id);
-
         res.status(200).json({
             success: true,
             message: 'Amenity deleted successfully',
@@ -258,12 +238,10 @@ exports.editAmenity = async (req, res) => {
     try {
         const { id } = req.params;
         const { imageUrl, amenityTitle } = req.body;
-
         const response = await Amenity.findByIdAndUpdate(
             { _id: id },
             { imageUrl, amenityTitle },
         );
-
         res.status(200).json({
             success: true,
             data: response,
@@ -288,17 +266,14 @@ exports.addSpace = async (req, res) => {
     try {
         const { spaceTitle } = req.body;
         const file = req.files.file;
-
         if (!file) {
             return res.status(400).json({
                 success: false,
                 message: "No file uploaded"
             });
         }
-
         const formattypes = ["jpeg", "jpg", "png"];
         const fileformat = file.name.split(".")[1].toLowerCase();
-
         if (!formattypes.includes(fileformat)) {
             return res.status(400).json({
                 success: false,
@@ -306,9 +281,7 @@ exports.addSpace = async (req, res) => {
             });
         }
         const response = await cloudinaryFileUpload(file, "uploadFolder");
-
         let space = await Space.create({ imageUrl: response.secure_url, spaceTitle });
-
         res.status(200).json({
             success: true,
             message: 'Space added successfully',
@@ -327,7 +300,6 @@ exports.addSpace = async (req, res) => {
 exports.getSpace = async (req, res) => {
     try {
         const response = await Space.find({});
-
         res.status(200).json({
             success: true,
             data: response,
@@ -346,7 +318,6 @@ exports.getSpaceById = async (req, res) => {
     try {
         const id = req.params.id;
         const response = await Space.findById({ _id: id });
-
         if (!response) {
             return res.status(404).json({
                 success: false,
@@ -354,7 +325,6 @@ exports.getSpaceById = async (req, res) => {
                 message: "Space not found",
             });
         }
-
         res.status(200).json({
             success: true,
             data: response,
@@ -373,7 +343,6 @@ exports.deleteSpace = async (req, res) => {
     try {
         const { id } = req.params;
         await Space.findByIdAndDelete(id);
-
         res.status(200).json({
             success: true,
             message: 'Space deleted successfully',
@@ -392,12 +361,10 @@ exports.editSpace = async (req, res) => {
     try {
         const { id } = req.params;
         const { imageUrl, spaceTitle } = req.body;
-
         const response = await Space.findByIdAndUpdate(
             { _id: id },
             { imageUrl, spaceTitle },
         );
-
         res.status(200).json({
             success: true,
             data: response,
@@ -422,15 +389,12 @@ exports.editSpace = async (req, res) => {
 exports.updateRestaurantTiming = async (req, res) => {
     try {
         const userId = req.user._id; // Assuming user is authenticated and user ID is available in req.user
-
         const { opening_time, closing_time, status } = req.body;
-
         const updatedUser = await User.findByIdAndUpdate(
             userId,
             { opening_time, closing_time, status },
             { new: true }
         );
-
         res.status(200).json({
             success: true,
             message: 'Restaurant timings updated successfully',
