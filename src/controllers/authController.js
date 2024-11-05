@@ -61,7 +61,7 @@ exports.register = async (req, res) => {
       { userId: newUser._id, role: newUser.role, restaurant_id: newUser.restaurant_id },
       process.env.JWT_SECRET,
       {
-        expiresIn: "10m",
+        expiresIn: "2h",
       }
     );
     res.status(200).json({
@@ -107,7 +107,7 @@ exports.login = async (req, res) => {
         restaurant_id: user.restaurant_id,
       };
       const token = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: "10m",
+        expiresIn: "2h",
         algorithm: "HS256",
       });
       res.status(200).json({
