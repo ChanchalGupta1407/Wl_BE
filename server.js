@@ -14,6 +14,7 @@ const spacetypeRoutes = require("./src/routes/space-type");
 const restaurantRoutes = require("./src/routes/restaurantRoutes");
 const customerRoutes = require("./src/routes/customerRourtes");
 const UserRoutes = require("./src/routes/userRoutes");
+const DashboardRoutes = require("./src/routes/adminDashboard.routes");
 
 
 const app = express();
@@ -64,6 +65,7 @@ app.use("/api", spacetypeRoutes);
 app.use("/api", restaurantRoutes);
 app.use("/api", customerRoutes);
 app.use("/api", UserRoutes);
+app.use("/api", DashboardRoutes);
 
 
 app.get('/', function(req, res){

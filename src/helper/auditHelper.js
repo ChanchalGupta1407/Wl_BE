@@ -58,8 +58,8 @@ async function analyzeImage(imgBuffer) {
     );
     const feeds = { input: tensor }; // The 'input' should match the name of your input node in the model
     const output = await session.run(feeds);
-    const detectedLabels = output.output[0].data; 
-    const confidenceScores = output.output[1].data; 
+    const detectedLabels = output.output[0].data;   // Adjust the indexing based on your model output
+    const confidenceScores = output.output[1].data;   // Adjust the indexing based on your model output
     return { labels: detectedLabels, scores: confidenceScores };
   } catch (error) {
     console.error("Error analyzing image:", error.message);

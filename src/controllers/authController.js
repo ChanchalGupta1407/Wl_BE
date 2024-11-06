@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Restaurant = require("../models/restaurant");
+const mongoose = require("mongoose");
 require("dotenv").config();
 
 // Register Functions
@@ -71,8 +72,10 @@ exports.register = async (req, res) => {
       user: newUser,
     });
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
+    if (session.inTransaction()) {
+      await session.abortTransaction();
+      session.endSession();
+    }
     console.error(err.message);
     res.status(500).json({
       success: false,

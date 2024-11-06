@@ -37,6 +37,11 @@ const restaurantSchema = new mongoose.Schema({
     enum: ["Open", "Closed"],
     default: "Closed",
   },
+  activity_status: {
+    type: String,
+    enum: ['Active', 'Deactive'],
+    default: 'Deactive'
+  },
   amenities: [
     {
       type: mongoose.Schema.Types.ObjectId,
