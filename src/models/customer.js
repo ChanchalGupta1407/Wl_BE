@@ -12,6 +12,9 @@ const customerSchema = new mongoose.Schema({
     phone_no: {
         type: String,
         trim: true
+    },
+    visiting_date: {
+        type: Date
     }
 });
 const Customer = mongoose.model('Customer', customerSchema);
