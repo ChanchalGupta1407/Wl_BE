@@ -86,6 +86,5 @@ jobs:
 
             ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
               docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull the incremented version image from ECR
-              docker-compose down || true  # Stop existing containers if any
               docker-compose up -d  # Start new containers in detached mode
             EOF
