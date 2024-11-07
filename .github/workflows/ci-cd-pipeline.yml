@@ -70,16 +70,20 @@ jobs:
           # Push the image with both the new version and the latest tag
           docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
 
-      - name: Copy SSH Key
-        run: |
-            echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem  # Create a file with the SSH key
-            chmod 600 private_key.pem  # Set permissions for the SSH key
-  
       - name: Deploy to EC2
         env:
             ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
             IMAGE_TAG: ${{ steps.get_version.outputs.tag }}  # Use incremented version as the image tag
         run: |
+            # Create the known_hosts directory if it doesn't exist
+            mkdir -p ~/.ssh
+
+            # Add the EC2 instance's host key to known_hosts (automatically fetch it using ssh-keyscan)
+            ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
+
+            echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem  # Create a file with the SSH key
+            chmod 600 private_key.pem  # Set permissions for the SSH key
+
             ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
               docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull the incremented version image from ECR
               docker-compose down || true  # Stop existing containers if any
