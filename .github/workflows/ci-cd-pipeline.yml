@@ -39,6 +39,9 @@ jobs:
       - name: Authenticate Docker to ECR
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
+      
+      - name: List Files in Root
+        run: ls -la ${{ github.workspace }}
 
       - name: Build Docker Image
         run: |
