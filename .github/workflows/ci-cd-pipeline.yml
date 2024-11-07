@@ -84,7 +84,12 @@ jobs:
             echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem  # Create a file with the SSH key
             chmod 600 private_key.pem  # Set permissions for the SSH key
 
-            ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }}  << 'EOF'
+
+              # Export environment variables so they are available to Docker commands
+              export ECR_REGISTRY=${ECR_REGISTRY}
+              export IMAGE_TAG=${IMAGE_TAG}
+              
               docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull the incremented version image from ECR
               docker-compose up -d  # Start new containers in detached mode
             EOF
