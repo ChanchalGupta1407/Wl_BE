@@ -1,5 +1,5 @@
 name: CI/CD Pipeline
-
+# name cicd
 on:
   push:
     branches:
@@ -29,6 +29,12 @@ jobs:
     needs: build
     
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v2
+
+      - name: List Files in Root Directory
+        run: ls -la  # Debugging step to verify that Dockerfile exists in the root
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v1
         with:
@@ -39,16 +45,10 @@ jobs:
       - name: Authenticate Docker to ECR
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
-      
-      - name: Navigate Back to Root Directory
-        run: cd ..
-
-      - name: List Files in Root Directory
-        run: ls -la ${{ github.workspace }} 
 
       - name: Build Docker Image
         run: |
-          docker build -t ${{ secrets.ECR_REPOSITORY_URI }} .
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }} -f Dockerfile .
           docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
           docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
@@ -72,5 +72,3 @@ jobs:
               docker-compose down || true  # Stop existing containers if any
               docker-compose up -d  # Start new containers in detached mode
             EOF
-
-            
