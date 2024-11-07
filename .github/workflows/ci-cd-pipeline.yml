@@ -90,6 +90,6 @@ jobs:
               export ECR_REGISTRY=${ECR_REGISTRY}
               export IMAGE_TAG=${IMAGE_TAG}
               
-              docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull the incremented version image from ECR
+              docker pull $ECR_REGISTRY:$IMAGE_TAG # Pull the incremented version image from ECR
               docker-compose up -d  # Start new containers in detached mode
             EOF
