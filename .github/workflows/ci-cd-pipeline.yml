@@ -40,8 +40,8 @@ jobs:
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
       
-      - name: List Files in Root
-        run: ls -la ${{ github.workspace }}
+      - name: Navigate Back to Root Directory
+        run: cd ..
 
       - name: Build Docker Image
         run: |
