@@ -67,7 +67,7 @@ jobs:
             ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
             IMAGE_TAG: latest-${{ github.run_number }}  # Define image tag as latest
         run: |
-            ssh -o StrictHostKeyChecking=no -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
               docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull latest image from ECR
               docker-compose down || true  # Stop existing containers if any
               docker-compose up -d  # Start new containers in detached mode
