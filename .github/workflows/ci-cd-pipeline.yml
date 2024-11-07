@@ -43,6 +43,9 @@ jobs:
       - name: Navigate Back to Root Directory
         run: cd ..
 
+      - name: List Files in Root Directory
+        run: ls -la ${{ github.workspace }} 
+
       - name: Build Docker Image
         run: |
           docker build -t ${{ secrets.ECR_REPOSITORY_URI }} .
