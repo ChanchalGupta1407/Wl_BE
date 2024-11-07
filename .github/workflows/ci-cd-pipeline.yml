@@ -63,13 +63,12 @@ jobs:
         run: |
           # Build Docker image using the new version from package.json
           docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} -f Dockerfile .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}
 
       - name: Push Docker Image to ECR
         run: |
           # Push the image with both the new version and the latest tag
           docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
-          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Copy SSH Key
         run: |
