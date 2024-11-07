@@ -42,7 +42,7 @@ jobs:
 
       - name: Build Docker Image
         run: |
-          docker build -t ${{ secrets.ECR_REPOSITORY_URI }} -f ./Dockerfile .
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }} .
           docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
           docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
