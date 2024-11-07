@@ -49,8 +49,8 @@ jobs:
       - name: Build Docker Image
         run: |
           docker build -t ${{ secrets.ECR_REPOSITORY_URI }} -f Dockerfile .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }} ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}  # Use a versioned "latest"
-   
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}
 
       - name: Push Docker Image to ECR
         run: |
