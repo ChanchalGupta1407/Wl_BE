@@ -16,13 +16,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'  
+          node-version: '18'
 
       - name: Install Dependencies
         run: npm install
 
       - name: Build Application
-        run: npm run build 
+        run: npm run build
 
   deploy:
     runs-on: ubuntu-latest
@@ -42,20 +42,34 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
+      - name: Get Current Version from package.json
+        id: get_version
+        run: |
+          # Extract current version from package.json
+          version=$(jq -r .version package.json)
+          echo "Current version: $version"
+          # Increment version (minor version in this example)
+          new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
+          echo "New version: $new_version"
+          # Update package.json with the new version
+          jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
+          echo "::set-output name=tag::v$new_version"
+
       - name: Authenticate Docker to ECR
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
 
       - name: Build Docker Image
         run: |
-          docker build -t ${{ secrets.ECR_REPOSITORY_URI }} -f Dockerfile .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}
+          # Build Docker image using the new version from package.json
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} -f Dockerfile .
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Push Docker Image to ECR
         run: |
-          docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
-          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}
+          # Push the image with both the new version and the latest tag
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Copy SSH Key
         run: |
@@ -65,10 +79,10 @@ jobs:
       - name: Deploy to EC2
         env:
             ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
-            IMAGE_TAG: latest-${{ github.run_number }}  # Define image tag as latest
+            IMAGE_TAG: ${{ steps.get_version.outputs.tag }}  # Use incremented version as the image tag
         run: |
             ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
-              docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull latest image from ECR
+              docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull the incremented version image from ECR
               docker-compose down || true  # Stop existing containers if any
               docker-compose up -d  # Start new containers in detached mode
             EOF
