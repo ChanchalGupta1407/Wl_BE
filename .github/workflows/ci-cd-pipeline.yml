@@ -62,13 +62,13 @@ jobs:
             echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem  # Create a file with the SSH key
             chmod 600 private_key.pem  # Set permissions for the SSH key
   
-      - name: Deploy to EC2
+     - name: Deploy to EC2
         env:
-            ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
-            IMAGE_TAG: latest  # Define image tag as latest
+            ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}
+            IMAGE_TAG: latest
         run: |
-            ssh -i private_key.pem ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
-              docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull latest image from ECR
-              docker-compose down || true  # Stop existing containers if any
-              docker-compose up -d  # Start new containers in detached mode
+            ssh -o StrictHostKeyChecking=no -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+              docker pull $ECR_REGISTRY:${IMAGE_TAG}
+              docker-compose down || true
+              docker-compose up -d
             EOF
