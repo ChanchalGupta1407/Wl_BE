@@ -49,13 +49,13 @@ jobs:
       - name: Build Docker Image
         run: |
           docker build -t ${{ secrets.ECR_REPOSITORY_URI }} -f Dockerfile .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }} ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}  # Use a versioned "latest"
+   
 
       - name: Push Docker Image to ECR
         run: |
           docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ github.sha }}
-          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest-${{ github.run_number }}
 
       - name: Copy SSH Key
         run: |
@@ -65,7 +65,7 @@ jobs:
       - name: Deploy to EC2
         env:
             ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
-            IMAGE_TAG: latest  # Define image tag as latest
+            IMAGE_TAG: latest-${{ github.run_number }}  # Define image tag as latest
         run: |
             ssh -o StrictHostKeyChecking=no -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
               docker pull $ECR_REGISTRY:${IMAGE_TAG}  # Pull latest image from ECR
