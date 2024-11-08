@@ -78,21 +78,20 @@ jobs:
           # Ensure the SSH directory and known_hosts file are set up
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
-  
+
           # Save and set permissions for the SSH private key
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
           chmod 600 private_key.pem
-  
+
           # Execute deployment commands on the EC2 instance
           ssh -i private_key.pem -o StrictHostKeyChecking=no ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
             export ECR_REGISTRY=${ECR_REGISTRY}
             export IMAGE_TAG=${IMAGE_TAG}
-              
+            
             # Debugging output to check variables on EC2 instance
             echo "ECR Registry: $ECR_REGISTRY"
             echo "Image Tag: $IMAGE_TAG"
-  
+
             docker pull $ECR_REGISTRY:$IMAGE_TAG || exit 1
             docker-compose up -d || exit 1  # Start containers in detached mode
           EOF
-  
