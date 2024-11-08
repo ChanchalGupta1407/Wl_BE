@@ -24,11 +24,10 @@ exports.getAuditReportByRestaurantId = async function (req, res) {
     // const restaurantId = req.user.id;
     const restaurantId = req.params.id;
     const query = { restaurant_id: restaurantId };
-    const audit = await Audit.find(query);
-
+    const audits = await Audit.find(query);
     res.status(200).json({
       success: true,
-      data: audit,
+      data: audits,
     });
   } catch (err) {
     res.status(500).json({
@@ -41,13 +40,34 @@ exports.getAuditReportByRestaurantId = async function (req, res) {
 
 exports.getAllAudits = async function (req, res) {
   try {
-    const audits = await Audit.find();
-    const auditCount = await Audit.countDocuments();
-
+    const { from, to, restaurant_name, page = 1, limit = 10 } = req.query;
+    const query = {};
+    if (from && to) {
+      query.createdAt = {
+        $gte: new Date(from),
+        $lte: new Date(to),
+      };
+    } else if (from) {
+      query.createdAt = { $gte: new Date(from) };
+    } else if (to) {
+      query.createdAt = { $lte: new Date(to) };
+    }
+    if (restaurant_name) {
+      query.restaurantName = { $regex: restaurant_name, $options: "i" }; 
+    }
+    const skip = (page - 1) * limit;
+    const audits = await Audit.find(query)
+      .skip(skip)
+      .limit(parseInt(limit))
+      .sort({ createdAt: -1 });
+    const auditCount = await Audit.countDocuments(query);
     res.status(200).json({
       sucess: true,
-      count: auditCount,
+      message: "all audits fetched successfully",
       data: audits,
+      totalDocuments: auditCount,        
+      currentPage: page, 
+      auditsPerPage: limit  
     });
   } catch (err) {
     res.status(500).json({

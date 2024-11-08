@@ -10,7 +10,7 @@ exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const {name,email,password,restaurant_name,address,contact_no,role} = req.body;
+    const {name,email,password,restaurant_name,address,contact_no,profile_img,role} = req.body;
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
@@ -31,6 +31,7 @@ exports.register = async (req, res) => {
       email,
       password: hashedPassword,
       contact_no,
+      profile_img,
       role: userRole,
     });
     const newUser = await user.save({ session });

@@ -1,4 +1,5 @@
 const User = require("../models/User");
+const Restaurant = require("../models/restaurant");
 
 
 // get Logged In User  
@@ -17,7 +18,8 @@ exports.getUserDetails = async (req, res) => {
                     user_id: user._id,
                     name: user.name,
                     email: user.email,
-                    role: user.role
+                    role: user.role,
+                    profile_img: user.profile_img
                 }
             }
         } else if (role === 'restaurant_manager'){
@@ -46,7 +48,18 @@ exports.getUserDetails = async (req, res) => {
   
                 }
             }
-        } else {
+        } else if (role === "referral_partner"){
+            response = {
+                success: true,
+                user: {
+                    user_id: user._id,
+                    name: user.name,
+                    email: user.email,
+                    role: user.role,
+                    contact_no: user.contact_no
+                }
+            }
+        }else {
             return res.status(403).json({ success: false, message: 'Access denied for this role.' });
         }
         return res.status(200).json({
@@ -61,19 +74,27 @@ exports.getUserDetails = async (req, res) => {
             error: error.message
         })
     }
-  }
+}
   
 
 // update Function
 exports.updateUserDetails = async (req, res) => {
 try {
-    const userId = req.user._id;
-    const { name, email, password, restaurant_name, address, opening_time, closing_time, status } = req.body;
+    const userId = req.user.user_id;
+    if (!userId) {
+        return res.status(400).json({ success: false, message: "User ID is missing" });
+    }
+    const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser } = req.body;
+    const updateData = { name, email, contact_no, profile_img, role, referral_code, isNewUser };
+    if (password) updateData.password = password;
     const updatedUser = await User.findByIdAndUpdate(
     userId,
-    { name, email, password, restaurant_name, address, opening_time, closing_time, status },
+    { $set: updateData },
     { new: true }
     );
+    if (!updatedUser) {
+        return res.status(404).json({ success: false, message: "User not found" });
+    }
     res.status(200).json({
     success: true,
     message: "Userdetails updated successfully",
@@ -85,6 +106,4 @@ try {
     message: "Sever Error",
     error: err.message
     });
-}
-};
-  
+}};

@@ -83,8 +83,10 @@ exports.getTablesByRestaurant = async (req, res) => {
       .populate("restaurant", "name")
       .exec();
     if (tables.length === 0) {
-      return res.status(404).json({
-        success: false,
+      return res.status(200).json({
+        success: true,
+        count: 0,
+        data: [],
         message: "No tables found for the specified restaurant.",
       });
     }

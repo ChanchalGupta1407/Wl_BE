@@ -20,6 +20,9 @@ const UserSchema = new mongoose.Schema({
     type: String,
     trim: true
   },
+  profile_img: {
+    type: String,
+  },
   role: {
     type: String,
     enum: ["restaurant_manager", "admin", "referral_partner"],
