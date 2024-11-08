@@ -41,7 +41,7 @@ exports.getRestaurants = async function(req, res) {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.skip) || 10;
         const skip = (page - 1) * limit;
-        const { from, to, restaurant_name } = req.query;
+        const { fromDate, toDate, restaurant_name } = req.query;
         const query = {};
         if (from && to) {
             query.createdAt = {
