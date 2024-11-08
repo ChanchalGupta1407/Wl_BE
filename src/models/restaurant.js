@@ -4,12 +4,12 @@ const mongoose = require("mongoose");
 const restaurantSchema = new mongoose.Schema({
   name: {
     type: String,
-    required: true,
+    required: false,
     trim: true,
   },
   address: {
     type: String,
-    required: true,
+    required: false,
   },
   email: {
     type: String,
@@ -81,7 +81,12 @@ const restaurantSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",
   },
-});
+  referredBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: false,  
+  },
+}, {timestamps:true});
 
 restaurantSchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;

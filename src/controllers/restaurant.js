@@ -3,7 +3,7 @@ const User = require("../models/User");
 
 exports.addRestaurat = async function (req, res) {
     try {
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images} = req.body;
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images, referred_by} = req.body;
         const newRestaurant = new Restaurant({
             name,
             email,
@@ -18,31 +18,47 @@ exports.addRestaurat = async function (req, res) {
             tables,
             reservations,
             customers,
-            images
+            images,
+            referred_by
         })
         await newRestaurant.save();
         res.status(201).json({
             success: true,
             msg: "Restaurant added successfully",
             data: newRestaurant
-        })
+        });
     } catch (error) {
         res.status(500).json({
             success: false,
             msg: 'Server Error',
             error: error.message
-        })
+        });
     }
 }
 
 exports.getRestaurants = async function(req, res) {
     try {
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.skip) || 5;
+        const limit = parseInt(req.query.skip) || 10;
         const skip = (page - 1) * limit;
-        const totalDocuments = await Restaurant.countDocuments();
+        const { fromDate, toDate, restaurant_name } = req.query;
+        const query = {};
+        if (fromDate && toDate) {
+            query.createdAt = {
+                $gte: new Date(fromDate),
+                $lte: new Date(toDate),
+            };
+        } else if (fromDate) {
+            query.createdAt = { $gte: new Date(fromDate) };
+        } else if (toDate) {
+            query.createdAt = { $lte: new Date(toDate) };
+        }
+        if (restaurant_name) {
+            query.name = { $regex: restaurant_name, $options: "i" };  
+        }
+        const totalDocuments = await Restaurant.countDocuments(query);
         const totalPages = Math.ceil(totalDocuments / limit);
-        const restaurants = await Restaurant.find()
+        const restaurants = await Restaurant.find(query)
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
