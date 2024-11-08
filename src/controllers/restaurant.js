@@ -43,15 +43,15 @@ exports.getRestaurants = async function(req, res) {
         const skip = (page - 1) * limit;
         const { fromDate, toDate, restaurant_name } = req.query;
         const query = {};
-        if (from && to) {
+        if (fromDate && toDate) {
             query.createdAt = {
-                $gte: new Date(from),
-                $lte: new Date(to),
+                $gte: new Date(fromDate),
+                $lte: new Date(toDate),
             };
-        } else if (from) {
-            query.createdAt = { $gte: new Date(from) };
-        } else if (to) {
-            query.createdAt = { $lte: new Date(to) };
+        } else if (fromDate) {
+            query.createdAt = { $gte: new Date(fromDate) };
+        } else if (toDate) {
+            query.createdAt = { $lte: new Date(toDate) };
         }
         if (restaurant_name) {
             query.name = { $regex: restaurant_name, $options: "i" };  
