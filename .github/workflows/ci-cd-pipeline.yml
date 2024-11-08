@@ -91,6 +91,7 @@ jobs:
               
             # Pull the updated Docker image
             docker pull $ECR_REGISTRY:$IMAGE_TAG || exit 1
+            docker-compose down || exit 1
             docker-compose up -d || exit 1  # Start containers in detached mode
           EOF
      
