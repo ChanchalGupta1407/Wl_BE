@@ -72,24 +72,27 @@ jobs:
 
       - name: Deploy to EC2
         env:
-            ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}  # Use the ECR repository URI directly
-            IMAGE_TAG: ${{ steps.get_version.outputs.tag }}  # Use incremented version as the image tag
+          ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}
+          IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
         run: |
-            # Create the known_hosts directory if it doesn't exist
-            mkdir -p ~/.ssh
-
-            # Add the EC2 instance's host key to known_hosts (automatically fetch it using ssh-keyscan)
-            ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
-
-            echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem  # Create a file with the SSH key
-            chmod 600 private_key.pem  # Set permissions for the SSH key
-
-            ssh -t -i private_key.pem -t ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }}  << 'EOF'
-
-              # Export environment variables so they are available to Docker commands
-              export ECR_REGISTRY=${ECR_REGISTRY}
-              export IMAGE_TAG=${IMAGE_TAG}
+          # Ensure the SSH directory and known_hosts file are set up
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
+  
+          # Save and set permissions for the SSH private key
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
+          chmod 600 private_key.pem
+  
+          # Execute deployment commands on the EC2 instance
+          ssh -i private_key.pem -o StrictHostKeyChecking=no ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
+            export ECR_REGISTRY=${ECR_REGISTRY}
+            export IMAGE_TAG=${IMAGE_TAG}
               
-              docker pull $ECR_REGISTRY:$IMAGE_TAG # Pull the incremented version image from ECR
-              docker-compose up -d  # Start new containers in detached mode
-            EOF
+            # Debugging output to check variables on EC2 instance
+            echo "ECR Registry: $ECR_REGISTRY"
+            echo "Image Tag: $IMAGE_TAG"
+  
+            docker pull $ECR_REGISTRY:$IMAGE_TAG || exit 1
+            docker-compose up -d || exit 1  # Start containers in detached mode
+          EOF
+  
