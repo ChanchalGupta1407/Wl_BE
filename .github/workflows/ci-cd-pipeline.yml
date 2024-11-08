@@ -1,0 +1,97 @@
+name: CI/CD Pipeline
+# name cicd
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v2
+        with:
+          node-version: '18'
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Build Application
+        run: npm run build
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v2
+
+      - name: List Files in Root Directory
+        run: ls -la  # Debugging step to verify that Dockerfile exists in the root
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Get Current Version from package.json
+        id: get_version
+        run: |
+          # Extract current version from package.json
+          version=$(jq -r .version package.json)
+          echo "Current version: $version"
+          # Increment version (minor version in this example)
+          new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
+          echo "New version: $new_version"
+          # Update package.json with the new version
+          jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
+          echo "::set-output name=tag::v$new_version"
+
+      - name: Authenticate Docker to ECR
+        run: |
+          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
+
+      - name: Build Docker Image
+        run: |
+          # Build Docker image using the new version from package.json
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} -f Dockerfile .
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}
+
+      - name: Push Docker Image to ECR
+        run: |
+          # Push the image with both the new version and the latest tag
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
+
+      - name: Deploy to EC2
+        env:
+          ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}
+          IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
+     
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
+          chmod 600 private_key.pem
+     
+          # Execute deployment commands on the EC2 instance
+          ssh -i private_key.pem -o ServerAliveInterval=60 -o ServerAliveCountMax=3 ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
+            export ECR_REGISTRY=${ECR_REGISTRY}
+            export IMAGE_TAG=${IMAGE_TAG}
+     
+            # Log in to ECR on the EC2 instance to renew the authorization token
+            aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin $ECR_REGISTRY
+              
+            # Pull the updated Docker image
+            docker pull $ECR_REGISTRY:$IMAGE_TAG || exit 1
+            docker-compose down || exit 1
+            docker-compose up -d || exit 1  # Start containers in detached mode
+          EOF
+     
