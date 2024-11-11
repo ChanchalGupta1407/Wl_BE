@@ -110,14 +110,21 @@ exports.login = async (req, res) => {
         role: user.role,
         restaurant_id: user.restaurant_id,
       };
-      const token = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: "2h",
+      const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+        expiresIn: "1m",
         algorithm: "HS256",
       });
+      const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+        expiresIn: "7d",
+        algorithm: "HS256"
+      });
+      user.refreshToken = refreshToken;
+      await user.save();
       res.status(200).json({
         success: true,
         message: "login successfull",
-        token,
+        accessToken,
+        refreshToken,
         user: {
           id: user._id,
           name: user.name,
@@ -148,5 +155,39 @@ exports.login = async (req, res) => {
   }
 };
 
+//refresh-token function
+exports.refresh_token = async(req, res) => {
+  const { refreshToken } = req.body;
+  if(!refreshToken) return res.status(401).json({ msg: "No refresh token provided."})
+  try {
+    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+    const user = await User.findById(decoded.user_id);
+    if(!user || user.refreshToken !== refreshToken){
+      return res.status(403).json({ msg : "Invalid refresh token"});
+    }
+    const payload = {
+      user_id: user._id,
+      email: user.email,
+      role: user.role,
+      restaurant_id: user.restaurant_id,
+    };
+    const newAccessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: '15m',
+      algorithm: 'HS256'
+    });
+    res.status(200).json({
+      success: true,
+      message: "Recived New Access token",
+      accessToken: newAccessToken
+    })
+  } catch (error) {
+    console.error("Refresh Token Error:", error);
+    res.status(403).json({
+      success: false,
+      message: "Invalid Refresh Token",
+      error: error.message
+    })
+  }
 
+}
 
