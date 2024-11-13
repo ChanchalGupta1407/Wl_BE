@@ -10,7 +10,16 @@ exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
   try {
-    const {name,email,password,restaurant_name,address,contact_no,profile_img,role} = req.body;
+    const {
+      name,
+      email,
+      password,
+      restaurant_name,
+      address,
+      contact_no,
+      profile_img,
+      role,
+    } = req.body;
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
@@ -60,7 +69,11 @@ exports.register = async (req, res) => {
     await session.commitTransaction();
     session.endSession();
     const token = jwt.sign(
-      { userId: newUser._id, role: newUser.role, restaurant_id: newUser.restaurant_id },
+      {
+        userId: newUser._id,
+        role: newUser.role,
+        restaurant_id: newUser.restaurant_id,
+      },
       process.env.JWT_SECRET,
       {
         expiresIn: "2h",
@@ -111,12 +124,12 @@ exports.login = async (req, res) => {
         restaurant_id: user.restaurant_id,
       };
       const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: "1m",
+        expiresIn: "15m",
         algorithm: "HS256",
       });
       const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
         expiresIn: "7d",
-        algorithm: "HS256"
+        algorithm: "HS256",
       });
       user.refreshToken = refreshToken;
       await user.save();
@@ -150,20 +163,21 @@ exports.login = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Server error",
-      error: err.message
+      error: err.message,
     });
   }
 };
 
 //refresh-token function
-exports.refresh_token = async(req, res) => {
+exports.refresh_token = async (req, res) => {
   const { refreshToken } = req.body;
-  if(!refreshToken) return res.status(401).json({ msg: "No refresh token provided."})
+  if (!refreshToken)
+    return res.status(401).json({ msg: "No refresh token provided." });
   try {
     const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
     const user = await User.findById(decoded.user_id);
-    if(!user || user.refreshToken !== refreshToken){
-      return res.status(403).json({ msg : "Invalid refresh token"});
+    if (!user || user.refreshToken !== refreshToken) {
+      return res.status(403).json({ msg: "Invalid refresh token" });
     }
     const payload = {
       user_id: user._id,
@@ -172,22 +186,47 @@ exports.refresh_token = async(req, res) => {
       restaurant_id: user.restaurant_id,
     };
     const newAccessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-      expiresIn: '15m',
-      algorithm: 'HS256'
+      expiresIn: "15m",
+      algorithm: "HS256",
     });
     res.status(200).json({
       success: true,
       message: "Recived New Access token",
-      accessToken: newAccessToken
-    })
+      accessToken: newAccessToken,
+    });
   } catch (error) {
     console.error("Refresh Token Error:", error);
     res.status(403).json({
       success: false,
       message: "Invalid Refresh Token",
-      error: error.message
-    })
+      error: error.message,
+    });
   }
+};
 
-}
+// logout function
+exports.logout = async (req, res) => {
+  try {
+    const { user_id } = req.user;
+    const user = await User.findById(user_id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not authenticated",
+      });
+    }
+    user.refreshToken = null;
+    await user.save();
 
+    res.status(200).json({
+      success: true,
+      message: "logged out successfully",
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Server error",
+      error: error.message
+  })
+  }
+};
