@@ -2,6 +2,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Restaurant = require("../models/restaurant");
+const Table = require("../models/tables");
 const mongoose = require("mongoose");
 require("dotenv").config();
 
@@ -65,6 +66,16 @@ exports.register = async (req, res) => {
       const newRestaurant = await restaurant.save({ session });
       newUser.restaurant_id = newRestaurant._id;
       await newUser.save({ session });
+      const defaultTable = new Table({
+        table_no: "A1",
+        occupancy: 2,
+        available_seats: occupancy,
+        isAvailable: true,
+        restaurant: newRestaurant._id,
+      });
+      await defaultTable.save({session});
+      newRestaurant.tables.push(defaultTable._id);
+      await newRestaurant.save({ session });
     }
     await session.commitTransaction();
     session.endSession();
