@@ -2,6 +2,7 @@ require('dotenv').config();
 const cors = require("cors")
 const express = require('express');
 const connectDB = require('./src/database/db');
+const cookieParser = require('cookie-parser');
 const reservationRoutes = require("./src/routes/reservation");
 const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
@@ -18,6 +19,7 @@ const DashboardRoutes = require("./src/routes/adminDashboard.routes");
 
 
 const app = express();
+app.use(cookieParser());
 
 const whitelist = [
     'http://localhost:3000', 
