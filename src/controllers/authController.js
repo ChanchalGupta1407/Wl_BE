@@ -149,7 +149,7 @@ exports.login = async (req, res) => {
       };
       
       const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: "20s",
+        expiresIn: "15m",
         algorithm: "HS256",
       });
       const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
@@ -262,7 +262,7 @@ exports.logout = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "logged out successfully",
+      message: "User logged out",
     });
   } catch (error) {
     res.status(500).json({
