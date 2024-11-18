@@ -147,6 +147,10 @@ exports.login = async (req, res) => {
         role: user.role,
         restaurant_id: user.restaurant_id,
       };
+
+      if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
+        throw new Error('JWT_SECRET or REFRESH_TOKEN_SECRET is missing in environment variables');
+      }
       
       const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
         expiresIn: "15m",
