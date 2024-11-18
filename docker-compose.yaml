@@ -10,7 +10,7 @@ services:
       DB_URL: "mongodb+srv://yagyansh9999:BVfpsdYXMhU8upCp@cluster0.0ya1y.mongodb.net/restaurant-portal"
       PORT: "3000"
       JWT_SECRET: "bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4="
-      REFRESH_TOKEN_SECRET: qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY=
+      REFRESH_TOKEN_SECRET: "qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY="
     restart: always
     healthcheck:       
       test: ["CMD", "curl", "-f", "http://localhost:3000"]
