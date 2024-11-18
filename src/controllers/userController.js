@@ -107,3 +107,34 @@ try {
     error: err.message
     });
 }};
+
+
+// get users
+exports.getUsers = async (req, res) => {
+    try {
+        const users = await User.find()
+        .populate('restaurant_id', 'name address contact_no owner')
+        .exec();
+
+        const response = users.map(user => ({
+            id: user._id,
+            name: user.restaurant_id?.name || '',
+            location: user.restaurant_id?.address || '',
+            owner_name: user.name,
+            contact_no: user.contact_no || '',
+            submission_date: user.createdAt,
+        }))
+        res.status(200).json({
+            success: true,
+            message: "Successfull Request",
+            data: response
+        });
+    } catch (error) {
+        console.error('Error Fetching Users', error);
+        res.status(500).json({
+            status: false,
+            message: 'Server error',
+            error: error.message
+        });
+    }
+}

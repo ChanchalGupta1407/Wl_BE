@@ -40,6 +40,9 @@ const UserSchema = new mongoose.Schema({
   isNewUser: {
     type: Boolean,
     default: true
+  },
+  refreshToken: {
+    type: String
   }
 }, {timestamps: true});
 

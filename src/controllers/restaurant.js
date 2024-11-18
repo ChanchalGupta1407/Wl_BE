@@ -85,7 +85,7 @@ exports.getRestaurants = async function(req, res) {
 
 exports.getRestaurantById = async function (req, res){
     try {
-        const restaurant_id = req.user.restaurant_id;
+        const restaurant_id = req.user.restaurant_id || req.params.restaurant_id;
         const restaurant = await Restaurant.findById( restaurant_id )
         .populate("amenities")
         .populate("spacetypes")
