@@ -164,8 +164,8 @@ exports.login = async (req, res) => {
       user.refreshToken = refreshToken;
       await user.save();
       
-      res.cookie('accessToken',accessToken, {httpOnly: true, secret: true});
-      res.cookie('refreshToken',refreshToken, {httpOnly: true, secret: true});
+      res.cookie('accessToken',accessToken, {httpOnly: true, path: '/', sameSite: 'None', secure: true});
+      res.cookie('refreshToken',refreshToken, {httpOnly: true, path: '/', sameSite: 'None', secure: true});
       
       res.status(200).json({
         success: true,
@@ -229,7 +229,7 @@ exports.refresh_token = async (req, res) => {
       algorithm: "HS256",
     });
 
-    res.cookie('accessToken',accessToken, {httpOnly: true, secret: true});
+    res.cookie('accessToken',accessToken, {httpOnly: true, secure: true, path: '/'});
 
     res.status(200).json({
       success: true,
