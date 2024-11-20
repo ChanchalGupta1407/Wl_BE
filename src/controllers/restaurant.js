@@ -3,7 +3,9 @@ const User = require("../models/User");
 
 exports.addRestaurat = async function (req, res) {
     try {
+        const { role, user_id } = req.user;
         const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images, referred_by} = req.body;
+        
         const newRestaurant = new Restaurant({
             name,
             email,
@@ -21,7 +23,20 @@ exports.addRestaurat = async function (req, res) {
             images,
             referred_by
         })
+
+        if (role === "referral_partner") {
+            newRestaurant.referred_by = user_id;
+        } else if (role === "restaurant_manager") {
+            newRestaurant.owner = user_id;
+        } else {
+            return res.status(403).json({
+                success: false,
+                msg: "Unauthorized access. Role not supported.",
+            });
+        }
+
         await newRestaurant.save();
+        
         res.status(201).json({
             success: true,
             msg: "Restaurant added successfully",
@@ -42,7 +57,22 @@ exports.getRestaurants = async function(req, res) {
         const limit = parseInt(req.query.skip) || 10;
         const skip = (page - 1) * limit;
         const { fromDate, toDate, restaurant_name } = req.query;
+
+        const { role, user_id } = req.user;
+
         const query = {};
+
+        if (role === "referral_partner") {
+            query.referredBy = user_id;
+        } else if (role === "restaurant_manager") {
+            query.owner = user_id;
+        } else {
+            return res.status(403).json({
+                success: false,
+                msg: "Unauthorized access. Role not supported.",
+            });
+        }
+
         if (fromDate && toDate) {
             query.createdAt = {
                 $gte: new Date(fromDate),
@@ -53,11 +83,14 @@ exports.getRestaurants = async function(req, res) {
         } else if (toDate) {
             query.createdAt = { $lte: new Date(toDate) };
         }
+
         if (restaurant_name) {
             query.name = { $regex: restaurant_name, $options: "i" };  
         }
+
         const totalDocuments = await Restaurant.countDocuments(query);
         const totalPages = Math.ceil(totalDocuments / limit);
+
         const restaurants = await Restaurant.find(query)
         .populate("amenities")
         .populate("spacetypes")
@@ -65,10 +98,24 @@ exports.getRestaurants = async function(req, res) {
         .populate("reservations")
         .skip(skip)
         .limit(limit);
+
+        const formattedRestaurants = restaurants.map(restaurant => ({
+            restaurant_id: restaurant._id,
+            name: restaurant.name,
+            email: restaurant.email,
+            address: restaurant.address,
+            images: restaurant.images,
+            opening_time: restaurant.opening_time,
+            closing_time: restaurant.closing_time,
+            status: restaurant.status,
+            amenities: restaurant.amenities.map(amenity => amenity.name),
+            spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
+        }));
+
         res.status(200).json({
             success: true,
-            msg: "Restaurants fetched successfully",
-            data: restaurants,
+            msg: `Restaurants fetched successfully for ${role}`,
+            data: formattedRestaurants,
             totalDocuments,  
             totalPages,      
             currentPage: page, 
