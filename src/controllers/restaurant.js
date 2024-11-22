@@ -66,6 +66,8 @@ exports.getRestaurants = async function(req, res) {
             query.referredBy = user_id;
         } else if (role === "restaurant_manager") {
             query.owner = user_id;
+        }  else if (role === "admin") {
+            // No restrictions for admin; fetch all restaurants
         } else {
             return res.status(403).json({
                 success: false,

@@ -112,21 +112,36 @@ try {
 // get users
 exports.getUsers = async (req, res) => {
     try {
-        const users = await User.find()
+        const { page = 1, limit = 10 } = req.query;
+
+        const query = {
+            role: { $ne: 'admin' }
+        };
+
+        const skip = (page - 1) * limit;
+ 
+        const users = await User.find(query)
         .populate('restaurant_id', 'name address contact_no owner')
+        .skip(skip)
+        .limit(limit)
         .exec();
 
+        const totalUsers = await User.countDocuments(query);
         const response = users.map(user => ({
             id: user._id,
             name: user.restaurant_id?.name || '',
             location: user.restaurant_id?.address || '',
             owner_name: user.name,
             contact_no: user.contact_no || '',
+            role: user.role,
             submission_date: user.createdAt,
         }))
         res.status(200).json({
             success: true,
             message: "Successfull Request",
+            currentPage: page,
+            totalPages: Math.ceil(totalUsers / limit),
+            totalUsers,
             data: response
         });
     } catch (error) {
