@@ -91,6 +91,10 @@ const restaurantSchema = new mongoose.Schema({
     ref: "User",
     required: false,  
   },
+  submitted_at: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Audit'
+  }
 }, {timestamps:true});
 
 restaurantSchema.methods.updateRating = function (newRating) {

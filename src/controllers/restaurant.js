@@ -98,6 +98,7 @@ exports.getRestaurants = async function(req, res) {
         .populate("spacetypes")
         .populate("tables")
         .populate("reservations")
+        .populate("submitted_at", "createdAt")
         .skip(skip)
         .limit(limit);
 
@@ -105,6 +106,7 @@ exports.getRestaurants = async function(req, res) {
             restaurant_id: restaurant._id,
             name: restaurant.name,
             email: restaurant.email,
+            contact_no: restaurant.contact_no,
             address: restaurant.address,
             images: restaurant.images,
             opening_time: restaurant.opening_time,
@@ -112,6 +114,7 @@ exports.getRestaurants = async function(req, res) {
             status: restaurant.status,
             amenities: restaurant.amenities.map(amenity => amenity.name),
             spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
+            Submitted_at: restaurant.submitted_at?.createdAt || null,
         }));
 
         res.status(200).json({
