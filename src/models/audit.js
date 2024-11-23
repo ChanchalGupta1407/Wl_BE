@@ -88,7 +88,7 @@ const auditSchema = new mongoose.Schema({
       required: true
     },
   }]
-});
+}, {timestamps: true});
 
 const Audit = mongoose.model("Audit", auditSchema);
 module.exports = Audit;
