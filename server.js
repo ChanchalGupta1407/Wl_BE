@@ -16,6 +16,7 @@ const restaurantRoutes = require("./src/routes/restaurantRoutes");
 const customerRoutes = require("./src/routes/customerRourtes");
 const UserRoutes = require("./src/routes/userRoutes");
 const DashboardRoutes = require("./src/routes/dashboard.routes");
+const walletRoutes = require("./src/routes/wallet");
 
 
 const app = express();
@@ -61,7 +62,7 @@ app.use("/api", restaurantRoutes);
 app.use("/api", customerRoutes);
 app.use("/api", UserRoutes);
 app.use("/api", DashboardRoutes);
-
+app.use("/api", walletRoutes);
 
 app.get('/', function(req, res){
     res.send("Restaurant Portal Backend is Up-n-Running !!!");
