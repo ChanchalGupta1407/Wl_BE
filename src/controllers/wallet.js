@@ -12,7 +12,6 @@ exports.addWallet =  async (req, res) => {
         });
       }
   
-      // Create a new wallet
       const newWallet = new Wallet({
         userId,
         balance,
