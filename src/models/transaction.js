@@ -1,17 +1,12 @@
 const mongoose = require('mongoose');
 
 const transactionSchema = new mongoose.Schema({
-  transactionId: {
-    type: String,
-    required: true,
-    unique: true
-  },
-  referralPartnerId: {
+  referral_partner_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'ReferralPartner',
     required: true
   },
-  walletId: {
+  wallet_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Wallet',
     required: true
@@ -34,15 +29,11 @@ const transactionSchema = new mongoose.Schema({
     enum: ['Pending', 'Completed', 'Failed'],
     default:'pending'
   },
-  referenceId: {
+  reference_id: {
     type: String,
     required: false // Optional for cases where no payment gateway link is involved
-  },
-  createdAt: {
-    type: Date,
-    default: Date.now
   }
-});
+}, { timestamp: true });
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
 

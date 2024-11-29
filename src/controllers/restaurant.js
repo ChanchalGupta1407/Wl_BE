@@ -24,6 +24,13 @@ exports.addRestaurat = async function (req, res) {
             referred_by
         })
 
+        if (!name || !email || !address || !contact_no || !opening_time || !closing_time) {
+            return res.status(400).json({
+                success: false,
+                msg: "All required fields (name, email, address, contact_no, opening_time, closing_time) must be provided.",
+            });
+        }
+
         if (role === "referral_partner") {
             newRestaurant.referred_by = user_id;
         } else if (role === "restaurant_manager") {
@@ -37,6 +44,27 @@ exports.addRestaurat = async function (req, res) {
 
         await newRestaurant.save();
         
+        if (role === "referral_partner") {
+            return res.status(201).json({
+                success: true,
+                msg: "Entity registered successfully by referral partner",
+                data: {
+                    restaurant_id: newRestaurant._id,
+                    name: newRestaurant.name,
+                    email: newRestaurant.email,
+                    address: newRestaurant.address,
+                    opening_time: newRestaurant.opening_time,
+                    closing_time: newRestaurant.closing_time,
+                    status: newRestaurant.status,
+                    activity_status: "Deactive",
+                    audit_status: "rejected", 
+                    amenities: newRestaurant.amenities,
+                    spacetypes: newRestaurant.spacetypes,
+                    images: newRestaurant.images,
+                },
+            });
+        }
+                
         res.status(201).json({
             success: true,
             msg: "Restaurant added successfully",
@@ -102,20 +130,31 @@ exports.getRestaurants = async function(req, res) {
         .skip(skip)
         .limit(limit);
 
-        const formattedRestaurants = restaurants.map(restaurant => ({
-            restaurant_id: restaurant._id,
-            name: restaurant.name,
-            email: restaurant.email,
-            contact_no: restaurant.contact_no,
-            address: restaurant.address,
-            images: restaurant.images,
-            opening_time: restaurant.opening_time,
-            closing_time: restaurant.closing_time,
-            status: restaurant.status,
-            amenities: restaurant.amenities.map(amenity => amenity.name),
-            spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
-            Submitted_at: restaurant.submitted_at?.createdAt || null,
-        }));
+        const formattedRestaurants = restaurants.map(restaurant => {
+            const baseResponse = {
+                restaurant_id: restaurant._id,
+                name: restaurant.name,
+                email: restaurant.email,
+                contact_no: restaurant.contact_no,
+                address: restaurant.address,
+                images: restaurant.images,
+                opening_time: restaurant.opening_time,
+                closing_time: restaurant.closing_time,
+                status: restaurant.status,
+                amenities: restaurant.amenities.map(amenity => amenity.name),
+                spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
+                Submitted_at: restaurant.submitted_at?.createdAt || null,
+            }
+            if (role === "referral_partner") {
+                return {
+                    ...baseResponse,
+                    activity_status: "Deactive", // Example: you can dynamically determine this
+                    audit_status: "rejected", // Example: you can dynamically determine this
+                };
+            }
+
+            return baseResponse;
+        });
 
         res.status(200).json({
             success: true,

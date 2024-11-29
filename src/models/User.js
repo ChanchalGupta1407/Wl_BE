@@ -43,7 +43,15 @@ const UserSchema = new mongoose.Schema({
   },
   refreshToken: {
     type: String
-  }
+  },
+  wallet: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Wallet',
+  },
+  subscription: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Subscription'
+  },
 }, {timestamps: true});
 
 module.exports = mongoose.model('User', UserSchema);
