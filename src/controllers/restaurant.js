@@ -148,8 +148,8 @@ exports.getRestaurants = async function(req, res) {
             if (role === "referral_partner") {
                 return {
                     ...baseResponse,
-                    activity_status: "Deactive", // Example: you can dynamically determine this
-                    audit_status: "rejected", // Example: you can dynamically determine this
+                    activity_status: "Deactive", 
+                    audit_status: "rejected",
                 };
             }
 
