@@ -1,6 +1,6 @@
 const User = require("../models/User");
 const Restaurant = require("../models/restaurant");
-
+const bcrypt = require('bcryptjs')
 
 // get Logged In User  
 exports.getUserDetails = async (req, res) => {
@@ -84,17 +84,25 @@ try {
     if (!userId) {
         return res.status(400).json({ success: false, message: "User ID is missing" });
     }
+
     const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser } = req.body;
     const updateData = { name, email, contact_no, profile_img, role, referral_code, isNewUser };
-    if (password) updateData.password = password;
+
+    if (password) {
+        const saltRounds =  10;
+        updateData.password = await bcrypt.hash(password, saltRounds);
+    }
+
     const updatedUser = await User.findByIdAndUpdate(
     userId,
     { $set: updateData },
-    { new: true }
-    );
+    { new: true, select: -password }
+    ).lean();
+
     if (!updatedUser) {
         return res.status(404).json({ success: false, message: "User not found" });
     }
+
     res.status(200).json({
     success: true,
     message: "Userdetails updated successfully",

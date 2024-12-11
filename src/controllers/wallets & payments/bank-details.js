@@ -1,4 +1,4 @@
-const BankDetails = require('../models/bank-details'); // Path to your BankDetails schema
+const BankDetails = require('../../models/bank-details'); // Path to your BankDetails schema
 
 exports.addBankDetails =  async (req, res) => {
   try {
@@ -108,3 +108,59 @@ exports.updateBankDetails = async (req, res) => {
     }
 };
   
+exports.getBankDetails = async(req, res) => {
+  try {
+    const bankDetails_id = req.params;
+
+    const bankDetails = await BankDetails.findOne({ _id: bankDetails_id, isDeleted: true });
+
+    if(!bankDetails){
+      return res.status(404).json({
+        success: false,
+        message: "Bank Details are not found or has been deleted."
+      })
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Bank Details fetched successfully",
+      data: bankDetails
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Sever Error in fetching bank details",
+      error: error.message
+    })
+  }
+};
+
+exports.deleteBankDetails = async(req, res) => {
+  try {
+    const bankDetails_id = req.params;
+
+    const bankDetails = await BankDetails.findByIdAndUpdate(
+      bankDetails_id,
+      { $set: {isDeleted: true} },
+      { new: true }
+    );
+
+    if(!bankDetails){
+      return res.status(404).json({
+        message: "Can not find Bank details"
+      })
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Deleted bank details of a User",
+      data: []
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      msg: "Sever error in deleting bankdetails",
+      error: error.message,
+    });
+  }
+};

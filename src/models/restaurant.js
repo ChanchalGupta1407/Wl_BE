@@ -44,7 +44,7 @@ const restaurantSchema = new mongoose.Schema({
   },
   audit_status: {
     type: String,
-    enum: ['approved', 'rejected'],
+    enum: ['Pending','Approved', 'Rejected'],
     default: 'rejected'
   },
   amenities: [

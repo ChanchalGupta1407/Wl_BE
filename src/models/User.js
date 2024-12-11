@@ -43,6 +43,19 @@ const UserSchema = new mongoose.Schema({
   },
   refreshToken: {
     type: String
+  },
+  wallet: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Wallet',
+  },
+  subscription: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Subscription'
+  },
+  status: {
+    type: String,
+    enum: ["Block", "Unblock"],
+    default: "Unblock"
   }
 }, {timestamps: true});
 

@@ -9,9 +9,9 @@ router.put("/restaurants/amenities/select", auth, chooseAmenitiesForRestaurant);
 router.get("/restaurants/:restaurantId/amenities", getAmenitiesByRestaurantId);
 
 // admin routes
-router.post("/amenities", adminAuth, addAmenity);
-router.put("/amenities/:amenityId", adminAuth, updateAmenityById);
-router.delete("/amenities/:amenityId", adminAuth, deleteAmenityById);
+router.post("/amenities", addAmenity);
+router.put("/amenities/:amenityId", updateAmenityById);
+router.delete("/amenities/:amenityId", deleteAmenityById);
 
 
 module.exports = router;
