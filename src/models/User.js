@@ -52,6 +52,11 @@ const UserSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Subscription'
   },
+  status: {
+    type: String,
+    enum: ["Block", "Unblock"],
+    default: "Unblock"
+  }
 }, {timestamps: true});
 
 module.exports = mongoose.model('User', UserSchema);

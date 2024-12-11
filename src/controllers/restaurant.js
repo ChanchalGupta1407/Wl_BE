@@ -24,10 +24,10 @@ exports.addRestaurat = async function (req, res) {
             referred_by
         })
 
-        if (!name || !email || !opening_time || !closing_time) {
+        if (!name || !email ) {
             return res.status(400).json({
                 success: false,
-                msg: "All required fields (name, email, opening_time, closing_time) must be provided.",
+                msg: "All required fields (name, email) must be provided.",
             });
         }
 
