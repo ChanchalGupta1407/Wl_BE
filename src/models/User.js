@@ -37,6 +37,10 @@ const UserSchema = new mongoose.Schema({
   referral_code: {
     type: String
   },
+  referredBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User'
+  },
   isNewUser: {
     type: Boolean,
     default: true
