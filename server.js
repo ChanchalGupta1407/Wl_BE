@@ -22,11 +22,6 @@ const walletRoutes = require("./src/routes/wallet");
 const app = express();
 app.use(cookieParser());
 
-var instance = new Razorpay({
-    key_id: 'YOUR_KEY_ID',
-    key_secret: 'YOUR_KEY_SECRET',
-});
-
 const whitelist = [
     'http://localhost:3000', 
     'https://restaurant-be.workleisure.in/',

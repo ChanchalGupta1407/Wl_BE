@@ -142,6 +142,11 @@ exports.getUsers = async (req, res) => {
             owner_name: user.name,
             contact_no: user.contact_no || '',
             role: user.role,
+            referredBy: user.role === 'admin' ? user.referredBy?._id : null, // Include referredBy for admins
+            referredByDetails:
+                user.role === 'admin' && user.referredBy
+                    ? { name: user.referredBy.name, email: user.referredBy.email }
+                    : null, 
             submission_date: user.createdAt,
         }))
         res.status(200).json({
