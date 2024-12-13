@@ -4,8 +4,8 @@ const User = require("../models/User");
 exports.addRestaurat = async function (req, res) {
     try {
         const { role, user_id } = req.user;
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images, referred_by} = req.body;
-        
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images, referredBy} = req.body;
+
         const newRestaurant = new Restaurant({
             name,
             email,
@@ -21,7 +21,7 @@ exports.addRestaurat = async function (req, res) {
             reservations,
             customers,
             images,
-            referred_by
+            referredBy
         })
 
         if (!name || !email ) {
@@ -32,7 +32,7 @@ exports.addRestaurat = async function (req, res) {
         }
 
         if (role === "referral_partner") {
-            newRestaurant.referred_by = user_id;
+            newRestaurant.referredBy = user_id;
         } else if (role === "restaurant_manager") {
             newRestaurant.owner = user_id;
         } else {
@@ -56,11 +56,12 @@ exports.addRestaurat = async function (req, res) {
                     opening_time: newRestaurant.opening_time,
                     closing_time: newRestaurant.closing_time,
                     status: newRestaurant.status,
-                    activity_status: "Deactive",
-                    audit_status: "rejected", 
+                    activity_status: newRestaurant.activity_status || "Deactive",
+                    audit_status: newRestaurant.audit_status || "Pending", 
                     amenities: newRestaurant.amenities,
                     spacetypes: newRestaurant.spacetypes,
                     images: newRestaurant.images,
+                    referredBy: newRestaurant.referredBy,
                 },
             });
         }
@@ -144,12 +145,13 @@ exports.getRestaurants = async function(req, res) {
                 amenities: restaurant.amenities.map(amenity => amenity.name),
                 spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
                 Submitted_at: restaurant.submitted_at?.createdAt || null,
+                referredBy: restaurant.referredBy
             }
             if (role === "referral_partner") {
                 return {
                     ...baseResponse,
-                    activity_status: "Deactive", 
-                    audit_status: "rejected",
+                    activity_status: restaurant.activity_status, 
+                    audit_status: restaurant.audit_status
                 };
             }
 
