@@ -1,0 +1,63 @@
+const nodemailer = require("nodemailer");
+require("dotenv").config();
+
+exports.sendEmail = async (recieverEmail, resetLink) => {
+    const transporter = nodemailer.createTransport({
+        service: "gmail",
+        host: "smtp.gmail.com",
+        port: 587,
+        secure: false,
+        auth: {
+          user: process.env.EMAIL_USER, // sender gmail address
+          pass: process.env.EMAIL_PW, //app password from gmail account
+        },
+      });
+    
+      const mailOptions = {
+        from: {
+            name: "Workleisure Accounts Management",
+            address: process.env.EMAIL_USER
+        }, 
+        to: recieverEmail, 
+        subject: "Reset Account Password", 
+        text: `Hi,
+    
+    We received a request to reset your password for your WorkLeisure account. Click the link below to reset your password:
+    
+    ${resetLink}
+
+    This link will expire in 15 minutes.
+    
+    If you did not request a password reset, please ignore this email or contact support if you have questions.
+    
+    Thanks,
+    The WorkLeisure Team`, 
+        html: `
+        <div style="font-family: Arial, sans-serif; color: #333;">
+            <div style="text-align: center; padding: 10px 0;">
+                <img src="https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/latestLogo.png" alt="WorkLeisure Logo" style="max-width: 150px;">
+            </div>
+            <h2>Password Reset Request</h2>
+            <p>Hi,</p>
+            <p>We received a request to reset your password for your WorkLeisure account. Click the button below to reset your password:</p>
+            <a href="${resetLink}" style="display: inline-block; padding: 10px 20px; margin: 20px 0; background-color: #007bff; color: #ffffff; text-decoration: none; border-radius: 5px;">Reset Password</a>
+            <p>This link will expire in 15 minutes.</p>
+            <p>If you did not request a password reset, please ignore this email or contact support if you have questions.</p>
+            <p>Thanks,<br>The WorkLeisure Team</p>
+        </div>
+        `
+    };
+
+    const sendMail = async (transporter, mailOptions) => {
+        try {
+            await transporter.sendMail(mailOptions);
+            console.log("Email has been sent");
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    await sendMail(transporter, mailOptions);
+
+}
+

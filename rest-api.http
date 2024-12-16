@@ -27,3 +27,11 @@ Content-Type: application/json
         }
     ]
 }
+
+### forget password
+POST http://localhost:3000/api/forget_password
+Content-Type: application/json
+
+{
+    "email": "sukhbir947@gmail.com"
+}
