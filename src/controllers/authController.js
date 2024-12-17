@@ -184,7 +184,7 @@ exports.login = async (req, res) => {
           status: user.status,
           role: user.role,
           isNewUser: user.isNewUser,
-          restaurantId: user.restaurant_id,
+          restaurant_id: user.restaurant_id,
         },
       });
     } else {
