@@ -78,24 +78,10 @@ exports.register = async (req, res) => {
     }
     await session.commitTransaction();
     session.endSession();
-    
-    // const token = jwt.sign(
-    //   {
-    //     userId: newUser._id,
-    //     role: newUser.role,
-    //     restaurant_id: newUser.restaurant_id,
-    //   },
-    //   process.env.JWT_SECRET,
-    //   {
-    //     expiresIn: "2h",
-    //   }
-    // );
-    
+
     res.status(200).json({
       success: true,
       message: "User created successfully",
-      // token,
-      // user: newUser,
       body: {
         id: newUser._id,
         name: newUser.name,

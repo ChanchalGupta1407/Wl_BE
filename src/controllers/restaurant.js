@@ -214,7 +214,7 @@ exports.getRestaurantById = async function (req, res){
             msg: "Restaurant fetched",
             data: baseResponse,
         });
-        
+
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -227,7 +227,7 @@ exports.getRestaurantById = async function (req, res){
 exports.updateRestaurantById = async function(req, res) {
     try {
         const id = req.user.restaurant_id || req.params.restaurant_id;
-        console.log(id);
+        
         let updateData = { ...req.body };
         if (req.body.hasOwnProperty('isNewUser')) {
             const restaurant = await Restaurant.findById(id);
