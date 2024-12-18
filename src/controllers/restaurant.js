@@ -44,7 +44,7 @@ exports.addRestaurat = async function (req, res) {
 
         await newRestaurant.save();
         
-        if (role === "referral_partner") {
+        if (role === "referral_partner" && role === "restaurant_manager") {
             return res.status(201).json({
                 success: true,
                 msg: "Entity registered successfully by referral partner",
@@ -145,7 +145,8 @@ exports.getRestaurants = async function(req, res) {
                 amenities: restaurant.amenities.map(amenity => amenity.name),
                 spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
                 Submitted_at: restaurant.submitted_at?.createdAt || null,
-                referredBy: restaurant.referredBy
+                referredBy: restaurant.referredBy,
+                referredOn: restaurant.createdAt
             }
             if (role === "referral_partner") {
                 return {
@@ -185,11 +186,35 @@ exports.getRestaurantById = async function (req, res){
         .populate("tables")
         .populate("reservations")
         .populate("owner");
+
+        const baseResponse = {
+            restaurant_id: restaurant._id,
+            name: restaurant.name,
+            email: restaurant.email,
+            contact_no: restaurant.contact_no,
+            address: restaurant.address,
+            images: restaurant.images,
+            opening_time: restaurant.opening_time,
+            closing_time: restaurant.closing_time,
+            status: restaurant.status,
+            amenities: restaurant.amenities.map(amenity => amenity.name),
+            spacetypes: restaurant.spacetypes.map(spacetype => spacetype.name),
+            Submitted_at: restaurant.submitted_at?.createdAt || null,
+            referredBy: restaurant.referredBy,
+            referredOn: restaurant.createdAt,
+        };
+
+        if (req.user.role === "referral_partner") {
+            baseResponse.activity_status = restaurant.activity_status;
+            baseResponse.audit_status = restaurant.audit_status;
+        }
+
         res.status(200).json({
             success: true,
             msg: "Restaurant fetched",
-            data: restaurant
-        })
+            data: baseResponse,
+        });
+        
     } catch (error) {
         res.status(500).json({
             success: false,
@@ -201,7 +226,8 @@ exports.getRestaurantById = async function (req, res){
 
 exports.updateRestaurantById = async function(req, res) {
     try {
-        const id = req.user.restaurant_id;
+        const id = req.user.restaurant_id || req.params.restaurant_id;
+        console.log(id);
         let updateData = { ...req.body };
         if (req.body.hasOwnProperty('isNewUser')) {
             const restaurant = await Restaurant.findById(id);

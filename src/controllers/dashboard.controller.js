@@ -25,7 +25,7 @@ exports.getDashboardData = async (req, res) => {
 
       res.status(200).json({
         success: true,
-        message: "Fetched Dashboard data",
+        message: "Fetched Dashboard data for admin",
         body: {
           total_customers_visited: totalCustomersVisited,
           total_restaurants_onboarded: totalRestaurantsOnboarded,
