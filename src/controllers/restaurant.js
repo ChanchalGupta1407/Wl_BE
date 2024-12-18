@@ -44,32 +44,29 @@ exports.addRestaurat = async function (req, res) {
 
         await newRestaurant.save();
         
-        if (role === "referral_partner" && role === "restaurant_manager") {
-            return res.status(201).json({
-                success: true,
-                msg: "Entity registered successfully by referral partner",
-                data: {
-                    restaurant_id: newRestaurant._id,
-                    name: newRestaurant.name,
-                    email: newRestaurant.email,
-                    address: newRestaurant.address,
-                    opening_time: newRestaurant.opening_time,
-                    closing_time: newRestaurant.closing_time,
-                    status: newRestaurant.status,
-                    activity_status: newRestaurant.activity_status || "Deactive",
-                    audit_status: newRestaurant.audit_status || "Pending", 
-                    amenities: newRestaurant.amenities,
-                    spacetypes: newRestaurant.spacetypes,
-                    images: newRestaurant.images,
-                    referredBy: newRestaurant.referredBy,
-                },
-            });
-        }
+        const roleSpecificMessage =
+            role === "referral_partner"
+                ? "Entity registered successfully by referral partner."
+                : "Restaurant added successfully by restaurant manager.";
                 
         res.status(201).json({
             success: true,
-            msg: "Restaurant added successfully",
-            data: newRestaurant
+            msg: roleSpecificMessage,
+            data: {
+                restaurant_id: newRestaurant._id,
+                name: newRestaurant.name,
+                email: newRestaurant.email,
+                address: newRestaurant.address,
+                opening_time: newRestaurant.opening_time,
+                closing_time: newRestaurant.closing_time,
+                status: newRestaurant.status,
+                activity_status: newRestaurant.activity_status || "Deactive",
+                audit_status: newRestaurant.audit_status || "Pending",
+                amenities: newRestaurant.amenities,
+                spacetypes: newRestaurant.spacetypes,
+                images: newRestaurant.images,
+                referredBy: newRestaurant.referredBy,
+            },
         });
     } catch (error) {
         res.status(500).json({
