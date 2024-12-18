@@ -13,16 +13,7 @@ exports.register = async (req, res) => {
   session.startTransaction();
   
   try {
-    const {
-      name,
-      email,
-      password,
-      restaurant_name,
-      address,
-      contact_no,
-      profile_img,
-      role,
-    } = req.body;
+    const { name, email, password, restaurant_name, address, contact_no, profile_img, role } = req.body;
     
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
@@ -87,24 +78,23 @@ exports.register = async (req, res) => {
     }
     await session.commitTransaction();
     session.endSession();
-    
-    const token = jwt.sign(
-      {
-        userId: newUser._id,
-        role: newUser.role,
-        restaurant_id: newUser.restaurant_id,
-      },
-      process.env.JWT_SECRET,
-      {
-        expiresIn: "2h",
-      }
-    );
-    
+
     res.status(200).json({
       success: true,
       message: "User created successfully",
-      token,
-      user: newUser,
+      body: {
+        id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        contact_no: newUser.contact_no,
+        role: newUser.role,
+        restaurant_id: newUser.restaurant_id,
+        restaurant_name: restaurant_name,
+        address: address,
+        isNewUser: newUser.isNewUser,
+        createdAt: newUser.createdAt,
+        updatedAt: newUser.updatedAt
+      }
     });
   } catch (err) {
     if (session.inTransaction()) {

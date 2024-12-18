@@ -94,7 +94,7 @@ try {
     }
 
     const updatedUser = await User.findByIdAndUpdate(
-    userId,
+    userId,     
     { $set: updateData },
     { new: true, select: -password }
     ).lean();
