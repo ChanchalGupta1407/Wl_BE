@@ -80,7 +80,7 @@ exports.getUserDetails = async (req, res) => {
 // update Function
 exports.updateUserDetails = async (req, res) => {
 try {
-    const userId = req.user.user_id;
+    const userId = req.body.userId || req.user.user_id;
     if (!userId) {
         return res.status(400).json({ success: false, message: "User ID is missing" });
     }
