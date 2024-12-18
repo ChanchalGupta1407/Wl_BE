@@ -4,6 +4,7 @@ const User = require("../models/User");
 const Restaurant = require("../models/restaurant");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
+const { sendEmail } = require("../helper/emailSend");
 require("dotenv").config();
 
 // Register Functions
@@ -187,7 +188,7 @@ exports.login = async (req, res) => {
           status: user.status,
           role: user.role,
           isNewUser: user.isNewUser,
-          restaurantId: user.restaurant_id,
+          restaurant_id: user.restaurant_id,
         },
       });
     } else {
@@ -280,3 +281,73 @@ exports.logout = async (req, res) => {
   })
   }
 };
+
+// forget password
+exports.forgetPassword = async (req, res) => {
+  const { email } = req.body;
+
+  if (!email) {
+    return res.status(400).json({
+      success: false,
+      message: "Please provide an email",
+    });
+  }
+
+  try {
+    let user = await User.findOne({ email });
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found. Please provide a valid email address.",
+      });
+    }
+
+  const token = jwt.sign(
+    { id: user._id }, 
+    process.env.JWT_SECRET, 
+    { expiresIn: '15m' } 
+  );
+
+  const resetLink = `http://localhost:5173/resetPassword?token=${token}`;
+  await sendEmail(email, resetLink);
+
+  return res.status(200).json({
+    success: true,
+    message: "Password reset link sent to your email.",
+  });
+
+  } catch (error) {
+    console.error("Error in forgetPassword:", error);
+    return res.status(500).json({
+      success: false,
+      message: "An error occurred. Please try again later.",
+    });
+  }
+};
+
+exports.verifyResetToken = (req, res) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return res.status(400).json({
+      success: false,
+      message: "Token is required.",
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    return res.status(200).json({
+      success: true,
+      message: "Token is valid.",
+      userId: decoded.id, 
+    });
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired token.",
+    });
+  }
+};
+
