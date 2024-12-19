@@ -33,5 +33,15 @@ POST http://localhost:3000/api/forget_password
 Content-Type: application/json
 
 {
-    "email": "sukhbir947@gmail.com"
+    "email": "mitalisinghnaruka@gmail.com"
 }
+
+
+### verify token
+GET http://localhost:3000/api/verify_token
+Content-Type: application/json
+
+{
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY3NjE4ODgwMGE3MTRjZjA0MTE0ZmQ4MSIsImlhdCI6MTczNDUwNzc0OSwiZXhwIjoxNzM0NTA4NjQ5fQ.VAziNhbr7uv-Rx2NvS7SjbUgQA-dfDWJpHc8T8T1jRU"
+}
+
