@@ -7,5 +7,5 @@ router.post('/auth/login', login);
 router.get('/refresh_token', refresh_token);
 router.post('/logout', auth, logout);
 router.post('/forget_password', forgetPassword);
-router.get('/verify_token', verifyResetToken);
+router.post('/verify_token', verifyResetToken);
 module.exports = router;
