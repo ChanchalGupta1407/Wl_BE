@@ -289,7 +289,7 @@ exports.forgetPassword = async (req, res) => {
     }
 
   const token = jwt.sign(
-    { id: user._id }, 
+    { user_id: user._id }, 
     process.env.JWT_SECRET, 
     { expiresIn: '15m' } 
   );
