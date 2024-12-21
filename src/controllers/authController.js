@@ -304,7 +304,7 @@ exports.forgetPassword = async (req, res) => {
     { expiresIn: '15m' } 
   );
 
-  const resetLink = `http://localhost:5173/resetPassword?token=${token}`;
+  const resetLink = `https://workleisure.in/api/resetPassword?token=${token}`;
   await sendEmail(email, resetLink);
 
   return res.status(200).json({
