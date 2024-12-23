@@ -74,7 +74,7 @@ exports.paymentVerification = async(req, res) => {
     }
 }
 
-exprts.getKey = async (req, res) => {
+exports.getKey = async (req, res) => {
     try {
         res.status(200).json({
             success: true,
