@@ -328,7 +328,7 @@ exports.verifyResetToken = (req, res) => {
       success: true,
       message: "Token is valid.",
       userId: decoded.id, 
-    });
+    }); 
   } catch (error) {
     return res.status(401).json({
       success: false,
