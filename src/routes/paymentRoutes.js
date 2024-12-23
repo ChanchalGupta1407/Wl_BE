@@ -1,8 +1,8 @@
 const express = require('express');
-const { checkout } = require('../controllers/wallets_and_payments/paymentController.js');
+const { checkout, getKey } = require('../controllers/wallets_and_payments/payment.js');
 const paymentRouter = express.Router();
 
 paymentRouter.post('/checkout', checkout);
-paymentRouter.get('/getkey', getkey);
+paymentRouter.get('/getkey', getKey);
 
 module.exports = paymentRouter;

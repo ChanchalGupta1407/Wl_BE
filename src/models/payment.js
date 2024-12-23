@@ -6,7 +6,7 @@ const paymentSchema = new mongoose.Schema({
         required: true
     },
     razorpay_payment_id:{
-        Type: String,
+        type: String,
         required: true,
     },
     razorpay_signature: {
