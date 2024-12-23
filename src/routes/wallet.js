@@ -1,5 +1,5 @@
 const express = require("express");
-const { addWallet, getWalletDetails, updateWallet } = require("../../src/controllers/wallets & payments/wallet");
+const { addWallet, getWalletDetails, updateWallet } = require("../controllers/wallets_and_payments/wallet");
 const walletRouter = express.Router();
 
 walletRouter.post('/wallet', addWallet);
