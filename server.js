@@ -12,12 +12,12 @@ const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-const restaurantRoutes = require("./src/routes/restaurantRoutes");
-const customerRoutes = require("./src/routes/customerRourtes");
-const UserRoutes = require("./src/routes/userRoutes");
-const DashboardRoutes = require("./src/routes/dashboard.routes");
+const restaurantRoutes = require("./src/routes/restaurant");
+const customerRoutes = require("./src/routes/customer");
+const UserRoutes = require("./src/routes/user");
+const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
-const paymentRoutes = require("./src/routes/paymentRoutes");
+const paymentRoutes = require("./src/routes/payment");
 
 const app = express();
 app.use(cookieParser());
