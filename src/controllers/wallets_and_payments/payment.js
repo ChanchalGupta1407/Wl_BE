@@ -50,15 +50,19 @@ exports.paymentVerification = async(req, res) => {
     if(isAuthentic){
         // Db call
         try {
-            await Payment.create({
+            const payment = await Payment.create({
                 razorpay_order_id,
                 razorpay_payment_id,
                 razorpay_signature
             });
+            payment.save();
 
-            return res.redirect(
-                `${redirectUrl}/payment_success?reference=${razorpay_payment_id}`
-            );
+            return res.status(200).json({
+                success: true,
+                message: "Payment verified successfully",
+                payment_id: razorpay_payment_id,
+                redirectUrl: `${redirectUrl}/payment_success?reference=${razorpay_payment_id}`
+            });
         } catch (error) {
             return res.status(500).json({
                 success: false,
