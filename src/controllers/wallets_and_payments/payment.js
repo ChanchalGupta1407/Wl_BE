@@ -29,22 +29,19 @@ exports.checkout = async(req, res) => {
 exports.paymentVerification = async(req, res) => {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
-    const whitelist = [
-        'http://localhost:5173',
-        'https://frontend.workleisure.in/',
-        'https://workleisure.in',
-        'http://localhost:3000', 
-        'https://restaurant-be.workleisure.in/',    
-    ];
-
-    const referer = req.headers.referer || whitelist[0];
-    const redirectUrl = whitelist.find(url => referer.startsWith(url)) || whitelist[1];
+    const redirectUrl = 'https://workleisure.in/payment_success';
   
+    if (!process.env.RAZORPAY_TEST_KEY_SECRET) {
+        return res.status(500).json({
+            success: false,
+            message: 'Razorpay API secret not configured',
+        });
+    }
 
-    const body = razorpay_order_id + '|' + razorpay_payment_id;
+    const body = `${razorpay_order_id}|${razorpay_payment_id}`;
 
     const expectedSignature = crypto
-        .createHmac("sha256", process.env.RAZORPAY_API_SECRET)
+        .createHmac("sha256", process.env.RAZORPAY_TEST_KEY_SECRET)
         .update(body.toString())
         .digest('hex')
 
@@ -52,22 +49,25 @@ exports.paymentVerification = async(req, res) => {
 
     if(isAuthentic){
         // Db call
-        await Payment.create({
-            razorpay_order_id,
-            razorpay_payment_id,
-            razorpay_signature
-        })
-        
-        res.redirect(
-            `${redirectUrl}/paymentsuccess?reference=${razorpay_payment_id}`
-        );
+        try {
+            await Payment.create({
+                razorpay_order_id,
+                razorpay_payment_id,
+                razorpay_signature
+            });
 
-        res.status(201).json({
-            success: true,
-            message: 'Payment verified successfully',
-        })
+            return res.redirect(
+                `${redirectUrl}/payment_success?reference=${razorpay_payment_id}`
+            );
+        } catch (error) {
+            return res.status(500).json({
+                success: false,
+                message: 'Database error',
+                error: error.message
+            });
+        }
     } else {
-        res.status(403).json({
+        res.status(400).json({
             success: false,
             message: "Invalid signature"
         })

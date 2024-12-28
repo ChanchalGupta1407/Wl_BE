@@ -18,11 +18,10 @@ const subscriptionSchema = new mongoose.Schema({
         type: [String],
         required: true
     },
-    createdAt:{
-        type: Date,
-        default: Date.now,
-    }
-
+    isSubscribed:{
+        type: Boolean,
+        default: false
+    }    
 },{timestamps:true});
 
 const Subscription = mongoose.model('Subscription', subscriptionSchema);
