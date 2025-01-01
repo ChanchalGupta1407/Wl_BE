@@ -18,7 +18,7 @@ const subscriptionSchema = new mongoose.Schema({
         type: [String],
         required: true
     },
-    isSubscribed:{
+    isRecommended:{
         type: Boolean,
         default: false
     }    

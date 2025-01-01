@@ -26,14 +26,15 @@ exports.getSubscriptionsById = async(req, res) => {
 
 exports.addSubscription = async(req, res) => {
     try {
-        const { planName, price, duration, benefits, createdAt } = req.body;
+        const { planName, price, duration, benefits, createdAt, isRecommended } = req.body;
 
         const subscription = new Subscription({
             planName,
             price,
             duration,
             benefits,
-            createdAt
+            isRecommended
+            // createdAt
         })
 
         await subscription.save();
