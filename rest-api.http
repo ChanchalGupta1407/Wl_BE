@@ -45,6 +45,7 @@ Content-Type: application/json
     "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY3NjE4ODgwMGE3MTRjZjA0MTE0ZmQ4MSIsImlhdCI6MTczNDUwNzc0OSwiZXhwIjoxNzM0NTA4NjQ5fQ.VAziNhbr7uv-Rx2NvS7SjbUgQA-dfDWJpHc8T8T1jRU"
 }
 
+<<<<<<< HEAD
 ### add subscription to master data
 POST http://localhost:3000/api/subscription
 Content-Type: application/json
@@ -67,3 +68,7 @@ Content-Type: application/json
     "isRecommended": false
 }
 
+=======
+### get user details
+GET http://localhost:3000/api/user/details
+>>>>>>> origin/main

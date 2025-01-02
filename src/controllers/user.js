@@ -6,7 +6,15 @@ const bcrypt = require('bcryptjs')
 exports.getUserDetails = async (req, res) => {
     try {
         const { user_id, role, restaurant_id } = req.user;
-        const user = await User.findById(user_id).select('-password');
+
+        let userQuery = await User.findById(user_id).select('-password');
+
+        if (role === "referral_partner") {
+            userQuery = userQuery.populate('subscription');
+        }
+
+        const user = await userQuery;
+
         if (!user) {
             return res.status(404).json({ success: false, message: 'User not found.' });
         }
@@ -56,7 +64,8 @@ exports.getUserDetails = async (req, res) => {
                     name: user.name,
                     email: user.email,
                     role: user.role,
-                    contact_no: user.contact_no
+                    contact_no: user.contact_no,
+                    subscription: user.subscription,
                 }
             }
         }else {
