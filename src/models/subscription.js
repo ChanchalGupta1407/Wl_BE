@@ -1,16 +1,12 @@
 const mongoose = require('mongoose');
 
 const subscriptionSchema = new mongoose.Schema({
-    planName: {
+    planType: {
         type: String,
         required: true,
-        enum: ["Basic","Premium","VIP"],
+        unique: true
     },
     price: {
-        type: Number,
-        required: true
-    },
-    duration: {
         type: Number,
         required: true
     },
