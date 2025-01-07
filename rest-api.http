@@ -62,3 +62,16 @@ Content-Type: application/json
     "isRecommended": false
 }
 
+### choose Amenity for restaurant
+PUT http://localhost:3000/api/restaurant/66ed55a3178751e37ca50090
+Content-Type: application/json
+
+{
+        "amenities" : [
+            {
+            "amenity_id": "66ed55a3178751e37ca50090",
+            "status": "Approved"
+            }
+        ]
+    }
+
