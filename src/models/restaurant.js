@@ -49,15 +49,32 @@ const restaurantSchema = new mongoose.Schema({
   },
   amenities: [
     {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Amenity",
-    },
+      amenity_id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Amenity",
+        required: true
+      },
+      status: {
+        type: String,
+        enum: ['Pending','Approved', 'Rejected'],
+        default: 'Pending'
+      }
+    }
   ],
   spacetypes: [
     {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Spacetype",
-    },
+      space_id: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Spacetype",
+        required: true
+      },
+      status: {
+        type: String,
+        required: true,
+        enum: ['Pending','Approved', 'Rejected'],
+        default: 'Pending'
+      }
+    }
   ],
   tables: [
     {
