@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const auth = async (req, res, next) => {
   // const authHeader = req.headers["authorization"];
   // const token = req.cookies.accessToken || authHeader && authHeader.split(" ")[1] ;
-  const token = req.cookies.accessToken || (req.headers.authorization && req.headers.authorization.split(" ")[1]);
+  const token = req.headers.authorization && req.headers.authorization.split(" ")[1];
 
   if (!token) {
     return res.status(401).json({ msg: "No token, authorization denied" });
@@ -45,7 +45,5 @@ const auth = async (req, res, next) => {
     res.status(401).json({ msg: "Token is not valid", error: err.message });
   }
 };
-
-
 
 module.exports = auth;
