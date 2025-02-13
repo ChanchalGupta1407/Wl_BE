@@ -1,5 +1,5 @@
 require('dotenv').config();
-const cors = require("cors")
+const cors = require("cors");
 const express = require('express');
 const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
@@ -28,12 +28,12 @@ const whitelist = [
     'http://localhost:5173',
     'https://frontend.workleisure.in/',
     'https://workleisure.in'
-]
+];
 
 const corsOptions = {
     origin: (origin, callback) => {
-        if(!origin) return callback(null, true);
-        if(whitelist.includes(origin)){
+        if (!origin) return callback(null, true);
+        if (whitelist.includes(origin)) {
             callback(null, true);
         } else {
             callback(new Error('Not allowed by CORS'));
@@ -41,8 +41,7 @@ const corsOptions = {
     },
     credentials: true, // Allow credentials (cookies/auth headers)
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-}
+};
 
 app.use(cors(corsOptions));
 app.use(express.json());
@@ -67,7 +66,7 @@ app.use("/api", paymentRoutes);
 
 app.get('/', function(req, res){
     res.send("Restaurant Portal Backend is Up-n-Running !!!");
-})
+});
 
 app.listen(process.env.PORT, () => {
     console.log(`Server listening on ${process.env.PORT}`);

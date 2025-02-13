@@ -154,15 +154,12 @@ exports.login = async (req, res) => {
       
       user.refreshToken = refreshToken;
       await user.save();
-      
-      res.cookie('accessToken',accessToken, {httpOnly: true, path: '/', sameSite: 'None', secure: true});
-      res.cookie('refreshToken',refreshToken, {httpOnly: true, path: '/', sameSite: 'None', secure: true});
-      
+
       res.status(200).json({
         success: true,
-        message: "login successfull",
-        // accessToken,
-        // refreshToken,
+        message: "Login successful",
+        accessToken: accessToken,
+        refreshToken: refreshToken,
         user: {
           id: user._id,
           name: user.name,
@@ -195,10 +192,11 @@ exports.login = async (req, res) => {
 
 //refresh-token function
 exports.refresh_token = async (req, res) => {
-  const  refreshToken  = req.cookies.refreshToken || req.body;
+  const refreshToken = req.headers['refresh-token']
 
-  if (!refreshToken)
+  if (!refreshToken) {
     return res.status(401).json({ msg: "No refresh token provided." });
+  }
 
   try {
     const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
@@ -220,18 +218,18 @@ exports.refresh_token = async (req, res) => {
       algorithm: "HS256",
     });
 
-    res.cookie('accessToken',accessToken, {httpOnly: true, path: '/', sameSite: 'None', secure: true});
+    res.setHeader('Authorization', `Bearer ${accessToken}`);
 
     res.status(200).json({
       success: true,
-      message: "Recived New Access token",
+      message: "Received new access token",
       accessToken: accessToken,
     });
   } catch (error) {
     console.error("Refresh Token Error:", error);
     res.status(403).json({
       success: false,
-      message: "Invalid Refresh Token",
+      message: "Invalid refresh token",
       error: error.message,
     });
   }
@@ -250,11 +248,7 @@ exports.logout = async (req, res) => {
     }
     user.refreshToken = null;
     await user.save();
-    res.clearCookie('refreshToken', {
-      httpOnly: true,
-      secure: true
-    });
-
+    
     res.status(200).json({
       success: true,
       message: "User logged out",
