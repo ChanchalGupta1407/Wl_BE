@@ -1,4 +1,4 @@
-const Reservation = require('../models/reservation');
+const Booking = require('../models/booking');
 const Subscription = require('../models/subscription');
 const User = require('../models/User');
 const { subscribe } = require('../routes/audit');
@@ -48,10 +48,10 @@ exports.optForSubscription = async (req, res) => {
         const { user_id, role } = req.user; 
         const { id } = req.params; 
         
-        if (role !== "restaurant_manager" && role !== "referral_partner") {
+        if (role !== "entity_manager" && role !== "referral_partner") {
             return res.status(403).json({
                 success: false,
-                msg: "Only restaurant managers and referral partners can opt for subscriptions.",
+                msg: "Only entity managers and referral partners can opt for subscriptions.",
             });
         }
         

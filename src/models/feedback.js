@@ -5,9 +5,9 @@ const feedbackSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
     },
-    restaurantId: {
+    entityId: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'Restaurant'
+        ref: 'Entity'
     },
     feedbackText: {
         type: String,

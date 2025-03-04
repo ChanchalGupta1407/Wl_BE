@@ -1,5 +1,5 @@
 const Amenity = require("../models/Amenities");
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 
 // Restaurant
 
@@ -22,10 +22,10 @@ exports.getAllAmenities = async (req, res) => {
 };
 
 // Select amenities
-exports.chooseAmenitiesForRestaurant = async (req, res) => {
+exports.chooseAmenitiesForEntity = async (req, res) => {
   try {
     const { amenities } = req.body;
-    const restaurantId = req.user.restaurant_id;
+    const entityId = req.user.entity_id;
 
     if (!amenities || !Array.isArray(amenities)) {
       return res
@@ -33,23 +33,23 @@ exports.chooseAmenitiesForRestaurant = async (req, res) => {
         .json({ success: true, message: "Please provide list of Amenities" });
     }
 
-    const updatedRestaurant = await Restaurant.findByIdAndUpdate(
-      restaurantId,
+    const updatedEntity = await Entity.findByIdAndUpdate(
+      entityId,
       { amenities },
       { new: true }
     );
 
-    if (!updatedRestaurant) {
+    if (!updatedEntity) {
       return res.status(404).json({
         success: false,
-        message: "Restaurant not found or update failed.",
+        message: "Entity not found or update failed.",
       });
     }
 
     res.status(200).json({
       success: true,
-      message: "Amenities uupdated successfully",
-      data: updatedRestaurant,
+      message: "Amenities updated successfully",
+      data: updatedEntity,
     });
   } catch (err) {
     res.status(500).json({
@@ -61,24 +61,24 @@ exports.chooseAmenitiesForRestaurant = async (req, res) => {
 };
 
 // Get amenites for a Restaurant
-exports.getAmenitiesByRestaurantId = async (req, res) => {
+exports.getAmenitiesByEntityId = async (req, res) => {
   try {
-    const { restaurantId } = req.params;
+    const { entityId } = req.params;
 
-    const restaurant = await Restaurant.findById(restaurantId).populate(
+    const entity = await Entity.findById(restentityIdaurantId).populate(
       "amenities"
     );
 
-    if (!restaurant) {
+    if (!entity) {
       return res.status(404).json({
-        msg: "Restaurant was not found",
+        msg: "Entity was not found",
       });
     }
 
     res.status(200).json({
       success: true,
-      msg: "Fetched all the Amenities for this Restaurant.",
-      amenities: restaurant.amenities,
+      msg: "Fetched all the Amenities for this Entity.",
+      amenities: entity.amenities,
     });
   } catch (error) {
     res.status(500).json({

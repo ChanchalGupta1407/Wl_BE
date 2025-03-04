@@ -1,7 +1,7 @@
 const { string } = require("@tensorflow/tfjs");
 const mongoose = require("mongoose");
 
-const restaurantSchema = new mongoose.Schema({
+const entitySchema = new mongoose.Schema({
   name: {
     type: String,
     required: false,
@@ -82,10 +82,10 @@ const restaurantSchema = new mongoose.Schema({
       ref: "Table",
     },
   ],
-  reservations: [
+  bookings: [
     {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Reservation",
+      ref: "Booking",
     },
   ],
   customers: [
@@ -114,12 +114,12 @@ const restaurantSchema = new mongoose.Schema({
   }
 }, {timestamps:true});
 
-restaurantSchema.methods.updateRating = function (newRating) {
+entitySchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;
   this.feedbackCount += 1;
   this.averageRating = this.totalRating / this.feedbackCount;
   return this.save();
 };
 
-const Restaurant = mongoose.model("Restaurant", restaurantSchema);
-module.exports = Restaurant;
+const Entity = mongoose.model("Entity", entitySchema);
+module.exports = Entity;

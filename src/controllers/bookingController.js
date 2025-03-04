@@ -1,7 +1,7 @@
 const { Accepted } = require("../constants");
 const { createBookingNotification, notifyBookingStatusChange } = require("../helper/notification-helper");
 const Booking = require("../models/booking");
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 const User = require("../models/User");
 dotenv = require('dotenv');
 dotenv.config();
@@ -27,7 +27,7 @@ exports.addBooking = async function (req, res) {
 
         await newBooking.save();
 
-        const entityOwner = await Restaurant.findById(entity_id).select('owner').populate('owner');
+        const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
 
         await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
 
@@ -110,11 +110,9 @@ exports.getBookingByUser = async function (req, res) {
     try {
         const { userId } = req.params;
 
-        const userBookings = await Booking.findOne({ user_id: userId })
+        const userBookings = await Booking.find({ user_id: userId })
             .populate('user_id', 'name email contact_no')
             .populate('entity_id', 'name address');
-
-            console.log(userBookings);
 
         if (userBookings.length === 0) {
             return res.status(400).json({ msg: 'No booking Found.' });
@@ -124,13 +122,13 @@ exports.getBookingByUser = async function (req, res) {
             success: true,
             msg: "User's booking fetched",
             data: userBookings
-        })
+        });
     } catch (error) {
         res.status(500).json({
             success: false,
             message: "Server Error",
             error: error.message
-        })
+        });
     }
 };
 

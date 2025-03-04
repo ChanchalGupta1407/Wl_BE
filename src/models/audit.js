@@ -1,9 +1,9 @@
 const mongoose = require("mongoose");
 
 const auditSchema = new mongoose.Schema({
-  restaurant_id: {
+  entity_id: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Restaurant",
+    ref: "Entity",
     unique: true,
     required: true
   },

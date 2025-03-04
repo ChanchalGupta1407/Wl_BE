@@ -1,47 +1,47 @@
-const Reservation = require("../models/reservation");
-const Restaurant = require("../models/restaurant");
+const Booking = require("../models/booking");
+const Entity = require("../models/restaurant");
 
-exports.createReservation = async (req, res) => {
+exports.createBooking = async (req, res) => {
   try {
     const {
-      restaurant,
+      entity,
       customer,
       table,
-      reservation_date,
+      booking_date,
       visiting_date,
       seats_requested,
       duration,
       fromTime,
       toTime
     } = req.body;
-    if (!restaurant || !table || !customer) {
+    if (!entity || !table || !customer) {
       return res
         .status(404)
-        .json({ error: "Restaurant, table, or customer not found" });
+        .json({ error: "Entity, table, or customer not found" });
     }
-    const reservation = new Reservation({
-      restaurant,
+    const booking = new Booking({
+      entity,
       table,
       customer,
-      reservation_date,
+      booking_date,
       visiting_date,
       seats_requested,
       duration,
       fromTime,
       toTime
     });
-    const savedReservation = await reservation.save();
-    const reservedRestaurant = await Restaurant.findById(restaurant);
-    if(!reservedRestaurant){
-      return res.status(404).json({ error: 'Restaurant not found'});
+    const savedBooking = await booking.save();
+    const reservedEntity = await Entity.findById(entity);
+    if(!reservedEntity){
+      return res.status(404).json({ error: 'Entity not found'});
     }
-    reservedRestaurant.reservations.push(savedReservation._id);
-    await reservedRestaurant.save();
+    reservedEntity.bookings.push(savedBooking._id);
+    await reservedEntity.save();
     
     res.status(200).json({
       success: true,
-      msg: "fetched reservation",
-      data: reservation,
+      msg: "fetched booking",
+      data: booking,
     });
   } catch (err) {
     res.status(500).json({
@@ -52,14 +52,14 @@ exports.createReservation = async (req, res) => {
   }
 };
 
-exports.getReservations = async (req, res) => {
+exports.getBookings = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
-    const totalDocuments = await Reservation.countDocuments();
-    const reservations = await Reservation.find()
-      .populate("restaurant")
+    const totalDocuments = await Booking.countDocuments();
+    const bookings = await Booking.find()
+      .populate("entity")
       .populate("customer")
       .populate("table")
       .skip(skip)
@@ -67,12 +67,12 @@ exports.getReservations = async (req, res) => {
     const totalPages = Math.ceil(totalDocuments / limit);
     res.status(200).json({
       success: true,
-      msg: "fetched all reservations",
-      data: reservations,
+      msg: "fetched all bookings",
+      data: bookings,
       totalDocuments,
       totalPages,
       currentPage: page,
-      reservationsPerPage: limit,
+      bookingsPerPage: limit,
     });
   } catch (err) {
     res.status(500).json({
@@ -83,76 +83,76 @@ exports.getReservations = async (req, res) => {
   }
 };
 
-exports.getReservationById = async (req, res) => {
+exports.getBookingById = async (req, res) => {
   try {
-    const reservation = await Reservation.findById(req.params.id)
-      .populate("restaurant")
+    const booking = await Booking.findById(req.params.id)
+      .populate("entity")
       .populate("customer")
       .populate("table");
-    if (!reservation)
-      return res.status(404).json({ error: "Reservation not found" });
+    if (!booking)
+      return res.status(404).json({ error: "Booking not found" });
 
-    res.status(200).json(reservation);
+    res.status(200).json(booking);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
 
-exports.updateReservation = async (req, res) => {
+exports.updateBooking = async (req, res) => {
   try {
     const { id } = req.params;
     const { status, seats_requested, duration } = req.body;
-    const updatedReservation = await Reservation.findByIdAndUpdate(
+    const updatedBooking = await Booking.findByIdAndUpdate(
       id,
       { status, seats_requested, duration },
       { new: true }
     );
-    if (!updatedReservation) {
+    if (!updatedBooking) {
       return res
         .status(404)
-        .json({ status: 404, message: "Reservation not found" });
+        .json({ status: 404, message: "Booking not found" });
     }
-    if (status) updatedReservation.status = status;
-    if (seats_requested) updatedReservation.seats_requested = seats_requested;
-    if (duration) updatedReservation.duration = duration;
-    await updatedReservation.save();
+    if (status) updatedBooking.status = status;
+    if (seats_requested) updatedBooking.seats_requested = seats_requested;
+    if (duration) updatedBooking.duration = duration;
+    await updatedBooking.save();
     res.status(200).json({
       status: 200,
-      message: "Reservation successfully updated",
-      body: updatedReservation,
+      message: "Booking successfully updated",
+      body: updatedBooking,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };
 
-exports.deleteReservations = async (req, res) => {
+exports.deleteBookings = async (req, res) => {
   try {
-    const { reservationId } = req.params;
-    const deletedReservation = await Reservation.findByIdAndDelete(
-      reservationId
+    const { bookingId } = req.params;
+    const deletedBooking = await Booking.findByIdAndDelete(
+      bookingId
     );
-    if (!deletedReservation) {
-      return res.status(404).json({ message: "Reservation not found" });
+    if (!deletedBooking) {
+      return res.status(404).json({ message: "Booking not found" });
     }
     res.status(200).json({
-      message: "Reservation deleted successfully",
-      reservation: deletedReservation,
+      message: "Booking deleted successfully",
+      booking: deletedBooking,
     });
   } catch (error) {
-    console.error("Error deleting reservation:", error);
+    console.error("Error deleting booking:", error);
     res.status(500).json({ message: "Server error", error });
   }
 };
 
-exports.filterByDateForRestaurant = async (req, res) => {
+exports.filterByDateForEntity = async (req, res) => {
   try {
-    const restaurantId = req.user.restaurant_id;
+    const entityId = req.user.entity_id;
     const { fromDate, toDate, visiting_date, fromTime, toTime, status, page = 1, limit = 10 } = req.query;
     const pageNum = parseInt(page, 10);
     const limitNum = parseInt(limit, 10);
     const skip = (pageNum - 1) * limitNum;
-    const filter = { restaurant: restaurantId };
+    const filter = { entity: entityId };
     if (fromDate && toDate) {     // Filter by date range and status
       const from = new Date(fromDate);
       from.setUTCHours(0, 0, 0, 0); 
@@ -176,20 +176,20 @@ exports.filterByDateForRestaurant = async (req, res) => {
         ];
       }
     }
-    const totalReservations = await Reservation.countDocuments(filter);
-    const reservations = await Reservation.find(filter)
-      .populate("restaurant")
+    const totalBookings = await Booking.countDocuments(filter);
+    const bookings = await Booking.find(filter)
+      .populate("entity")
       .populate("table")
       .populate("customer")
       .limit(limitNum)
       .skip(skip);
-    const totalPages = Math.ceil(totalReservations / limitNum);
+    const totalPages = Math.ceil(totalBookings / limitNum);
     res.status(200).json({
       success: true,
-      msg: "Filtered reservations fetched successfully",
-      data: reservations,
+      msg: "Filtered bookings fetched successfully",
+      data: bookings,
       pagination: {
-        totalReservations,
+        totalBookings,
         totalPages,
         currentPage: pageNum,
         limit: limitNum,

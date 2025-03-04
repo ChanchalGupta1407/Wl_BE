@@ -165,9 +165,9 @@ async function verifyGst(gstNumberFromFrontend, gstCertificate) {
 
 // Main audit processing logic
 const processAudit = async function (requestData) {
-  const { restaurant_id, gst_details, amenity_details, space_details } = requestData;
+  const { entity_id, gst_details, amenity_details, space_details } = requestData;
   const auditResponse = {
-    restaurant_id,
+    entity_id,
     gst_verification: await verifyGst(
       gst_details.gst_number,
       gst_details.gst_certificate

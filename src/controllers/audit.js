@@ -1,6 +1,6 @@
 const { processAudit } = require("../helper/auditHelper");
 const Audit = require("../models/audit");
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 
 exports.createAudit = async function (req, res) {
   try {
@@ -19,11 +19,11 @@ exports.createAudit = async function (req, res) {
   }
 };
 
-exports.getAuditReportByRestaurantId = async function (req, res) {
+exports.getAuditReportByEntityId = async function (req, res) {
   try {
     // const restaurantId = req.user.id;
-    const restaurantId = req.params.id;
-    const query = { restaurant_id: restaurantId };
+    const entityId = req.params.id;
+    const query = { entity_id: entityId };
     const audits = await Audit.find(query);
     res.status(200).json({
       success: true,
@@ -40,7 +40,7 @@ exports.getAuditReportByRestaurantId = async function (req, res) {
 
 exports.getAllAudits = async function (req, res) {
   try {
-    const { from, to, restaurant_name, page = 1, limit = 10 } = req.query;
+    const { from, to, entity_name, page = 1, limit = 10 } = req.query;
     const query = {};
     if (from && to) {
       query.createdAt = {
@@ -52,8 +52,8 @@ exports.getAllAudits = async function (req, res) {
     } else if (to) {
       query.createdAt = { $lte: new Date(to) };
     }
-    if (restaurant_name) {
-      query.restaurantName = { $regex: restaurant_name, $options: "i" }; 
+    if (entity_name) {
+      query.entityName = { $regex: entity_name, $options: "i" }; 
     }
     const skip = (page - 1) * limit;
     const audits = await Audit.find(query)

@@ -1,6 +1,6 @@
 const User = require("../models/User");
-const Reservation = require("../models/reservation");
-const Restaurant = require("../models/restaurant");
+const Booking = require("../models/booking");
+const Entity = require("../models/restaurant");
 const Customer = require("../models/customer");
 
 exports.getDashboardData = async (req, res) => {
@@ -11,14 +11,14 @@ exports.getDashboardData = async (req, res) => {
 
     if (user.role == "admin") {
       const totalCustomersVisited = await Customer.countDocuments();
-      const totalRestaurantsOnboarded = await Restaurant.countDocuments();
-      const activeRestaurants = await Restaurant.countDocuments({
+      const totalEntityOnboarded = await Entity.countDocuments();
+      const activeEntity = await Entity.countDocuments({
         activity_status: "Active",
       });
-      const deactiveRestaurants = await Restaurant.countDocuments({
+      const deactiveEntity = await Entity.countDocuments({
         activity_status: "Deactive",
       });
-      const totalReservations = await Reservation.countDocuments();
+      const totalBookings = await Booking.countDocuments();
       const totalVisitorsToday = await Customer.countDocuments({
         visiting_date: { $gte: new Date().setHours(0, 0, 0, 0) },
       }); 
@@ -28,23 +28,23 @@ exports.getDashboardData = async (req, res) => {
         message: "Fetched Dashboard data for admin",
         body: {
           total_customers_visited: totalCustomersVisited,
-          total_restaurants_onboarded: totalRestaurantsOnboarded,
-          active_restaurants: activeRestaurants,
-          deactive_restaurants: deactiveRestaurants,
+          total_entity_onboarded: totalEntityOnboarded,
+          active_entity: activeEntity,
+          deactive_entity: deactiveEntity,
           total_visitors_today: totalVisitorsToday,
-          total_reservations: totalReservations,
+          total_bookings: totalBookings,
         },
       });
 
     } else if (user.role == "referral_partner") {
-      const totalRestaurants = await Restaurant.countDocuments({
+      const totalEntity = await Entity.countDocuments({
         referredBy: user_id
       });
-      const totalApprovedRestaurants = await Restaurant.countDocuments({
+      const totalApprovedEntity = await Entity.countDocuments({
         referredBy: user_id,
         audit_status: 'approved'
       });
-      const totalrejectedRestaurants = await Restaurant.countDocuments({
+      const totalrejectedEntity = await Entity.countDocuments({
         referredBy: user_id,
         audit_status: 'rejected'
       });
@@ -53,30 +53,30 @@ exports.getDashboardData = async (req, res) => {
         success: true,
         msg: "Fetched Dashboard Data for Referral Partner",
         body: {
-          total_resturants: totalRestaurants,
-          total_approved_restaurants: totalApprovedRestaurants,
-          total_rejected_restaurants: totalrejectedRestaurants,
+          total_resturants: totalEntity,
+          total_approved_entity: totalApprovedEntity,
+          total_rejected_entity: totalrejectedEntity,
         },
       });
 
-    } else if (user.role == "restaurant_manager") {
-      const totalReservations = await Reservation.countDocuments({ restaurant: restautant_id });
-      const approvedReservations = await Reservation.countDocuments({
-        restaurant: restautant_id,
+    } else if (user.role == "entity_manager") {
+      const totalBookings = await Booking.countDocuments({ entity: restautant_id });
+      const approvedBookings = await Booking.countDocuments({
+        entity: restautant_id,
         reservaton_status: 'ACCEPTED'
       });
-      const rejectedReservations = await Reservation.countDocuments({
-        restaurant: restautant_id,
+      const rejectedBookings = await Booking.countDocuments({
+        entity: restautant_id,
         reservaton_status: 'REJECTED'
       });
 
       res.status(200).json({
         success: true,
-        msg: "Fetched Dashboard Data for Restaurant Manager",
+        msg: "Fetched Dashboard Data for Entity Manager",
         body: {
-          total_reservations: totalReservations,
-          total_approved_reservations: approvedReservations,
-          total_rejected_reseravtions: rejectedReservations,
+          total_bookings: totalBookings,
+          total_approved_bookings: approvedBookings,
+          total_rejected_reseravtions: rejectedBookings,
         },
       });
     }

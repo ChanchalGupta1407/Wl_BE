@@ -13,13 +13,13 @@ const auth = async (req, res, next) => {
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    const restaurantId = mongoose.Types.ObjectId.isValid(decoded.restaurant_id)
-      ? new mongoose.Types.ObjectId(decoded.restaurant_id)
+    const entityId = mongoose.Types.ObjectId.isValid(decoded.entity_id)
+      ? new mongoose.Types.ObjectId(decoded.entity_id)
       : null;
 
     const user = await User.findById(decoded.user_id)
       .select("-password")
-      .populate("restaurant_id", "_id name");
+      .populate("entity_id", "_id name");
 
     if (!user) {
       return res.status(401).json({ msg: "Token is not valid" });
@@ -30,9 +30,9 @@ const auth = async (req, res, next) => {
       name: user.name,
       email: user.email,
       role: user.role,
-      restaurant_id: restaurantId,
+      entity_id: entityId,
     };
-    req.restaurantId = restaurantId;
+    req.entityId = entityId;
 
     next();
   } catch (err) {
