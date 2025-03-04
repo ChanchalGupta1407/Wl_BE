@@ -1,18 +1,26 @@
 const mongoose = require('mongoose');
 
 const notificationSchema = new mongoose.Schema({
-    reservationId: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: 'Reservation',
-    },
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
     },
-    status: {
+    reservationId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Booking',
+    },
+    customerId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+    },
+    type: {
         type: String,
-        enum: ["PENDING", "ACCEPTED", "REJECTED"],
-        default: "PENDING",
+        enum: ['RESERVATION', 'PROFILE', 'GENERAL'],  
+        required: true
+    },
+    read: {
+        type: Boolean,
+        default: false,
     },
     message: {
         type: String,

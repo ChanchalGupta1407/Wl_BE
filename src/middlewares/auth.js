@@ -4,8 +4,6 @@ const mongoose = require('mongoose');
 
 
 const auth = async (req, res, next) => {
-  // const authHeader = req.headers["authorization"];
-  // const token = req.cookies.accessToken || authHeader && authHeader.split(" ")[1] ;
   const token = req.headers.authorization && req.headers.authorization.split(" ")[1];
 
   if (!token) {
@@ -39,9 +37,6 @@ const auth = async (req, res, next) => {
     next();
   } catch (err) {
     console.error("Auth Middleware Error:", err);
-    // if (err.name === "TokenExpiredError") {
-    //   return res.status(403).json({ msg: "Token expired, please refresh" });
-    // }
     res.status(401).json({ msg: "Token is not valid", error: err.message });
   }
 };

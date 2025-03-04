@@ -18,6 +18,7 @@ const UserRoutes = require("./src/routes/user");
 const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
+const bookingRoutes = require("./src/routes/bookingRoutes");
 
 const app = express();
 app.use(cookieParser());
@@ -52,7 +53,7 @@ app.use("/api", reservationRoutes);
 app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
-app.use("/api", notificationRoutes);
+// app.use("/api", notificationRoutes);
 app.use("/api", tableRoutes);
 app.use("/api", authRoutes);
 app.use("/api", amenityRoutes);
@@ -63,6 +64,7 @@ app.use("/api", UserRoutes);
 app.use("/api", DashboardRoutes);
 app.use("/api", walletRoutes);
 app.use("/api", paymentRoutes);
+app.use("/api/bookings", bookingRoutes);
 
 app.get('/', function(req, res){
     res.send("Restaurant Portal Backend is Up-n-Running !!!");
