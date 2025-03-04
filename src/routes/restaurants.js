@@ -16,8 +16,8 @@ const {
     getSpaceById,
     editSpace,
     deleteSpace,
-    updateRestaurantTiming
-} = require('../controllers/restaurantController');
+    updateEntityTiming
+} = require('../controllers/entityController');
 const auth = require('../middlewares/auth');
 
 //routes for menu management
@@ -44,7 +44,7 @@ router.put('/editSpace/:id', auth, editSpace);
 router.delete('/deleteSpace/:id', auth,  deleteSpace);
 
 
-//route for update restaurant timings 
-router.put('/update-timing',auth,  updateRestaurantTiming);
+//route for update entity timings 
+router.put('/update-timing',auth,  updateEntityTiming);
 
 module.exports = router;

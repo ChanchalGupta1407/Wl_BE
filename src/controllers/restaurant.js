@@ -1,12 +1,12 @@
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 const User = require("../models/User");
 
-exports.addRestaurat = async function (req, res) {
+exports.addEntity = async function (req, res) {
     try {
         const { role, user_id } = req.user;
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, reservations, customers, images, referredBy} = req.body;
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, bookings, customers, images, referredBy} = req.body;
 
-        const newRestaurant = new Restaurant({
+        const newEntity = new Entity({
             name,
             email,
             address,
@@ -18,7 +18,7 @@ exports.addRestaurat = async function (req, res) {
             amenities,
             spacetypes,
             tables,
-            reservations,
+            bookings,
             customers,
             images,
             referredBy
@@ -32,9 +32,9 @@ exports.addRestaurat = async function (req, res) {
         }
 
         if (role === "referral_partner") {
-            newRestaurant.referredBy = user_id;
-        } else if (role === "restaurant_manager") {
-            newRestaurant.owner = user_id;
+            newEntity.referredBy = user_id;
+        } else if (role === "entity_manager") {
+            newEntity.owner = user_id;
         } else {
             return res.status(403).json({
                 success: false,
@@ -42,30 +42,30 @@ exports.addRestaurat = async function (req, res) {
             });
         }
 
-        await newRestaurant.save();
+        await newEntity.save();
         
         const roleSpecificMessage =
             role === "referral_partner"
                 ? "Entity registered successfully by referral partner."
-                : "Restaurant added successfully by restaurant manager.";
+                : "Entity added successfully by entity manager.";
                 
         res.status(201).json({
             success: true,
             msg: roleSpecificMessage,
             data: {
-                restaurant_id: newRestaurant._id,
-                name: newRestaurant.name,
-                email: newRestaurant.email,
-                address: newRestaurant.address,
-                opening_time: newRestaurant.opening_time,
-                closing_time: newRestaurant.closing_time,
-                status: newRestaurant.status,
-                activity_status: newRestaurant.activity_status || "Deactive",
-                audit_status: newRestaurant.audit_status || "Pending",
-                amenities: newRestaurant.amenities,
-                spacetypes: newRestaurant.spacetypes,
-                images: newRestaurant.images,
-                referredBy: newRestaurant.referredBy,
+                entity_id: newEntity._id,
+                name: newEntity.name,
+                email: newEntity.email,
+                address: newEntity.address,
+                opening_time: newEntity.opening_time,
+                closing_time: newEntity.closing_time,
+                status: newEntity.status,
+                activity_status: newEntity.activity_status || "Deactive",
+                audit_status: newEntity.audit_status || "Pending",
+                amenities: newEntity.amenities,
+                spacetypes: newEntity.spacetypes,
+                images: newEntity.images,
+                referredBy: newEntity.referredBy,
             },
         });
     } catch (error) {
@@ -77,12 +77,12 @@ exports.addRestaurat = async function (req, res) {
     }
 }
 
-exports.getRestaurants = async function(req, res) {
+exports.getEntity = async function(req, res) {
     try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.skip) || 10;
         const skip = (page - 1) * limit;
-        const { fromDate, toDate, restaurant_name } = req.query;
+        const { fromDate, toDate, entity_name } = req.query;
 
         const { role, user_id } = req.user;
 
@@ -90,10 +90,10 @@ exports.getRestaurants = async function(req, res) {
 
         if (role === "referral_partner") {
             query.referredBy = user_id;
-        } else if (role === "restaurant_manager") {
+        } else if (role === "entity_manager") {
             query.owner = user_id;
         }  else if (role === "admin") {
-            // No restrictions for admin; fetch all restaurants
+            // No restrictions for admin; fetch all entity
         } else {
             return res.status(403).json({
                 success: false,
@@ -112,44 +112,44 @@ exports.getRestaurants = async function(req, res) {
             query.createdAt = { $lte: new Date(toDate) };
         }
 
-        if (restaurant_name) {
-            query.name = { $regex: restaurant_name, $options: "i" };  
+        if (entity_name) {
+            query.name = { $regex: entity_name, $options: "i" };  
         }
 
-        const totalDocuments = await Restaurant.countDocuments(query);
+        const totalDocuments = await Entity.countDocuments(query);
         const totalPages = Math.ceil(totalDocuments / limit);
 
-        const restaurants = await Restaurant.find(query)
+        const entity = await Entity.find(query)
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
-        .populate("reservations")
+        .populate("bookings")
         .populate("submitted_at", "createdAt")
         .skip(skip)
         .limit(limit);
 
-        const formattedRestaurants = restaurants.map(restaurant => {
+        const formattedEntity = entity.map(entity => {
             const baseResponse = {
-                restaurant_id: restaurant._id,
-                name: restaurant.name,
-                email: restaurant.email,
-                contact_no: restaurant.contact_no,
-                address: restaurant.address,
-                images: restaurant.images,
-                opening_time: restaurant.opening_time,
-                closing_time: restaurant.closing_time,
-                status: restaurant.status,
-                amenities: restaurant.amenities.map(amenity => amenity._id),
-                spacetypes: restaurant.spacetypes.map(spacetype => spacetype._id),
-                Submitted_at: restaurant.submitted_at?.createdAt || null,
-                referredBy: restaurant.referredBy,
-                referredOn: restaurant.createdAt
+                entity_id: entity._id,
+                name: entity.name,
+                email: entity.email,
+                contact_no: entity.contact_no,
+                address: entity.address,
+                images: entity.images,
+                opening_time: entity.opening_time,
+                closing_time: entity.closing_time,
+                status: entity.status,
+                amenities: entity.amenities.map(amenity => amenity._id),
+                spacetypes: entity.spacetypes.map(spacetype => spacetype._id),
+                Submitted_at: entity.submitted_at?.createdAt || null,
+                referredBy: entity.referredBy,
+                referredOn: entity.createdAt
             }
             if (role === "referral_partner") {
                 return {
                     ...baseResponse,
-                    activity_status: restaurant.activity_status, 
-                    audit_status: restaurant.audit_status
+                    activity_status: entity.activity_status, 
+                    audit_status: entity.audit_status
                 };
             }
 
@@ -158,12 +158,12 @@ exports.getRestaurants = async function(req, res) {
 
         res.status(200).json({
             success: true,
-            msg: `Restaurants fetched successfully for ${role}`,
-            data: formattedRestaurants,
+            msg: `Entity fetched successfully for ${role}`,
+            data: formattedEntity,
             totalDocuments,  
             totalPages,      
             currentPage: page, 
-            reservationsPerPage: limit  
+            bookingsPerPage: limit  
         })
     } catch (error) {
         res.status(500).json({
@@ -174,41 +174,41 @@ exports.getRestaurants = async function(req, res) {
     }
 }
 
-exports.getRestaurantById = async function (req, res){
+exports.getEntityById = async function (req, res){
     try {
-        const restaurant_id = req.user.restaurant_id || req.params.restaurant_id;
-        const restaurant = await Restaurant.findById( restaurant_id )
+        const entity_id = req.user.entity_id || req.params.entity_id;
+        const entity = await Entity.findById( entity_id )
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables")
-        .populate("reservations")
+        .populate("bookings")
         .populate("owner");
 
         const baseResponse = {
-            restaurant_id: restaurant._id,
-            name: restaurant.name,
-            email: restaurant.email,
-            contact_no: restaurant.contact_no,
-            address: restaurant.address,
-            images: restaurant.images,
-            opening_time: restaurant.opening_time,
-            closing_time: restaurant.closing_time,
-            status: restaurant.status,
-            amenities: restaurant.amenities,
-            spacetypes: restaurant.spacetypes,
-            Submitted_at: restaurant.submitted_at?.createdAt || null,
-            referredBy: restaurant.referredBy,
-            referredOn: restaurant.createdAt,
+            entity_id: entity._id,
+            name: entity.name,
+            email: entity.email,
+            contact_no: entity.contact_no,
+            address: entity.address,
+            images: entity.images,
+            opening_time: entity.opening_time,
+            closing_time: entity.closing_time,
+            status: entity.status,
+            amenities: entity.amenities,
+            spacetypes: entity.spacetypes,
+            Submitted_at: entity.submitted_at?.createdAt || null,
+            referredBy: entity.referredBy,
+            referredOn: entity.createdAt,
         };
 
         if (req.user.role === "referral_partner") {
-            baseResponse.activity_status = restaurant.activity_status;
-            baseResponse.audit_status = restaurant.audit_status;
+            baseResponse.activity_status = entity.activity_status;
+            baseResponse.audit_status = entity.audit_status;
         }
 
         res.status(200).json({
             success: true,
-            msg: "Restaurant fetched",
+            msg: "Entity fetched",
             data: baseResponse,
         });
 
@@ -221,43 +221,43 @@ exports.getRestaurantById = async function (req, res){
     }
 }
 
-exports.updateRestaurantById = async function(req, res) {
+exports.updateEntityById = async function(req, res) {
     try {
-        const id = req.user.restaurant_id || req.params.restaurant_id;
+        const id = req.user.entity_id || req.params.entity_id;
         
         let updateData = { ...req.body };
         if (req.body.hasOwnProperty('isNewUser')) {
-            const restaurant = await Restaurant.findById(id);
-            if (!restaurant) {
-                return res.status(404).json({ message: "Restaurant not found." });
+            const entity = await Entity.findById(id);
+            if (!entity) {
+                return res.status(404).json({ message: "Entity not found." });
             }
             await User.findByIdAndUpdate(
-                restaurant.owner,
+                entity.owner,
                 { $set: { isNewUser: req.body.isNewUser } },
                 { new: true }
             );
             delete updateData.isNewUser;
         }
         if (Object.keys(updateData).length > 0) {
-            await Restaurant.findByIdAndUpdate(
+            await Entity.findByIdAndUpdate(
                 id,
                 { $set: updateData },
                 { new: true, runValidators: true }
             );
         }
-        const updatedRestaurant = await Restaurant.findById(id)
+        const updatedEntity = await Entity.findById(id)
             .populate('owner')
             .populate('tables')
-            .populate('reservations')
+            .populate('bookings')
             .populate('customers');
 
-        if (!updatedRestaurant) {
-            return res.status(404).json({ message: "Restaurant not found." });
+        if (!updatedEntity) {
+            return res.status(404).json({ message: "Entity not found." });
         }
         return res.status(200).json({
             success: true,
-            msg: "Restaurant Updated Successfully",
-            data: updatedRestaurant
+            msg: "Entity Updated Successfully",
+            data: updatedEntity
         });
 
     } catch (error) {

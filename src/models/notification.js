@@ -5,7 +5,7 @@ const notificationSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
     },
-    reservationId: {
+    bookingId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Booking',
     },
@@ -15,7 +15,7 @@ const notificationSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['RESERVATION', 'PROFILE', 'GENERAL'],  
+        enum: ['BOOKING', 'PROFILE', 'GENERAL'],  
         required: true
     },
     read: {

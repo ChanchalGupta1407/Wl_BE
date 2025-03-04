@@ -9,7 +9,7 @@ const bookingSchema = new mongoose.Schema({
     },
    entity_id: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'Restaurant',
+        ref: 'Entity',
         required: true
    },
     booking_type: {

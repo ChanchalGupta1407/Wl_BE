@@ -385,8 +385,8 @@ exports.editSpace = async (req, res) => {
 
 
 
-// Update Restaurant Timings
-exports.updateRestaurantTiming = async (req, res) => {
+// Update Entity Timings
+exports.updateEntityTiming = async (req, res) => {
     try {
         const userId = req.user._id; // Assuming user is authenticated and user ID is available in req.user
         const { opening_time, closing_time, status } = req.body;
@@ -397,7 +397,7 @@ exports.updateRestaurantTiming = async (req, res) => {
         );
         res.status(200).json({
             success: true,
-            message: 'Restaurant timings updated successfully',
+            message: 'Entity timings updated successfully',
             data: updatedUser
         });
     } catch (err) {

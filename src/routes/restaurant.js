@@ -1,14 +1,11 @@
 const express = require("express");
-const { addRestaurat, getRestaurants, getRestaurantById, updateRestaurantById } = require("../controllers/restaurant");
+const { addEntity, getEntity, getEntityById, updateEntityById } = require("../controllers/restaurant");
 const auth = require("../middlewares/auth");
-const restaurantRouter = express.Router();
+const entityRouter = express.Router();
 
+entityRouter.post("/entity", auth, addEntity);
+entityRouter.get("/entity", auth, getEntity);
+entityRouter.get("/entity/:entity_id", auth, getEntityById);
+entityRouter.put("/entity/:entity_id", auth, updateEntityById);
 
-
-restaurantRouter.post("/restaurants", auth, addRestaurat);
-restaurantRouter.get("/restaurants", auth, getRestaurants);
-restaurantRouter.get("/restaurant/:restaurant_id", auth, getRestaurantById);
-restaurantRouter.put("/restaurant/:restaurant_id", auth, updateRestaurantById);
-
-
-module.exports = restaurantRouter;
+module.exports = entityRouter;

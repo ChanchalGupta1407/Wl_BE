@@ -1,20 +1,20 @@
 const Feedback = require('../models/feedback');
-const Restaurant = require('../models/restaurant');
+const Entity = require('../models/restaurant');
 const Reply = require("../models/reply")
 
 
 exports.submitFeedback = async (req, res) => {
-    const { userId, restaurantId, feedbackText, rating } = req.body;
+    const { userId, entityId, feedbackText, rating } = req.body;
     try {
         const feedback = new Feedback({
             userId,
-            restaurantId,
+            entityId,
             feedbackText,
             rating
         });
         await feedback.save()
-        // const restaurant = await Restaurant.findById(restaurantId);
-        // await restaurant.updateRating(rating);
+        // const entity = await Entity.findById(entityId);
+        // await entity.updateRating(rating);
         res.status(201).json({ 
             success: true,
             message: 'Feedback Submitted Successfully', 
@@ -30,17 +30,17 @@ exports.submitFeedback = async (req, res) => {
 };
 
 
-exports.getFeedbackForRestaurant = async (req, res) => {
-    const { restaurantId } = req.params;
+exports.getFeedbackForEntity = async (req, res) => {
+    const { entityId } = req.params;
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     try {
-        const feedback = await Feedback.find({ restaurantId })
+        const feedback = await Feedback.find({ entityId })
             .populate("userId")
-            .populate('restaurantId')
+            .populate('entityId')
             .limit(limit)
             .skip((page - 1) * limit);
-        const totalFeedback = await Feedback.countDocuments({ restaurantId });
+        const totalFeedback = await Feedback.countDocuments({ entityId });
         res.status(200).json({ 
             success: true,
             msg: "Successfully fetched feedbacks",
@@ -82,29 +82,29 @@ exports.replyToFeedback = async (req, res) => {
 }
 
 exports.feedbackCountAndRating = async (req, res) => {
-    const { restaurantId } = req.params;
+    const { entityId } = req.params;
     try {
-        const restaurant = await Restaurant.findById(restaurantId).select('feedbackCount averageRating');
+        const entity = await Entity.findById(entityId).select('feedbackCount averageRating');
         res.status(200).json({
-            feedbackCount: restaurant.feedbackCount,
-            averageRating: restaurant.averageRating
+            feedbackCount: entity.feedbackCount,
+            averageRating: entity.averageRating
         });
     } catch (error) {
-        res.status(500).json({ error: 'Error retrieving restaurant summary' });
+        res.status(500).json({ error: 'Error retrieving entity summary' });
     }
 }
 
-exports.addRestaurant = async(req, res) => {
+exports.addEntity = async(req, res) => {
     try {
         const { name, address, rating, feedbackCount } = req.body;
-        const newRestaurant = new Restaurant({
+        const newEntity = new Entity({
           name,
           address,
           rating,
           feedbackCount
         });
-        const savedRestaurant = await newRestaurant.save();
-        res.status(201).json(savedRestaurant);
+        const savedEntity = await newEntity.save();
+        res.status(201).json(savedEntity);
       } catch (error) {
         res.status(500).json({ message: error.message });
       }

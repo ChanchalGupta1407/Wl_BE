@@ -1,4 +1,4 @@
-const { Reservation, Accepted, Rejected } = require("../constants");
+const { Booking, Accepted, Rejected } = require("../constants");
 const Notification = require("../models/notification");
 dotenv = require('dotenv');
 dotenv.config();
@@ -6,16 +6,16 @@ dotenv.config();
 async function createBookingNotification(customerId, entityOwnerId, bookingId) {
     let notification = new Notification({
         userId: customerId,
-        reservationId: bookingId,
-        type: Reservation,
+        bookingId: bookingId,
+        type: Booking,
         message: 'Congratulations! Your booking has been created successfully.',
     });
     await notification.save();
 
     notification = new Notification({
         userId: entityOwnerId,
-        reservationId: bookingId,
-        type: Reservation,
+        bookingId: bookingId,
+        type: Booking,
         message: 'You have a new booking.',
         customerId: customerId,
     });
@@ -40,16 +40,16 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
 
     let notification = new Notification({
         userId: customerId,
-        reservationId: bookingId,
-        type: Reservation,
+        bookingId: bookingId,
+        type: Booking,
         message: statusMessageCustomer,
     });
     await notification.save();
 
     notification = new Notification({
         userId: entityOwnerId,
-        reservationId: bookingId,
-        type: Reservation,
+        bookingId: bookingId,
+        type: Booking,
         message: statusMessageOwner,
         customerId: customerId,
     });

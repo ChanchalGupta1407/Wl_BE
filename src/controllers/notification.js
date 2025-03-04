@@ -1,32 +1,32 @@
 const Notification = require('../models/notification')
-const Reservation = require('../models/reservation');
+const Booking = require('../models/booking');
 
 
 exports.triggeredNotifications = async (req, res) => {
     try {
-        const { reservationId } = req.params;
+        const { bookingId } = req.params;
         const { status } = req.body;
 
-        const reservation = await Reservation.findByIdAndUpdate(
-            reservationId,
+        const booking = await Booking.findByIdAndUpdate(
+            bookingId,
             { status },
             { new: true }
         ).populate('userId');
 
-        if(!reservation){
-            return res.status(404).json({ message: 'Reservation not found'});
+        if(!booking){
+            return res.status(404).json({ message: 'Booking not found'});
         }
 
         const notification = new Notificaion({
-            reservationId: reservation._id,
-            userId: reservation.userId._id,
+            bookingId: booking._id,
+            userId: booking.userId._id,
             status,
-            message: `Your reservation has been ${status}.`
+            message: `Your booking has been ${status}.`
         });
 
         await notification.save();
 
-        res.status(200).json({ message: 'Reservation status updated & notification sent', reservation });
+        res.status(200).json({ message: 'Booking status updated & notification sent', booking });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -68,10 +68,10 @@ exports.getNotifications = async (req, res) => {
 
 exports.addNotifications = async (req, res) => {
     try {
-        const { reservationId, userId, status, message } = req.body;
+        const { bookingId, userId, status, message } = req.body;
 
         const notification = new Notification({
-            reservationId,
+            bookingId,
             userId,
             status,
             message

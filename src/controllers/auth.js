@@ -1,7 +1,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail } = require("../helper/emailSend");
@@ -13,7 +13,7 @@ exports.register = async (req, res) => {
   session.startTransaction();
   
   try {
-    const { name, email, password, restaurant_name, address, contact_no, profile_img, role } = req.body;
+    const { name, email, password, entity_name, address, contact_no, profile_img, role } = req.body;
     
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
@@ -31,7 +31,7 @@ exports.register = async (req, res) => {
     }
     
     const hashedPassword = await bcrypt.hash(password, 10);
-    const userRole = role || "restaurant_manager";
+    const userRole = role || "entity_manager";
     
     user = new User({
       name,
@@ -43,26 +43,26 @@ exports.register = async (req, res) => {
     });
     const newUser = await user.save({ session });
     
-    if (userRole === "restaurant_manager") {
-      if (!restaurant_name || !address) {
+    if (userRole === "entity_manager") {
+      if (!entity_name || !address) {
         await session.abortTransaction();
         session.endSession();
         return res.status(400).json({
           success: false,
           message:
-            "Restaurant Name, address are required for restaurant owners.",
+            "Entity Name, address are required for entity owners.",
         });
       }
-      const restaurant = new Restaurant({
-        name: restaurant_name,
+      const entity = new Entity({
+        name: entity_name,
         address,
         email: email,
         contact_no: contact_no,
         status: "Closed",
         owner: newUser._id,
       });
-      const newRestaurant = await restaurant.save({ session });
-      newUser.restaurant_id = newRestaurant._id;
+      const newEntity = await entity.save({ session });
+      newUser.entity_id = newEntity._id;
       await newUser.save({ session });
       
       const defaultTable = new Table({
@@ -70,11 +70,11 @@ exports.register = async (req, res) => {
         occupancy: 2,
         available_seats: 2,
         isAvailable: true,
-        restaurant: newRestaurant._id,
+        entity: newEntity._id,
       });
       await defaultTable.save({session});
-      newRestaurant.tables.push(defaultTable._id);
-      await newRestaurant.save({ session });
+      newEntity.tables.push(defaultTable._id);
+      await newEntity.save({ session });
     }
     await session.commitTransaction();
     session.endSession();
@@ -88,8 +88,8 @@ exports.register = async (req, res) => {
         email: newUser.email,
         contact_no: newUser.contact_no,
         role: newUser.role,
-        restaurant_id: newUser.restaurant_id,
-        restaurant_name: restaurant_name,
+        entity_id: newUser.entity_id,
+        entity_name: entity_name,
         address: address,
         isNewUser: newUser.isNewUser,
         createdAt: newUser.createdAt,
@@ -136,7 +136,7 @@ exports.login = async (req, res) => {
         user_id: user._id,
         email: user.email,
         role: user.role,
-        restaurant_id: user.restaurant_id,
+        entity_id: user.entity_id,
       };
 
       if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
@@ -164,14 +164,14 @@ exports.login = async (req, res) => {
           id: user._id,
           name: user.name,
           email: user.email,
-          restaurant_name: user.restaurant_name,
+          entity_name: user.entity_name,
           address: user.address,
           opening_time: user.opening_time,
           closing_time: user.closing_time,
           status: user.status,
           role: user.role,
           isNewUser: user.isNewUser,
-          restaurant_id: user.restaurant_id,
+          entity_id: user.entity_id,
         },
       });
     } else {
@@ -210,7 +210,7 @@ exports.refresh_token = async (req, res) => {
       user_id: user._id,
       email: user.email,
       role: user.role,
-      restaurant_id: user.restaurant_id,
+      entity_id: user.entity_id,
     };
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {

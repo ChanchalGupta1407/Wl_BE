@@ -1,4 +1,4 @@
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 const Spacetype = require("../models/space-types");
 
 exports.addSpacetype = async (req, res) => {
@@ -108,19 +108,19 @@ exports.deleteSpacetype = async (req, res) => {
   }
 };
 
-exports.getSpacetypesByRestaurantId = async (req, res) => {
+exports.getSpacetypesByEntityId = async (req, res) => {
   try {
-    const { restaurantId } = req.params;
-    const restaurant = await Restaurant.findById(restaurantId).populate(
+    const { entityId } = req.params;
+    const entity = await Entity.findById(entityId).populate(
       "spacetypes"
     );
-    if (!restaurant) {
-      return res.status(404).json({ msg: "Restaurant not found" });
+    if (!entity) {
+      return res.status(404).json({ msg: "Entity not found" });
     }
     res.status(200).json({
       success: true,
-      msg: "Fetched all the Spacetypes for this Restaurant.",
-      spacetypes: restaurant.spacetypes,
+      msg: "Fetched all the Spacetypes for this Entity.",
+      spacetypes: entity.spacetypes,
     });
   } catch (error) {
     res.status(500).json({
@@ -131,31 +131,31 @@ exports.getSpacetypesByRestaurantId = async (req, res) => {
   }
 };
 
-exports.chooseSpacetypesForRestaurant = async (req, res) => {
+exports.chooseSpacetypesForEntity = async (req, res) => {
   try {
     const { spacetypes } = req.body;
-    const restaurantId = req.user.restaurant_id;
+    const entityId = req.user.entity_id;
     if (!spacetypes || !Array.isArray(spacetypes)) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid list of spacetypes.",
       });
     }
-    const updatedRestaurant = await Restaurant.findByIdAndUpdate(
-      restaurantId,
+    const updatedEntity = await Entity.findByIdAndUpdate(
+      entityId,
       { spacetypes },
       { new: true }
     );
-    if (!updatedRestaurant) {
+    if (!updatedEntity) {
       return res.status(404).json({
         success: false,
-        message: "Restaurant not found or update failed.",
+        message: "Entity not found or update failed.",
       });
     }
     res.status(200).json({
       success: true,
       message: "Spacetypes updated successfully",
-      data: updatedRestaurant,
+      data: updatedEntity,
     });
   } catch (error) {
     console.error(err);

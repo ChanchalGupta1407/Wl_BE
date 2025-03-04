@@ -1,15 +1,15 @@
 const Table = require("../models/tables");
-const Restaurant = require("../models/restaurant");
-const Reservation = require("../models/reservation");
+const Entity = require("../models/restaurant");
+const Booking = require("../models/booking");
 
 // Add multiple Tables
 exports.addMultipleTablesForRest = async (req, res) => {
   try {
-    const restaurant_id = req.user.restaurant_id;
+    const entity_id = req.user.entity_id;
     const tables = req.body.tables; // Expecting an array of table objects
-    const restaurant = await Restaurant.findById(restaurant_id);
-    if (!restaurant) {
-      return res.status(404).json({ error: "Restaurant not found" });
+    const entity = await Entity.findById(entity_id);
+    if (!entity) {
+      return res.status(404).json({ error: "Entity not found" });
     }
     if (!tables || !Array.isArray(tables) || tables.length === 0) {
       return res.status(400).json({
@@ -32,13 +32,13 @@ exports.addMultipleTablesForRest = async (req, res) => {
         occupancy,
         available_seats: available_seats || occupancy,
         isAvailable: isAvailable !== undefined ? isAvailable : true,
-        restaurant: restaurant_id,
+        entity: entity_id,
       });
       const savedTable = await newTable.save();
       savedTables.push(savedTable._id);
     }
-    restaurant.tables.push(...savedTables);
-    await restaurant.save();
+    entity.tables.push(...savedTables);
+    await entity.save();
     res.status(201).json({
       success: true,
       message: "Tables added successfully!",
@@ -70,24 +70,24 @@ exports.getTables = async function (req, res) {
   }
 };
 
-exports.getTablesByRestaurant = async (req, res) => {
+exports.getTablesByEntity = async (req, res) => {
   try {
-    const restaurantId = req.user.restaurant_id;
-    if (!restaurantId) {
+    const entityId = req.user.entity_id;
+    if (!entityId) {
       return res.status(400).json({
         success: false,
-        message: "Restaurant ID is missing",
+        message: "Entity ID is missing",
       });
     }
-    const tables = await Table.find({ restaurant: restaurantId })
-      .populate("restaurant", "name")
+    const tables = await Table.find({ entity: entityId })
+      .populate("entity", "name")
       .exec();
     if (tables.length === 0) {
       return res.status(200).json({
         success: true,
         count: 0,
         data: [],
-        message: "No tables found for the specified restaurant.",
+        message: "No tables found for the specified entity.",
       });
     }
     res.status(200).json({
@@ -113,8 +113,8 @@ exports.getTableByNumber = async (req, res) => {
         message: "Please provide a table number for the search",
       });
     }
-    const restaurantId = req.restaurantId;
-    const table = await Table.findOne({ tableNumber, restaurantId });
+    const entityId = req.entityId;
+    const table = await Table.findOne({ tableNumber, entityId });
     if (!table) {
       return res.status(404).json({
         success: false,
@@ -163,11 +163,11 @@ exports.updatsTableForRestaurat = async (req, res) => {
 exports.deleteTableById = async (req, res) => {
   try {
     const { tableId } = req.params;
-    const reservationExists = await Reservation.exists({ table: tableId });
-    if (reservationExists) {
+    const bookingExists = await Booking.exists({ table: tableId });
+    if (bookingExists) {
       return res.status(400).json({
         success: false,
-        message: "Can not delete this table as it has attached reservations.",
+        message: "Can not delete this table as it has attached bookings.",
       });
     }
     const deletedTable = await Table.findByIdAndDelete(tableId);
@@ -193,7 +193,7 @@ exports.deleteTableById = async (req, res) => {
 exports.addTableForRest = async (req, res) => {
   try {
     const { table_no, occupancy, available_seats, isAvailable } = req.body;
-    const restaurant_id = req.user.restaurant_id;
+    const entity_id = req.user.entity_id;
     if (!table_no || !occupancy) {
       return res
         .status(400)
@@ -202,8 +202,8 @@ exports.addTableForRest = async (req, res) => {
           message: "Table Number and Occupancy are required.",
         });
     }
-    const restaurant = await Restaurant.findById(restaurant_id);
-    if (!restaurant) {
+    const entity = await Entity.findById(entity_id);
+    if (!entity) {
       res.status(404).json({ success: false, message: "Restaurnat not found" });
     }
     const newTable = new Table({
@@ -211,14 +211,14 @@ exports.addTableForRest = async (req, res) => {
       occupancy,
       available_seats: available_seats || occupancy,
       isAvailable: isAvailable !== undefined ? isAvailable : true,
-      restaurant: restaurant_id,
+      entity: entity_id,
     });
     const savedTable = await newTable.save();
-    restaurant.tables.push(savedTable._id);
-    await restaurant.save();
+    entity.tables.push(savedTable._id);
+    await entity.save();
     res.status(201).json({
       success: true,
-      message: `Table ${table_no} added to the Restaurant.`,
+      message: `Table ${table_no} added to the Entity.`,
       data: savedTable,
     });
   } catch (error) {

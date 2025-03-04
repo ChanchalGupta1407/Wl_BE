@@ -3,16 +3,14 @@ const cors = require("cors");
 const express = require('express');
 const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
-const reservationRoutes = require("./src/routes/reservation");
 const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
 const feedbackRoutes = require("./src/routes/feedback");
-const notificationRoutes = require("./src/routes/notification");
 const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-const restaurantRoutes = require("./src/routes/restaurant");
+const EntityRoutes = require("./src/routes/restaurant");
 const customerRoutes = require("./src/routes/customer");
 const UserRoutes = require("./src/routes/user");
 const DashboardRoutes = require("./src/routes/dashboard");
@@ -49,16 +47,14 @@ app.use(express.json());
 
 connectDB();
 
-app.use("/api", reservationRoutes);
 app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
-// app.use("/api", notificationRoutes);
 app.use("/api", tableRoutes);
 app.use("/api", authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
-app.use("/api", restaurantRoutes);
+app.use("/api", EntityRoutes);
 app.use("/api", customerRoutes);
 app.use("/api", UserRoutes);
 app.use("/api", DashboardRoutes);
@@ -67,7 +63,7 @@ app.use("/api", paymentRoutes);
 app.use("/api/bookings", bookingRoutes);
 
 app.get('/', function(req, res){
-    res.send("Restaurant Portal Backend is Up-n-Running !!!");
+    res.send("Entity Portal Backend is Up-n-Running !!!");
 });
 
 app.listen(process.env.PORT, () => {

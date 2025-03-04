@@ -1,11 +1,11 @@
 const User = require("../models/User");
-const Restaurant = require("../models/restaurant");
+const Entity = require("../models/restaurant");
 const bcrypt = require('bcryptjs')
 
 // get Logged In User  
 exports.getUserDetails = async (req, res) => {
     try {
-        const { user_id, role, restaurant_id } = req.user;
+        const { user_id, role, entity_id } = req.user;
 
         let userQuery = await User.findById(user_id).select('-password');
 
@@ -30,12 +30,12 @@ exports.getUserDetails = async (req, res) => {
                     profile_img: user.profile_img
                 }
             }
-        } else if (role === 'restaurant_manager'){
-            const restaurant = await Restaurant.findById(restaurant_id);
-            if(!restaurant){
+        } else if (role === 'entity_manager'){
+            const entity = await Entity.findById(entity_id);
+            if(!entity){
                 return res.status(404).json({
                     success: false,
-                    message: 'Restaurant not found.'
+                    message: 'Entity not found.'
                 });
             }
             response = {
@@ -45,13 +45,13 @@ exports.getUserDetails = async (req, res) => {
                     name: user.name,
                     email: user.email,
                     role: user.role,
-                    restaurant: {
-                        restaurant_id: restaurant._id,
-                        restaurant_name: restaurant.name,
-                        address: restaurant.address,
-                        opening_time: restaurant.opening_time,
-                        closing_time: restaurant.closing_time,
-                        status: restaurant.status
+                    entity: {
+                        entity_id: entity._id,
+                        entity_name: entity.name,
+                        address: entity.address,
+                        opening_time: entity.opening_time,
+                        closing_time: entity.closing_time,
+                        status: entity.status
                     }
   
                 }
@@ -138,7 +138,7 @@ exports.getUsers = async (req, res) => {
         const skip = (page - 1) * limit;
  
         const users = await User.find(query)
-        .populate('restaurant_id', 'name address contact_no owner')
+        .populate('entity_id', 'name address contact_no owner')
         .skip(skip)
         .limit(limit)
         .exec();
@@ -146,8 +146,8 @@ exports.getUsers = async (req, res) => {
         const totalUsers = await User.countDocuments(query);
         const response = users.map(user => ({
             id: user._id,
-            name: user.restaurant_id?.name || '',
-            location: user.restaurant_id?.address || '',
+            name: user.entity_id?.name || '',
+            location: user.entity_id?.address || '',
             owner_name: user.name,
             contact_no: user.contact_no || '',
             role: user.role,

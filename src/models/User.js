@@ -25,12 +25,12 @@ const UserSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ["restaurant_manager", "admin", "referral_partner", "professional"],
+    enum: ["entity_manager", "admin", "referral_partner", "professional"],
     required: true,
   },
-  restaurant_id: {
+  entity_id: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Restaurant',
+    ref: 'Entity',
     default: null,
   },
   referral_code: {

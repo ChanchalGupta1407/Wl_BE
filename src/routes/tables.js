@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { addTables, getTables, getTablesByRestaurant, editTableById, deleteTableById, getTableByNumber, updatsTableForRestaurat, addMultipleTablesForRest, addTableForRest } = require("../controllers/tables");
+const { addTables, getTables, getTablesByEntity, editTableById, deleteTableById, getTableByNumber, updatsTableForRestaurat, addMultipleTablesForRest, addTableForRest } = require("../controllers/tables");
 const auth = require('../middlewares/auth');
 
 
@@ -8,15 +8,15 @@ const auth = require('../middlewares/auth');
 router.get("/tables", getTables);
 
 
-// Restaurant Tables
-router.post("/restaurant/tables", auth, addMultipleTablesForRest);
-router.get("/restaurant/tables", auth, getTablesByRestaurant);
-router.put("/restaurant/table/:tableId", auth, updatsTableForRestaurat);
-router.post("/restaurant/table", auth, addTableForRest);
+// Entity Tables
+router.post("/entity/tables", auth, addMultipleTablesForRest);
+router.get("/entity/tables", auth, getTablesByEntity);
+router.put("/entity/table/:tableId", auth, updatsTableForRestaurat);
+router.post("/entity/table", auth, addTableForRest);
 
 router.get("/tables/search", auth, getTableByNumber);
 // router.put("/tables/:id", auth, editTableById);
-router.delete("/restaurant/table/:tableId", auth, deleteTableById);
+router.delete("/entity/table/:tableId", auth, deleteTableById);
 
 
 module.exports = router;

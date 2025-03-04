@@ -1,4 +1,4 @@
-const Reservation = "RESERVATION";
+const Booking = "BOOKING";
 const Profile = "PROFILE";
 const General = "GENERAL";
 const Pending = "PENDING";
@@ -6,7 +6,7 @@ const Accepted = "ACCEPTED";
 const Rejected = "REJECTED";
 
 module.exports = {
-    Reservation,
+    Booking,
     Profile,
     General,
     Pending,

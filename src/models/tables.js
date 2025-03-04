@@ -19,9 +19,9 @@ const tableSchema = new mongoose.Schema({
     isAvailable:{
         type: Boolean,
     },
-    restaurant: { 
+    entity: { 
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'Restaurant',
+        ref: 'Entity',
         required: true 
     }
 }, { timestamps: true });
