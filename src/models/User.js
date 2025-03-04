@@ -25,9 +25,8 @@ const UserSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ["restaurant_manager", "admin", "referral_partner"],
-    required: false,
-    default: 'restaurant_manager'
+    enum: ["restaurant_manager", "admin", "referral_partner", "professional"],
+    required: true,
   },
   restaurant_id: {
     type: mongoose.Schema.Types.ObjectId,
