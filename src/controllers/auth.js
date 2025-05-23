@@ -86,7 +86,7 @@ exports.register = async (req, res) => {
       { expiresIn: '2h' }     // token expires in 2 hours
     );
   
-    const verificationLink = `https://workleisure.in/verifyEmail?token=${token}`; 
+    const verificationLink = `https://workleisure.in/verify-email/${token}`; 
 
     sendEmailForVerification(email, verificationLink);
 
@@ -142,14 +142,14 @@ exports.login = async (req, res) => {
       });
     }
 
-    if (user.isVerified === false) {          // is user email verified
+    if (user.isVerified === false) {
       return res.status(401).json({
         success: false,
         message: "User is not verified. Please verify your email.",
       });
     }
     
-    if (user.status === "Block") {            // is user blocked
+    if (user.status === "Block") {
       return res.status(401).json({
         success: false,
         message: "User is blocked. Please contact support.",
@@ -359,7 +359,7 @@ exports.verifyResetToken = (req, res) => {
 
 // verify Email
 exports.verifyEmail = async (req, res) => {
-  const { token } = req.body;
+  const { token } = req.params;
 
   if (!token) {
     return res.status(400).json({

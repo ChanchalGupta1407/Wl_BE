@@ -1,5 +1,5 @@
 const express = require('express');
-const { register, login, refresh_token, logout, forgetPassword, verifyResetToken, sendOTP } = require('../controllers/auth');
+const { register, login, refresh_token, logout, forgetPassword, verifyResetToken, sendOTP, verifyEmail } = require('../controllers/auth');
 const auth = require('../middlewares/auth');
 const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 
@@ -12,6 +12,7 @@ router.post('/logout', auth, logout);
 router.post('/forget_password', forgetPassword);
 router.post('/verify_token', verifyResetToken);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
+router.get("/verify_email", verifyEmail);
 
 
 module.exports = router;
