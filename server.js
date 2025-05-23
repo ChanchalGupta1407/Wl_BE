@@ -78,8 +78,6 @@ app.use("/api", DashboardRoutes);
 app.use("/api", walletRoutes);
 app.use("/api", paymentRoutes);
 app.use("/api/bookings", bookingRoutes);
-app.use("/api/verify_email", verifyEmail)
-
 
 app.get('/', function(req, res){
     res.send("Entity Portal Backend is Up-n-Running !!!");
