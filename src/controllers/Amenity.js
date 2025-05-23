@@ -108,7 +108,7 @@ exports.addAmenity = async (req, res) => {
       title,
       description,
       logo,
-      status,
+      // status,
     });
 
     const savedAmenity = await newAmenity.save();

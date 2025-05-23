@@ -4,7 +4,8 @@ const User = require("../models/User");
 const Entity = require("../models/restaurant");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
-const { sendEmail } = require("../helper/emailSend");
+const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
+// const { sendOTP, verifyOTP } = require("../config/firebaseConfig");
 require("dotenv").config();
 
 // Register Functions
@@ -79,6 +80,16 @@ exports.register = async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
+    const token = jwt.sign(
+      { user_id: user._id }, 
+      process.env.JWT_SECRET, 
+      { expiresIn: '2h' }     // token expires in 2 hours
+    );
+  
+    const verificationLink = `https://workleisure.in/verifyEmail?token=${token}`; 
+
+    sendEmailForVerification(email, verificationLink);
+
     res.status(200).json({
       success: true,
       message: "User created successfully",
@@ -130,7 +141,21 @@ exports.login = async (req, res) => {
         message: "User not found",
       });
     }
+
+    if (user.isVerified === false) {          // is user email verified
+      return res.status(401).json({
+        success: false,
+        message: "User is not verified. Please verify your email.",
+      });
+    }
     
+    if (user.status === "Block") {            // is user blocked
+      return res.status(401).json({
+        success: false,
+        message: "User is blocked. Please contact support.",
+      });
+    }
+
     if (await bcrypt.compare(password, user.password)) {
       const payload = {
         user_id: user._id,
@@ -305,6 +330,7 @@ exports.forgetPassword = async (req, res) => {
   }
 };
 
+// reset password
 exports.verifyResetToken = (req, res) => {
   const { token } = req.body;
 
@@ -331,3 +357,39 @@ exports.verifyResetToken = (req, res) => {
   }
 };
 
+// verify Email
+exports.verifyEmail = async (req, res) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return res.status(400).json({
+      success: false,
+      message: "Token is required.",
+    });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    const user = await User.findById(decoded.user_id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    user.isVerified = true;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Email verified successfully.",
+    });
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired token.",
+    });
+  }
+}

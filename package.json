@@ -1,6 +1,6 @@
- {
+{
   "name": "restaurantbackend",
-  "version": "1.0.33",
+  "version": "1.0.34",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
@@ -12,6 +12,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@firebase/auth": "^1.9.1",
     "@google-cloud/vision": "^4.3.2",
     "@tensorflow/tfjs": "^4.21.0",
     "axios": "^1.7.7",
@@ -23,6 +24,7 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-fileupload": "^1.5.1",
+    "firebase-admin": "^13.2.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.5.2",
     "nodemailer": "^6.9.16",
