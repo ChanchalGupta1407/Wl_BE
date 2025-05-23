@@ -12,7 +12,7 @@ router.post('/logout', auth, logout);
 router.post('/forget_password', forgetPassword);
 router.post('/verify_token', verifyResetToken);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
-router.get("/verify_email", verifyEmail);
+router.get("/verify_email/:token", verifyEmail);
 
 
 module.exports = router;
