@@ -9,7 +9,7 @@ const UserSchema = new mongoose.Schema({
   email: { 
     type: String, 
     required: true, 
-    unique: true,
+    // unique: true,
     trim: true
   },
   password: { 
@@ -59,7 +59,11 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ["Block", "Unblock"],
     default: "Unblock"
-  }
+  },
+  isVerified: {
+    type: Boolean,
+    default: false
+  },
 }, {timestamps: true});
 
 module.exports = mongoose.model('User', UserSchema);
