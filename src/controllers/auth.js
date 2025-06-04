@@ -14,15 +14,17 @@ exports.register = async (req, res) => {
   session.startTransaction();
   
   try {
-    const { name, email, password, entity_name, address, contact_no, profile_img, role } = req.body;
-    
+    let { name, email, password, entity_name, address, contact_no, profile_img, role } = req.body;
+
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
         message: "Name, email, password, and contact number are required.",
       });
     }
-    
+
+    email = email.toLowerCase();
+
     let user = await User.findOne({ email });
     if (user) {
       return res.status(400).json({
@@ -30,10 +32,10 @@ exports.register = async (req, res) => {
         message: "User already exists",
       });
     }
-    
+
     const hashedPassword = await bcrypt.hash(password, 10);
     const userRole = role || "entity_manager";
-    
+
     user = new User({
       name,
       email,
@@ -125,15 +127,17 @@ exports.register = async (req, res) => {
 // singin funciton
 exports.login = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    
+    let { email, password } = req.body;
+
     if (!email || !password) {
       return res.status(400).json({
         success: false,
         message: "Please provide email and password",
       });
     }
-    
+
+    email = email.toLowerCase();
+
     let user = await User.findOne({ email });
     if (!user) {
       return res.status(401).json({
