@@ -103,10 +103,10 @@ try {
     }
 
     const updatedUser = await User.findByIdAndUpdate(
-    userId,     
-    { $set: updateData },
-    { new: true, select: -password }
-    ).lean();
+      userId,
+      { $set: updateData },
+      { new: true }
+    ).select('-password').lean();
 
     if (!updatedUser) {
         return res.status(404).json({ success: false, message: "User not found" });
