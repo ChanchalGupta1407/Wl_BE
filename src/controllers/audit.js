@@ -5,7 +5,7 @@ const Entity = require("../models/restaurant");
 exports.createAudit = async function (req, res) {
   try {
     const audit = await Audit.create(req.body);
-    await audit.save();
+    await audit.save(); // it will create redundant in code 
     res.status(200).json({
       sucess: true,
       data: audit,
@@ -90,7 +90,7 @@ exports.getAuditVerfied = async function (req, res) {
     console.log("ERROR >>>>> ", err);
     res.status(500).json({
       sucess: false,
-      message: "An error has occured in verifing the audit",
+      message: "An error has occured in verifying the audit",
       error: err.message,
     });
   }
