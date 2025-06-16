@@ -25,10 +25,10 @@ app.use(cookieParser());
 
 const whitelist = [
     'http://localhost:3000', 
-    'https://restaurant-be.workleisure.in/',
     'http://localhost:5173',
     'https://frontend.workleisure.in',
     'https://www.workleisure.in'
+    'https://workleisure.in'
 ];
 
 const corsOptions = {
