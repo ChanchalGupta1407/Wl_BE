@@ -27,7 +27,7 @@ const whitelist = [
     'http://localhost:3000', 
     'http://localhost:5173',
     'https://frontend.workleisure.in',
-    'https://www.workleisure.in'
+    'https://www.workleisure.in',
     'https://workleisure.in'
 ];
 
