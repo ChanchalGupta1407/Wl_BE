@@ -1,4 +1,5 @@
 require('dotenv').config();
+const Razorpay = require('razorpay');
 const cors = require("cors");
 const express = require('express');
 const connectDB = require('./src/database/db');
@@ -40,9 +41,16 @@ const corsOptions = {
             callback(new Error('Not allowed by CORS'));
         }
     },
-    credentials: true, // Allow credentials (cookies/auth headers)
+    credentials: true, 
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 };
+
+
+
+const razorpay = new Razorpay({
+  key_id: process.env.NODE_ENV === 'production' ? process.env.RAZORPAY_LIVE_KEY_ID : process.env.RAZORPAY_TEST_KEY_ID,
+  key_secret: process.env.NODE_ENV === 'production' ? process.env.RAZORPAY_LIVE_KEY_SECRET : process.env.RAZORPAY_TEST_KEY_SECRET
+});
 
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions)) //for preflight request 
@@ -63,6 +71,7 @@ admin.initializeApp({
   clientX509CertUrl: process.env.FIREBASE_CLIENT_X509_CERT_URL,
   universeDomain: process.env.FIREBASE_UNIVERSE_DOMAIN,
 });
+
 
 
 app.use("/api", auditRoutes);
