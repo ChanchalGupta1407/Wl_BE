@@ -25,7 +25,7 @@ const app = express();
 app.use(cookieParser());
 
 const whitelist = [
-    'http://localhost:3002', 
+    'http://localhost:3000', 
     'http://localhost:5173',
     'https://frontend.workleisure.in',
     'https://www.workleisure.in',
