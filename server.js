@@ -17,7 +17,7 @@ const UserRoutes = require("./src/routes/user");
 const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
-const bookingRoutes = require("./src/routes/bookingRoutes");
+const bookingRoutes = require("./src/routes/booking");
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
 
