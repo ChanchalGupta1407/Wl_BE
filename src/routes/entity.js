@@ -21,7 +21,7 @@ const {
     editSpace,
     deleteSpace,
     updateEntityTiming
-} = require('../controllers/entityController');
+} = require('../controllers/entity');
 const auth = require('../middlewares/auth');
 
 //routes for entity management
