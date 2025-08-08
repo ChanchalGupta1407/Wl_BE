@@ -1,54 +1,60 @@
-const express = require("express");
+const express = require('express');
+const router = express.Router();
 const {
-    // Menu Management
+    addEntity, 
+    getEntity, 
+    getEntityById, 
+    updateEntityById,
     addMenuItem,
     getMenuItem,
     getMenuItemById,
-    deleteMenuItem,
     editMenuItem,
-    
-    // Amenity Management
+    deleteMenuItem,
     addAmenity,
     getAmenity,
     getAmenityById,
-    deleteAmenity,
     editAmenity,
-    
-    // Space Management
+    deleteAmenity,
     addSpace,
     getSpace,
     getSpaceById,
-    deleteSpace,
     editSpace,
-    
-    // Entity Timing
+    deleteSpace,
     updateEntityTiming
-} = require("../controllers/entityController");
+} = require('../controllers/entityController');
+const auth = require('../middlewares/auth');
 
-const auth = require("../middlewares/auth"); // Assuming you have auth middleware
-const router = express.Router();
+//routes for entity management
+router.post('/addEntity', auth, addEntity);
+router.get('/getEntity', auth, getEntity);
+router.get('/getEntityById/:id', auth, getEntityById);
+router.put('/updateEntity/:id', auth, updateEntityById);
 
-router.post("/menu", auth, addMenuItem);
-router.get("/menu", auth, getMenuItem);
-router.get("/menu/:id", auth, getMenuItemById);
-router.put("/menu/:id", auth, editMenuItem);
-router.delete("/menu/:id", auth, deleteMenuItem);
+//routes for menu management
+router.post('/addMenuItem', auth, addMenuItem);
+router.get('/getMenuItem', auth, getMenuItem);
+router.get('/getmenuItemById/:id', auth, getMenuItemById);
+router.put('/editMenuItem/:id', auth, editMenuItem);
+router.delete('/deleteMenuItem/:id', auth, deleteMenuItem);
 
-// ==================== AMENITY ROUTES ====================
-router.post("/amenity", auth, addAmenity);
-router.get("/amenity", auth, getAmenity);
-router.get("/amenity/:id", auth, getAmenityById);
-router.put("/amenity/:id", auth, editAmenity);
-router.delete("/amenity/:id", auth, deleteAmenity);
 
-// ==================== SPACE ROUTES ====================
-router.post("/space", auth, addSpace);
-router.get("/space", auth, getSpace);
-router.get("/space/:id", auth, getSpaceById);
-router.put("/space/:id", auth, editSpace);
-router.delete("/space/:id", auth, deleteSpace);
+//routes for amenity management
+router.post('/addAmenity', auth, addAmenity);
+router.get('/getAmenity', auth, getAmenity);
+router.get('/getAmenityById/:id', auth, getAmenityById);
+router.put('/editAmenity/:id', auth, editAmenity);
+router.delete('/deleteAmenity/:id', auth,  deleteAmenity);
 
-// ==================== ENTITY TIMING ROUTES ====================
-router.put("/timing", auth, updateEntityTiming);
+
+//routes for space management 
+router.post('/addSpace', auth, addSpace);
+router.get('/getSpace', auth, getSpace);
+router.get('/getSpaceById/:id', auth, getSpaceById);
+router.put('/editSpace/:id', auth, editSpace);
+router.delete('/deleteSpace/:id', auth,  deleteSpace);
+
+
+//route for update entity timings 
+router.put('/update-timing',auth,  updateEntityTiming);
 
 module.exports = router;

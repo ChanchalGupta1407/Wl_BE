@@ -2,141 +2,279 @@
 const Menu = require('../models/Menu');
 const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
-const User = require('../models/User');
-const cloudinary = require("cloudinary").v2;
+const User = require('../models/User')
+const Entity = require("../models/entity");
 
-async function cloudinaryFileUpload(file, folder) {
-    const options = { folder }
-    options.resource_type = "auto"
-    return await cloudinary.uploader.upload(file.tempFilePath, options);
+// Admin Entity Management
+exports.addEntity = async function (req, res) {
+    try {
+        const { role, user_id } = req.user;
+        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, bookings, customers, images, referredBy} = req.body;
+
+        const newEntity = new Entity({
+            name,
+            email,
+            address,
+            contact_no,
+            date: new Date(),
+            opening_time,
+            closing_time,
+            status,
+            amenities,
+            spacetypes,
+            tables,
+            bookings,
+            customers,
+            images,
+            referredBy
+        })
+
+        if (!name || !email ) {
+            return res.status(400).json({
+                success: false,
+                msg: "All required fields (name, email) must be provided.",
+            });
+        }
+
+        if (role === "referral_partner") {
+            newEntity.referredBy = user_id;
+        } else if (role === "entity_manager") {
+            newEntity.owner = user_id;
+        } else {
+            return res.status(403).json({
+                success: false,
+                msg: "Unauthorized access. Role not supported.",
+            });
+        }
+
+        await newEntity.save();
+        
+        const roleSpecificMessage =
+            role === "referral_partner"
+                ? "Entity registered successfully by referral partner."
+                : "Entity added successfully by entity manager.";
+                
+        res.status(201).json({
+            success: true,
+            msg: roleSpecificMessage,
+            data: {
+                entity_id: newEntity._id,
+                name: newEntity.name,
+                email: newEntity.email,
+                address: newEntity.address,
+                opening_time: newEntity.opening_time,
+                closing_time: newEntity.closing_time,
+                status: newEntity.status,
+                activity_status: newEntity.activity_status || "Deactive",
+                audit_status: newEntity.audit_status || "Pending",
+                amenities: newEntity.amenities,
+                spacetypes: newEntity.spacetypes,
+                images: newEntity.images,
+                referredBy: newEntity.referredBy,
+            },
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            msg: 'Server Error',
+            error: error.message
+        });
+    }
 }
 
-// menu management section
-exports.addMenuItem = async (req, res) => {
+exports.getEntity = async function(req, res) {
     try {
-        const { itemTitle, price } = req.body;
-        const file = req.files.file;
-        if (!file) {
-            return res.status(400).json({
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.skip) || 10;
+        const skip = (page - 1) * limit;
+        const { fromDate, toDate, entity_name } = req.query;
+
+        const { role, user_id } = req.user;
+
+        const query = {};
+
+        if (role === "referral_partner") {
+            query.referredBy = user_id;
+        } else if (role === "entity_manager") {
+            query.owner = user_id;
+        }  else if (role === "admin") {
+            // No restrictions for admin; fetch all entity
+        } else {
+            return res.status(403).json({
                 success: false,
-                message: "No file uploaded"
+                msg: "Unauthorized access. Role not supported.",
             });
         }
-        const formattypes = ["jpeg", "jpg", "png"];
-        const fileformat = file.name.split(".")[1].toLowerCase();
-        if (!formattypes.includes(fileformat)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid file format. Only jpeg, jpg, and png are allowed"
-            });
+
+        if (fromDate && toDate) {
+            query.createdAt = {
+                $gte: new Date(fromDate),
+                $lte: new Date(toDate),
+            };
+        } else if (fromDate) {
+            query.createdAt = { $gte: new Date(fromDate) };
+        } else if (toDate) {
+            query.createdAt = { $lte: new Date(toDate) };
         }
-        const response = await cloudinaryFileUpload(file, "uploadFolder");
-        let menu = await Menu.create({ imageUrl: response.secure_url, itemTitle, price });
-        res.status(200).json({
-            success: true,
-            message: 'Menu item added successfully',
-            data: menu
-        });
-    }
-    catch (err) {
-        console.error(err);
-        return res.status(500).json({
-            success: false,
-            message: "Server Error"
-        });
-    }
-};
 
-exports.getMenuItem = async (req, res) => {
-    try {
-        const response = await Menu.find({});
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
-};
-
-exports.getMenuItemById = async (req, res) => {
-    try {
-        const id = req.params.id;
-        const response = await Menu.findById({ _id: id });
-        if (!response) {
-            return res.status(404).json({
-                success: false,
-                data: null,
-                message: "Item not found",
-            });
+        if (entity_name) {
+            query.name = { $regex: entity_name, $options: "i" };  
         }
+
+        const totalDocuments = await Entity.countDocuments(query);
+        const totalPages = Math.ceil(totalDocuments / limit);
+
+        const entity = await Entity.find(query)
+        .populate("amenities")
+        .populate("spacetypes")
+        .populate("tables")
+        .populate("bookings")
+        .populate("submitted_at", "createdAt")
+        .skip(skip)
+        .limit(limit);
+
+        const formattedEntity = entity.map(entity => {
+            const baseResponse = {
+                entity_id: entity._id,
+                name: entity.name,
+                email: entity.email,
+                contact_no: entity.contact_no,
+                address: entity.address,
+                images: entity.images,
+                opening_time: entity.opening_time,
+                closing_time: entity.closing_time,
+                status: entity.status,
+                amenities: entity.amenities.map(amenity => amenity._id),
+                spacetypes: entity.spacetypes.map(spacetype => spacetype._id),
+                Submitted_at: entity.submitted_at?.createdAt || null,
+                referredBy: entity.referredBy,
+                referredOn: entity.createdAt
+            }
+            if (role === "referral_partner") {
+                return {
+                    ...baseResponse,
+                    activity_status: entity.activity_status, 
+                    audit_status: entity.audit_status
+                };
+            }
+
+            return baseResponse;
+        });
+
         res.status(200).json({
             success: true,
-            data: response,
-        });
-    }
-    catch (err) {
-        console.error(err);
+            msg: `Entity fetched successfully for ${role}`,
+            data: formattedEntity,
+            totalDocuments,  
+            totalPages,      
+            currentPage: page, 
+            bookingsPerPage: limit  
+        })
+    } catch (error) {
         res.status(500).json({
             success: false,
-            error: err.message,
-        });
+            msg: "Server Side Error",
+            error: error.message
+        })
     }
-};
+}
 
-exports.deleteMenuItem = async (req, res) => {
+exports.getEntityById = async function (req, res){
     try {
-        const { id } = req.params;
-        await Menu.findByIdAndDelete(id);
+        const entity_id = req.user.entity_id || req.params.entity_id;
+        const entity = await Entity.findById( entity_id )
+        .populate("amenities")
+        .populate("spacetypes")
+        .populate("tables")
+        .populate("bookings")
+        .populate("owner");
+
+        const baseResponse = {
+            entity_id: entity._id,
+            name: entity.name,
+            email: entity.email,
+            contact_no: entity.contact_no,
+            address: entity.address,
+            images: entity.images,
+            opening_time: entity.opening_time,
+            closing_time: entity.closing_time,
+            status: entity.status,
+            amenities: entity.amenities,
+            spacetypes: entity.spacetypes,
+            Submitted_at: entity.submitted_at?.createdAt || null,
+            referredBy: entity.referredBy,
+            referredOn: entity.createdAt,
+        };
+
+        if (req.user.role === "referral_partner") {
+            baseResponse.activity_status = entity.activity_status;
+            baseResponse.audit_status = entity.audit_status;
+        }
+
         res.status(200).json({
             success: true,
-            message: 'Item deleted successfully',
+            msg: "Entity fetched",
+            data: baseResponse,
         });
-    }
-    catch (err) {
-        console.error(err);
-        console.log("error");
+
+    } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Server Error',
-        });
+            msg: "server error",
+            error: error.message
+        })
     }
-};
+}
 
-exports.editMenuItem = async (req, res) => {
+exports.updateEntityById = async function(req, res) {
     try {
-        const { id } = req.params;
-        const { imageUrl, itemTitle, price } = req.body;
-        const response = await Menu.findByIdAndUpdate(
-            { _id: id },
-            { imageUrl, itemTitle, price },
-        );
-        res.status(200).json({
+        const id = req.user.entity_id || req.params.entity_id;
+        
+        let updateData = { ...req.body };
+        if (req.body.hasOwnProperty('isNewUser')) {
+            const entity = await Entity.findById(id);
+            if (!entity) {
+                return res.status(404).json({ message: "Entity not found." });
+            }
+            await User.findByIdAndUpdate(
+                entity.owner,
+                { $set: { isNewUser: req.body.isNewUser } },
+                { new: true }
+            );
+            delete updateData.isNewUser;
+        }
+        if (Object.keys(updateData).length > 0) {
+            await Entity.findByIdAndUpdate(
+                id,
+                { $set: updateData },
+                { new: true, runValidators: true }
+            );
+        }
+        const updatedEntity = await Entity.findById(id)
+            .populate('owner')
+            .populate('tables')
+            .populate('bookings')
+            .populate('customers');
+
+        if (!updatedEntity) {
+            return res.status(404).json({ message: "Entity not found." });
+        }
+        return res.status(200).json({
             success: true,
-            data: response,
-            message: 'Item updated successfully',
+            msg: "Entity Updated Successfully",
+            data: updatedEntity
         });
-    }
-    catch (err) {
-        console.error(err);
-        console.log("error");
+
+    } catch (error) {
         res.status(500).json({
             success: false,
-            message: 'Server Error',
+            msg: "Server Error",
+            error: error.message
         });
     }
-};
+}
 
-
-
-
-// Amenity section
-
+//Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
     try {
         const { amenityTitle } = req.body;
@@ -259,8 +397,129 @@ exports.editAmenity = async (req, res) => {
 };
 
 
+// User Entity Menu management section
+exports.addMenuItem = async (req, res) => {
+    try {
+        const { itemTitle, price } = req.body;
+        const file = req.files.file;
+        if (!file) {
+            return res.status(400).json({
+                success: false,
+                message: "No file uploaded"
+            });
+        }
+        const formattypes = ["jpeg", "jpg", "png"];
+        const fileformat = file.name.split(".")[1].toLowerCase();
+        if (!formattypes.includes(fileformat)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid file format. Only jpeg, jpg, and png are allowed"
+            });
+        }
+        const response = await cloudinaryFileUpload(file, "uploadFolder");
+        let menu = await Menu.create({ imageUrl: response.secure_url, itemTitle, price });
+        res.status(200).json({
+            success: true,
+            message: 'Menu item added successfully',
+            data: menu
+        });
+    }
+    catch (err) {
+        console.error(err);
+        return res.status(500).json({
+            success: false,
+            message: "Server Error"
+        });
+    }
+};
 
-//Space management section
+exports.getMenuItem = async (req, res) => {
+    try {
+        const response = await Menu.find({});
+        res.status(200).json({
+            success: true,
+            data: response,
+        });
+    }
+    catch (err) {
+        console.error(err);
+        res.status(500).json({
+            success: false,
+            error: err.message,
+        });
+    }
+};
+
+exports.getMenuItemById = async (req, res) => {
+    try {
+        const id = req.params.id;
+        const response = await Menu.findById({ _id: id });
+        if (!response) {
+            return res.status(404).json({
+                success: false,
+                data: null,
+                message: "Item not found",
+            });
+        }
+        res.status(200).json({
+            success: true,
+            data: response,
+        });
+    }
+    catch (err) {
+        console.error(err);
+        res.status(500).json({
+            success: false,
+            error: err.message,
+        });
+    }
+};
+
+exports.deleteMenuItem = async (req, res) => {
+    try {
+        const { id } = req.params;
+        await Menu.findByIdAndDelete(id);
+        res.status(200).json({
+            success: true,
+            message: 'Item deleted successfully',
+        });
+    }
+    catch (err) {
+        console.error(err);
+        console.log("error");
+        res.status(500).json({
+            success: false,
+            message: 'Server Error',
+        });
+    }
+};
+
+exports.editMenuItem = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { imageUrl, itemTitle, price } = req.body;
+        const response = await Menu.findByIdAndUpdate(
+            { _id: id },
+            { imageUrl, itemTitle, price },
+        );
+        res.status(200).json({
+            success: true,
+            data: response,
+            message: 'Item updated successfully',
+        });
+    }
+    catch (err) {
+        console.error(err);
+        console.log("error");
+        res.status(500).json({
+            success: false,
+            message: 'Server Error',
+        });
+    }
+};
+
+
+//User Space management section
 
 exports.addSpace = async (req, res) => {
     try {
@@ -380,9 +639,6 @@ exports.editSpace = async (req, res) => {
         });
     }
 };
-
-
-
 
 
 // Update Entity Timings
