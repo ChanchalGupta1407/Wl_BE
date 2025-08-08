@@ -1,5 +1,5 @@
 const User = require("../models/User");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 const bcrypt = require('bcryptjs')
 
 // get Logged In User  

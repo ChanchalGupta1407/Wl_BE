@@ -1,6 +1,6 @@
 const User = require("../models/User");
 const Booking = require("../models/booking");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 const Customer = require("../models/customer");
 
 exports.getDashboardData = async (req, res) => {

@@ -11,7 +11,7 @@ const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-const EntityRoutes = require("./src/routes/restaurant");
+const EntityRoutes = require("./src/routes/entity");
 const customerRoutes = require("./src/routes/customer");
 const UserRoutes = require("./src/routes/user");
 const DashboardRoutes = require("./src/routes/dashboard");
@@ -25,11 +25,12 @@ const app = express();
 app.use(cookieParser());
 
 const whitelist = [
-    'http://localhost:3000', 
+    'http://localhost:3002', 
     'http://localhost:5173',
     'https://frontend.workleisure.in',
     'https://www.workleisure.in',
-    'https://workleisure.in'
+    'https://workleisure.in',
+    'https://restaurant-be.workleisure.in/'
 ];
 
 const corsOptions = {
