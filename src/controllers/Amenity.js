@@ -1,5 +1,5 @@
 const Amenity = require("../models/Amenities");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 
 // Restaurant
 

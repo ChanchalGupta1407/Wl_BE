@@ -11,13 +11,13 @@ const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-const EntityRoutes = require("./src/routes/restaurant");
+const EntityRoutes = require("./src/routes/entity");
 const customerRoutes = require("./src/routes/customer");
 const UserRoutes = require("./src/routes/user");
 const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
-const bookingRoutes = require("./src/routes/bookingRoutes");
+const bookingRoutes = require("./src/routes/booking");
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
 
@@ -29,7 +29,8 @@ const whitelist = [
     'http://localhost:5173',
     'https://frontend.workleisure.in',
     'https://www.workleisure.in',
-    'https://workleisure.in'
+    'https://workleisure.in',
+    'https://restaurant-be.workleisure.in/'
 ];
 
 const corsOptions = {

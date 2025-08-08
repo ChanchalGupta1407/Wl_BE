@@ -1,6 +1,6 @@
 const { processAudit } = require("../helper/auditHelper");
 const Audit = require("../models/audit");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 
 exports.createAudit = async function (req, res) {
   try {

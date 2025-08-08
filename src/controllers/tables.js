@@ -1,5 +1,5 @@
 const Table = require("../models/tables");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 const Booking = require("../models/booking");
 
 // Add multiple Tables

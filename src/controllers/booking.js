@@ -1,7 +1,7 @@
 const { Accepted } = require("../constants");
 const { createBookingNotification, notifyBookingStatusChange } = require("../helper/notification-helper");
 const Booking = require("../models/booking");
-const Entity = require("../models/restaurant");
+const Entity = require("../models/entity");
 const User = require("../models/User");
 dotenv = require('dotenv');
 dotenv.config();

@@ -1,5 +1,5 @@
 const express = require('express');
-const { getBookingByUser, getBookings, addBooking, getPrevBookings, getUpcomingBookings, updateBookingStatus, acceptBooking, getBookingById, deleteBooking } = require('../controllers/bookingController');
+const { getBookingByUser, getBookings, addBooking, getPrevBookings, getUpcomingBookings, updateBookingStatus, acceptBooking, getBookingById, deleteBooking } = require('../controllers/booking');
 const router = express.Router();
 
 router.get("/user/:userId", getBookingByUser);
