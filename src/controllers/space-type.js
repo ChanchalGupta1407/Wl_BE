@@ -144,7 +144,7 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
         message: "Please provide a valid list of spacetypes.",
       });
     }
-    const spacetypesObjectIds = spacetypes.map(id => mongoose.Types.ObjectId(id));
+    const spacetypesObjectIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
 
     const updatedEntity = await Entity.findByIdAndUpdate(
       entityId,
