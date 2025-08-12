@@ -131,27 +131,35 @@ exports.getSpacetypesByEntityId = async (req, res) => {
   }
 };
 
+
 exports.chooseSpacetypesForEntity = async (req, res) => {
   try {
     const { spacetypes } = req.body;
     const entityId = req.user.entity_id;
+
     if (!spacetypes || !Array.isArray(spacetypes)) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid list of spacetypes.",
       });
     }
+
+
+    const spacetypesObjectIds = spacetypes.map(id => mongoose.Types.ObjectId(id));
+
     const updatedEntity = await Entity.findByIdAndUpdate(
       entityId,
-      { spacetypes },
+      { spacetypes: spacetypesObjectIds },
       { new: true }
     );
+
     if (!updatedEntity) {
       return res.status(404).json({
         success: false,
         message: "Entity not found or update failed.",
       });
     }
+
     res.status(200).json({
       success: true,
       message: "Spacetypes updated successfully",
@@ -161,7 +169,7 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
     console.error(error);
     res.status(500).json({
       success: false,
-      message: " Server Error updating spacetypes",
+      message: "Server Error updating spacetypes",
       error: error.message,
     });
   }
