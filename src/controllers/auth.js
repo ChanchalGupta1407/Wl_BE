@@ -1,3 +1,4 @@
+require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
@@ -6,7 +7,6 @@ const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 // const { sendOTP, verifyOTP } = require("../config/firebaseConfig");
-require("dotenv").config();
 
 // Register Functions
 exports.register = async (req, res) => {

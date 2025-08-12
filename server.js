@@ -30,7 +30,6 @@ const whitelist = [
     'https://frontend.workleisure.in',
     'https://www.workleisure.in',
     'https://workleisure.in',
-    'https://restaurant-be.workleisure.in/'
 ];
 
 const corsOptions = {
