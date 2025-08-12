@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Amenity = require("../models/Amenities");
 const Entity = require("../models/entity");
 
@@ -28,14 +29,17 @@ exports.chooseAmenitiesForEntity = async (req, res) => {
     const entityId = req.user.entity_id;
 
     if (!amenities || !Array.isArray(amenities)) {
-      return res
-        .status(400)
-        .json({ success: true, message: "Please provide list of Amenities" });
+      return res.status(400).json({
+        success: false,
+        message: "Please provide list of Amenities",
+      });
     }
+
+    const amenitiesObjectIds = amenities.map(id => new mongoose.Types.ObjectId(id));
 
     const updatedEntity = await Entity.findByIdAndUpdate(
       entityId,
-      { amenities },
+      { amenities: amenitiesObjectIds },
       { new: true }
     );
 
