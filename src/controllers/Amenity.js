@@ -65,7 +65,7 @@ exports.getAmenitiesByEntityId = async (req, res) => {
   try {
     const { entityId } = req.params;
 
-    const entity = await Entity.findById(restentityIdaurantId).populate(
+    const entity = await Entity.findById(entityId).populate(
       "amenities"
     );
 
