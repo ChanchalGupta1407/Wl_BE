@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Entity = require("../models/entity");
 const Spacetype = require("../models/space-types");
 
