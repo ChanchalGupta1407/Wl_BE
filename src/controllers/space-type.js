@@ -158,7 +158,7 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
       data: updatedEntity,
     });
   } catch (error) {
-    console.error(err);
+    console.error(error);
     res.status(500).json({
       success: false,
       message: " Server Error updating spacetypes",
