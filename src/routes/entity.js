@@ -25,10 +25,10 @@ const {
 const auth = require('../middlewares/auth');
 
 //routes for entity management
-router.post('/addEntity', auth, addEntity);
-router.get('/getEntity', auth, getEntity);
-router.get('/getEntityById/:id', auth, getEntityById);
-router.put('/updateEntity/:entity_id', auth, updateEntityById);
+router.post('/entities', auth, addEntity);
+router.get('/entities', auth, getEntity);
+router.get('/entity/:id', auth, getEntityById);
+router.put('/entity/:id', auth, updateEntityById);
 
 //routes for menu management
 router.post('/addMenuItem', auth, addMenuItem);
