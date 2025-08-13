@@ -28,14 +28,14 @@ exports.addEntity = async function (req, res) {
             images,
             referredBy
         })
-
+            
         if (!name || !email ) {
             return res.status(400).json({
                 success: false,
                 msg: "All required fields (name, email) must be provided.",
             });
         }
-
+        
         if (role === "referral_partner") {
             newEntity.referredBy = user_id;
         } else if (role === "entity_manager") {
@@ -48,12 +48,12 @@ exports.addEntity = async function (req, res) {
         }
 
         await newEntity.save();
-        
+
         const roleSpecificMessage =
             role === "referral_partner"
                 ? "Entity registered successfully by referral partner."
                 : "Entity added successfully by entity manager.";
-                
+
         res.status(201).json({
             success: true,
             msg: roleSpecificMessage,
@@ -80,9 +80,9 @@ exports.addEntity = async function (req, res) {
             error: error.message
         });
     }
-}
+};
 
-exports.getEntity = async function(req, res) {
+exports.getEntity = async function (req, res) {
     try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.skip) || 10;
@@ -90,14 +90,13 @@ exports.getEntity = async function(req, res) {
         const { fromDate, toDate, entity_name } = req.query;
 
         const { role, user_id } = req.user;
-
         const query = {};
 
         if (role === "referral_partner") {
             query.referredBy = user_id;
         } else if (role === "entity_manager") {
             query.owner = user_id;
-        }  else if (role === "admin") {
+        } else if (role === "admin") {
             // No restrictions for admin; fetch all entity
         } else {
             return res.status(403).json({
@@ -107,10 +106,7 @@ exports.getEntity = async function(req, res) {
         }
 
         if (fromDate && toDate) {
-            query.createdAt = {
-                $gte: new Date(fromDate),
-                $lte: new Date(toDate),
-            };
+            query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
         } else if (fromDate) {
             query.createdAt = { $gte: new Date(fromDate) };
         } else if (toDate) {
@@ -118,20 +114,20 @@ exports.getEntity = async function(req, res) {
         }
 
         if (entity_name) {
-            query.name = { $regex: entity_name, $options: "i" };  
+            query.name = { $regex: entity_name, $options: "i" };
         }
 
         const totalDocuments = await Entity.countDocuments(query);
         const totalPages = Math.ceil(totalDocuments / limit);
 
         const entity = await Entity.find(query)
-        .populate("amenities")
-        .populate("spacetypes")
-        .populate("tables")
-        .populate("bookings")
-        .populate("submitted_at", "createdAt")
-        .skip(skip)
-        .limit(limit);
+            .populate("amenities")
+            .populate("spacetypes")
+            .populate("tables")
+            .populate("bookings")
+            .populate("submitted_at", "createdAt")
+            .skip(skip)
+            .limit(limit);
 
         const formattedEntity = entity.map(entity => {
             const baseResponse = {
@@ -149,15 +145,10 @@ exports.getEntity = async function(req, res) {
                 Submitted_at: entity.submitted_at?.createdAt || null,
                 referredBy: entity.referredBy,
                 referredOn: entity.createdAt
-            }
+            };
             if (role === "referral_partner") {
-                return {
-                    ...baseResponse,
-                    activity_status: entity.activity_status, 
-                    audit_status: entity.audit_status
-                };
+                return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
             }
-
             return baseResponse;
         });
 
@@ -165,29 +156,33 @@ exports.getEntity = async function(req, res) {
             success: true,
             msg: `Entity fetched successfully for ${role}`,
             data: formattedEntity,
-            totalDocuments,  
-            totalPages,      
-            currentPage: page, 
-            bookingsPerPage: limit  
-        })
+            totalDocuments,
+            totalPages,
+            currentPage: page,
+            bookingsPerPage: limit
+        });
     } catch (error) {
         res.status(500).json({
             success: false,
             msg: "Server Side Error",
             error: error.message
-        })
+        });
     }
-}
+};
 
-exports.getEntityById = async function (req, res){
+exports.getEntityById = async function (req, res) {
     try {
-        const entity_id = req.user.entity_id || req.params.entity_id;
-        const entity = await Entity.findById( entity_id )
-        .populate("amenities")
-        .populate("spacetypes")
-        .populate("tables")
-        .populate("bookings")
-        .populate("owner");
+        const entity_id = req.params.id || req.user.entity_id; 
+        const entity = await Entity.findById(entity_id)
+            .populate("amenities")
+            .populate("spacetypes")
+            .populate("tables")
+            .populate("bookings")
+            .populate("owner");
+
+        if (!entity) {
+            return res.status(404).json({ success: false, msg: "Entity not found" });
+        }
 
         const baseResponse = {
             entity_id: entity._id,
@@ -216,21 +211,21 @@ exports.getEntityById = async function (req, res){
             msg: "Entity fetched",
             data: baseResponse,
         });
-
     } catch (error) {
         res.status(500).json({
             success: false,
             msg: "server error",
             error: error.message
-        })
+        });
     }
-}
+};
 
-exports.updateEntityById = async function(req, res) {
+exports.updateEntityById = async function (req, res) {
     try {
-        const id = req.user.entity_id || req.params.entity_id;
-        
+        const id = req.params.id || req.user.entity_id; 
+
         let updateData = { ...req.body };
+
         if (req.body.hasOwnProperty('isNewUser')) {
             const entity = await Entity.findById(id);
             if (!entity) {
@@ -243,6 +238,7 @@ exports.updateEntityById = async function(req, res) {
             );
             delete updateData.isNewUser;
         }
+
         if (Object.keys(updateData).length > 0) {
             await Entity.findByIdAndUpdate(
                 id,
@@ -250,6 +246,7 @@ exports.updateEntityById = async function(req, res) {
                 { new: true, runValidators: true }
             );
         }
+
         const updatedEntity = await Entity.findById(id)
             .populate('owner')
             .populate('tables')
@@ -259,6 +256,7 @@ exports.updateEntityById = async function(req, res) {
         if (!updatedEntity) {
             return res.status(404).json({ message: "Entity not found." });
         }
+
         return res.status(200).json({
             success: true,
             msg: "Entity Updated Successfully",
@@ -272,7 +270,7 @@ exports.updateEntityById = async function(req, res) {
             error: error.message
         });
     }
-}
+};
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
