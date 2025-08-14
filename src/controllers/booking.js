@@ -45,36 +45,43 @@ exports.addBooking = async function (req, res) {
 }
 
 exports.getBookings = async function (req, res) {
-    try {
-        const { status, limit = 10, page = 1 } = req.query;
-        let filter = {};
+  try {
+    const { status, limit = 10, page = 1 } = req.query;
+    let filter = {};
 
-        if (status) {
-            filter.booking_status = status;
-        }
-
-        const bookings = await Booking.find(filter)
-            .populate('user_id', 'name email')
-            .populate('entity_id', 'name address')
-            .limit(parseInt(limit))
-            .skip((page - 1) * limit);
-
-        const totalBookings = await Booking.countDocuments(filter);
-
-        res.status(200).json({
-            success: true,
-            message: "Fetched all Bookings.",
-            data: bookings,
-            totalPages: Math.ceil(totalBookings / limit),
-            currentPage: page
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Server Error",
-            error: error.message
-        });
+    
+    if (req.user.role === 'user') {
+      filter.user_id = req.user.id;
+    } else if (req.user.role === 'entity') {
+      filter.entity_id = req.user.id;  
     }
+
+    if (status) {
+      filter.booking_status = status;
+    }
+
+    const bookings = await Booking.find(filter)
+      .populate('user_id', 'name email')
+      .populate('entity_id', 'name address')
+      .limit(parseInt(limit))
+      .skip((page - 1) * limit);
+
+    const totalBookings = await Booking.countDocuments(filter);
+
+    res.status(200).json({
+      success: true,
+      message: "Fetched all Bookings.",
+      data: bookings,
+      totalPages: Math.ceil(totalBookings / limit),
+      currentPage: page
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: "Server Error",
+      error: error.message
+    });
+  }
 };
 
 exports.getBookingById = async function (req, res) {
@@ -133,97 +140,79 @@ exports.getBookingByUser = async function (req, res) {
 };
 
 exports.getPrevBookings = async function (req, res) {
-    try {
-        const { userId } = req.params;
-        const { limit = 10, page = 1 } = req.query;
+  try {
+    const { userId } = req.params; 
+    const { limit = 10, page = 1 } = req.query;
+    const currentDate = new Date().toISOString().split('T')[0];
+    let filter = { booking_date: { $lt: currentDate } };
 
-        const currentDate = new Date().toISOString().split('T')[0];
-
-        console.log(currentDate);
-
-        const prevBookings = await Booking.find({
-            user_id: userId,
-            booking_date: { $lt: currentDate }
-        })
-        .populate('user_id', 'name email contact_no')
-        .populate('entity_id', 'name address')
-        .limit(parseInt(limit))
-        .skip((page - 1) * limit);
-
-        const totalPrevBookings = await Booking.countDocuments({
-            user_id: userId,
-            booking_date: { $lt: currentDate }
-        });
-
-        if (prevBookings.length === 0) {
-            return res.status(200).json({
-                success: true,
-                message: "No record found",
-                data: prevBookings,
-            });
-        } else {
-            return res.status(200).json({
-                success: true,
-                message: "Fetched all the previous bookings",
-                data: prevBookings,
-                totalPages: Math.ceil(totalPrevBookings / limit),
-                currentPage: page
-            });
-        }
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Server Error",
-            error: error.message
-        });
+    if (req.user.role === 'user') {
+      if (userId !== req.user.user_id) {
+        return res.status(403).json({ success: false, message: "Access denied" });
+      }
+      filter.user_id = userId;
+    } 
+    else if (req.user.role === 'entity') {
+      filter.entity_id = req.user.user_id; // entity can see all bookings for them
     }
+
+    const prevBookings = await Booking.find(filter)
+      .populate('user_id', 'name email contact_no')
+      .populate('entity_id', 'name address')
+      .limit(parseInt(limit))
+      .skip((page - 1) * limit);
+
+    const totalPrevBookings = await Booking.countDocuments(filter);
+
+    res.status(200).json({
+      success: true,
+      message: prevBookings.length ? "Fetched previous bookings" : "No record found",
+      data: prevBookings,
+      totalPages: Math.ceil(totalPrevBookings / limit),
+      currentPage: page
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Server Error", error: error.message });
+  }
 };
 
 exports.getUpcomingBookings = async function (req, res) {
-    try {
-        const { userId } = req.params;
-        const { limit = 10, page = 1 } = req.query;
+  try {
+    const { userId } = req.params;
+    const { limit = 10, page = 1 } = req.query;
+    const currentDate = new Date().toISOString().split('T')[0];
+    let filter = { booking_date: { $gte: currentDate } };
 
-        const currentDate = new Date().toISOString().split('T')[0];
-
-        const upcomingBookings = await Booking.find({
-            user_id: userId,
-            booking_date: { $gt: currentDate }
-        })
-        .populate('user_id', 'name email contact_no')
-        .populate('entity_id', 'name address')
-        .limit(parseInt(limit))
-        .skip((page - 1) * limit);
-
-        const totalUpcomingBookings = await Booking.countDocuments({
-            user_id: userId,
-            booking_date: { $gt: currentDate }
-        });
-
-        if (upcomingBookings.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: 'No upcoming bookings found',
-                data: upcomingBookings
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: "Fetched Upcoming Booking",
-            data: upcomingBookings,
-            totalPages: Math.ceil(totalUpcomingBookings / limit),
-            currentPage: page
-        });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            message: "Server Error",
-            error: err.message
-        });
+    if (req.user.role === 'user') {
+      if (userId !== req.user.user_id) {
+        return res.status(403).json({ success: false, message: "Access denied" });
+      }
+      filter.user_id = userId;
+    } 
+    else if (req.user.role === 'entity') {
+      filter.entity_id = req.user.user_id;
     }
+
+    const upcomingBookings = await Booking.find(filter)
+      .populate('user_id', 'name email contact_no')
+      .populate('entity_id', 'name address')
+      .limit(parseInt(limit))
+      .skip((page - 1) * limit);
+
+    const totalUpcomingBookings = await Booking.countDocuments(filter);
+
+    res.status(200).json({
+      success: true,
+      message: upcomingBookings.length ? "Fetched upcoming bookings" : "No record found",
+      data: upcomingBookings,
+      totalPages: Math.ceil(totalUpcomingBookings / limit),
+      currentPage: page
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: "Server Error", error: err.message });
+  }
 };
+
 
 exports.updateBookingStatus = async function (req, res) {
     try {
