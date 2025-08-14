@@ -113,7 +113,7 @@ exports.getSpacetypesByEntityId = async (req, res) => {
   try {
     const { entityId } = req.params;
     const entity = await Entity.findById(entityId).populate(
-      "spacetypes"
+    "spacetypes.space_id"
     );
     if (!entity) {
       return res.status(404).json({ msg: "Entity not found" });
@@ -144,11 +144,15 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
         message: "Please provide a valid list of spacetypes.",
       });
     }
-    const spacetypesObjectIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
+
+    const spacetypesData = spacetypes.map(id => ({
+      space_id: new mongoose.Types.ObjectId(id),
+      status: 'Pending' 
+    }));
 
     const updatedEntity = await Entity.findByIdAndUpdate(
       entityId,
-      { spacetypes: spacetypesObjectIds },
+      { spacetypes: spacetypesData },
       { new: true }
     );
 
@@ -170,6 +174,46 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
       success: false,
       message: "Server Error updating spacetypes",
       error: error.message,
+    });
+  }
+};
+
+// Admin can will approve and reject spacetype for an entity
+exports.updateEntitySpaceTypeStatus = async (req, res) => {
+  const { entityId, spacetypeId } = req.params;
+  const { status } = req.body; 
+
+  if (!['Approved', 'Rejected'].includes(status)) {
+    return res.status(400).json({
+      success: false,
+      message: "Status must be either 'Approved' or 'Rejected'"
+    });
+  }
+
+  try {
+    const updatedEntity = await Entity.findOneAndUpdate(
+      { _id: entityId, "spacetypes.space_id": spacetypeId },
+      { $set: { "spacetypes.$.status": status } },
+      { new: true }
+    ).populate("spacetypes.space_id");
+
+    if (!updatedEntity) {
+      return res.status(404).json({
+        success: false,
+        message: "Entity or spacetype not found"
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Spacetype status updated to ${status}`,
+      data: updatedEntity
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: "Error updating spacetype status",
+      error: err.message
     });
   }
 };

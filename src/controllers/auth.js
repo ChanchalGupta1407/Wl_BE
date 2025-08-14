@@ -87,7 +87,7 @@ exports.register = async (req, res) => {
       process.env.JWT_SECRET, 
       { expiresIn: '2h' }     // token expires in 2 hours
     );
-  
+    
     const verificationLink = `https://workleisure.in/verify-email/${token}`; 
 
     sendEmailForVerification(email, verificationLink);
