@@ -25,21 +25,25 @@ exports.getAllAmenities = async (req, res) => {
 // Select amenities
 exports.chooseAmenitiesForEntity = async (req, res) => {
   try {
-    const { amenities } = req.body;
+    const { amenities } = req.body; // array of amenity IDs
     const entityId = req.user.entity_id;
 
     if (!amenities || !Array.isArray(amenities)) {
       return res.status(400).json({
         success: false,
-        message: "Please provide list of Amenities",
+        message: "Please provide a valid list of amenities.",
       });
     }
 
-    const amenitiesObjectIds = amenities.map(id => new mongoose.Types.ObjectId(id));
+
+    const amenitiesWithStatus = amenities.map(id => ({
+      amenity_id: new mongoose.Types.ObjectId(id),
+      status: "Pending" 
+    }));
 
     const updatedEntity = await Entity.findByIdAndUpdate(
       entityId,
-      { amenities: amenitiesObjectIds },
+      { amenities: amenitiesWithStatus },
       { new: true }
     );
 
@@ -52,7 +56,7 @@ exports.chooseAmenitiesForEntity = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "Amenities updated successfully",
+      message: "Amenities chosen successfully. Awaiting admin approval.",
       data: updatedEntity,
     });
   } catch (err) {
@@ -70,7 +74,7 @@ exports.getAmenitiesByEntityId = async (req, res) => {
     const { entityId } = req.params;
 
     const entity = await Entity.findById(entityId).populate(
-      "amenities"
+      "amenities.amenity_id"
     );
 
     if (!entity) {
@@ -190,3 +194,44 @@ exports.deleteAmenityById = async (req, res) => {
     });
   }
 };
+
+// Admin will update the status of an amenity chosen by an entity
+exports.updateEntityAmenityStatus = async (req, res) => {
+  const { entityId, amenityId } = req.params;
+  const { status } = req.body; // 'Approved' or 'Rejected'
+
+  if (!['Approved', 'Rejected'].includes(status)) {
+    return res.status(400).json({
+      success: false,
+      message: "Status must be either 'Approved' or 'Rejected'"
+    });
+  }
+
+  try {
+    const updatedEntity = await Entity.findOneAndUpdate(
+      { _id: entityId, "amenities.amenity_id": amenityId },
+      { $set: { "amenities.$.status": status } },
+      { new: true }
+    ).populate("amenities.amenity_id");
+
+    if (!updatedEntity) {
+      return res.status(404).json({
+        success: false,
+        message: "Entity or amenity not found"
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Amenity status updated to ${status}`,
+      data: updatedEntity
+    });
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: "Error updating amenity status",
+      error: err.message
+    });
+  }
+};
+
