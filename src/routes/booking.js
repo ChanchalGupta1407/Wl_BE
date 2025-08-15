@@ -1,6 +1,9 @@
 const express = require('express');
 const { getBookingByUser, getBookings, addBooking, getPrevBookings, getUpcomingBookings, getBookingById, deleteBooking } = require('../controllers/booking');
+<<<<<<< HEAD
 const Booking = require('../models/booking');
+=======
+>>>>>>> e9c2a69ecbde811e2fda990ee88a3fdb7eb2396f
 const router = express.Router();
 const auth = require('../middlewares/auth');
 
@@ -33,6 +36,7 @@ const validateUserAccess = async (req, res, next) => {
   next();
 };
 
+<<<<<<< HEAD
 const validateBookingAccess = async (req, res, next) => {
   const { booking_id } = req.params;
 
@@ -50,6 +54,8 @@ const validateBookingAccess = async (req, res, next) => {
   next();
 };
 
+=======
+>>>>>>> e9c2a69ecbde811e2fda990ee88a3fdb7eb2396f
 // Restricting entities from creating or modifying bookings
 const restrictEntities = (req, res, next) => {
   if (req.user?.role === 'entity') {
@@ -62,6 +68,7 @@ const restrictEntities = (req, res, next) => {
 };
 
 
+<<<<<<< HEAD
 // add the filter route for entities
 router.get("/filter", async (req, res) => {
   try {
@@ -110,6 +117,17 @@ router.get("/user/:userId", validateUserAccess, getBookingByUser);
 router.get("/previous_bookings/:userId", validateUserAccess, getPrevBookings);
 router.get("/upcoming_bookings/:userId", validateUserAccess, getUpcomingBookings);
 router.get("/", getBookings);
+=======
+router.get("/user/:userId", validateUserAccess, getBookingByUser);
+router.get("/previous_bookings/:userId", validateUserAccess, getPrevBookings);
+router.get("/upcoming_bookings/:userId", validateUserAccess, getUpcomingBookings);
+router.get("/:booking_id", validateUserAccess, getBookingById);
+router.get("/", getBookings);
+
+// router.patch("/update_booking_status/:bookingId", updateBookingStatus);
+router.post("/create_booking", restrictEntities, addBooking);
+router.delete("/:bookingId", restrictEntities, deleteBooking);
+>>>>>>> e9c2a69ecbde811e2fda990ee88a3fdb7eb2396f
 
 router.post("/create_booking", restrictEntities, addBooking);
 router.get("/:booking_id", validateBookingAccess, getBookingById);
