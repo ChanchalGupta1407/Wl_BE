@@ -184,7 +184,6 @@ exports.getBookingByUser = async function (req, res) {
 };
 
 exports.getPrevBookings = async function (req, res) {
-<<<<<<< HEAD
     try {
         const { userId } = req.params; 
         const { limit = 10, page = 1 } = req.query;
@@ -221,7 +220,6 @@ exports.getPrevBookings = async function (req, res) {
         });
     } catch (error) {
         res.status(500).json({ success: false, message: "Server Error", error: error.message });
-=======
   try {
     const { userId } = req.params; 
     const { limit = 10, page = 1 } = req.query;
@@ -236,7 +234,6 @@ exports.getPrevBookings = async function (req, res) {
     } 
     else if (req.user.role === 'entity') {
       filter.entity_id = req.user.user_id; // entity can see all bookings for them
->>>>>>> e9c2a69ecbde811e2fda990ee88a3fdb7eb2396f
     }
 
     const prevBookings = await Booking.find(filter)
@@ -260,7 +257,6 @@ exports.getPrevBookings = async function (req, res) {
 };
 
 exports.getUpcomingBookings = async function (req, res) {
-<<<<<<< HEAD
     try {
         const { userId } = req.params;
         const { limit = 10, page = 1 } = req.query;
@@ -297,7 +293,6 @@ exports.getUpcomingBookings = async function (req, res) {
         });
     } catch (err) {
         res.status(500).json({ success: false, message: "Server Error", error: err.message });
-=======
   try {
     const { userId } = req.params;
     const { limit = 10, page = 1 } = req.query;
@@ -312,7 +307,6 @@ exports.getUpcomingBookings = async function (req, res) {
     } 
     else if (req.user.role === 'entity') {
       filter.entity_id = req.user.user_id;
->>>>>>> e9c2a69ecbde811e2fda990ee88a3fdb7eb2396f
     }
 
     const upcomingBookings = await Booking.find(filter)
