@@ -163,7 +163,6 @@ exports.getPrevBookings = async function (req, res) {
         } 
         else if (req.user.role === 'entity') {
             filter.entity_id = req.user.user_id;
-            // Remove userId filter for entities - they see all their previous bookings
             delete filter.user_id;
         }
 
@@ -226,6 +225,63 @@ exports.getUpcomingBookings = async function (req, res) {
         res.status(500).json({ success: false, message: "Server Error", error: err.message });
     }
 }
+
+exports.filterBookings = async (req, res) => {
+  try {
+    const { visiting_date, fromTime, toTime, status, fromDate, toDate } = req.query;
+    const user = req.user;
+
+    if (!['entity', 'entity_manager'].includes(user?.role)) {
+      return res.status(403).json({ success: false, message: "Access denied" });
+    }
+
+    let filter = { entity_id: user.entity_id };
+
+    if (fromDate && toDate) {
+      filter.booking_date = { 
+        $gte: fromDate.split('T')[0],
+        $lte: toDate.split('T')[0] 
+      };
+    } else if (visiting_date) {
+      filter.booking_date = visiting_date;
+    }
+
+    if (fromTime && toTime) {
+      if (fromTime === toTime) {
+        filter.$or = [
+          { booking_start_time: fromTime },
+          { booking_end_time: toTime }
+        ];
+      } else {
+        filter.$and = [
+          { booking_start_time: { $lt: toTime } },
+          { booking_end_time: { $gt: fromTime } }
+        ];
+      }
+    }
+
+    if (status) filter.booking_status = status;
+
+    const bookings = await Booking.find(filter)
+      .populate('user_id', 'name email contact_no')
+      .populate('entity_id', 'name address')
+      .sort({ booking_date: -1, booking_start_time: -1 });
+
+    res.status(200).json({
+      success: true,
+      message: bookings.length > 0 
+        ? "Filtered bookings fetched successfully" 
+        : "No bookings found matching the criteria",
+      data: bookings,
+      count: bookings.length
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: "Server Error", error: error.message });
+  }
+};
+
 
 exports.updateBookingStatus = async function (req, res) {
     try {
