@@ -25,12 +25,17 @@ const UserSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ["entity_manager", "admin", "referral_partner", "professional"],
+    enum: ["entity_manager", "admin", "referral_partner", "professional", "organisation", "Employee"],
     required: true,
   },
   entity_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Entity',
+    default: null,
+  },
+  organisation_id: {
+    type : mongoose.Schema.Types.ObjectId,
+    ref : 'Organisation',
     default: null,
   },
   referral_code: {
@@ -59,6 +64,14 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ["Block", "Unblock"],
     default: "Unblock"
+  },
+  otp: {
+    type: String,
+    default: null
+  },
+  otpExpiry: {
+    type: Date,
+    default: null
   },
   isVerified: {
     type: Boolean,

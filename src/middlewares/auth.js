@@ -12,17 +12,36 @@ const auth = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    let entityId = null;
+    let organisationId = null;
 
-    const entityId = mongoose.Types.ObjectId.isValid(decoded.entity_id)
-      ? new mongoose.Types.ObjectId(decoded.entity_id)
-      : null;
+     let user = null;
+    if (!decoded.isOtpAuth) {
+      user = await User.findById(decoded.user_id)
+        .select("-password")
+        .populate("entity_id", "_id name")
+        .populate("organisation_id", "_id companyName");
 
-    const user = await User.findById(decoded.user_id)
-      .select("-password")
-      .populate("entity_id", "_id name");
+         if (!user) {
+        return res.status(401).json({ msg: "Token is not valid" });
+      }
 
-    if (!user) {
-      return res.status(401).json({ msg: "Token is not valid" });
+
+    entityId = mongoose.Types.ObjectId.isValid(decoded.entity_id)
+        ? new mongoose.Types.ObjectId(decoded.entity_id)
+        : null;
+
+      organisationId = decoded.organisation_id && mongoose.Types.ObjectId.isValid(decoded.organisation_id)
+        ? new mongoose.Types.ObjectId(decoded.organisation_id)
+        : null;
+    }
+
+    if (decoded.isOtpAuth) {
+      user = await User.findById(decoded.user_id).select("_id name email role");
+      
+      if (!user) {
+        return res.status(401).json({ msg: "Token is not valid" });
+      }
     }
 
     req.user = {
@@ -31,7 +50,10 @@ const auth = async (req, res, next) => {
       email: user.email,
       role: user.role,
       entity_id: entityId,
+      organisation_id: organisationId || (user.organisation_id ? user.organisation_id._id : null),
+      isOtpAuth: decoded.isOtpAuth || false
     };
+    
     req.entityId = entityId;
 
     next();

@@ -3,6 +3,7 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Entity = require("../models/entity");
+const Organisation = require("../models/organisation")
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
@@ -12,10 +13,26 @@ const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
-  
-  try {
-    let { name, email, password, entity_name, address, contact_no, profile_img, role } = req.body;
 
+  try {
+    let { 
+      name, 
+      email, 
+      password, 
+      contact_no, 
+      profile_img, 
+      role,
+      entity_name,
+      address,
+      companyName
+    } = req.body;
+
+     const userRole = role || "entity_manager";
+    
+    // Handle name assignment for organizations
+     if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
+      name = companyName; 
+    }
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
@@ -27,14 +44,10 @@ exports.register = async (req, res) => {
 
     let user = await User.findOne({ email });
     if (user) {
-      return res.status(400).json({
-        success: false,
-        message: "User already exists",
-      });
+      return res.status(400).json({ success: false, message: "User already exists" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const userRole = role || "entity_manager";
 
     user = new User({
       name,
@@ -44,18 +57,27 @@ exports.register = async (req, res) => {
       profile_img,
       role: userRole,
     });
+
     const newUser = await user.save({ session });
-    
+
+    if (userRole === "professional") {
+      const token = jwt.sign(
+        { user_id: newUser._id },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+      console.log(token)
+      const verificationLink = `https://workleisure.in/verify-email/${token}`;
+      await sendEmailForVerification(email, verificationLink);
+    }
+
     if (userRole === "entity_manager") {
       if (!entity_name || !address) {
         await session.abortTransaction();
         session.endSession();
-        return res.status(400).json({
-          success: false,
-          message:
-            "Entity Name, address are required for entity owners.",
-        });
+        return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
       }
+
       const entity = new Entity({
         name: entity_name,
         address,
@@ -65,9 +87,10 @@ exports.register = async (req, res) => {
         owner: newUser._id,
       });
       const newEntity = await entity.save({ session });
+
       newUser.entity_id = newEntity._id;
       await newUser.save({ session });
-      
+
       const defaultTable = new Table({
         table_no: "A1",
         occupancy: 2,
@@ -75,56 +98,167 @@ exports.register = async (req, res) => {
         isAvailable: true,
         entity: newEntity._id,
       });
-      await defaultTable.save({session});
+
+      await defaultTable.save({ session });
       newEntity.tables.push(defaultTable._id);
       await newEntity.save({ session });
+
+      const token = jwt.sign(
+        { user_id: newUser._id },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+
+      const verificationLink = `https://workleisure.in/verify-email/${token}`;
+      sendEmailForVerification(email, verificationLink);
     }
+
+    // Organisation Section 
+    if (userRole === "organisation") {
+      if (!companyName) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({ success: false, message: "Organisation Name is required." });
+      }
+
+      const organisation = new Organisation({
+        companyName,
+        email: email,
+        contact_no: contact_no,
+        status: "Pending",
+        owner: newUser._id
+      });
+
+      const newOrg = await organisation.save({ session });
+
+      newUser.organisation_id = newOrg._id;
+      await newUser.save({ session });
+
+      // Token generation for organisations
+     const orgToken = jwt.sign(
+  { 
+    user_id: newUser._id,
+    organisation_id: newOrg._id   
+  },
+  process.env.JWT_SECRET,
+  { expiresIn: "2h" }
+);
+  
+      try {
+        const verificationLink = `https://workleisure.in/verify-email/${orgToken}`;
+        await sendEmailForVerification(email, verificationLink);
+      } catch (emailErr) {
+        console.error("Email sending failed:", emailErr);
+      }
+    }
+
     await session.commitTransaction();
     session.endSession();
 
-    const token = jwt.sign(
-      { user_id: user._id }, 
-      process.env.JWT_SECRET, 
-      { expiresIn: '2h' }     // token expires in 2 hours
-    );
-    
-    const verificationLink = `https://workleisure.in/verify-email/${token}`; 
-
-    sendEmailForVerification(email, verificationLink);
-
-    res.status(200).json({
+    const response = {
       success: true,
-      message: "User created successfully",
+      message: "User created successfully. Please check your email for verification.",
       body: {
         id: newUser._id,
         name: newUser.name,
         email: newUser.email,
         contact_no: newUser.contact_no,
         role: newUser.role,
-        entity_id: newUser.entity_id,
-        entity_name: entity_name,
-        address: address,
         isNewUser: newUser.isNewUser,
         createdAt: newUser.createdAt,
         updatedAt: newUser.updatedAt
       }
-    });
+    };
+    if (newUser.entity_id) response.body.entity_id = newUser.entity_id;
+    if (newUser.organisation_id) response.body.organisation_id = newUser.organisation_id;
+
+    res.status(200).json(response);
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
       session.endSession();
     }
-    
     console.error(err.message);
     res.status(500).json({
       success: false,
-      message: "Error during Registraion",
+      message: "Error during Registration",
       error: err.message,
     });
   }
 };
 
-// singin funciton
+exports.updateOrganisationProfile = async (req, res) => {
+  try {
+  
+    
+    // Use user_id to find the user document
+    const userId = req.user.user_id;
+    const user = await User.findById(userId);
+    
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    
+    // Get organisation ID from user document
+    const organisationId = user.organisation_id;
+    
+    if (!organisationId) {
+      return res.status(400).json({
+        success: false,
+        message: "Organisation ID not found for this user"
+      });
+    }
+
+    const { companyType, gstNumber, companyWebsite, companylinkedin, instagram, postalAddress } = req.body;
+
+    // Map fields to schema
+    const updateData = {
+      companyType,
+      gstNumber,
+      website: companyWebsite,
+      linkedin: companylinkedin,
+      instagram,
+      postalAddress,
+      status: "Pending"
+    };
+
+    const organisation = await Organisation.findByIdAndUpdate(
+      organisationId,
+      updateData,
+      { new: true }
+    );
+
+    if (!organisation) {
+      return res.status(404).json({ success: false, message: "Organisation not found" });
+    }
+
+    const token = jwt.sign(
+      { organisation_id: organisation._id },
+      process.env.JWT_SECRET,
+      { expiresIn: "2h" }
+    );
+
+    const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
+    sendEmailForVerification(organisation.email, verificationLink);
+
+    res.status(200).json({
+      success: true,
+      message: "Organisation profile updated successfully. Verification email sent.",
+      body: organisation
+    });
+
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).json({
+      success: false,
+      message: "Error updating Organisation profile",
+      error: err.message,
+    });
+  }
+};
+
+
+// Updated login function to support both entity managers and organizations
 exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;
@@ -166,7 +300,9 @@ exports.login = async (req, res) => {
         email: user.email,
         role: user.role,
         entity_id: user.entity_id,
+        organisation_id: user.organisation_id, 
       };
+    
 
       if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
         throw new Error('JWT_SECRET or REFRESH_TOKEN_SECRET is missing in environment variables');
@@ -184,24 +320,56 @@ exports.login = async (req, res) => {
       user.refreshToken = refreshToken;
       await user.save();
 
-      res.status(200).json({
-        success: true,
-        message: "Login successful",
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
+      // Prepare response data based on user role
+      let responseData = {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isNewUser: user.isNewUser,
+      };
+
+      // If user is entity manager, include entity data
+      if (user.role === "entity_manager" && user.entity_id) {
+        responseData = {
+          ...responseData,
           entity_name: user.entity_name,
           address: user.address,
           opening_time: user.opening_time,
           closing_time: user.closing_time,
           status: user.status,
-          role: user.role,
-          isNewUser: user.isNewUser,
           entity_id: user.entity_id,
-        },
+        };
+      }
+
+      // If user is organization, include organization data
+      if (user.role === "organisation" && user.organisation_id) {
+        // Fetch organization details if needed
+        const organisation = await Organisation.findById(user.organisation_id);
+        if (organisation) {
+          responseData = {
+            ...responseData,
+            organisation_id: user.organisation_id,
+            companyName: organisation.companyName,
+            companyType: organisation.companyType,
+            gstNumber: organisation.gstNumber,
+            companyWebsite: organisation.companyWebsite,
+            companylinkedin: organisation.companylinkedin,
+            instagram: organisation.instagram,
+            postalAddress: organisation.postalAddress,
+            organisationStatus: organisation.status,
+          };
+        } else {
+          responseData.organisation_id = user.organisation_id;
+        }
+      }
+
+      res.status(200).json({
+        success: true,
+        message: "Login successful",
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+        user: responseData,
       });
     } else {
       res.status(401).json({
@@ -220,6 +388,7 @@ exports.login = async (req, res) => {
 };
 
 //refresh-token function
+//refresh-token function - Updated to support organizations
 exports.refresh_token = async (req, res) => {
   const refreshToken = req.headers['refresh-token']
 
@@ -240,6 +409,7 @@ exports.refresh_token = async (req, res) => {
       email: user.email,
       role: user.role,
       entity_id: user.entity_id,
+      organisation_id: user.organisation_id, // Added for organization support
     };
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
@@ -263,7 +433,6 @@ exports.refresh_token = async (req, res) => {
     });
   }
 };
-
 // logout function
 exports.logout = async (req, res) => {
   try {
