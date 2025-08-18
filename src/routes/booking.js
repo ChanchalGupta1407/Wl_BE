@@ -71,40 +71,38 @@ const restrictEntities = (req, res, next) => {
 // add the filter route for entities
 router.get("/filter", async (req, res) => {
   try {
-    const { visiting_date, fromTime, toTime, status } = req.query;
+    const { visiting_date, fromTime, toTime, status, fromDate, toDate } = req.query;
     const user = req.user;
-
     if (!['entity', 'entity_manager'].includes(user?.role)) {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
-
     let filter = { entity_id: user.entity_id };
-
-    if (visiting_date) {
+    // Handle date filtering - prioritize fromDate/toDate over visiting_date
+    if (fromDate && toDate) {
+      filter.booking_date = { 
+        $gte: fromDate.split('T')[0], // Extract YYYY-MM-DD from ISO string
+        $lte: toDate.split('T')[0] 
+      };
+    } else if (visiting_date) {
       filter.booking_date = visiting_date;
     }
-
     if (fromTime && toTime) {
       filter.$and = [
         { booking_start_time: { $lt: toTime } },
         { booking_end_time: { $gt: fromTime } }
       ];
     }
-
     if (status) filter.booking_status = status;
-
     const bookings = await Booking.find(filter)
       .populate('user_id', 'name email contact_no')
       .populate('entity_id', 'name address')
       .sort({ booking_date: -1, booking_start_time: -1 });
-
     res.status(200).json({
       success: true,
       message: bookings.length > 0 ? "Filtered bookings fetched successfully" : "No bookings found matching the criteria",
       data: bookings,
       count: bookings.length
     });
-
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: "Server Error", error: error.message });
