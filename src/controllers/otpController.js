@@ -1,7 +1,7 @@
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 
-// Generate and send OTP
+
 exports.sendOtp = async (req, res) => {
   const { contact_no } = req.body;
   
@@ -13,26 +13,13 @@ exports.sendOtp = async (req, res) => {
   }
 
   try {
-    // Convert to string and trim any whitespace
-    const contactNoStr = contact_no.toString().trim();
     
-    console.log('Searching for user with contact_no:', contactNoStr);
+    const contactNoStr = contact_no.toString().trim();
     
     const user = await User.findOne({ 
       contact_no: contactNoStr,
       role: "professional" 
     });
-
-    console.log('User found:', user ? 'Yes' : 'No');
-    if (user) {
-      console.log('User details:');
-      console.log('- ID:', user._id);
-      console.log('- Contact:', user.contact_no);
-      console.log('- Email:', user.email);
-      console.log('- Role:', user.role);
-      console.log('- isVerified:', user.isVerified);
-      console.log('- isVerified type:', typeof user.isVerified);
-    }
 
     if (!user) {
       return res.status(404).json({
@@ -41,9 +28,8 @@ exports.sendOtp = async (req, res) => {
       });
     }
 
-    // Check isVerified with explicit boolean comparison
     if (user.isVerified !== true) {
-      console.log('Verification failed. isVerified value:', user.isVerified);
+
       return res.status(401).json({
         success: false,
         message: "Account not verified. Please verify your email first.",
@@ -54,22 +40,19 @@ exports.sendOtp = async (req, res) => {
       });
     }
 
-    // Generate OTP
+ 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const otpExpiry = new Date(Date.now() + 2 * 60000); // 2 minutes
+    const otpExpiry = new Date(Date.now() + 2 * 60000); 
 
-    // Save OTP to user
+    
     user.otp = otp;
     user.otpExpiry = otpExpiry;
     await user.save();
 
-    // Log OTP (remove in production)
-    console.log(`OTP for ${contactNoStr}: ${otp}`);
-
     res.status(200).json({
       success: true,
       message: "OTP sent successfully"
-      // Removed otp from response for security
+     
     });
   } catch (error) {
     console.error("Send OTP Error:", error);
@@ -92,7 +75,6 @@ exports.verifyOtp = async (req, res) => {
   }
 
   try {
-    // Convert to string and trim for consistency
     const contactNoStr = contact_no.toString().trim();
     
     const user = await User.findOne({ 
@@ -115,12 +97,12 @@ exports.verifyOtp = async (req, res) => {
       });
     }
 
-    // Clear OTP
+   
     user.otp = null;
     user.otpExpiry = null;
     await user.save();
 
-    // Generate tokens
+   
     const payload = {
       user_id: user._id,
       email: user.email,
@@ -138,7 +120,7 @@ exports.verifyOtp = async (req, res) => {
       algorithm: "HS256",
     });
 
-    // Save refresh token
+   
     user.refreshToken = refreshToken;
     await user.save();
 

@@ -29,7 +29,7 @@ exports.register = async (req, res) => {
 
      const userRole = role || "entity_manager";
     
-    // Handle name assignment for organizations
+    
      if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
       name = companyName; 
     }
@@ -66,7 +66,6 @@ exports.register = async (req, res) => {
         process.env.JWT_SECRET,
         { expiresIn: "2h" }
       );
-      console.log(token)
       const verificationLink = `https://workleisure.in/verify-email/${token}`;
       await sendEmailForVerification(email, verificationLink);
     }
@@ -134,7 +133,7 @@ exports.register = async (req, res) => {
       newUser.organisation_id = newOrg._id;
       await newUser.save({ session });
 
-      // Token generation for organisations
+    
      const orgToken = jwt.sign(
   { 
     user_id: newUser._id,
@@ -191,7 +190,7 @@ exports.updateOrganisationProfile = async (req, res) => {
   try {
   
     
-    // Use user_id to find the user document
+    
     const userId = req.user.user_id;
     const user = await User.findById(userId);
     
@@ -199,7 +198,7 @@ exports.updateOrganisationProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found" });
     }
     
-    // Get organisation ID from user document
+ 
     const organisationId = user.organisation_id;
     
     if (!organisationId) {
@@ -211,7 +210,7 @@ exports.updateOrganisationProfile = async (req, res) => {
 
     const { companyType, gstNumber, companyWebsite, companylinkedin, instagram, postalAddress } = req.body;
 
-    // Map fields to schema
+   
     const updateData = {
       companyType,
       gstNumber,
@@ -258,7 +257,7 @@ exports.updateOrganisationProfile = async (req, res) => {
 };
 
 
-// Updated login function to support both entity managers and organizations
+// login function for both organisation and entity manager
 exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;
@@ -319,8 +318,6 @@ exports.login = async (req, res) => {
       
       user.refreshToken = refreshToken;
       await user.save();
-
-      // Prepare response data based on user role
       let responseData = {
         id: user._id,
         name: user.name,
@@ -329,7 +326,7 @@ exports.login = async (req, res) => {
         isNewUser: user.isNewUser,
       };
 
-      // If user is entity manager, include entity data
+
       if (user.role === "entity_manager" && user.entity_id) {
         responseData = {
           ...responseData,
@@ -342,9 +339,7 @@ exports.login = async (req, res) => {
         };
       }
 
-      // If user is organization, include organization data
       if (user.role === "organisation" && user.organisation_id) {
-        // Fetch organization details if needed
         const organisation = await Organisation.findById(user.organisation_id);
         if (organisation) {
           responseData = {
@@ -388,7 +383,6 @@ exports.login = async (req, res) => {
 };
 
 //refresh-token function
-//refresh-token function - Updated to support organizations
 exports.refresh_token = async (req, res) => {
   const refreshToken = req.headers['refresh-token']
 
@@ -409,7 +403,7 @@ exports.refresh_token = async (req, res) => {
       email: user.email,
       role: user.role,
       entity_id: user.entity_id,
-      organisation_id: user.organisation_id, // Added for organization support
+      organisation_id: user.organisation_id, 
     };
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
