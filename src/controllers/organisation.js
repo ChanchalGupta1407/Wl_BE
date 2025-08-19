@@ -1,7 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/user");
 const Organisation = require("../models/organisation");
-const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
+const {sendEmailForVerification } = require("../helper/emailSend");
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -21,7 +21,6 @@ exports.updateOrganisationProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found" });
     }
     
-    // FIXED: Find organisation dynamically instead of using user.organisation_id
     const userOrganisation = await findUserOrganisation(userId);
     
     if (!userOrganisation) {
@@ -30,8 +29,6 @@ exports.updateOrganisationProfile = async (req, res) => {
         message: "No organisation found for this user"
       });
     }
-
-    // Check if user is the owner of the organisation
     if (userOrganisation.owner.toString() !== userId.toString()) {
       return res.status(403).json({
         success: false,
@@ -67,6 +64,7 @@ exports.updateOrganisationProfile = async (req, res) => {
       { expiresIn: "2h" }
     );
 
+    //It is for reference only we can change in future according to our use case 
     const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
     await sendEmailForVerification(organisation.email, verificationLink);
 
