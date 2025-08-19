@@ -1,0 +1,59 @@
+const mongoose = require('mongoose');
+
+const organisationSchema = new mongoose.Schema({
+  companyName: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  email: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  contact_no: {
+    type: String,
+    required: true,
+    trim: true
+  },
+  companyType: {
+    type: String,
+    default: null
+  },
+  gstNumber: {
+    type: String,
+    default: null
+  },
+  website: {
+    type: String,
+    default: null
+  },
+  linkedin: {
+    type: String,
+    default: null
+  },
+  instagram: {
+    type: String,
+    default: null
+  },
+  postalAddress: {
+    type: String,
+    default: null
+  },
+  owner: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    required: true
+  },
+  employees: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User"   
+  }],
+  status: {
+    type: String,
+    enum: ["Pending", "Verified", "Rejected"],
+    default: "Pending"
+  }
+}, { timestamps: true });
+
+module.exports = mongoose.model("Organisation", organisationSchema);

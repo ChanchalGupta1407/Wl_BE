@@ -1,21 +1,55 @@
 require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+const User = require("../models/user");
 const Entity = require("../models/entity");
+const Organisation = require("../models/organisation")
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
-// const { sendOTP, verifyOTP } = require("../config/firebaseConfig");
 
-// Register Functions
+
+const findUserOrganisation = async (userId) => {
+  return await Organisation.findOne({
+    $or: [
+      { owner: userId },
+      { employees: userId }
+    ]
+  });
+};
+
+
+const sendVerification = async (email, token) => {
+  try {
+    const verificationLink = `https://workleisure.in/verify-email/${token}`;
+    await sendEmailForVerification(email, verificationLink);
+  } catch (err) {
+    console.error("Error sending verification email:", err);
+  }
+};
+
+
 exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
-  
-  try {
-    let { name, email, password, entity_name, address, contact_no, profile_img, role } = req.body;
 
+  try {
+    let { 
+      name, 
+      email, 
+      password, 
+      contact_no, 
+      profile_img, 
+      role: userRole,
+      entity_name,
+      address,
+      companyName
+    } = req.body;
+
+    if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
+      name = companyName; 
+    }
+    
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
@@ -27,14 +61,10 @@ exports.register = async (req, res) => {
 
     let user = await User.findOne({ email });
     if (user) {
-      return res.status(400).json({
-        success: false,
-        message: "User already exists",
-      });
+      return res.status(400).json({ success: false, message: "User already exists" });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const userRole = role || "entity_manager";
 
     user = new User({
       name,
@@ -44,18 +74,25 @@ exports.register = async (req, res) => {
       profile_img,
       role: userRole,
     });
+
     const newUser = await user.save({ session });
-    
+
+    if (userRole === "professional") {
+      const token = jwt.sign(
+        { user_id: newUser._id },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+      await sendVerification(email, token);
+    }
+
     if (userRole === "entity_manager") {
       if (!entity_name || !address) {
         await session.abortTransaction();
         session.endSession();
-        return res.status(400).json({
-          success: false,
-          message:
-            "Entity Name, address are required for entity owners.",
-        });
+        return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
       }
+
       const entity = new Entity({
         name: entity_name,
         address,
@@ -65,9 +102,10 @@ exports.register = async (req, res) => {
         owner: newUser._id,
       });
       const newEntity = await entity.save({ session });
+
       newUser.entity_id = newEntity._id;
       await newUser.save({ session });
-      
+
       const defaultTable = new Table({
         table_no: "A1",
         occupancy: 2,
@@ -75,56 +113,86 @@ exports.register = async (req, res) => {
         isAvailable: true,
         entity: newEntity._id,
       });
-      await defaultTable.save({session});
+
+      await defaultTable.save({ session });
       newEntity.tables.push(defaultTable._id);
       await newEntity.save({ session });
+
+      const token = jwt.sign(
+        { user_id: newUser._id },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+      await sendVerification(email, token);
     }
+
+ 
+    if (userRole === "organisation") {
+      if (!companyName) {
+        await session.abortTransaction();
+        session.endSession();
+        return res.status(400).json({ success: false, message: "Organisation Name is required." });
+      }
+
+      const organisation = new Organisation({
+        companyName,
+        email: email,
+        contact_no: contact_no,
+        status: "Pending",
+        owner: newUser._id
+      });
+
+      const newOrg = await organisation.save({ session });
+      const orgToken = jwt.sign(
+        { 
+          user_id: newUser._id,
+          organisation_id: newOrg._id   
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+      await sendVerification(email, orgToken); 
+    }
+    
     await session.commitTransaction();
     session.endSession();
+    let organisationData = null;
+    if (userRole === "organisation") {
+      organisationData = await findUserOrganisation(newUser._id);
+    }
 
-    const token = jwt.sign(
-      { user_id: user._id }, 
-      process.env.JWT_SECRET, 
-      { expiresIn: '2h' }     // token expires in 2 hours
-    );
-    
-    const verificationLink = `https://workleisure.in/verify-email/${token}`; 
-
-    sendEmailForVerification(email, verificationLink);
-
-    res.status(200).json({
+    const response = {
       success: true,
-      message: "User created successfully",
+      message: "User created successfully. Please check your email for verification.",
       body: {
         id: newUser._id,
         name: newUser.name,
         email: newUser.email,
         contact_no: newUser.contact_no,
         role: newUser.role,
-        entity_id: newUser.entity_id,
-        entity_name: entity_name,
-        address: address,
         isNewUser: newUser.isNewUser,
         createdAt: newUser.createdAt,
         updatedAt: newUser.updatedAt
       }
-    });
+    };
+    if (newUser.entity_id) response.body.entity_id = newUser.entity_id;
+    if (organisationData) response.body.organisation_id = organisationData._id;
+
+    res.status(200).json(response);
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
       session.endSession();
     }
-    
     console.error(err.message);
     res.status(500).json({
       success: false,
-      message: "Error during Registraion",
+      message: "Error during Registration",
       error: err.message,
     });
   }
 };
 
-// singin funciton
 exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;
@@ -161,11 +229,13 @@ exports.login = async (req, res) => {
     }
 
     if (await bcrypt.compare(password, user.password)) {
+      const userOrganisation = await findUserOrganisation(user._id);
       const payload = {
         user_id: user._id,
         email: user.email,
         role: user.role,
         entity_id: user.entity_id,
+        organisation_id: userOrganisation ? userOrganisation._id : null,
       };
 
       if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
@@ -183,25 +253,47 @@ exports.login = async (req, res) => {
       
       user.refreshToken = refreshToken;
       await user.save();
+      let responseData = {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isNewUser: user.isNewUser,
+      };
+
+      if (user.role === "entity_manager" && user.entity_id) {
+        responseData = {
+          ...responseData,
+          entity_name: user.entity_name,
+          address: user.address,
+          opening_time: user.opening_time,
+          closing_time: user.closing_time,
+          status: user.status,
+          entity_id: user.entity_id,
+        };
+      }
+
+      if (user.role === "organisation" && userOrganisation) {
+        responseData = {
+          ...responseData,
+          organisation_id: userOrganisation._id,
+          companyName: userOrganisation.companyName,
+          companyType: userOrganisation.companyType,
+          gstNumber: userOrganisation.gstNumber,
+          companyWebsite: userOrganisation.website, 
+          companylinkedin: userOrganisation.linkedin, 
+          instagram: userOrganisation.instagram,
+          postalAddress: userOrganisation.postalAddress,
+          organisationStatus: userOrganisation.status,
+        };
+      }
 
       res.status(200).json({
         success: true,
         message: "Login successful",
         accessToken: accessToken,
         refreshToken: refreshToken,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          entity_name: user.entity_name,
-          address: user.address,
-          opening_time: user.opening_time,
-          closing_time: user.closing_time,
-          status: user.status,
-          role: user.role,
-          isNewUser: user.isNewUser,
-          entity_id: user.entity_id,
-        },
+        user: responseData,
       });
     } else {
       res.status(401).json({
@@ -219,7 +311,6 @@ exports.login = async (req, res) => {
   }
 };
 
-//refresh-token function
 exports.refresh_token = async (req, res) => {
   const refreshToken = req.headers['refresh-token']
 
@@ -234,12 +325,14 @@ exports.refresh_token = async (req, res) => {
     if (!user || user.refreshToken !== refreshToken) {
       return res.status(403).json({ msg: "Invalid refresh token" });
     }
+    const userOrganisation = await findUserOrganisation(user._id);
 
     const payload = {
       user_id: user._id,
       email: user.email,
       role: user.role,
       entity_id: user.entity_id,
+      organisation_id: userOrganisation ? userOrganisation._id : null, 
     };
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
@@ -263,8 +356,6 @@ exports.refresh_token = async (req, res) => {
     });
   }
 };
-
-// logout function
 exports.logout = async (req, res) => {
   try {
     const { user_id } = req.user;
@@ -287,11 +378,10 @@ exports.logout = async (req, res) => {
       success: false,
       message: "Server error",
       error: error.message
-  })
+    })
   }
 };
 
-// forget password
 exports.forgetPassword = async (req, res) => {
   const { email } = req.body;
 
@@ -311,19 +401,19 @@ exports.forgetPassword = async (req, res) => {
       });
     }
 
-  const token = jwt.sign(
-    { user_id: user._id }, 
-    process.env.JWT_SECRET, 
-    { expiresIn: '15m' } 
-  );
+    const token = jwt.sign(
+      { user_id: user._id }, 
+      process.env.JWT_SECRET, 
+      { expiresIn: '15m' } 
+    );
 
-  const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
-  await sendEmail(email, resetLink);
+    const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
+    await sendEmail(email, resetLink);
 
-  return res.status(200).json({
-    success: true,
-    message: "Password reset link sent to your email.",
-  });
+    return res.status(200).json({
+      success: true,
+      message: "Password reset link sent to your email.",
+    });
 
   } catch (error) {
     console.error("Error in forgetPassword:", error);
@@ -334,7 +424,6 @@ exports.forgetPassword = async (req, res) => {
   }
 };
 
-// reset password
 exports.verifyResetToken = (req, res) => {
   const { token } = req.body;
 
@@ -361,7 +450,6 @@ exports.verifyResetToken = (req, res) => {
   }
 };
 
-// verify Email
 exports.verifyEmail = async (req, res) => {
   const { token } = req.params;
 
@@ -396,4 +484,4 @@ exports.verifyEmail = async (req, res) => {
       message: "Invalid or expired token.",
     });
   }
-}
+};

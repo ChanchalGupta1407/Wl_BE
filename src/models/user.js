@@ -1,3 +1,4 @@
+const { unique } = require('@tensorflow/tfjs');
 const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema({
@@ -18,14 +19,15 @@ const UserSchema = new mongoose.Schema({
   },
   contact_no: {
     type: String,
-    trim: true
+    trim: true,
+    unique : true
   },
   profile_img: {
     type: String,
   },
   role: {
     type: String,
-    enum: ["entity_manager", "admin", "referral_partner", "professional"],
+    enum: ["entity_manager", "admin", "referral_partner", "professional", "organisation", "employee"],
     required: true,
   },
   entity_id: {
@@ -59,6 +61,14 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ["Block", "Unblock"],
     default: "Unblock"
+  },
+  otp: {
+    type: String,
+    default: null
+  },
+  otpExpiry: {
+    type: Date,
+    default: null
   },
   isVerified: {
     type: Boolean,
