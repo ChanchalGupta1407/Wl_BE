@@ -1,6 +1,16 @@
-
+const jwt = require("jsonwebtoken");
 const User = require("../models/user");
-const Organisation = require("../models/organisation")
+const Organisation = require("../models/organisation");
+const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
+
+const findUserOrganisation = async (userId) => {
+  return await Organisation.findOne({
+    $or: [
+      { owner: userId },
+      { employees: userId }
+    ]
+  });
+};
 
 exports.updateOrganisationProfile = async (req, res) => {
   try {
@@ -11,19 +21,26 @@ exports.updateOrganisationProfile = async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found" });
     }
     
- 
-    const organisationId = user.organisation_id;
+    // FIXED: Find organisation dynamically instead of using user.organisation_id
+    const userOrganisation = await findUserOrganisation(userId);
     
-    if (!organisationId) {
+    if (!userOrganisation) {
       return res.status(400).json({
         success: false,
-        message: "Organisation ID not found for this user"
+        message: "No organisation found for this user"
+      });
+    }
+
+    // Check if user is the owner of the organisation
+    if (userOrganisation.owner.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Only organisation owner can update profile"
       });
     }
 
     const { companyType, gstNumber, companyWebsite, companylinkedin, instagram, postalAddress } = req.body;
 
-   
     const updateData = {
       companyType,
       gstNumber,
@@ -35,7 +52,7 @@ exports.updateOrganisationProfile = async (req, res) => {
     };
 
     const organisation = await Organisation.findByIdAndUpdate(
-      organisationId,
+      userOrganisation._id,
       updateData,
       { new: true }
     );
@@ -51,7 +68,7 @@ exports.updateOrganisationProfile = async (req, res) => {
     );
 
     const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
-    sendEmailForVerification(organisation.email, verificationLink);
+    await sendEmailForVerification(organisation.email, verificationLink);
 
     res.status(200).json({
       success: true,

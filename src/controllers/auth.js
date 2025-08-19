@@ -7,9 +7,18 @@ const Organisation = require("../models/organisation")
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
-// const { sendOTP, verifyOTP } = require("../config/firebaseConfig");
 
-// Reusable verification email sender
+
+const findUserOrganisation = async (userId) => {
+  return await Organisation.findOne({
+    $or: [
+      { owner: userId },
+      { employees: userId }
+    ]
+  });
+};
+
+
 const sendVerification = async (email, token) => {
   try {
     const verificationLink = `https://workleisure.in/verify-email/${token}`;
@@ -19,7 +28,7 @@ const sendVerification = async (email, token) => {
   }
 };
 
-// Register Functions
+
 exports.register = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -37,11 +46,10 @@ exports.register = async (req, res) => {
       companyName
     } = req.body;
 
-    
-    
-     if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
+    if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
       name = companyName; 
     }
+    
     if (!name || !email || !password || !contact_no) {
       return res.status(400).json({
         success: false,
@@ -118,7 +126,7 @@ exports.register = async (req, res) => {
       await sendVerification(email, token);
     }
 
-    // Organisation Section 
+ 
     if (userRole === "organisation") {
       if (!companyName) {
         await session.abortTransaction();
@@ -135,25 +143,23 @@ exports.register = async (req, res) => {
       });
 
       const newOrg = await organisation.save({ session });
-
-      newUser.organisation_id = newOrg._id;
-      await newUser.save({ session });
-
-    
-     const orgToken = jwt.sign(
-  { 
-    user_id: newUser._id,
-    organisation_id: newOrg._id   
-  },
-  process.env.JWT_SECRET,
-  { expiresIn: "2h" }
-);
-await sendVerification(email, token);
-}
-  
+      const orgToken = jwt.sign(
+        { 
+          user_id: newUser._id,
+          organisation_id: newOrg._id   
+        },
+        process.env.JWT_SECRET,
+        { expiresIn: "2h" }
+      );
+      await sendVerification(email, orgToken); 
+    }
     
     await session.commitTransaction();
     session.endSession();
+    let organisationData = null;
+    if (userRole === "organisation") {
+      organisationData = await findUserOrganisation(newUser._id);
+    }
 
     const response = {
       success: true,
@@ -170,7 +176,7 @@ await sendVerification(email, token);
       }
     };
     if (newUser.entity_id) response.body.entity_id = newUser.entity_id;
-    if (newUser.organisation_id) response.body.organisation_id = newUser.organisation_id;
+    if (organisationData) response.body.organisation_id = organisationData._id;
 
     res.status(200).json(response);
   } catch (err) {
@@ -187,7 +193,6 @@ await sendVerification(email, token);
   }
 };
 
-// login function for both organisation and entity manager
 exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;
@@ -224,14 +229,14 @@ exports.login = async (req, res) => {
     }
 
     if (await bcrypt.compare(password, user.password)) {
+      const userOrganisation = await findUserOrganisation(user._id);
       const payload = {
         user_id: user._id,
         email: user.email,
         role: user.role,
         entity_id: user.entity_id,
-        organisation_id: user.organisation_id, 
+        organisation_id: userOrganisation ? userOrganisation._id : null,
       };
-    
 
       if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
         throw new Error('JWT_SECRET or REFRESH_TOKEN_SECRET is missing in environment variables');
@@ -256,7 +261,6 @@ exports.login = async (req, res) => {
         isNewUser: user.isNewUser,
       };
 
-
       if (user.role === "entity_manager" && user.entity_id) {
         responseData = {
           ...responseData,
@@ -269,24 +273,19 @@ exports.login = async (req, res) => {
         };
       }
 
-      if (user.role === "organisation" && user.organisation_id) {
-        const organisation = await Organisation.findById(user.organisation_id);
-        if (organisation) {
-          responseData = {
-            ...responseData,
-            organisation_id: user.organisation_id,
-            companyName: organisation.companyName,
-            companyType: organisation.companyType,
-            gstNumber: organisation.gstNumber,
-            companyWebsite: organisation.companyWebsite,
-            companylinkedin: organisation.companylinkedin,
-            instagram: organisation.instagram,
-            postalAddress: organisation.postalAddress,
-            organisationStatus: organisation.status,
-          };
-        } else {
-          responseData.organisation_id = user.organisation_id;
-        }
+      if (user.role === "organisation" && userOrganisation) {
+        responseData = {
+          ...responseData,
+          organisation_id: userOrganisation._id,
+          companyName: userOrganisation.companyName,
+          companyType: userOrganisation.companyType,
+          gstNumber: userOrganisation.gstNumber,
+          companyWebsite: userOrganisation.website, 
+          companylinkedin: userOrganisation.linkedin, 
+          instagram: userOrganisation.instagram,
+          postalAddress: userOrganisation.postalAddress,
+          organisationStatus: userOrganisation.status,
+        };
       }
 
       res.status(200).json({
@@ -312,7 +311,6 @@ exports.login = async (req, res) => {
   }
 };
 
-//refresh-token function
 exports.refresh_token = async (req, res) => {
   const refreshToken = req.headers['refresh-token']
 
@@ -327,13 +325,14 @@ exports.refresh_token = async (req, res) => {
     if (!user || user.refreshToken !== refreshToken) {
       return res.status(403).json({ msg: "Invalid refresh token" });
     }
+    const userOrganisation = await findUserOrganisation(user._id);
 
     const payload = {
       user_id: user._id,
       email: user.email,
       role: user.role,
       entity_id: user.entity_id,
-      organisation_id: user.organisation_id, 
+      organisation_id: userOrganisation ? userOrganisation._id : null, 
     };
 
     const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
@@ -357,7 +356,6 @@ exports.refresh_token = async (req, res) => {
     });
   }
 };
-// logout function
 exports.logout = async (req, res) => {
   try {
     const { user_id } = req.user;
@@ -380,11 +378,10 @@ exports.logout = async (req, res) => {
       success: false,
       message: "Server error",
       error: error.message
-  })
+    })
   }
 };
 
-// forget password
 exports.forgetPassword = async (req, res) => {
   const { email } = req.body;
 
@@ -404,19 +401,19 @@ exports.forgetPassword = async (req, res) => {
       });
     }
 
-  const token = jwt.sign(
-    { user_id: user._id }, 
-    process.env.JWT_SECRET, 
-    { expiresIn: '15m' } 
-  );
+    const token = jwt.sign(
+      { user_id: user._id }, 
+      process.env.JWT_SECRET, 
+      { expiresIn: '15m' } 
+    );
 
-  const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
-  await sendEmail(email, resetLink);
+    const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
+    await sendEmail(email, resetLink);
 
-  return res.status(200).json({
-    success: true,
-    message: "Password reset link sent to your email.",
-  });
+    return res.status(200).json({
+      success: true,
+      message: "Password reset link sent to your email.",
+    });
 
   } catch (error) {
     console.error("Error in forgetPassword:", error);
@@ -427,7 +424,6 @@ exports.forgetPassword = async (req, res) => {
   }
 };
 
-// reset password
 exports.verifyResetToken = (req, res) => {
   const { token } = req.body;
 
@@ -454,7 +450,6 @@ exports.verifyResetToken = (req, res) => {
   }
 };
 
-// verify Email
 exports.verifyEmail = async (req, res) => {
   const { token } = req.params;
 
@@ -489,4 +484,4 @@ exports.verifyEmail = async (req, res) => {
       message: "Invalid or expired token.",
     });
   }
-}
+};
