@@ -2,7 +2,7 @@
 const Menu = require('../models/Menu');
 const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
-const User = require('../models/User')
+const User = require('../models/user')
 const Entity = require("../models/entity");
 
 // Admin Entity Management

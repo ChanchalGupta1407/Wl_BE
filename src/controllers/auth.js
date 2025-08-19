@@ -1,13 +1,23 @@
 require("dotenv").config();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+const User = require("../models/user");
 const Entity = require("../models/entity");
 const Organisation = require("../models/organisation")
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 // const { sendOTP, verifyOTP } = require("../config/firebaseConfig");
+
+// Reusable verification email sender
+const sendVerification = async (email, token) => {
+  try {
+    const verificationLink = `https://workleisure.in/verify-email/${token}`;
+    await sendEmailForVerification(email, verificationLink);
+  } catch (err) {
+    console.error("Error sending verification email:", err);
+  }
+};
 
 // Register Functions
 exports.register = async (req, res) => {
@@ -21,13 +31,12 @@ exports.register = async (req, res) => {
       password, 
       contact_no, 
       profile_img, 
-      role,
+      role: userRole,
       entity_name,
       address,
       companyName
     } = req.body;
 
-     const userRole = role || "entity_manager";
     
     
      if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
@@ -66,8 +75,7 @@ exports.register = async (req, res) => {
         process.env.JWT_SECRET,
         { expiresIn: "2h" }
       );
-      const verificationLink = `https://workleisure.in/verify-email/${token}`;
-      await sendEmailForVerification(email, verificationLink);
+      await sendVerification(email, token);
     }
 
     if (userRole === "entity_manager") {
@@ -107,9 +115,7 @@ exports.register = async (req, res) => {
         process.env.JWT_SECRET,
         { expiresIn: "2h" }
       );
-
-      const verificationLink = `https://workleisure.in/verify-email/${token}`;
-      sendEmailForVerification(email, verificationLink);
+      await sendVerification(email, token);
     }
 
     // Organisation Section 
@@ -142,15 +148,10 @@ exports.register = async (req, res) => {
   process.env.JWT_SECRET,
   { expiresIn: "2h" }
 );
+await sendVerification(email, token);
+}
   
-      try {
-        const verificationLink = `https://workleisure.in/verify-email/${orgToken}`;
-        await sendEmailForVerification(email, verificationLink);
-      } catch (emailErr) {
-        console.error("Email sending failed:", emailErr);
-      }
-    }
-
+    
     await session.commitTransaction();
     session.endSession();
 
@@ -185,77 +186,6 @@ exports.register = async (req, res) => {
     });
   }
 };
-
-exports.updateOrganisationProfile = async (req, res) => {
-  try {
-  
-    
-    
-    const userId = req.user.user_id;
-    const user = await User.findById(userId);
-    
-    if (!user) {
-      return res.status(404).json({ success: false, message: "User not found" });
-    }
-    
- 
-    const organisationId = user.organisation_id;
-    
-    if (!organisationId) {
-      return res.status(400).json({
-        success: false,
-        message: "Organisation ID not found for this user"
-      });
-    }
-
-    const { companyType, gstNumber, companyWebsite, companylinkedin, instagram, postalAddress } = req.body;
-
-   
-    const updateData = {
-      companyType,
-      gstNumber,
-      website: companyWebsite,
-      linkedin: companylinkedin,
-      instagram,
-      postalAddress,
-      status: "Pending"
-    };
-
-    const organisation = await Organisation.findByIdAndUpdate(
-      organisationId,
-      updateData,
-      { new: true }
-    );
-
-    if (!organisation) {
-      return res.status(404).json({ success: false, message: "Organisation not found" });
-    }
-
-    const token = jwt.sign(
-      { organisation_id: organisation._id },
-      process.env.JWT_SECRET,
-      { expiresIn: "2h" }
-    );
-
-    const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
-    sendEmailForVerification(organisation.email, verificationLink);
-
-    res.status(200).json({
-      success: true,
-      message: "Organisation profile updated successfully. Verification email sent.",
-      body: organisation
-    });
-
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).json({
-      success: false,
-      message: "Error updating Organisation profile",
-      error: err.message,
-    });
-  }
-};
-
 
 // login function for both organisation and entity manager
 exports.login = async (req, res) => {

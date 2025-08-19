@@ -1,6 +1,6 @@
 const Booking = require('../models/booking');
 const Subscription = require('../models/subscription');
-const User = require('../models/User');
+const User = require('../models/user');
 const { subscribe } = require('../routes/audit');
 
 exports.getSubscriptions = async(req, res) => {

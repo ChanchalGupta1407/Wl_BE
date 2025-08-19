@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const OrganisationSchema = new mongoose.Schema({
+const organisationSchema = new mongoose.Schema({
   companyName: {
     type: String,
     required: true,
@@ -56,4 +56,4 @@ const OrganisationSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-module.exports = mongoose.model("Organisation", OrganisationSchema);
+module.exports = mongoose.model("Organisation", organisationSchema);

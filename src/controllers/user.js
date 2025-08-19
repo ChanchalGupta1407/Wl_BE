@@ -1,4 +1,4 @@
-const User = require("../models/User");
+const User = require("../models/user");
 const Entity = require("../models/entity");
 const bcrypt = require('bcryptjs')
 

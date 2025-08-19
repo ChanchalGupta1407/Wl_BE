@@ -1,6 +1,6 @@
 const admin = require("firebase-admin");
 const jwt = require("jsonwebtoken"); // Added missing import
-const User = require("../models/User");
+const User = require("../models/user");
 
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {

@@ -6,6 +6,7 @@ const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
 const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
+const auth = require("./src/middlewares/auth");
 const feedbackRoutes = require("./src/routes/feedback");
 const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
@@ -14,6 +15,7 @@ const spacetypeRoutes = require("./src/routes/space-type");
 const EntityRoutes = require("./src/routes/entity");
 const customerRoutes = require("./src/routes/customer");
 const UserRoutes = require("./src/routes/user");
+const organisationRoutes = require("./src/routes/organisation")
 const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
@@ -56,6 +58,7 @@ app.use(cors(corsOptions));
 app.options('*', cors(corsOptions)) //for preflight request 
 app.use(express.json());
 
+
 connectDB();
 
 admin.initializeApp({
@@ -78,7 +81,7 @@ app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
-app.use("/api", authRoutes);
+app.use("/api", auth, authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 app.use("/api", EntityRoutes);
@@ -87,7 +90,9 @@ app.use("/api", UserRoutes);
 app.use("/api", DashboardRoutes);
 app.use("/api", walletRoutes);
 app.use("/api", paymentRoutes);
-app.use("/api/bookings", bookingRoutes);
+app.use("/api", bookingRoutes);
+app.use("/api", organisationRoutes);
+
 
 app.get('/', function(req, res){
     res.send("Entity Portal Backend is Up-n-Running !!!");
