@@ -6,6 +6,7 @@ const Entity = require("../models/entity");
 const Organisation = require("../models/organisation")
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
+// const asyncErrorHandler = require("../utils/asyncErrorHandler")
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 
 
@@ -485,3 +486,32 @@ exports.verifyEmail = async (req, res) => {
     });
   }
 };
+
+
+//Testing not done yet will test for protecting global routes
+// exports.protect = async (req, res, next) => {
+//   try {
+//     let token;
+//     if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
+//       token = req.headers.authorization.split(" ")[1];
+//     }
+
+//     if (!token) {
+//       return res.status(401).json({ success: false, message: "Not authorized, token missing" });
+//     }
+
+//     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+//     // notice: you stored user_id in the payload, not "id"
+//     const user = await User.findById(decoded.user_id);
+//     if (!user) {
+//       return res.status(401).json({ success: false, message: "User not found" });
+//     }
+
+//     req.user = { user_id: user._id, email: user.email };
+//     next();
+//   } catch (err) {
+//     console.error(err);
+//     return res.status(401).json({ success: false, message: "Not authorized, invalid token" });
+//   }
+// };
