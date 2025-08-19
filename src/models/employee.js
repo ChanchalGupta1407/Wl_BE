@@ -52,7 +52,12 @@ const employeeSchema = new mongoose.Schema({
     default: "Employee" 
   },
   address: {
-    street: {
+    country: {
+      type: String,
+      default: "India",
+      trim: true
+    },
+    state: {
       type: String,
       trim: true
     },
@@ -60,7 +65,7 @@ const employeeSchema = new mongoose.Schema({
       type: String,
       trim: true
     },
-    state: {
+    street: {
       type: String,
       trim: true
     },
@@ -68,17 +73,13 @@ const employeeSchema = new mongoose.Schema({
       type: String,
       trim: true
     },
-    country: {
-      type: String,
-      default: "India",
-      trim: true
-    }
+    
   },
   workLocation: {
     type: String,
     trim: true
   },
-  organisation: {
+  organisationId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Organisation",
     required: true

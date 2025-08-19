@@ -1,4 +1,3 @@
-// controllers/employeeController.js
 const Employee = require("../models/employee");
 const Organisation = require("../models/organisation");
 const mongoose = require("mongoose");
@@ -12,38 +11,18 @@ const findUserOrganisation = async (userId) => {
   });
 };
 
-
-const checkOrganisationStatus = async (userId) => {
-  const organisation = await findUserOrganisation(userId);
-  if (!organisation) throw new Error("No organisation found for this user");
-  if (organisation.status !== "Verified")
-    throw new Error("Organisation must be verified before registering employees");
-  if (organisation.owner.toString() !== userId.toString())
-    throw new Error("Only organisation owner can manage employees");
-  return organisation;
-};
-
 exports.registerEmployee = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
     const userId = req.user.user_id;
-    const organisation = await checkOrganisationStatus(userId);
+    const organisation = await findUserOrganisation(userId);
 
     const { 
-      name, 
-      email, 
-      password, 
-      contact_no, 
-      employeeId,
-      designation,
-      department,
-      dob,
-      gender,
-      address,
-      workLocation,
-      monthlyCreditPoints = 1000,
+      name, email, password, contact_no, employeeId,
+      designation, department, dob, gender, address,
+      workLocation, monthlyCreditPoints = 1000
     } = req.body;
 
     if (!name || !email || !password || !contact_no || !employeeId || !designation) {
@@ -52,6 +31,7 @@ exports.registerEmployee = async (req, res) => {
         message: "Name, email, password, contact number, employee ID, and designation are required.",
       });
     }
+
     if (await Employee.findOne({ email: email.toLowerCase() })) {
       return res.status(400).json({ success: false, message: "Employee with this email already exists" });
     }
@@ -110,24 +90,17 @@ exports.registerEmployee = async (req, res) => {
 exports.getOrganisationEmployees = async (req, res) => {
   try {
     const userId = req.user.user_id;
-    const organisation = await checkOrganisationStatus(userId);
+    const organisation = await findUserOrganisation(userId);
 
     const { page = 1, limit = 10, status, search, department } = req.query;
-    
-    // Build filter object
+
     const filter = { 
       organisation: organisation._id,
       status: { $ne: 'Terminated' } 
     };
-    
-    if (status && status !== 'all') {
-      filter.status = status;
-    }
-    
-    if (department) {
-      filter.department = department;
-    }
-    
+
+    if (status && status !== 'all') filter.status = status;
+    if (department) filter.department = department;
     if (search) {
       filter.$or = [
         { name: { $regex: search, $options: 'i' } },
@@ -174,8 +147,8 @@ exports.getEmployee = async (req, res) => {
   try {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
-    
-    const organisation = await checkOrganisationStatus(userId);
+
+    const organisation = await findUserOrganisation(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
@@ -211,10 +184,9 @@ exports.updateEmployee = async (req, res) => {
   try {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
-    
-    const organisation = await checkOrganisationStatus(userId);
 
-    // Check if employee belongs to this organisation
+    const organisation = await findUserOrganisation(userId);
+
     const employee = await Employee.findOne({
       _id: employeeId,
       organisation: organisation._id
@@ -228,8 +200,6 @@ exports.updateEmployee = async (req, res) => {
     }
 
     const updateData = { ...req.body };
-    
-    // Remove fields that shouldn't be updated through this endpoint
     delete updateData.email;
     delete updateData.employeeId;
     delete updateData.organisation;
@@ -238,7 +208,7 @@ exports.updateEmployee = async (req, res) => {
       employeeId,
       updateData,
       { new: true, runValidators: true }
-    )
+    );
 
     res.status(200).json({
       success: true,
@@ -269,7 +239,7 @@ exports.updateEmployeeStatus = async (req, res) => {
       });
     }
 
-    const organisation = await checkOrganisationStatus(userId);
+    const organisation = await findUserOrganisation(userId);
 
     const employee = await Employee.findOneAndUpdate(
       { _id: employeeId, organisation: organisation._id },
@@ -300,7 +270,6 @@ exports.updateEmployeeStatus = async (req, res) => {
   }
 };
 
-
 exports.removeEmployee = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -308,8 +277,8 @@ exports.removeEmployee = async (req, res) => {
   try {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
-    
-    const organisation = await checkOrganisationStatus(userId);
+
+    const organisation = await findUserOrganisation(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
@@ -322,12 +291,8 @@ exports.removeEmployee = async (req, res) => {
         message: "Employee not found or doesn't belong to your organisation"
       });
     }
-
-    // Soft delete - set status to Terminated
     employee.status = 'Terminated';
     await employee.save({ session });
-
-    // Remove employee from organisation's employees array
     organisation.employees.pull(employeeId);
     await organisation.save({ session });
 
