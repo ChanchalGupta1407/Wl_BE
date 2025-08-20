@@ -346,7 +346,7 @@ exports.refresh_token = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Received new access token",
-      accessToken: accessToken,
+      token: accessToken,
     });
   } catch (error) {
     console.error("Refresh Token Error:", error);
