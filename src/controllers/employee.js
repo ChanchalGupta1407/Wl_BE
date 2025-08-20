@@ -94,7 +94,7 @@ exports.getOrganisationEmployees = async (req, res) => {
     const { page = 1, limit = 10, status, search, department } = req.query;
 
     const filter = { 
-      organisation: organisation._id,
+      organisationId: organisation._id,
       status: { $ne: 'Terminated' } 
     };
 
@@ -151,7 +151,7 @@ exports.getEmployee = async (req, res) => {
 
     const employee = await Employee.findOne({
       _id: employeeId,
-      organisation: organisation._id
+      organisationId: organisation._id
     })
     .populate('name designation employeeId')
     .populate('organisationId', 'companyName');
@@ -188,7 +188,7 @@ exports.updateEmployee = async (req, res) => {
 
     const employee = await Employee.findOne({
       _id: employeeId,
-      organisation: organisation._id
+      organisationId: organisation._id
     });
 
     if (!employee) {
@@ -241,7 +241,7 @@ exports.updateEmployeeStatus = async (req, res) => {
     const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOneAndUpdate(
-      { _id: employeeId, organisation: organisation._id },
+      { _id: employeeId, organisationId: organisation._id },
       { status },
       { new: true }
     );
@@ -281,7 +281,7 @@ exports.removeEmployee = async (req, res) => {
 
     const employee = await Employee.findOne({
       _id: employeeId,
-      organisation: organisation._id
+      organisationId: organisation._id
     });
 
     if (!employee) {
