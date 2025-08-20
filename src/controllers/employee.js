@@ -2,7 +2,7 @@ const Employee = require("../models/employee");
 const Organisation = require("../models/organisation");
 const mongoose = require("mongoose");
 
-const findUserOrganisation = async (userId) => {
+const findOrganisationByUser = async (userId) => {
   return await Organisation.findOne({
     $or: [
       { owner: userId },
@@ -10,14 +10,13 @@ const findUserOrganisation = async (userId) => {
     ]
   });
 };
-
 exports.registerEmployee = async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
     const userId = req.user.user_id;
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const { 
       name, email, password, contact_no, employeeId,
@@ -54,7 +53,7 @@ exports.registerEmployee = async (req, res) => {
       gender,
       address,
       workLocation,
-      organisation: organisation._id,
+      organisationId: organisation._id,
       monthlyCreditPoints,
       status: "Active",
       isVerified: true
@@ -90,7 +89,7 @@ exports.registerEmployee = async (req, res) => {
 exports.getOrganisationEmployees = async (req, res) => {
   try {
     const userId = req.user.user_id;
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const { page = 1, limit = 10, status, search, department } = req.query;
 
@@ -148,14 +147,14 @@ exports.getEmployee = async (req, res) => {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
 
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
       organisation: organisation._id
     })
     .populate('name designation employeeId')
-    .populate('organisation', 'companyName');
+    .populate('organisationId', 'companyName');
 
     if (!employee) {
       return res.status(404).json({
@@ -185,7 +184,7 @@ exports.updateEmployee = async (req, res) => {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
 
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
@@ -239,7 +238,7 @@ exports.updateEmployeeStatus = async (req, res) => {
       });
     }
 
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOneAndUpdate(
       { _id: employeeId, organisation: organisation._id },
@@ -278,7 +277,7 @@ exports.removeEmployee = async (req, res) => {
     const userId = req.user.user_id;
     const { employeeId } = req.params;
 
-    const organisation = await findUserOrganisation(userId);
+    const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
