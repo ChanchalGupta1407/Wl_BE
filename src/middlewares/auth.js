@@ -87,4 +87,4 @@ const auth = async (req, res, next) => {
   }
 };
 
-module.exports = auth;s
+module.exports = auth;

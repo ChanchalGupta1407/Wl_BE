@@ -6,7 +6,6 @@ const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
 const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
-const auth = require("./src/middlewares/auth");
 const feedbackRoutes = require("./src/routes/feedback");
 const tableRoutes = require("./src/routes/tables");
 const authRoutes = require("./src/routes/auth");
@@ -20,6 +19,7 @@ const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
+const employeeRoutes = require("./src/routes/employee")
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
 
@@ -81,7 +81,7 @@ app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
-app.use("/api", auth, authRoutes);
+app.use("/api",  authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 app.use("/api", EntityRoutes);
@@ -92,6 +92,7 @@ app.use("/api", walletRoutes);
 app.use("/api", paymentRoutes);
 app.use("/api", bookingRoutes);
 app.use("/api", organisationRoutes);
+app.use("/api", employeeRoutes);
 
 
 app.get('/', function(req, res){
