@@ -82,7 +82,7 @@ app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
-app.use("/api",  authRoutes);
+app.use("/api/auth",  authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 app.use("/api", EntityRoutes);
