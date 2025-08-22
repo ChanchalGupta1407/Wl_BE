@@ -4,6 +4,7 @@ const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
 const User = require('../models/user')
 const Entity = require("../models/entity");
+const { uploadFileToS3 } = require("../utils/s3Uploader"); 
 
 // Admin Entity Management
 exports.addEntity = async function (req, res) {
@@ -274,40 +275,47 @@ exports.updateEntityById = async function (req, res) {
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
-    try {
-        const { amenityTitle } = req.body;
-        const file = req.files.file;
-        if (!file) {
-            return res.status(400).json({
-                success: false,
-                message: "No file uploaded"
-            });
-        }
-        const formattypes = ["jpeg", "jpg", "png"];
-        const fileformat = file.name.split(".")[1].toLowerCase();
-        if (!formattypes.includes(fileformat)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid file format. Only jpeg, jpg, and png are allowed"
-            });
-        }
-        const response = await cloudinaryFileUpload(file, "uploadFolder");
-        let amenity = await Amenity.create({ imageUrl: response.secure_url, amenityTitle });
-        res.status(200).json({
-            success: true,
-            message: 'Amenity added successfully',
-            data: amenity
-        });
+  try {
+    const { amenityTitle } = req.body;
+    const file = req.file; 
+    if (!file) {
+      return res.status(400).json({
+        success: false,
+        message: "No file uploaded",
+      });
     }
-    catch (err) {
-        console.error(err);
-        return res.status(500).json({
-            success: false,
-            message: "Server Error"
-        });
-    }
+
     
+    const allowedFormats = ["jpeg", "jpg", "png"];
+    const fileFormat = file.originalname.split(".").pop().toLowerCase();
+
+    if (!allowedFormats.includes(fileFormat)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid file format. Only jpeg, jpg, and png are allowed",
+      });
+    }
+
+   
+    const fileUrl = await uploadFileToS3(file);
+
+    
+    const amenity = await Amenity.create({ imageUrl: fileUrl, amenityTitle });
+
+    res.status(200).json({
+      success: true,
+      message: "Amenity added successfully",
+      data: amenity,
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error",
+    });
+  }
 };
+
 
 exports.getAmenity = async (req, res) => {
     try {
