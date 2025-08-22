@@ -10,7 +10,7 @@ router.put("/entity/amenities/select", auth, chooseAmenitiesForEntity);
 router.get("/entity/:entityId/amenities", getAmenitiesByEntityId);
 
 // admin routes
-router.post("/amenities", upload.single("file"), addAmenity);
+router.post("/amenities", addAmenity);
 router.put("/amenities/:amenityId", updateAmenityById);
 router.delete("/amenities/:amenityId", deleteAmenityById);
 router.put("/entity/:entityId/amenities/:amenityId/status", auth , updateEntityAmenityStatus);

@@ -5,6 +5,27 @@ const Space = require('../models/space-types');
 const User = require('../models/user')
 const Entity = require("../models/entity");
 const { uploadFileToS3 } = require("../utils/s3Uploader"); 
+const multer = require("multer");
+
+//multer Config 
+const storage = multer.memoryStorage();
+const fileFilter = (req, file, cb) => {
+  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+  
+  if (allowedMimeTypes.includes(file.mimetype)) {
+    cb(null, true);
+  } else {
+    cb(new Error('Invalid file format. Only jpeg, jpg, and png are allowed'), false);
+  }
+};
+
+const upload = multer({
+  storage: storage,
+  limits: {
+    fileSize: 5 * 1024 * 1024, 
+  },
+  fileFilter: fileFilter,
+});
 
 // Admin Entity Management
 exports.addEntity = async function (req, res) {
@@ -275,45 +296,79 @@ exports.updateEntityById = async function (req, res) {
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
-  try {
-    const { amenityTitle } = req.body;
-    const file = req.file; 
-    if (!file) {
+  upload.single("file")(req, res, async (uploadError) => {
+    if (uploadError) {
+      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: "File size exceeds 5MB limit",
+        });
+      }
+      
+      if (uploadError.message.includes('Invalid file format')) {
+        return res.status(400).json({
+          success: false,
+          message: uploadError.message,
+        });
+      }
+      
       return res.status(400).json({
         success: false,
-        message: "No file uploaded",
+        message: "File upload error: " + uploadError.message,
       });
     }
+    try {
+      const { amenityId } = req.body;
+      const file = req.file;
 
-    
-    const allowedFormats = ["jpeg", "jpg", "png"];
-    const fileFormat = file.originalname.split(".").pop().toLowerCase();
+      if (!file) {
+        return res.status(400).json({
+          success: false,
+          message: "No file uploaded",
+        });
+      }
 
-    if (!allowedFormats.includes(fileFormat)) {
-      return res.status(400).json({
+      if (!amenityId) {
+        return res.status(400).json({
+          success: false,
+          message: "Amenity ID is required",
+        });
+      }
+      const existingAmenity = await Amenity.findById(amenityId);
+      if (!existingAmenity) {
+        return res.status(404).json({
+          success: false,
+          message: "Amenity not found with the provided ID",
+        });
+      }
+      const allowedFormats = ["jpeg", "jpg", "png"];
+      const fileFormat = file.originalname.split(".").pop().toLowerCase();
+      if (!allowedFormats.includes(fileFormat)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid file format. Only jpeg, jpg, and png are allowed",
+        });
+      }
+      const fileUrl = await uploadFileToS3(file);
+      const updatedAmenity = await Amenity.findByIdAndUpdate(
+        amenityId, 
+        { imageUrl: fileUrl }, 
+        { new: true }
+      );
+      
+      res.status(200).json({
+        success: true,
+        message: "Amenity image updated successfully",
+        data: updatedAmenity,
+      });
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({
         success: false,
-        message: "Invalid file format. Only jpeg, jpg, and png are allowed",
+        message: "Server Error",
       });
     }
-
-   
-    const fileUrl = await uploadFileToS3(file);
-
-    
-    const amenity = await Amenity.create({ imageUrl: fileUrl, amenityTitle });
-
-    res.status(200).json({
-      success: true,
-      message: "Amenity image added successfully",
-      data: amenity,
-    });
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({
-      success: false,
-      message: "Server Error",
-    });
-  }
+  });
 };
 
 
