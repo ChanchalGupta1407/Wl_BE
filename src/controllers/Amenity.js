@@ -1,7 +1,6 @@
 const mongoose = require("mongoose");
 const Amenity = require("../models/Amenities");
 const Entity = require("../models/entity");
-const { uploadFileToS3 } = require("../utils/s3Uploader");
 
 // Restaurant
 
@@ -102,73 +101,39 @@ exports.getAmenitiesByEntityId = async (req, res) => {
 
 // add amenities
 exports.addAmenity = async (req, res) => {
+  const { title, description, logo, status } = req.body;
+  console.log(req.body);
+
   try {
-    const { amenityId } = req.body;
-    const file = req.file;
-
-    if (!amenityId) {
+    if (!title || !description) {
       return res.status(400).json({
         success: false,
-        message: "Please select an amenity",
+        message: "Please provide both title and description",
       });
     }
 
+    const newAmenity = new Amenity({
+      title,
+      description,
+      logo,
+      // status,
+    });
 
-    if (!file) {
-      return res.status(400).json({
-        success: false,
-        message: "Please upload an image or document",
-      });
-    }
-    const allowedFormats = ["jpeg", "jpg", "png"];
-    const fileFormat = file.originalname.split(".").pop().toLowerCase();
-    if (!allowedFormats.includes(fileFormat)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid file format. Only jpeg, jpg, png,",
-      });
-    }
+    const savedAmenity = await newAmenity.save();
 
-    if (file.size > 1 * 1024 * 1024) {
-      return res.status(400).json({
-        success: false,
-        message: "File size exceeds 10MB limit",
-      });
-    }
-
-    const fileUrl = await uploadFileToS3(file);
-    const updatedAmenity = await Amenity.findByIdAndUpdate(
-      amenityId,
-      { logo: fileUrl }, 
-      { new: true }
-    );
-
-    if (!updatedAmenity) {
-      return res.status(404).json({
-        success: false,
-        message: "Amenity not found",
-      });
-    }
-
-    res.status(200).json({
+    res.status(201).json({
       success: true,
-      message: "Amenity image uploaded successfully",
-      data: updatedAmenity,
-      fileUrl: fileUrl,
-      fileName: file.originalname,
-      fileType: file.mimetype,
-      fileSize: file.size,
+      message: "Amenity added successfully",
+      data: savedAmenity,
     });
   } catch (err) {
-    console.error(err);
     res.status(500).json({
       success: false,
-      message: "Server error during file upload",
+      message: "Error adding amenity",
       error: err.message,
     });
   }
 };
-
 
 // update amenities
 exports.updateAmenityById = async (req, res) => {
