@@ -304,7 +304,7 @@ exports.addAmenity = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "Amenity added successfully",
+      message: "Amenity image added successfully",
       data: amenity,
     });
   } catch (err) {
