@@ -79,6 +79,15 @@ exports.register = async (req, res) => {
 
     const newUser = await user.save({ session });
 
+    //    if (userRole === "professional") {
+    //   const token = jwt.sign(
+    //     { user_id: newUser._id },
+    //     process.env.JWT_SECRET,
+    //     { expiresIn: "2h" }
+    //   );
+    //   await sendVerification(email, token);
+    // }
+
     if (userRole === "entity_manager") {
       if (!entity_name || !address) {
         await session.abortTransaction();
