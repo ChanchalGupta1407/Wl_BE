@@ -74,18 +74,19 @@ exports.register = async (req, res) => {
       contact_no,
       profile_img,
       role: userRole,
+      isVerified: userRole === "professional" ? true : false,
     });
 
     const newUser = await user.save({ session });
 
-    if (userRole === "professional") {
-      const token = jwt.sign(
-        { user_id: newUser._id },
-        process.env.JWT_SECRET,
-        { expiresIn: "2h" }
-      );
-      await sendVerification(email, token);
-    }
+    //    if (userRole === "professional") {
+    //   const token = jwt.sign(
+    //     { user_id: newUser._id },
+    //     process.env.JWT_SECRET,
+    //     { expiresIn: "2h" }
+    //   );
+    //   await sendVerification(email, token);
+    // }
 
     if (userRole === "entity_manager") {
       if (!entity_name || !address) {
@@ -127,7 +128,6 @@ exports.register = async (req, res) => {
       await sendVerification(email, token);
     }
 
- 
     if (userRole === "organisation") {
       if (!companyName) {
         await session.abortTransaction();
@@ -157,6 +157,7 @@ exports.register = async (req, res) => {
     
     await session.commitTransaction();
     session.endSession();
+    
     let organisationData = null;
     if (userRole === "organisation") {
       organisationData = await findUserOrganisation(newUser._id);
@@ -164,7 +165,9 @@ exports.register = async (req, res) => {
 
     const response = {
       success: true,
-      message: "User created successfully. Please check your email for verification.",
+      message: userRole === "professional" 
+        ? "User created successfully. You can now log in."
+        : "User created successfully. Please check your email for verification.",
       body: {
         id: newUser._id,
         name: newUser.name,
