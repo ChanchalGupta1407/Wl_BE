@@ -144,8 +144,8 @@ exports.getEntity = async function (req, res) {
         const totalPages = Math.ceil(totalDocuments / limit);
 
         const entities = await Entity.find(query)
-            .populate("amenities")
-            .populate("spacetypes")
+           .populate("amenities.amenity_id", "_id title description logo")
+  .populate("spacetypes.space_id", "_id title description logo")
             .populate("tables")
             .populate("bookings")
             .populate("submitted_at", "createdAt")
@@ -163,12 +163,26 @@ exports.getEntity = async function (req, res) {
                 opening_time: entity.opening_time,
                 closing_time: entity.closing_time,
                 status: entity.status,
-                amenities: entity.amenities.map(a => a._id),
-                spacetypes: entity.spacetypes.map(s => s._id),
+            amenities: entity.amenities.map(a => ({
+  _id: a.amenity_id?._id,
+  title: a.amenity_id?.title,
+  description: a.amenity_id?.description,
+  logo: a.amenity_id?.logo,
+  status: a.status
+})),
+spacetypes: entity.spacetypes.map(s => ({
+  _id: s.space_id?._id,
+  title: s.space_id?.title,
+  description: s.space_id?.description,
+  logo: s.space_id?.logo,
+  status: s.status
+})),
                 Submitted_at: entity.submitted_at?.createdAt || null,
                 referredBy: entity.referredBy,
                 referredOn: entity.createdAt
             };
+
+          
 
             if (role === "referral_partner") {
                 return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
@@ -199,8 +213,8 @@ exports.getEntityById = async function (req, res) {
     try {
         const entity_id = req.params.id || req.user.entity_id; 
         const entity = await Entity.findById(entity_id)
-            .populate("amenities")
-            .populate("spacetypes")
+            .populate("amenities.amenity_id", "_id title description logo")
+            .populate("spacetypes.space_id", "_id title description logo")
             .populate("tables")
             .populate("bookings")
             .populate("owner");
@@ -219,8 +233,22 @@ exports.getEntityById = async function (req, res) {
             opening_time: entity.opening_time,
             closing_time: entity.closing_time,
             status: entity.status,
-            amenities: entity.amenities,
-            spacetypes: entity.spacetypes,
+    amenities: entity.amenities.map(a => ({
+                _id: a.amenity_id?._id,
+                title: a.amenity_id?.title,
+                description: a.amenity_id?.description,
+                logo: a.amenity_id?.logo,
+                status: a.status
+            })),
+
+            spacetypes: entity.spacetypes.map(s => ({
+                _id: s.space_id?._id,
+                title: s.space_id?.title,
+                description: s.space_id?.description,
+                logo: s.space_id?.logo,
+                status: s.status
+            })),
+
             Submitted_at: entity.submitted_at?.createdAt || null,
             referredBy: entity.referredBy,
             referredOn: entity.createdAt,
