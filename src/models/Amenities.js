@@ -10,7 +10,8 @@ const amenitySchema = new mongoose.Schema({
     required: true 
   },
   logo: { 
-    type: String  
+    type: String ,
+    default : ""
   },
   // status: {
   //   type: String,
