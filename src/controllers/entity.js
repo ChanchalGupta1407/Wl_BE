@@ -115,11 +115,10 @@ exports.getEntity = async function (req, res) {
         const query = {};
 
         if (role === "referral_partner") {
-            query.referredBy = user_id;
+            query.referredBy = user_id; 
         } else if (role === "entity_manager") {
-            query.owner = user_id;
-        } else if (role === "admin") {
-            // No restrictions for admin; fetch all entity
+            query.owner = user_id; 
+        } else if (role === "admin" || role === "professional") {
         } else {
             return res.status(403).json({
                 success: false,
@@ -127,6 +126,7 @@ exports.getEntity = async function (req, res) {
             });
         }
 
+    
         if (fromDate && toDate) {
             query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
         } else if (fromDate) {
@@ -135,6 +135,7 @@ exports.getEntity = async function (req, res) {
             query.createdAt = { $lte: new Date(toDate) };
         }
 
+   
         if (entity_name) {
             query.name = { $regex: entity_name, $options: "i" };
         }
@@ -142,7 +143,7 @@ exports.getEntity = async function (req, res) {
         const totalDocuments = await Entity.countDocuments(query);
         const totalPages = Math.ceil(totalDocuments / limit);
 
-        const entity = await Entity.find(query)
+        const entities = await Entity.find(query)
             .populate("amenities")
             .populate("spacetypes")
             .populate("tables")
@@ -151,7 +152,7 @@ exports.getEntity = async function (req, res) {
             .skip(skip)
             .limit(limit);
 
-        const formattedEntity = entity.map(entity => {
+        const formattedEntities = entities.map(entity => {
             const baseResponse = {
                 entity_id: entity._id,
                 name: entity.name,
@@ -162,12 +163,13 @@ exports.getEntity = async function (req, res) {
                 opening_time: entity.opening_time,
                 closing_time: entity.closing_time,
                 status: entity.status,
-                amenities: entity.amenities.map(amenity => amenity._id),
-                spacetypes: entity.spacetypes.map(spacetype => spacetype._id),
+                amenities: entity.amenities.map(a => a._id),
+                spacetypes: entity.spacetypes.map(s => s._id),
                 Submitted_at: entity.submitted_at?.createdAt || null,
                 referredBy: entity.referredBy,
                 referredOn: entity.createdAt
             };
+
             if (role === "referral_partner") {
                 return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
             }
@@ -176,8 +178,8 @@ exports.getEntity = async function (req, res) {
 
         res.status(200).json({
             success: true,
-            msg: `Entity fetched successfully for ${role}`,
-            data: formattedEntity,
+            msg: `Entities fetched successfully for ${role}`,
+            data: formattedEntities,
             totalDocuments,
             totalPages,
             currentPage: page,
@@ -191,6 +193,7 @@ exports.getEntity = async function (req, res) {
         });
     }
 };
+
 
 exports.getEntityById = async function (req, res) {
     try {
@@ -359,6 +362,7 @@ exports.addAmenity = async (req, res) => {
       res.status(200).json({
         success: true,
         message: "Amenity image updated successfully",
+        fileUrl: fileUrl, 
         data: updatedAmenity,
       });
     } catch (err) {
@@ -583,38 +587,67 @@ exports.editMenuItem = async (req, res) => {
 //User Space management section
 
 exports.addSpace = async (req, res) => {
+  upload.single("file")(req, res, async (uploadError) => {
+    if (uploadError) {
+      if (uploadError.code === "LIMIT_FILE_SIZE") {
+        return res.status(400).json({
+          success: false,
+          message: "File size exceeds 5MB limit",
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: "File upload error: " + uploadError.message,
+      });
+    }
     try {
-        const { spaceTitle } = req.body;
-        const file = req.files.file;
-        if (!file) {
-            return res.status(400).json({
-                success: false,
-                message: "No file uploaded"
-            });
-        }
-        const formattypes = ["jpeg", "jpg", "png"];
-        const fileformat = file.name.split(".")[1].toLowerCase();
-        if (!formattypes.includes(fileformat)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid file format. Only jpeg, jpg, and png are allowed"
-            });
-        }
-        const response = await cloudinaryFileUpload(file, "uploadFolder");
-        let space = await Space.create({ imageUrl: response.secure_url, spaceTitle });
-        res.status(200).json({
-            success: true,
-            message: 'Space added successfully',
-            data: space
+      const { spaceTypeId } = req.body;
+      const file = req.file;
+
+      if (!file) {
+        return res.status(400).json({
+          success: false,
+          message: "No file uploaded",
         });
-    }
-    catch (err) {
-        console.error(err);
-        return res.status(500).json({
-            success: false,
-            message: "Server Error"
+      }
+
+      if (!spaceTypeId) {
+        return res.status(400).json({
+          success: false,
+          message: "SpaceType ID is required",
         });
+      }
+
+      const existingSpace = await Space.findById(spaceTypeId);
+      if (!existingSpace) {
+        return res.status(404).json({
+          success: false,
+          message: "Space type not found with the provided ID",
+        });
+      }
+
+      const fileUrl = await uploadFileToS3(file);
+
+      const updatedSpace = await Space.findByIdAndUpdate(
+        spaceTypeId,
+        { imageUrl: fileUrl },
+        { new: true }
+      );
+
+      res.status(200).json({
+        success: true,
+        message: "Space type image updated successfully",
+        fileUrl: fileUrl, 
+        data: updatedSpace,
+      });
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({
+        success: false,
+        message: "Server Error",
+      });
     }
+  });
 };
 
 exports.getSpace = async (req, res) => {
