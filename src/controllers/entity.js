@@ -68,13 +68,13 @@ exports.addEntity = async function (req, res) {
             customers,
             images,
             referredBy,
-            keyHighlight: keyHighlight || [], // Array of key highlights
+            keyHighlight: keyHighlight || [], 
             mockReview: mockReview || {
                 rating: 0,
                 totalReviews: 0,
                 reviews: []
             },
-            currentStatus: currentStatus || "Closed" // Open/Closed status
+            currentStatus: currentStatus || "Closed" 
         });
             
         if (!name || !email) {
@@ -144,28 +144,19 @@ exports.getEntity = async function (req, res) {
     const { role, user_id } = req.user;
 
     const query = {};
-
-    // Role-based filtering
     if (role === "referral_partner") {
       query.referredBy = user_id; 
     } else if (role === "entity_manager") {
       query.owner = user_id; 
     }
-
-    // Date filtering
     if (fromDate && toDate) query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
     else if (fromDate) query.createdAt = { $gte: new Date(fromDate) };
     else if (toDate) query.createdAt = { $lte: new Date(toDate) };
 
-    // Name search
     if (entity_name) query.name = { $regex: entity_name, $options: "i" };
-
-    // Professional role filters
     if (role === "professional") {
       query.activity_status = 'Active';
       query.audit_status = 'Approved';
-
-      // Apply amenities filter only if provided
       if (amenities?.length > 0) {
         query.amenities = {
           $elemMatch: {
@@ -173,8 +164,6 @@ exports.getEntity = async function (req, res) {
           }
         };
       }
-
-      // Apply spacetypes filter only if provided
       if (spacetypes?.length > 0) {
         query.spacetypes = {
           $elemMatch: {
@@ -271,10 +260,6 @@ exports.getEntity = async function (req, res) {
     });
   }
 };
-
-
-
-
 
 exports.getEntityById = async function (req, res) {
     try {
