@@ -26,7 +26,7 @@ const auth = require('../middlewares/auth');
 
 //routes for entity management
 router.post('/entities', auth, addEntity);
-router.get('/entities', auth, getEntity);
+router.post('/filter', auth, getEntity);
 router.get('/entity/:id', auth, getEntityById);
 router.put('/entity/:id', auth, updateEntityById);
 
