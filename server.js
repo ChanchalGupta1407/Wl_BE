@@ -21,6 +21,7 @@ const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
 const employeeRoutes = require("./src/routes/employee");
 const uploadRoutes = require("./src/routes/upload");
+const filterRoutes = require("./src/routes/filter");
 const uploadDoc = require("./src/utils/uploadDocument");
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
@@ -96,7 +97,7 @@ app.use("/api", organisationRoutes);
 app.use("/api", employeeRoutes);
 app.use("/api", uploadRoutes);
 app.use("/api", uploadDoc);
-
+app.use('/api', filterRoutes);
 app.get('/', function(req, res){
     res.send("Entity Portal Backend is Up-n-Running !!!");
 });
