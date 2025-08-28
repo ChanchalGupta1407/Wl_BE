@@ -4,6 +4,7 @@ const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
 const User = require('../models/user')
 const Entity = require("../models/entity");
+const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader"); 
 const multer = require("multer");
 
@@ -31,7 +32,25 @@ const upload = multer({
 exports.addEntity = async function (req, res) {
     try {
         const { role, user_id } = req.user;
-        const { name, email, address, contact_no, opening_time, closing_time, status, amenities, spacetypes, tables, bookings, customers, images, referredBy} = req.body;
+        const { 
+            name, 
+            email, 
+            address, 
+            contact_no, 
+            opening_time, 
+            closing_time, 
+            status, 
+            amenities, 
+            spacetypes, 
+            tables, 
+            bookings, 
+            customers, 
+            images, 
+            referredBy,
+            keyHighlight,
+            mockReview,
+            currentStatus
+        } = req.body;
 
         const newEntity = new Entity({
             name,
@@ -48,10 +67,17 @@ exports.addEntity = async function (req, res) {
             bookings,
             customers,
             images,
-            referredBy
-        })
+            referredBy,
+            keyHighlight: keyHighlight || [], // Array of key highlights
+            mockReview: mockReview || {
+                rating: 0,
+                totalReviews: 0,
+                reviews: []
+            },
+            currentStatus: currentStatus || "Closed" // Open/Closed status
+        });
             
-        if (!name || !email ) {
+        if (!name || !email) {
             return res.status(400).json({
                 success: false,
                 msg: "All required fields (name, email) must be provided.",
@@ -93,6 +119,9 @@ exports.addEntity = async function (req, res) {
                 spacetypes: newEntity.spacetypes,
                 images: newEntity.images,
                 referredBy: newEntity.referredBy,
+                keyHighlight: newEntity.keyHighlight,
+                mockReview: newEntity.mockReview,
+                currentStatus: newEntity.currentStatus
             },
         });
     } catch (error) {
@@ -105,108 +134,146 @@ exports.addEntity = async function (req, res) {
 };
 
 exports.getEntity = async function (req, res) {
-    try {
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.skip) || 10;
-        const skip = (page - 1) * limit;
-        const { fromDate, toDate, entity_name } = req.query;
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
 
-        const { role, user_id } = req.user;
-        const query = {};
+    const { fromDate, toDate, entity_name } = req.query;
+    const { amenities, spacetypes, status, activity_status, audit_status, opening_time, closing_time, search } = req.body;
+    const { role, user_id } = req.user;
 
-        if (role === "referral_partner") {
-            query.referredBy = user_id; 
-        } else if (role === "entity_manager") {
-            query.owner = user_id; 
-        } else if (role === "admin" || role === "professional") {
-        } else {
-            return res.status(403).json({
-                success: false,
-                msg: "Unauthorized access. Role not supported.",
-            });
-        }
+    const query = {};
 
-    
-        if (fromDate && toDate) {
-            query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
-        } else if (fromDate) {
-            query.createdAt = { $gte: new Date(fromDate) };
-        } else if (toDate) {
-            query.createdAt = { $lte: new Date(toDate) };
-        }
-
-   
-        if (entity_name) {
-            query.name = { $regex: entity_name, $options: "i" };
-        }
-
-        const totalDocuments = await Entity.countDocuments(query);
-        const totalPages = Math.ceil(totalDocuments / limit);
-
-        const entities = await Entity.find(query)
-           .populate("amenities.amenity_id", "_id title description logo")
-  .populate("spacetypes.space_id", "_id title description logo")
-            .populate("tables")
-            .populate("bookings")
-            .populate("submitted_at", "createdAt")
-            .skip(skip)
-            .limit(limit);
-
-        const formattedEntities = entities.map(entity => {
-            const baseResponse = {
-                entity_id: entity._id,
-                name: entity.name,
-                email: entity.email,
-                contact_no: entity.contact_no,
-                address: entity.address,
-                images: entity.images,
-                opening_time: entity.opening_time,
-                closing_time: entity.closing_time,
-                status: entity.status,
-            amenities: entity.amenities.map(a => ({
-  _id: a.amenity_id?._id,
-  title: a.amenity_id?.title,
-  description: a.amenity_id?.description,
-  logo: a.amenity_id?.logo,
-  status: a.status
-})),
-spacetypes: entity.spacetypes.map(s => ({
-  _id: s.space_id?._id,
-  title: s.space_id?.title,
-  description: s.space_id?.description,
-  logo: s.space_id?.logo,
-  status: s.status
-})),
-                Submitted_at: entity.submitted_at?.createdAt || null,
-                referredBy: entity.referredBy,
-                referredOn: entity.createdAt
-            };
-
-          
-
-            if (role === "referral_partner") {
-                return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
-            }
-            return baseResponse;
-        });
-
-        res.status(200).json({
-            success: true,
-            msg: `Entities fetched successfully for ${role}`,
-            data: formattedEntities,
-            totalDocuments,
-            totalPages,
-            currentPage: page,
-            bookingsPerPage: limit
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            msg: "Server Side Error",
-            error: error.message
-        });
+    // Role-based filtering
+    if (role === "referral_partner") {
+      query.referredBy = user_id; 
+    } else if (role === "entity_manager") {
+      query.owner = user_id; 
     }
+
+    // Date filtering
+    if (fromDate && toDate) query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
+    else if (fromDate) query.createdAt = { $gte: new Date(fromDate) };
+    else if (toDate) query.createdAt = { $lte: new Date(toDate) };
+
+    // Name search
+    if (entity_name) query.name = { $regex: entity_name, $options: "i" };
+
+    // Professional role filters
+    if (role === "professional") {
+      query.activity_status = 'Active';
+      query.audit_status = 'Approved';
+
+      // Apply amenities filter only if provided
+      if (amenities?.length > 0) {
+        query.amenities = {
+          $elemMatch: {
+            amenity_id: { $in: amenities.map(id => new mongoose.Types.ObjectId(id)) }
+          }
+        };
+      }
+
+      // Apply spacetypes filter only if provided
+      if (spacetypes?.length > 0) {
+        query.spacetypes = {
+          $elemMatch: {
+            space_id: { $in: spacetypes.map(id => new mongoose.Types.ObjectId(id)) }
+          }
+        };
+      }
+
+      if (status) query.status = status;
+      if (activity_status) query.activity_status = activity_status;
+      if (audit_status) query.audit_status = audit_status;
+
+      if (search) {
+        query.$or = [
+          { name: { $regex: search, $options: "i" } },
+          { address: { $regex: search, $options: "i" } },
+          { email: { $regex: search, $options: "i" } }
+        ];
+      }
+
+      if (opening_time) query.opening_time = { $lte: opening_time };
+      if (closing_time) query.closing_time = { $gte: closing_time };
+    }
+
+    const totalDocuments = await Entity.countDocuments(query);
+    const totalPages = Math.ceil(totalDocuments / limit);
+
+    const entities = await Entity.find(query)
+      .populate("amenities.amenity_id", "_id title description logo")
+      .populate("spacetypes.space_id", "_id title description logo")
+      .populate("tables")
+      .populate("bookings")
+      .populate("submitted_at", "createdAt")
+      .skip(skip)
+      .limit(limit);
+
+    const formattedEntities = entities.map(entity => {
+      const baseResponse = {
+        entity_id: entity._id,
+        name: entity.name,
+        email: entity.email,
+        contact_no: entity.contact_no,
+        address: entity.address,
+        images: entity.images,
+        opening_time: entity.opening_time,
+        closing_time: entity.closing_time,
+        status: entity.status,
+        amenities: entity.amenities
+          .filter(a => a.status === 'Approved')
+          .map(a => ({
+            _id: a.amenity_id?._id,
+            title: a.amenity_id?.title,
+            description: a.amenity_id?.description,
+            logo: a.amenity_id?.logo,
+            status: a.status
+          })),
+        spacetypes: entity.spacetypes
+          .filter(s => s.status === 'Approved')
+          .map(s => ({
+            _id: s.space_id?._id,
+            title: s.space_id?.title,
+            description: s.space_id?.description,
+            logo: s.space_id?.logo,
+            status: s.status
+          })),
+        Submitted_at: entity.submitted_at?.createdAt || null,
+        referredBy: entity.referredBy,
+        referredOn: entity.createdAt
+      };
+
+      if (role === "referral_partner" || role === "professional") {
+        return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
+      }
+
+      return baseResponse;
+    });
+
+    res.status(200).json({
+      success: true,
+      msg: `Entities fetched successfully for ${role}`,
+      data: formattedEntities,
+      totalDocuments,
+      totalPages,
+      currentPage: page,
+      bookingsPerPage: limit
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      msg: "Server Side Error",
+      error: error.message
+    });
+  }
 };
+
+
+
 
 
 exports.getEntityById = async function (req, res) {
@@ -222,6 +289,17 @@ exports.getEntityById = async function (req, res) {
         if (!entity) {
             return res.status(404).json({ success: false, msg: "Entity not found" });
         }
+        const getCurrentStatus = (opening_time, closing_time) => {
+            const now = new Date();
+            const currentTime = now.getHours() * 60 + now.getMinutes();
+            const [openHour, openMin] = opening_time.split(':').map(Number);
+            const [closeHour, closeMin] = closing_time.split(':').map(Number);
+            
+            const openTime = openHour * 60 + openMin;
+            const closeTime = closeHour * 60 + closeMin;
+            
+            return currentTime >= openTime && currentTime <= closeTime ? "Open" : "Closed";
+        };
 
         const baseResponse = {
             entity_id: entity._id,
@@ -233,14 +311,13 @@ exports.getEntityById = async function (req, res) {
             opening_time: entity.opening_time,
             closing_time: entity.closing_time,
             status: entity.status,
-    amenities: entity.amenities.map(a => ({
+            amenities: entity.amenities.map(a => ({
                 _id: a.amenity_id?._id,
                 title: a.amenity_id?.title,
                 description: a.amenity_id?.description,
                 logo: a.amenity_id?.logo,
                 status: a.status
             })),
-
             spacetypes: entity.spacetypes.map(s => ({
                 _id: s.space_id?._id,
                 title: s.space_id?.title,
@@ -248,7 +325,6 @@ exports.getEntityById = async function (req, res) {
                 logo: s.space_id?.logo,
                 status: s.status
             })),
-
             Submitted_at: entity.submitted_at?.createdAt || null,
             referredBy: entity.referredBy,
             referredOn: entity.createdAt,
@@ -257,6 +333,16 @@ exports.getEntityById = async function (req, res) {
         if (req.user.role === "referral_partner") {
             baseResponse.activity_status = entity.activity_status;
             baseResponse.audit_status = entity.audit_status;
+        }
+        if (req.user.role === "professional") {
+            baseResponse.keyHighlight = entity.keyHighlight || [];
+            baseResponse.currentStatus = entity.currentStatus || getCurrentStatus(entity.opening_time, entity.closing_time);
+            baseResponse.mockReview = entity.mockReview || {
+                rating: 0,
+                totalReviews: 0,
+                reviews: []
+            };
+            baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
         }
 
         res.status(200).json({
