@@ -2,7 +2,7 @@
 const Menu = require('../models/Menu');
 const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
-const User = require('../models/user')
+const User = require('../models/user');
 const Entity = require("../models/entity");
 const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader"); 
@@ -201,6 +201,12 @@ exports.getEntity = async function (req, res) {
     let entities = await Entity.find(query)
       .populate('amenities.amenity_id')
       .populate('spacetypes.space_id')
+             .populate({
+    path: 'tables', 
+    model: 'Table',  
+    select: 'table_no occupancy available_seats isAvailable' 
+  })
+     
       .skip(skip)
       .limit(parseInt(limit))
       .lean();
@@ -224,7 +230,14 @@ exports.getEntity = async function (req, res) {
             description: s.space_id?.description,
             logo: s.space_id?.logo,
             status: s.status
-          }))
+          })),
+                  tables: entity.tables.map(t => ({
+      _id: t._id,
+      table_no: t.table_no,
+      occupancy: t.occupancy,
+      available_seats: t.available_seats,
+      isAvailable: t.isAvailable
+    })),
       };
     });
 
@@ -261,7 +274,6 @@ exports.getEntityById = async function (req, res) {
         const entity = await Entity.findById(entity_id)
             .populate("amenities.amenity_id", "_id title description logo")
             .populate("spacetypes.space_id", "_id title description logo")
-            .populate("tables")
             .populate("bookings")
             .populate("owner");
 
