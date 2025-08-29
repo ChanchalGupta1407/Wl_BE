@@ -144,31 +144,41 @@ exports.getEntity = async function (req, res) {
     const { role, user_id } = req.user;
 
     const query = {};
-    if (role === "referral_partner") {
-      query.referredBy = user_id; 
-    } else if (role === "entity_manager") {
-      query.owner = user_id; 
-    }
+
+    if (role === "referral_partner") query.referredBy = user_id;
+    else if (role === "entity_manager") query.owner = user_id;
     if (fromDate && toDate) query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
     else if (fromDate) query.createdAt = { $gte: new Date(fromDate) };
     else if (toDate) query.createdAt = { $lte: new Date(toDate) };
-
     if (entity_name) query.name = { $regex: entity_name, $options: "i" };
+
     if (role === "professional") {
-      query.activity_status = 'Active';
-      query.audit_status = 'Approved';
+      query.activity_status = 'Deactive';
+      query.audit_status = 'Pending';
+
       if (amenities?.length > 0) {
         query.amenities = {
-          $elemMatch: {
-            amenity_id: { $in: amenities.map(id => new mongoose.Types.ObjectId(id)) }
-          }
+          $exists: true,
+          $not: { $size: 0 },
+          $all: amenities.map(id => ({
+            $elemMatch: { 
+              amenity_id: new mongoose.Types.ObjectId(id),
+              status: 'Pending'
+            }
+          }))
         };
       }
+
       if (spacetypes?.length > 0) {
         query.spacetypes = {
-          $elemMatch: {
-            space_id: { $in: spacetypes.map(id => new mongoose.Types.ObjectId(id)) }
-          }
+          $exists: true,
+          $not: { $size: 0 },
+          $all: spacetypes.map(id => ({
+            $elemMatch: { 
+              space_id: new mongoose.Types.ObjectId(id),
+              status: 'Pending'
+            }
+          }))
         };
       }
 
@@ -188,31 +198,17 @@ exports.getEntity = async function (req, res) {
       if (closing_time) query.closing_time = { $gte: closing_time };
     }
 
-    const totalDocuments = await Entity.countDocuments(query);
-    const totalPages = Math.ceil(totalDocuments / limit);
-
-    const entities = await Entity.find(query)
-      .populate("amenities.amenity_id", "_id title description logo")
-      .populate("spacetypes.space_id", "_id title description logo")
-      .populate("tables")
-      .populate("bookings")
-      .populate("submitted_at", "createdAt")
+    let entities = await Entity.find(query)
+      .populate('amenities.amenity_id')
+      .populate('spacetypes.space_id')
       .skip(skip)
-      .limit(limit);
-
-    const formattedEntities = entities.map(entity => {
-      const baseResponse = {
-        entity_id: entity._id,
-        name: entity.name,
-        email: entity.email,
-        contact_no: entity.contact_no,
-        address: entity.address,
-        images: entity.images,
-        opening_time: entity.opening_time,
-        closing_time: entity.closing_time,
-        status: entity.status,
+      .limit(parseInt(limit))
+      .lean();
+    entities = entities.map(entity => {
+      return {
+        ...entity,
         amenities: entity.amenities
-          .filter(a => a.status === 'Approved')
+          .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity_id?._id.toString())))
           .map(a => ({
             _id: a.amenity_id?._id,
             title: a.amenity_id?.title,
@@ -221,43 +217,41 @@ exports.getEntity = async function (req, res) {
             status: a.status
           })),
         spacetypes: entity.spacetypes
-          .filter(s => s.status === 'Approved')
+          .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.space_id?._id.toString())))
           .map(s => ({
             _id: s.space_id?._id,
             title: s.space_id?.title,
             description: s.space_id?.description,
             logo: s.space_id?.logo,
             status: s.status
-          })),
-        Submitted_at: entity.submitted_at?.createdAt || null,
-        referredBy: entity.referredBy,
-        referredOn: entity.createdAt
+          }))
       };
-
-      if (role === "referral_partner" || role === "professional") {
-        return { ...baseResponse, activity_status: entity.activity_status, audit_status: entity.audit_status };
-      }
-
-      return baseResponse;
     });
+
+ 
+    if (amenities?.length > 0 || spacetypes?.length > 0) {
+      entities = entities.filter(entity => {
+        const hasAmenities = amenities?.length > 0 ? entity.amenities.length > 0 : true;
+        const hasSpacetypes = spacetypes?.length > 0 ? entity.spacetypes.length > 0 : true;
+        return hasAmenities && hasSpacetypes;
+      });
+    }
+
+    const totalDocuments = await Entity.countDocuments(query);
+    const totalPages = Math.ceil(totalDocuments / parseInt(limit));
 
     res.status(200).json({
       success: true,
-      msg: `Entities fetched successfully for ${role}`,
-      data: formattedEntities,
+      msg: "Entities fetched successfully for professional",
+      data: entities,
       totalDocuments,
       totalPages,
-      currentPage: page,
-      bookingsPerPage: limit
+      currentPage: parseInt(page),
+      bookingsPerPage: parseInt(limit)
     });
-
   } catch (error) {
     console.error(error);
-    res.status(500).json({
-      success: false,
-      msg: "Server Side Error",
-      error: error.message
-    });
+    res.status(500).json({ success: false, msg: "Server error", error: error.message });
   }
 };
 
