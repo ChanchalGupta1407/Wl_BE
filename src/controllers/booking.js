@@ -45,54 +45,47 @@ exports.getBookings = async function (req, res) {
     const { status, limit = 10, page = 1 } = req.query;
     let filter = {};
 
-        if (req.user.role === 'user') {
-            filter.user_id = req.user.user_id; // Fixed: was req.user.id
-        } else if (req.user.role === 'entity') {
-            filter.entity_id = req.user.user_id; // Fixed: was req.user.id  
-        }
-
-        if (status) {
-            filter.booking_status = status;
-        }
-
-        const bookings = await Booking.find(filter)
-            .populate('user_id', 'name email')
-            .populate('entity_id', 'name address')
-            .limit(parseInt(limit))
-            .skip((page - 1) * limit)
-            .sort({ booking_date: -1, booking_start_time: -1 });
-
-        const totalBookings = await Booking.countDocuments(filter);
-
-        res.status(200).json({
-            success: true,
-            message: "Fetched all Bookings.",
-            data: bookings,
-            totalPages: Math.ceil(totalBookings / limit),
-            currentPage: parseInt(page)
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Server Error",
-            error: error.message
-        });
+     if (req.user.role === 'user' || req.user.role === 'professional')  {
+      filter.user_id = req.user.user_id;
+    } else if (['entity', 'entity_manager'].includes(req.user.role)) {
+      filter.entity_id = req.user.entity_id; 
+    } else {
+      return res.status(403).json({ success: false, message: "Access denied" });
     }
-}
 
+    if (status) filter.booking_status = status;
+
+    const bookings = await Booking.find(filter)
+      .populate('user_id', 'name email contact_no')
+      .populate('entity_id', 'name address')
+      .limit(parseInt(limit))
+      .skip((page - 1) * limit)
+      .sort({ booking_date: -1, booking_start_time: -1 });
+
+    const totalBookings = await Booking.countDocuments(filter);
+
+    res.status(200).json({
+      success: true,
+      message: "Fetched bookings",
+      data: bookings,
+      totalPages: Math.ceil(totalBookings / limit),
+      currentPage: parseInt(page),
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Server Error", error: error.message });
+  }
+};
 exports.getBookingById = async function (req, res) {
     try {
-        const booking_id = req.params.booking_id;
-        
-       
-        if (!mongoose.Types.ObjectId.isValid(booking_id)) {
+        const bookingId = req.params.bookingId;
+        if (!mongoose.Types.ObjectId.isValid(bookingId)) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid booking ID format"
             });
         }
-        
-        const booking = await Booking.findById(booking_id)
+
+        const booking = await Booking.findById(bookingId)
             .populate('user_id', 'name email contact_no')
             .populate('entity_id', 'name address');
 
@@ -106,46 +99,45 @@ exports.getBookingById = async function (req, res) {
         res.status(200).json({
             success: true,
             body: booking
-        })
+        });
     } catch (error) {
         console.error(error);
         res.status(500).json({
             success: false,
             message: "Server Error",
             error: error.message
-        })
+        });
     }
 };
 
 exports.getBookingByUser = async function (req, res) {
-    try {
-        const { userId } = req.params;
+  try {
+    const { userId } = req.params;
+    let filter = { user_id: userId };
 
-        const userBookings = await Booking.find({ user_id: userId })
-            .populate('user_id', 'name email contact_no')
-            .populate('entity_id', 'name address')
-            .sort({ booking_date: -1, booking_start_time: -1 });
-
-        if (userBookings.length === 0) {
-            return res.status(200).json({ // Changed from 400 to 200
-                success: true,
-                msg: 'No booking Found.',
-                data: []
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            msg: "User's booking fetched",
-            data: userBookings
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Server Error",
-            error: error.message
-        });
+    if (req.user.role === 'user' || req.user.role === 'professional') {
+      if (req.user.user_id !== userId) {
+        return res.status(403).json({ success: false, message: "Access denied" });
+      }
+    } else if (['entity', 'entity_manager'].includes(req.user.role)) {
+      filter.entity_id = req.user.entity_id; 
+    } else {
+      return res.status(403).json({ success: false, message: "Access denied" });
     }
+
+    const userBookings = await Booking.find(filter)
+      .populate('user_id', 'name email contact_no')
+      .populate('entity_id', 'name address')
+      .sort({ booking_date: -1, booking_start_time: -1 });
+
+    res.status(200).json({
+      success: true,
+      msg: "User's bookings fetched",
+      data: userBookings,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: "Server Error", error: error.message });
+  }
 };
 
 exports.getPrevBookings = async function (req, res) {
@@ -155,7 +147,7 @@ exports.getPrevBookings = async function (req, res) {
         const currentDate = new Date().toISOString().split('T')[0];
         let filter = { booking_date: { $lt: currentDate } };
 
-        if (req.user.role === 'user') {
+          if (req.user.role === 'user' || req.user.role === 'professional') {
             if (userId !== req.user.user_id) {
                 return res.status(403).json({ success: false, message: "Access denied" });
             }
@@ -193,7 +185,7 @@ exports.getUpcomingBookings = async function (req, res) {
         const currentDate = new Date().toISOString().split('T')[0];
         let filter = { booking_date: { $gte: currentDate } };
 
-        if (req.user.role === 'user') {
+          if (req.user.role === 'user' || req.user.role === 'professional') {
             if (userId !== req.user.user_id) {
                 return res.status(403).json({ success: false, message: "Access denied" });
             }
