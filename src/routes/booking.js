@@ -12,7 +12,7 @@ router.use(auth);
 const validateUserAccess = async (req, res, next) => {
   const { userId } = req.params;
 
-  if (req.user.role === 'user') {
+  if (req.user.role === 'user' || req.user.role === 'professional') {
     if (userId !== req.user.user_id) {
       return res.status(403).json({ 
         success: false, 
@@ -37,11 +37,10 @@ const validateUserAccess = async (req, res, next) => {
 
 
 const validateBookingAccess = async (req, res, next) => {
-  const { booking_id } = req.params;
+  const { bookingId } = req.params; 
 
   if (req.user.role === 'entity') {
-    // Check if this specific booking is for this entity
-    const booking = await Booking.findOne({ _id: booking_id, entity_id: req.user.user_id });
+    const booking = await Booking.findOne({ _id: bookingId, entity_id: req.user.user_id });
     if (!booking) {
       return res.status(403).json({
         success: false,
@@ -50,11 +49,18 @@ const validateBookingAccess = async (req, res, next) => {
     }
   }
 
+  if (req.user.role === 'professional') {
+    const booking = await Booking.findOne({ _id: bookingId, user_id: req.user.user_id });
+    if (!booking) {
+      return res.status(403).json({
+        success: false,
+        message: "Professional can only view their own bookings"
+      });
+    }
+  }
+
   next();
 };
-
-
-
 // Restricting entities from creating or modifying bookings
 const restrictEntities = (req, res, next) => {
   if (req.user?.role === 'entity') {
@@ -65,17 +71,12 @@ const restrictEntities = (req, res, next) => {
   }
   next();
 };
-
-module.exports = router;
 router.get("/filter", filterBookings);
 router.get("/user/:userId", validateUserAccess, getBookingByUser);
 router.get("/previous_bookings/:userId", validateUserAccess, getPrevBookings);
 router.get("/upcoming_bookings/:userId", validateUserAccess, getUpcomingBookings);
-router.get("/", getBookings);
-
-
+router.get("/", getBookings); 
 router.post("/create_booking", restrictEntities, addBooking);
-router.get("/:booking_id", validateBookingAccess, getBookingById);
+router.get("/:bookingId", validateBookingAccess, getBookingById); 
 router.delete("/:bookingId", restrictEntities, deleteBooking);
-
 module.exports = router;
