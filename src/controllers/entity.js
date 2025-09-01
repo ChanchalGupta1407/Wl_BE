@@ -539,7 +539,6 @@ exports.deleteAmenity = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -563,7 +562,7 @@ exports.editAmenity = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -661,7 +660,7 @@ exports.deleteMenuItem = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -685,7 +684,7 @@ exports.editMenuItem = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -813,7 +812,7 @@ exports.deleteSpace = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -836,7 +835,7 @@ exports.editSpace = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',

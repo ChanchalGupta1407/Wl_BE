@@ -87,8 +87,6 @@ exports.register = async (req, res) => {
     return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
   }
 
-  // Debug: Log the incoming location data
-  console.log("Location data received:", location);
 
   const entityData = {
     name: entity_name,
@@ -105,24 +103,22 @@ exports.register = async (req, res) => {
       type: "Point",
       coordinates: [parseFloat(location.lng), parseFloat(location.lat)] // Ensure numbers
     };
-    console.log("Location set from frontend:", entityData.location);
   } else {
     // Fallback location (Jaipur coordinates)
     entityData.location = {
       type: "Point",
       coordinates: [75.7873, 26.9124]
     };
-    console.log("Using fallback location:", entityData.location);
+    
   }
 
-  // Debug: Log the complete entity data before saving
-  console.log("Entity data before save:", entityData);
+  
 
   const entity = new Entity(entityData);
   
   try {
     const newEntity = await entity.save({ session });
-    console.log("Entity saved successfully:", newEntity.location);
+
     
     newUser.entity_id = newEntity._id;
     await newUser.save({ session });
