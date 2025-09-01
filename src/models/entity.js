@@ -26,6 +26,15 @@ const entitySchema = new mongoose.Schema({
     enum: ["Pending", "Approved", "Rejected"],
     default: "Pending",
   },
+  booking_type:{
+    type: String,
+    enum: ["Individual", "Team"],
+    required: true,
+  },
+    allowIndividualBooking: {
+    type: Boolean,
+    default: false, 
+  },
 
   amenities: [
     {
@@ -46,18 +55,17 @@ const entitySchema = new mongoose.Schema({
   images: [{ type: String }],
   owner: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 
-  location: {
+ location: {
     type: {
       type: String,
       enum: ["Point"],
-      required: true,
+      default: "Point",
     },
     coordinates: {
       type: [Number], 
       required: true,
     },
   },
-
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
   totalRating: { type: Number, default: 0 },

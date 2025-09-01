@@ -44,15 +44,12 @@ exports.getRecommendedEntity = async (req, res) => {
       entities = await Entity.find({
         location: {
           $near: {
-            $geometry: {
-              type: "Point",
-              coordinates: [userLongitude, userLatitude]
-            },
+            $geometry: { type: "Point", coordinates: [userLongitude, userLatitude] },
             $maxDistance: currentDistance * 1000
           }
         },
-        activity_status: 'Deactive',
-        audit_status: 'Pending'
+        activity_status: 'Active',
+        audit_status: 'Approved'
       })
       .select('name address opening_time closing_time status images location')
       .populate('spacetypes.space_id', 'name')
@@ -61,7 +58,14 @@ exports.getRecommendedEntity = async (req, res) => {
 
       currentDistance += 5;
     }
+    // If still no entities found, return some defaults
+    if (entities.length === 0) {
+      entities = await Entity.find({ activity_status: 'Active', audit_status: 'Approved' })
+        .select('name address opening_time closing_time status images location')
+        .limit(10);
+    }
 
+    // Add distance field
     entities = entities.map(entity => {
       const entityObj = entity.toObject();
       if (entityObj.location?.coordinates) {
@@ -76,18 +80,15 @@ exports.getRecommendedEntity = async (req, res) => {
     res.json({
       success: true,
       data: entities,
-      searchRadius: currentDistance - 5,
+      searchRadius: entities.length ? currentDistance - 5 : null,
       message: entities.length === 0
-        ? 'No Entities found within 50km'
-        : `${entities.length} Entities ${currentDistance - 5} under 5 km`
+        ? 'No nearby entities found, showing defaults.'
+        : `${entities.length} entities found within ${currentDistance - 5} km`
     });
 
   } catch (error) {
-    console.error('Error fetching recommended Entities:', error);
-    res.status(500).json({
-      error: 'Internal server error',
-      message: error.message
-    });
+    console.error('Error fetching recommended entities:', error);
+    res.status(500).json({ error: 'Internal server error', message: error.message });
   }
 };
 

@@ -44,7 +44,8 @@ exports.register = async (req, res) => {
       role: userRole,
       entity_name,
       address,
-      companyName
+      companyName,
+      location 
     } = req.body;
 
     if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
@@ -79,54 +80,76 @@ exports.register = async (req, res) => {
 
     const newUser = await user.save({ session });
 
-    //    if (userRole === "professional") {
-    //   const token = jwt.sign(
-    //     { user_id: newUser._id },
-    //     process.env.JWT_SECRET,
-    //     { expiresIn: "2h" }
-    //   );
-    //   await sendVerification(email, token);
-    // }
+   if (userRole === "entity_manager") {
+  if (!entity_name || !address) {
+    await session.abortTransaction();
+    session.endSession();
+    return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
+  }
 
-    if (userRole === "entity_manager") {
-      if (!entity_name || !address) {
-        await session.abortTransaction();
-        session.endSession();
-        return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
-      }
+  // Debug: Log the incoming location data
+  console.log("Location data received:", location);
 
-      const entity = new Entity({
-        name: entity_name,
-        address,
-        email: email,
-        contact_no: contact_no,
-        status: "Closed",
-        owner: newUser._id,
-      });
-      const newEntity = await entity.save({ session });
+  const entityData = {
+    name: entity_name,
+    address,
+    email: email,
+    contact_no: contact_no,
+    status: "Closed",
+    owner: newUser._id,
+  };
 
-      newUser.entity_id = newEntity._id;
-      await newUser.save({ session });
+  // Handle location coordinates properly
+  if (location && location.lat !== undefined && location.lng !== undefined) {
+    entityData.location = {
+      type: "Point",
+      coordinates: [parseFloat(location.lng), parseFloat(location.lat)] // Ensure numbers
+    };
+    console.log("Location set from frontend:", entityData.location);
+  } else {
+    // Fallback location (Jaipur coordinates)
+    entityData.location = {
+      type: "Point",
+      coordinates: [75.7873, 26.9124]
+    };
+    console.log("Using fallback location:", entityData.location);
+  }
 
-      const defaultTable = new Table({
-        table_no: "A1",
-        occupancy: 2,
-        available_seats: 2,
-        isAvailable: true,
-        entity: newEntity._id,
-      });
+  // Debug: Log the complete entity data before saving
+  console.log("Entity data before save:", entityData);
 
-      await defaultTable.save({ session });
-      newEntity.tables.push(defaultTable._id);
-      await newEntity.save({ session });
+  const entity = new Entity(entityData);
+  
+  try {
+    const newEntity = await entity.save({ session });
+    console.log("Entity saved successfully:", newEntity.location);
+    
+    newUser.entity_id = newEntity._id;
+    await newUser.save({ session });
 
-      const token = jwt.sign(
-        { user_id: newUser._id },
-        process.env.JWT_SECRET,
-        { expiresIn: "2h" }
-      );
-      await sendVerification(email, token);
-    }
+    const defaultTable = new Table({
+      table_no: "A1",
+      occupancy: 2,
+      available_seats: 2,
+      isAvailable: true,
+      entity: newEntity._id,
+    });
+
+    await defaultTable.save({ session });
+    newEntity.tables.push(defaultTable._id);
+    await newEntity.save({ session });
+
+    const token = jwt.sign(
+      { user_id: newUser._id },
+      process.env.JWT_SECRET,
+      { expiresIn: "2h" }
+    );
+    await sendVerification(email, token);
+  } catch (entityError) {
+    console.error("Entity save error:", entityError);
+    throw entityError; // Re-throw to be caught by outer catch block
+  }
+}
 
     if (userRole === "organisation") {
       if (!companyName) {
@@ -196,7 +219,6 @@ exports.register = async (req, res) => {
     });
   }
 };
-
 exports.login = async (req, res) => {
   try {
     let { email, password } = req.body;

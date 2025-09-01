@@ -9,13 +9,23 @@ dotenv.config();
 
 exports.addBooking = async function (req, res) {
     try {
-        const { user_id, entity_id, booking_type, booking_date, booking_start_time, booking_end_time, table_no, no_of_guests, booking_purpose } = req.body;
+        const { user_id, entity_id, booking_type, booking_name, booking_start_date, booking_end_date, booking_start_time, booking_end_time, table_no, no_of_guests, booking_purpose } = req.body;
+
+        // Fetch entity to check if Individual booking is allowed
+        const entity = await Entity.findById(entity_id);
+        if (!entity) return res.status(404).json({ success: false, msg: 'Entity not found' });
+
+        if (booking_name === 'Individual' && !entity.allowIndividualBooking) {
+            return res.status(400).json({ success: false, msg: 'This cafe/restaurant does not allow individual bookings' });
+        }
 
         const newBooking = new Booking({
             user_id,
             entity_id,
             booking_type,
-            booking_date,
+            booking_name,
+            booking_start_date,
+            booking_end_date,
             booking_start_time,
             booking_end_time,
             table_no,
@@ -26,7 +36,6 @@ exports.addBooking = async function (req, res) {
         await newBooking.save();
 
         const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
-
         await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
 
         res.status(201).json({
@@ -34,6 +43,7 @@ exports.addBooking = async function (req, res) {
             msg: 'Booking created successfully',
             data: newBooking
         });
+
     } catch (err) {
         console.error(err);
         res.status(500).send('Server Error');

@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "1.0.80",
+  "version": "1.0.81",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
