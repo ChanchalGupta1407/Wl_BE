@@ -1,12 +1,14 @@
 const Entity = require('../models/entity');
 
+// Default fallback location 
 const DEFAULT_LOCATION = {
   lat: 26.9124,
   lng: 75.7873
 };
 
+// function to calculate the distance between two coordinates using the Haversine formula
 function calculateDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371;
+  const R = 6371; // Radius of the earth in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
   const a = 
@@ -14,13 +16,15 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
     Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
     Math.sin(dLon/2) * Math.sin(dLon/2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c;
+  return R * c; // Distance in km
 }
 
+// Validate and return coordinates from request query or fallback to DEFAULT_LOCATION
 function getCoordinates(req) {
   let lat = parseFloat(req.query.lat);
   let lng = parseFloat(req.query.lng);
 
+  // If coordinates are invalid, fallback to default location
   if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
     lat = DEFAULT_LOCATION.lat;
     lng = DEFAULT_LOCATION.lng;
@@ -29,23 +33,25 @@ function getCoordinates(req) {
   return { lat, lng };
 }
 
+
 exports.getRecommendedEntity = async (req, res) => {
   try {
-    const { maxDistance = 5 } = req.query;
+    const { maxDistance = 5 } = req.query; // initial search radius in km
     const { lat, lng } = getCoordinates(req);
 
     const userLatitude = lat;
     const userLongitude = lng;
     let currentDistance = parseInt(maxDistance);
-    const maxAllowedDistance = 50;
+    const maxAllowedDistance = 50; // don’t search beyond 50 km
     let entities = [];
 
+    // Keep increasing the search radius until entities are found or max distance reached
     while (entities.length === 0 && currentDistance <= maxAllowedDistance) {
       entities = await Entity.find({
         location: {
           $near: {
             $geometry: { type: "Point", coordinates: [userLongitude, userLatitude] },
-            $maxDistance: currentDistance * 1000
+            $maxDistance: currentDistance * 1000 // meters
           }
         },
         activity_status: 'Active',
@@ -56,16 +62,17 @@ exports.getRecommendedEntity = async (req, res) => {
       .populate('amenities.amenity_id', 'name')
       .limit(20);
 
-      currentDistance += 5;
+      currentDistance += 5; 
     }
-    // If still no entities found, return some defaults
+
+    // If still no entities found, return default active & approved entities
     if (entities.length === 0) {
       entities = await Entity.find({ activity_status: 'Active', audit_status: 'Approved' })
         .select('name address opening_time closing_time status images location')
         .limit(10);
     }
 
-    // Add distance field
+    // Add calculated distance field for each entity
     entities = entities.map(entity => {
       const entityObj = entity.toObject();
       if (entityObj.location?.coordinates) {
@@ -75,6 +82,7 @@ exports.getRecommendedEntity = async (req, res) => {
       return entityObj;
     });
 
+    // Sort entities by nearest distance
     entities.sort((a, b) => a.distance - b.distance);
 
     res.json({
@@ -92,14 +100,16 @@ exports.getRecommendedEntity = async (req, res) => {
   }
 };
 
+/**
+ Search entities near a given location with optional text query
+ */
 exports.searchEntity = async (req, res) => {
   try {
     const { lat, lng, query, maxDistance = 10, page = 1, limit = 10 } = req.query;
     
+    // Require coordinates for search
     if (!lat || !lng) {
-      return res.status(400).json({ 
-        error: 'Latitude and longitude are required' 
-      });
+      return res.status(400).json({ error: 'Latitude and longitude are required' });
     }
 
     const userLongitude = parseFloat(lng);
@@ -109,14 +119,14 @@ exports.searchEntity = async (req, res) => {
     const limitNum = parseInt(limit);
     const skip = (pageNum - 1) * limitNum;
 
+    // Validate coordinates
     if (isNaN(userLongitude) || isNaN(userLatitude) || 
         userLongitude < -180 || userLongitude > 180 || 
         userLatitude < -90 || userLatitude > 90) {
-      return res.status(400).json({ 
-        error: 'Invalid coordinates provided' 
-      });
+      return res.status(400).json({ error: 'Invalid coordinates provided' });
     }
 
+    // Build MongoDB query for nearby entities
     let searchQuery = {
       location: {
         $near: {
@@ -124,17 +134,19 @@ exports.searchEntity = async (req, res) => {
             type: "Point",
             coordinates: [userLongitude, userLatitude]
           },
-          $maxDistance: searchDistance * 1000
+          $maxDistance: searchDistance * 1000 // meters
         }
       },
       activity_status: 'Active',
       audit_status: 'Approved'
     };
 
+    // Add text search if query string provided
     if (query && query.trim() !== '') {
       searchQuery.$text = { $search: query };
     }
     
+    // Fetch paginated entities
     const entities = await Entity.find(searchQuery)
       .select('name address opening_time closing_time status images location spacetypes amenities')
       .populate('spacetypes.space_id', 'name')
@@ -143,7 +155,6 @@ exports.searchEntity = async (req, res) => {
       .limit(limitNum);
 
     const total = await Entity.countDocuments(searchQuery);
-
     const entitiesWithDistance = entities.map(entity => {
       const entityObj = entity.toObject();
       if (entityObj.location && entityObj.location.coordinates) {
@@ -152,7 +163,6 @@ exports.searchEntity = async (req, res) => {
       }
       return entityObj;
     });
-
     entitiesWithDistance.sort((a, b) => a.distance - b.distance);
     
     res.json({
@@ -170,9 +180,6 @@ exports.searchEntity = async (req, res) => {
     
   } catch (error) {
     console.error('Error searching spaces:', error);
-    res.status(500).json({ 
-      error: 'Internal server error',
-      message: error.message 
-    });
+    res.status(500).json({ error: 'Internal server error', message: error.message });
   }
 };
