@@ -30,108 +30,107 @@ const upload = multer({
 
 // Admin Entity Management
 exports.addEntity = async function (req, res) {
-    try {
-        const { role, user_id } = req.user;
-        const { 
-            name, 
-            email, 
-            address, 
-            contact_no, 
-            opening_time, 
-            closing_time, 
-            status, 
-            amenities, 
-            spacetypes, 
-            tables, 
-            bookings, 
-            customers, 
-            images, 
-            referredBy,
-            keyHighlight,
-            mockReview,
-            currentStatus
-        } = req.body;
+  try {
+    const { role, user_id } = req.user;
+    const {
+      name, email, address, contact_no,
+      opening_time, closing_time, status,
+      amenities, spacetypes, tables, bookings,
+      customers, images, referredBy, keyHighlight,
+      mockReview, currentStatus,
+      location
+    } = req.body;
 
-        const newEntity = new Entity({
-            name,
-            email,
-            address,
-            contact_no,
-            date: new Date(),
-            opening_time,
-            closing_time,
-            status,
-            amenities,
-            spacetypes,
-            tables,
-            bookings,
-            customers,
-            images,
-            referredBy,
-            keyHighlight: keyHighlight || [], 
-            mockReview: mockReview || {
-                rating: 0,
-                totalReviews: 0,
-                reviews: []
-            },
-            currentStatus: currentStatus || "Closed" 
-        });
-            
-        if (!name || !email) {
-            return res.status(400).json({
-                success: false,
-                msg: "All required fields (name, email) must be provided.",
-            });
-        }
-        
-        if (role === "referral_partner") {
-            newEntity.referredBy = user_id;
-        } else if (role === "entity_manager") {
-            newEntity.owner = user_id;
-        } else {
-            return res.status(403).json({
-                success: false,
-                msg: "Unauthorized access. Role not supported.",
-            });
-        }
-
-        await newEntity.save();
-
-        const roleSpecificMessage =
-            role === "referral_partner"
-                ? "Entity registered successfully by referral partner."
-                : "Entity added successfully by entity manager.";
-
-        res.status(201).json({
-            success: true,
-            msg: roleSpecificMessage,
-            data: {
-                entity_id: newEntity._id,
-                name: newEntity.name,
-                email: newEntity.email,
-                address: newEntity.address,
-                opening_time: newEntity.opening_time,
-                closing_time: newEntity.closing_time,
-                status: newEntity.status,
-                activity_status: newEntity.activity_status || "Deactive",
-                audit_status: newEntity.audit_status || "Pending",
-                amenities: newEntity.amenities,
-                spacetypes: newEntity.spacetypes,
-                images: newEntity.images,
-                referredBy: newEntity.referredBy,
-                keyHighlight: newEntity.keyHighlight,
-                mockReview: newEntity.mockReview,
-                currentStatus: newEntity.currentStatus
-            },
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            msg: 'Server Error',
-            error: error.message
-        });
+    if (!name || !email || !address) {
+      return res.status(400).json({
+        success: false,
+        msg: "Required fields (name, email, address) must be provided."
+      });
     }
+
+    //if any table has <= 2 seats
+    let allowIndividualBooking = false;
+    if (tables && tables.length > 0) {
+      const populatedTables = await Table.find({ _id: { $in: tables } });
+      allowIndividualBooking = populatedTables.some(t => t.seats <= 2);
+    }
+
+    const newEntity = new Entity({
+      name,
+      email,
+      address,
+      contact_no,
+      date: new Date(),
+      opening_time,
+      closing_time,
+      status,
+      amenities,
+      spacetypes,
+      tables,
+      bookings,
+      customers,
+      images,
+      referredBy,
+      keyHighlight: keyHighlight || [],
+      mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
+      currentStatus: currentStatus || "Closed",
+      allowIndividualBooking 
+    });
+
+    if (role === "referral_partner") {
+      newEntity.referredBy = user_id;
+    } else if (role === "entity_manager") {
+      newEntity.owner = user_id;
+    } else {
+      return res.status(403).json({
+        success: false,
+        msg: "Unauthorized access. Role not supported."
+      });
+    }
+
+    // location handling
+    if (location && location.lat !== undefined && location.lng !== undefined) {
+      newEntity.location = {
+        type: "Point",
+        coordinates: [location.lng, location.lat]
+      };
+    } else {
+      try {
+        const geo = await geocodeAddress(address);
+        if (geo && geo.lat !== undefined && geo.lng !== undefined) {
+          newEntity.location = {
+            type: "Point",
+            coordinates: [geo.lng, geo.lat]
+          };
+        } else {
+          newEntity.location = {
+            type: "Point",
+            coordinates: [75.7873, 26.9124]
+          };
+        }
+      } catch (err) {
+        newEntity.location = {
+          type: "Point",
+          coordinates: [75.7873, 26.9124]
+        };
+      }
+    }
+
+    await newEntity.save();
+
+    res.status(201).json({
+      success: true,
+      msg: "Entity added successfully",
+      data: newEntity
+    });
+
+  } catch (error) {
+    console.error("Add entity error:", error);
+    res.status(500).json({ success: false, msg: "Server Error", error: error.message });
+  }
 };
+
+
 
 exports.getEntity = async function (req, res) {
   try {
@@ -352,10 +351,11 @@ exports.getEntityById = async function (req, res) {
 
 exports.updateEntityById = async function (req, res) {
     try {
-        const id = req.params.id || req.user.entity_id; 
+        const id = req.params.id || req.user.entity_id;
 
         let updateData = { ...req.body };
 
+       
         if (req.body.hasOwnProperty('isNewUser')) {
             const entity = await Entity.findById(id);
             if (!entity) {
@@ -369,6 +369,7 @@ exports.updateEntityById = async function (req, res) {
             delete updateData.isNewUser;
         }
 
+      
         if (Object.keys(updateData).length > 0) {
             await Entity.findByIdAndUpdate(
                 id,
@@ -379,18 +380,21 @@ exports.updateEntityById = async function (req, res) {
 
         const updatedEntity = await Entity.findById(id)
             .populate('owner')
-            .populate('tables')
-            .populate('bookings')
-            .populate('customers');
+            .populate('tables');
 
         if (!updatedEntity) {
             return res.status(404).json({ message: "Entity not found." });
         }
 
+
+        const entityObj = updatedEntity.toObject();
+        delete entityObj.bookings;
+        delete entityObj.customers;
+
         return res.status(200).json({
             success: true,
             msg: "Entity Updated Successfully",
-            data: updatedEntity
+            data: entityObj
         });
 
     } catch (error) {
@@ -401,6 +405,7 @@ exports.updateEntityById = async function (req, res) {
         });
     }
 };
+
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
@@ -534,7 +539,6 @@ exports.deleteAmenity = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -558,7 +562,7 @@ exports.editAmenity = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -656,7 +660,7 @@ exports.deleteMenuItem = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -680,7 +684,7 @@ exports.editMenuItem = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -808,7 +812,7 @@ exports.deleteSpace = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',
@@ -831,7 +835,7 @@ exports.editSpace = async (req, res) => {
     }
     catch (err) {
         console.error(err);
-        console.log("error");
+        
         res.status(500).json({
             success: false,
             message: 'Server Error',

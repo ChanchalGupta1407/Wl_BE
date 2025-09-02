@@ -10,7 +10,7 @@ const Entity = require('../models/entity');
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  const allowedImageTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+  const allowedImageTypes = ["'image/jpeg', 'image/jpg', 'image/png, image/webp"];
   const allowedDocTypes = [
     'application/pdf',
     'application/msword',

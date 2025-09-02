@@ -21,14 +21,9 @@ const verifyIdTokenAndLogin = async (req, res) => {
     if (contact_number.startsWith("+91")) {
       formattedContactNumber = contact_number.substring(3);
     }
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
-    console.log("Decoded Token:", decodedToken); // Log the decoded token for debugging
-
-    console.log("Contact Number:", formattedContactNumber); // Log the contact number for debugging
+  
     // Check if the user exists in your database
     const user = await User.findOne({ contact_no: formattedContactNumber }); // Use formattedContactNumber from the request
-
-    console.log("User Found:", user); // Log the user for debugging
     
     if (!user) {
       return res.status(401).json({

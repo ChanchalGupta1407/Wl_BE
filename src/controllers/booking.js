@@ -8,38 +8,128 @@ const dotenv = require('dotenv');
 dotenv.config();
 
 exports.addBooking = async function (req, res) {
-    try {
-        const { user_id, entity_id, booking_type, booking_date, booking_start_time, booking_end_time, table_no, no_of_guests, booking_purpose } = req.body;
+  try {
+    const {
+      user_id,
+      entity_id,
+      booking_type,
+      booking_name,
+      booking_start_date,
+      booking_end_date,
+      booking_start_time,
+      booking_end_time,
+      table_no,
+      no_of_guests,
+      booking_purpose
+    } = req.body;
 
-        const newBooking = new Booking({
-            user_id,
-            entity_id,
-            booking_type,
-            booking_date,
-            booking_start_time,
-            booking_end_time,
-            table_no,
-            no_of_guests,
-            booking_purpose
-        });
+    // Basic required fields
+    const missing = [];
+    if (!user_id) missing.push('user_id');
+    if (!entity_id) missing.push('entity_id');
+    if (!booking_type) missing.push('booking_type');
+    if (!booking_name) missing.push('booking_name');
+    if (!booking_start_date) missing.push('booking_start_date');
+    if (!booking_end_date) missing.push('booking_end_date');
+    if (!booking_start_time) missing.push('booking_start_time');
+    if (!booking_end_time) missing.push('booking_end_time');
+    if (!table_no || (Array.isArray(table_no) && table_no.length === 0)) missing.push('table_no');
+    if (!no_of_guests) missing.push('no_of_guests');
+    if (!booking_purpose) missing.push('booking_purpose');
 
-        await newBooking.save();
-
-        const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
-
-        await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
-
-        res.status(201).json({
-            success: true,
-            msg: 'Booking created successfully',
-            data: newBooking
-        });
-    } catch (err) {
-        console.error(err);
-        res.status(500).send('Server Error');
+    if (missing.length > 0) {
+      return res.status(400).json({ success: false, msg: `Missing required fields: ${missing.join(', ')}` });
     }
-}
 
+    // Validate booking_type
+    if (!['Weekly', 'Daily'].includes(booking_type)) {
+      return res.status(400).json({ success: false, msg: 'booking_type must be Weekly or Daily' });
+    }
+
+    // Find entity and enforce Individual booking policy
+    const entity = await Entity.findById(entity_id);
+    if (!entity) return res.status(404).json({ success: false, msg: 'Entity not found' });
+
+    if (booking_name === 'Individual' && !entity.allowIndividualBooking) {
+      // this is the "alert" the frontend/Postman should get
+      return res.status(400).json({
+        success: false,
+        msg: 'This cafe/restaurant does not allow individual bookings'
+      });
+    }
+
+    // Parse dates (accept YYYY-MM-DD)
+    const startDate = new Date(booking_start_date);
+    const endDate = new Date(booking_end_date);
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
+      return res.status(400).json({ success: false, msg: 'Invalid date format. Use YYYY-MM-DD.' });
+    }
+
+    // Normalize to date-only UTC for comparisons
+    const dateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const start = dateOnly(startDate);
+    const end = dateOnly(endDate);
+
+    if (end < start) {
+      return res.status(400).json({ success: false, msg: 'booking_end_date must be on or after booking_start_date' });
+    }
+
+    const diffDays = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
+    if (booking_type === 'Weekly' && diffDays !== 7) {
+      return res.status(400).json({ success: false, msg: 'Weekly booking must be exactly 7 days' });
+    }
+    if (booking_type === 'Daily' && diffDays >= 7) {
+      return res.status(400).json({ success: false, msg: 'Daily booking must be less than 7 days' });
+    }
+
+    // Validate times HH:MM and ensure end > start
+    const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    if (!timeRegex.test(booking_start_time) || !timeRegex.test(booking_end_time)) {
+      return res.status(400).json({ success: false, msg: 'Invalid time format. Use HH:MM (24h).' });
+    }
+    const parseTime = t => {
+      const [hh, mm] = t.split(':').map(Number);
+      return hh * 60 + mm;
+    };
+    if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
+      return res.status(400).json({ success: false, msg: 'booking_end_time must be after booking_start_time' });
+    }
+
+    // All validations passed - create booking
+    const newBooking = new Booking({
+      user_id,
+      entity_id,
+      booking_type,
+      booking_name,
+      booking_start_date: start, 
+      booking_end_date: end,
+      booking_start_time,
+      booking_end_time,
+      table_no,
+      no_of_guests,
+      booking_purpose,
+      booking_status: 'PENDING'
+    });
+
+    await newBooking.save();
+
+    // Notify owner
+    const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
+    if (entityOwner && entityOwner.owner) {
+      await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
+    }
+
+    return res.status(201).json({
+      success: true,
+      msg: 'Booking created successfully',
+      data: newBooking
+    });
+
+  } catch (err) {
+    console.error('addBooking error:', err);
+    return res.status(500).json({ success: false, msg: 'Server Error', error: err.message });
+  }
+};
 exports.getBookings = async function (req, res) {
   try {
     const { status, limit = 10, page = 1 } = req.query;

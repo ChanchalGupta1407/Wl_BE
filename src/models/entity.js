@@ -1,37 +1,16 @@
-const { string } = require("@tensorflow/tfjs");
 const mongoose = require("mongoose");
 
 const entitySchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: false,
-    trim: true,
-  },
-  address: {
-    type: String,
-    required: false,
-  },
-  email: {
-    type: String,
-    trim: true,
-    required: false,
-  },
-  contact_no: {
-    type: String,
-    trim: true,
-    required: false,
-  },
-  date: {
-    type: Date,
-  },
-  opening_time: {
-    type: String,
-    required: false,
-  },
-  closing_time: {
-    type: String,
-    required: false,
-  },
+  name: { type: String, trim: true },
+  address: { type: String },
+  email: { type: String, trim: true },
+  contact_no: { type: String, trim: true },
+  date: { type: Date },
+
+  // Better as Date if you want comparisons
+  opening_time: { type: Date },
+  closing_time: { type: Date },
+
   status: {
     type: String,
     enum: ["Open", "Closed"],
@@ -39,80 +18,57 @@ const entitySchema = new mongoose.Schema({
   },
   activity_status: {
     type: String,
-    enum: ['Active', 'Deactive'],
-    default: 'Deactive'
+    enum: ["Active", "Deactive"],
+    default: "Deactive",
   },
   audit_status: {
     type: String,
-    enum: ['Pending','Approved', 'Rejected'],
-    default: 'Pending'
+    enum: ["Pending", "Approved", "Rejected"],
+    default: "Pending",
   },
+    allowIndividualBooking: {
+    type: Boolean,
+    default: false, 
+  },
+
   amenities: [
     {
-      amenity_id: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Amenity",
-        required: true
-      },
-      status: {
-        type: String,
-        enum: ['Pending','Approved', 'Rejected'],
-        default: 'Pending'
-      }
-    }
+      amenity_id: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
+      status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+    },
   ],
   spacetypes: [
     {
-      space_id: {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Spacetype",
-        required: true
-      },
-      status: {
-        type: String,
-        required: true,
-        enum: ['Pending','Approved', 'Rejected'],
-        default: 'Pending'
-      }
-    }
-  ],
-  tables: [
-    {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Table",
+      space_id: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
+      status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
     },
   ],
-  bookings: [
-    {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Booking",
-    },
-  ],
-  customers: [
-    {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Customer",
-    },
-  ],
-  images: [
-    {
+
+  tables: [{ type: mongoose.Schema.Types.ObjectId, ref: "Table" }],
+  bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Booking" }],
+  customers: [{ type: mongoose.Schema.Types.ObjectId, ref: "Customer" }],
+  images: [{ type: String }],
+  owner: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+
+ location: {
+    type: {
       type: String,
+      enum: ["Point"],
+      default: "Point",
     },
-  ],
-  owner: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
+    coordinates: {
+      type: [Number], 
+      required: true,
+    },
   },
-  referredBy: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-    required: false,  
-  },
-  submitted_at: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Audit'
-  }
-}, {timestamps:true});
+  referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
+  totalRating: { type: Number, default: 0 },
+  feedbackCount: { type: Number, default: 0 },
+  averageRating: { type: Number, default: 0 },
+}, { timestamps: true });
+
+entitySchema.index({ location: "2dsphere" });
 
 entitySchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;

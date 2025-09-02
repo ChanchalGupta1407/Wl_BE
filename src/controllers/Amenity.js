@@ -102,7 +102,6 @@ exports.getAmenitiesByEntityId = async (req, res) => {
 // add amenities
 exports.addAmenity = async (req, res) => {
   const { title, description, logo, status } = req.body;
-  console.log(req.body);
 
   try {
     if (!title || !description) {
