@@ -6,6 +6,9 @@ const DEFAULT_LOCATION = {
   lng: 75.7873
 };
 
+// Common field selection for entities
+const ENTITY_FIELDS = 'name address opening_time closing_time status images location spacetypes amenities';
+
 // function to calculate the distance between two coordinates using the Haversine formula
 function calculateDistance(lat1, lon1, lat2, lon2) {
   const R = 6371; // Radius of the earth in km
@@ -19,75 +22,107 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
   return R * c; // Distance in km
 }
 
-// Validate and return coordinates from request query or fallback to DEFAULT_LOCATION
-function getCoordinates(req) {
-  let lat = parseFloat(req.query.lat);
-  let lng = parseFloat(req.query.lng);
-
-  // If coordinates are invalid, fallback to default location
-  if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    lat = DEFAULT_LOCATION.lat;
-    lng = DEFAULT_LOCATION.lng;
-  }
-
-  return { lat, lng };
+// Validate coordinates
+function validateCoordinates(lat, lng) {
+  const latitude = parseFloat(lat);
+  const longitude = parseFloat(lng);
+  
+  return !isNaN(latitude) && !isNaN(longitude) && 
+         latitude >= -90 && latitude <= 90 && 
+         longitude >= -180 && longitude <= 180;
 }
 
+// Get coordinates from request or use defaults
+function getCoordinates(req, useDefaults = true) {
+  const lat = parseFloat(req.query.lat);
+  const lng = parseFloat(req.query.lng);
+
+  if (validateCoordinates(lat, lng)) {
+    return { lat, lng };
+  }
+
+  if (useDefaults) {
+    return DEFAULT_LOCATION;
+  }
+
+  return null;
+}
+
+// Build base query for active and approved entities
+function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
+  return {
+    location: {
+      $near: {
+        $geometry: { type: "Point", coordinates: [userLongitude, userLatitude] },
+        $maxDistance: maxDistance * 1000 // meters
+      }
+    },
+    activity_status: 'Active',
+    audit_status: 'Approved'
+  };
+}
+
+// Add distance to entities and sort by distance
+function addDistanceAndSort(entities, userLatitude, userLongitude) {
+  const entitiesWithDistance = entities.map(entity => {
+    const entityObj = entity.toObject();
+    if (entityObj.location?.coordinates) {
+      const [long, lat] = entityObj.location.coordinates;
+      entityObj.distance = calculateDistance(userLatitude, userLongitude, lat, long).toFixed(1);
+    }
+    return entityObj;
+  });
+
+  return entitiesWithDistance.sort((a, b) => a.distance - b.distance);
+}
+
+// Common entity query with population
+function queryEntities(searchQuery, options = {}) {
+  const { skip = 0, limit } = options;
+  
+  let query = Entity.find(searchQuery)
+    .select(ENTITY_FIELDS)
+    .populate('spacetypes.space_id', 'name')
+    .populate('amenities.amenity_id', 'name');
+
+  if (skip > 0) query = query.skip(skip);
+  if (limit) query = query.limit(limit);
+
+  return query;
+}
 
 exports.getRecommendedEntity = async (req, res) => {
   try {
-    const { maxDistance = 5 } = req.query; // initial search radius in km
-    const { lat, lng } = getCoordinates(req);
+    const { maxDistance = 5 } = req.query;
+    const { lat, lng } = getCoordinates(req); // Uses defaults if invalid
 
     const userLatitude = lat;
     const userLongitude = lng;
     let currentDistance = parseInt(maxDistance);
-    const maxAllowedDistance = 50; // don’t search beyond 50 km
+    const maxAllowedDistance = 50;
     let entities = [];
 
     // Keep increasing the search radius until entities are found or max distance reached
     while (entities.length === 0 && currentDistance <= maxAllowedDistance) {
-      entities = await Entity.find({
-        location: {
-          $near: {
-            $geometry: { type: "Point", coordinates: [userLongitude, userLatitude] },
-            $maxDistance: currentDistance * 1000 // meters
-          }
-        },
-        activity_status: 'Active',
-        audit_status: 'Approved'
-      })
-      .select('name address opening_time closing_time status images location')
-      .populate('spacetypes.space_id', 'name')
-      .populate('amenities.amenity_id', 'name')
-      .limit(20);
-
-      currentDistance += 5; 
+      const searchQuery = buildBaseQuery(userLongitude, userLatitude, currentDistance);
+      entities = await queryEntities(searchQuery, { limit: 20 });
+      currentDistance += 5;
     }
 
     // If still no entities found, return default active & approved entities
     if (entities.length === 0) {
-      entities = await Entity.find({ activity_status: 'Active', audit_status: 'Approved' })
-        .select('name address opening_time closing_time status images location')
-        .limit(10);
+      entities = await queryEntities(
+        { activity_status: 'Active', audit_status: 'Approved' },
+        { limit: 10 }
+      );
     }
 
-    // Add calculated distance field for each entity
-    entities = entities.map(entity => {
-      const entityObj = entity.toObject();
-      if (entityObj.location?.coordinates) {
-        const [long, lat] = entityObj.location.coordinates;
-        entityObj.distance = calculateDistance(userLatitude, userLongitude, lat, long).toFixed(1);
-      }
-      return entityObj;
-    });
-
-    // Sort entities by nearest distance
-    entities.sort((a, b) => a.distance - b.distance);
+    // Add distance and sort
+    const sortedEntities = addDistanceAndSort(entities, userLatitude, userLongitude);
 
     res.json({
       success: true,
-      data: entities,
+      data: sortedEntities,
       searchRadius: entities.length ? currentDistance - 5 : null,
       message: entities.length === 0
         ? 'No nearby entities found, showing defaults.'
@@ -100,74 +135,42 @@ exports.getRecommendedEntity = async (req, res) => {
   }
 };
 
-/**
- Search entities near a given location with optional text query
- */
 exports.searchEntity = async (req, res) => {
   try {
-    const { lat, lng, query, maxDistance = 10, page = 1, limit = 10 } = req.query;
+    const { query, maxDistance = 10, page = 1, limit = 10 } = req.query;
     
-    // Require coordinates for search
-    if (!lat || !lng) {
-      return res.status(400).json({ error: 'Latitude and longitude are required' });
+    // Get coordinates without defaults (required for search)
+    const coordinates = getCoordinates(req, false);
+    if (!coordinates) {
+      return res.status(400).json({ error: 'Valid latitude and longitude are required' });
     }
 
-    const userLongitude = parseFloat(lng);
-    const userLatitude = parseFloat(lat);
+    const { lat: userLatitude, lng: userLongitude } = coordinates;
     const searchDistance = parseInt(maxDistance);
     const pageNum = parseInt(page);
     const limitNum = parseInt(limit);
     const skip = (pageNum - 1) * limitNum;
 
-    // Validate coordinates
-    if (isNaN(userLongitude) || isNaN(userLatitude) || 
-        userLongitude < -180 || userLongitude > 180 || 
-        userLatitude < -90 || userLatitude > 90) {
-      return res.status(400).json({ error: 'Invalid coordinates provided' });
-    }
+    // Build search query
+    const searchQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance);
 
-    // Build MongoDB query for nearby entities
-    let searchQuery = {
-      location: {
-        $near: {
-          $geometry: {
-            type: "Point",
-            coordinates: [userLongitude, userLatitude]
-          },
-          $maxDistance: searchDistance * 1000 // meters
-        }
-      },
-      activity_status: 'Active',
-      audit_status: 'Approved'
-    };
-
-    // Add text search if query string provided
+    // Add text search if query provided
     if (query && query.trim() !== '') {
       searchQuery.$text = { $search: query };
     }
     
-    // Fetch paginated entities
-    const entities = await Entity.find(searchQuery)
-      .select('name address opening_time closing_time status images location spacetypes amenities')
-      .populate('spacetypes.space_id', 'name')
-      .populate('amenities.amenity_id', 'name')
-      .skip(skip)
-      .limit(limitNum);
+    // Fetch entities and total count
+    const [entities, total] = await Promise.all([
+      queryEntities(searchQuery, { skip, limit: limitNum }),
+      Entity.countDocuments(searchQuery)
+    ]);
 
-    const total = await Entity.countDocuments(searchQuery);
-    const entitiesWithDistance = entities.map(entity => {
-      const entityObj = entity.toObject();
-      if (entityObj.location && entityObj.location.coordinates) {
-        const [long, lat] = entityObj.location.coordinates;
-        entityObj.distance = calculateDistance(userLatitude, userLongitude, lat, long).toFixed(1);
-      }
-      return entityObj;
-    });
-    entitiesWithDistance.sort((a, b) => a.distance - b.distance);
+    // Add distance and sort
+    const sortedEntities = addDistanceAndSort(entities, userLatitude, userLongitude);
     
     res.json({
       success: true,
-      data: entitiesWithDistance,
+      data: sortedEntities,
       pagination: {
         page: pageNum,
         limit: limitNum,

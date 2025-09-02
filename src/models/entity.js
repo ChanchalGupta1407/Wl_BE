@@ -26,11 +26,6 @@ const entitySchema = new mongoose.Schema({
     enum: ["Pending", "Approved", "Rejected"],
     default: "Pending",
   },
-  booking_type:{
-    type: String,
-    enum: ["Individual", "Team"],
-    required: true,
-  },
     allowIndividualBooking: {
     type: Boolean,
     default: false, 
