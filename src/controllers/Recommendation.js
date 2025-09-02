@@ -57,8 +57,8 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
         $maxDistance: maxDistance * 1000 // meters
       }
     },
-    activity_status: 'Active',
-    audit_status: 'Approved'
+    activity_status: 'Deactive',
+    audit_status: 'Pending'
   };
 }
 
@@ -112,7 +112,7 @@ exports.getRecommendedEntity = async (req, res) => {
     // If still no entities found, return default active & approved entities
     if (entities.length === 0) {
       entities = await queryEntities(
-        { activity_status: 'Active', audit_status: 'Approved' },
+        { activity_status: 'Deactive', audit_status: 'Pending' },
         { limit: 10 }
       );
     }
