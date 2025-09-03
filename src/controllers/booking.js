@@ -314,60 +314,94 @@ exports.getUpcomingBookings = async function (req, res) {
 
 exports.filterBookings = async (req, res) => {
   try {
-    const { booking_start_date, booking_end_date, fromTime, toTime, status } = req.query;
+    const {
+      booking_start_date,
+      booking_end_date,
+      fromTime,
+      toTime,
+      status
+    } = req.query;
     const user = req.user;
-
     if (!['entity', 'entity_manager'].includes(user?.role)) {
-      return res.status(403).json({ success: false, message: "Access denied" });
+      return res.status(403).json({
+        success: false,
+        message: "Access denied"
+      });
     }
 
     let filter = { entity_id: user.entity_id };
+    if (booking_start_date || booking_end_date) {
+      const filterStartDate = booking_start_date ? new Date(booking_start_date) : null;
+      const filterEndDate = booking_end_date ? new Date(booking_end_date) : null;
+      if (filterStartDate && filterEndDate && filterStartDate > filterEndDate) {
+        return res.status(400).json({
+          success: false,
+          message: "Start date cannot be after end date"
+        });
+      }
+      const dateFilter = {};
 
-    if (booking_start_date && booking_end_date) {
-      filter.booking_start_date = { 
-        $gte: new Date(booking_start_date),
-        $lte: new Date(booking_end_date)
-      };
-    } else if (booking_start_date) {
-      filter.booking_start_date = { $gte: new Date(booking_start_date) };
+      if (filterStartDate && filterEndDate) {
+        const filterEndOfDay = new Date(filterEndDate);
+        filterEndOfDay.setHours(23, 59, 59, 999);
+        dateFilter.$and = [
+          { booking_start_date: { $lte: filterEndOfDay } },   
+          { booking_end_date: { $gte: filterStartDate } }      
+        ];
+      } else if (filterStartDate) {
+
+        dateFilter.booking_end_date = { $gte: filterStartDate };
+      } else if (filterEndDate) {
+        const filterEndOfDay = new Date(filterEndDate);
+        filterEndOfDay.setHours(23, 59, 59, 999);
+        dateFilter.booking_start_date = { $lte: filterEndOfDay };
+      }
+      filter = { ...filter, ...dateFilter };
     }
-
     if (fromTime && toTime) {
       if (fromTime === toTime) {
+  
         filter.$or = [
           { booking_start_time: fromTime },
           { booking_end_time: toTime }
         ];
       } else {
-        filter.$and = [
+        // overlapping time slots
+        if (!filter.$and) filter.$and = [];
+        filter.$and.push(
           { booking_start_time: { $lt: toTime } },
           { booking_end_time: { $gt: fromTime } }
-        ];
+        );
       }
     }
-
-    if (status) filter.booking_status = status;
-
+    if (status) {
+      filter.booking_status = status;
+    }
     const bookings = await Booking.find(filter)
       .populate('user_id', 'name email contact_no')
       .populate('entity_id', 'name address')
       .sort({ booking_start_date: -1, booking_start_time: -1 });
 
+
     res.status(200).json({
       success: true,
-      message: bookings.length > 0 
-        ? "Filtered bookings fetched successfully" 
-        : "No bookings found matching the criteria",
+      message:
+        bookings.length > 0
+          ? "Filtered bookings fetched successfully"
+          : "No bookings found",
       data: bookings,
       count: bookings.length
     });
 
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ success: false, message: "Server Error", error: error.message });
+    console.error("Filtering Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server Error",
+      error: error.message
+    });
   }
 };
-
 exports.updateBookingStatus = async function (req, res) {
     try {
         const { bookingId } = req.params;
