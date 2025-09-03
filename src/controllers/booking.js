@@ -135,11 +135,19 @@ exports.getBookings = async function (req, res) {
     const { status, limit = 10, page = 1 } = req.query;
     let filter = {};
 
-     if (req.user.role === 'user' || req.user.role === 'professional')  {
-      filter.user_id = req.user.user_id;
-    } else if (['entity', 'entity_manager'].includes(req.user.role)) {
+    //entity_manager can see bookings for their entity
+    if (['entity', 'entity_manager'].includes(req.user.role)) {
       filter.entity_id = req.user.entity_id; 
-    } else {
+    } 
+    // proffesional can see only their own bookings
+    else if (req.user.role === 'professional') {
+      filter.user_id = req.user.user_id;
+    }
+    // For regular users, show only their own bookings
+    else if (req.user.role === 'user') {
+      filter.user_id = req.user.user_id;
+    } 
+    else {
       return res.status(403).json({ success: false, message: "Access denied" });
     }
 
@@ -150,7 +158,7 @@ exports.getBookings = async function (req, res) {
       .populate('entity_id', 'name address')
       .limit(parseInt(limit))
       .skip((page - 1) * limit)
-      .sort({ booking_date: -1, booking_start_time: -1 });
+      .sort({ booking_start_date: -1, booking_start_time: -1 });
 
     const totalBookings = await Booking.countDocuments(filter);
 
@@ -218,7 +226,7 @@ exports.getBookingByUser = async function (req, res) {
     const userBookings = await Booking.find(filter)
       .populate('user_id', 'name email contact_no')
       .populate('entity_id', 'name address')
-      .sort({ booking_date: -1, booking_start_time: -1 });
+     .sort({ booking_start_date: 1, booking_start_time: 1 });
 
     res.status(200).json({
       success: true,
@@ -234,18 +242,17 @@ exports.getPrevBookings = async function (req, res) {
     try {
         const { userId } = req.params; 
         const { limit = 10, page = 1 } = req.query;
-        const currentDate = new Date().toISOString().split('T')[0];
-        let filter = { booking_date: { $lt: currentDate } };
+        const currentDate = new Date();
+        let filter = { booking_start_date: { $lt: currentDate } };
 
-          if (req.user.role === 'user' || req.user.role === 'professional') {
+        if (req.user.role === 'user' || req.user.role === 'professional') {
             if (userId !== req.user.user_id) {
                 return res.status(403).json({ success: false, message: "Access denied" });
             }
             filter.user_id = userId;
         } 
-        else if (req.user.role === 'entity') {
-            filter.entity_id = req.user.user_id;
-            delete filter.user_id;
+        else if (req.user.role === 'entity' || req.user.role === 'entity_manager') {
+            filter.entity_id = req.user.entity_id;
         }
 
         const prevBookings = await Booking.find(filter)
@@ -253,7 +260,7 @@ exports.getPrevBookings = async function (req, res) {
             .populate('entity_id', 'name address')
             .limit(parseInt(limit))
             .skip((page - 1) * limit)
-            .sort({ booking_date: -1, booking_start_time: -1 });
+            .sort({ booking_start_date: -1, booking_start_time: -1 });
 
         const totalPrevBookings = await Booking.countDocuments(filter);
 
@@ -272,19 +279,16 @@ exports.getUpcomingBookings = async function (req, res) {
     try {
         const { userId } = req.params;
         const { limit = 10, page = 1 } = req.query;
-        const currentDate = new Date().toISOString().split('T')[0];
-        let filter = { booking_date: { $gte: currentDate } };
-
-          if (req.user.role === 'user' || req.user.role === 'professional') {
+        const currentDate = new Date();
+        let filter = { booking_start_date: { $gte: currentDate } };
+        if (req.user.role === 'user' || req.user.role === 'professional') {
             if (userId !== req.user.user_id) {
                 return res.status(403).json({ success: false, message: "Access denied" });
             }
             filter.user_id = userId;
         } 
-        else if (req.user.role === 'entity') {
-            filter.entity_id = req.user.user_id;
-            // Remove userId filter for entities - they see all their upcoming bookings
-            delete filter.user_id;
+        else if (req.user.role === 'entity' || req.user.role === 'entity_manager') {
+            filter.entity_id = req.user.entity_id;
         }
 
         const upcomingBookings = await Booking.find(filter)
@@ -292,7 +296,7 @@ exports.getUpcomingBookings = async function (req, res) {
             .populate('entity_id', 'name address')
             .limit(parseInt(limit))
             .skip((page - 1) * limit)
-            .sort({ booking_date: 1, booking_start_time: 1 });
+            .sort({ booking_start_date: 1, booking_start_time: 1 });
 
         const totalUpcomingBookings = await Booking.countDocuments(filter);
 
@@ -310,7 +314,7 @@ exports.getUpcomingBookings = async function (req, res) {
 
 exports.filterBookings = async (req, res) => {
   try {
-    const { visiting_date, fromTime, toTime, status, fromDate, toDate } = req.query;
+    const { booking_start_date, booking_end_date, fromTime, toTime, status } = req.query;
     const user = req.user;
 
     if (!['entity', 'entity_manager'].includes(user?.role)) {
@@ -319,13 +323,13 @@ exports.filterBookings = async (req, res) => {
 
     let filter = { entity_id: user.entity_id };
 
-    if (fromDate && toDate) {
-      filter.booking_date = { 
-        $gte: fromDate.split('T')[0],
-        $lte: toDate.split('T')[0] 
+    if (booking_start_date && booking_end_date) {
+      filter.booking_start_date = { 
+        $gte: new Date(booking_start_date),
+        $lte: new Date(booking_end_date)
       };
-    } else if (visiting_date) {
-      filter.booking_date = visiting_date;
+    } else if (booking_start_date) {
+      filter.booking_start_date = { $gte: new Date(booking_start_date) };
     }
 
     if (fromTime && toTime) {
@@ -347,7 +351,7 @@ exports.filterBookings = async (req, res) => {
     const bookings = await Booking.find(filter)
       .populate('user_id', 'name email contact_no')
       .populate('entity_id', 'name address')
-      .sort({ booking_date: -1, booking_start_time: -1 });
+      .sort({ booking_start_date: -1, booking_start_time: -1 });
 
     res.status(200).json({
       success: true,
@@ -363,7 +367,6 @@ exports.filterBookings = async (req, res) => {
     res.status(500).json({ success: false, message: "Server Error", error: error.message });
   }
 };
-
 
 exports.updateBookingStatus = async function (req, res) {
     try {
