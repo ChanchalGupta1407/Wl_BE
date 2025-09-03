@@ -7,7 +7,7 @@ const DEFAULT_LOCATION = {
 };
 
 // Common field selection for entities
-const ENTITY_FIELDS = 'name address opening_time closing_time status images location spacetypes amenities';
+const ENTITY_FIELDS = 'name address opening_time closing_time status images location spacetypes amenities email contact_no';
 
 // function to calculate the distance between two coordinates using the Haversine formula
 function calculateDistance(lat1, lon1, lat2, lon2) {
@@ -62,10 +62,31 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
   };
 }
 
+// Build count query using $geoWithin instead of $near
+function buildCountQuery(userLongitude, userLatitude, maxDistance) {
+  return {
+    location: {
+      $geoWithin: {
+        $centerSphere: [[userLongitude, userLatitude], maxDistance / 6371] // Convert km to radians
+      }
+    },
+    activity_status: 'Deactive',
+    audit_status: 'Pending'
+  };
+}
+
 // Add distance to entities and sort by distance
 function addDistanceAndSort(entities, userLatitude, userLongitude) {
-  const entitiesWithDistance = entities.map(entity => {
+const entitiesWithDistance = entities.map(entity => {
     const entityObj = entity.toObject();
+     entityObj.spacetypes = entityObj.spacetypes?.map(st => ({
+      ...st.space_id?._doc ? st.space_id._doc : st.space_id,
+      _id: st._id,
+    })) || [];
+     entityObj.amenities = entityObj.amenities?.map(am => ({
+      ...am.amenity_id?._doc ? am.amenity_id._doc : am.amenity_id,
+      _id: am._id,
+    })) || [];
     if (entityObj.location?.coordinates) {
       const [long, lat] = entityObj.location.coordinates;
       entityObj.distance = calculateDistance(userLatitude, userLongitude, lat, long).toFixed(1);
@@ -82,8 +103,8 @@ function queryEntities(searchQuery, options = {}) {
   
   let query = Entity.find(searchQuery)
     .select(ENTITY_FIELDS)
-    .populate('spacetypes.space_id', 'name')
-    .populate('amenities.amenity_id', 'name');
+    .populate('spacetypes.space_id') 
+    .populate('amenities.amenity_id'); 
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
@@ -151,18 +172,20 @@ exports.searchEntity = async (req, res) => {
     const limitNum = parseInt(limit);
     const skip = (pageNum - 1) * limitNum;
 
-    // Build search query
-    const searchQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance);
+    // Build search queries
+    const findQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance);
+    const countQuery = buildCountQuery(userLongitude, userLatitude, searchDistance);
 
     // Add text search if query provided
     if (query && query.trim() !== '') {
-      searchQuery.$text = { $search: query };
+      findQuery.$text = { $search: query };
+      countQuery.$text = { $search: query };
     }
     
     // Fetch entities and total count
     const [entities, total] = await Promise.all([
-      queryEntities(searchQuery, { skip, limit: limitNum }),
-      Entity.countDocuments(searchQuery)
+      queryEntities(findQuery, { skip, limit: limitNum }),
+      Entity.countDocuments(countQuery)
     ]);
 
     // Add distance and sort
