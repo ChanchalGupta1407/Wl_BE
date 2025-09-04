@@ -35,7 +35,7 @@ exports.addBooking = async function (req, res) {
 
     // Basic required fields
     const missing = [];
-  if (!user_id) missing.push('user_id');
+    if (!user_id) missing.push('user_id');
     if (!entity_id) missing.push('entity_id');
     if (!booking_type) missing.push('booking_type');
     if (!booking_name) missing.push('booking_name');
