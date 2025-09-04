@@ -150,7 +150,7 @@ exports.addBooking = async function (req, res) {
       booking_status: "ACCEPTED",
       total_price: totalPrice,
       extra_price: 0,          
-      extended_hours: null   
+      extended_hours: 0 
     });
 
     await newBooking.save();
@@ -444,7 +444,7 @@ exports.filterBookings = async (req, res) => {
 exports.updateBookingStatus = async (req, res) => {
   try {
     const { bookingId } = req.params;
-    const { status, extraHours } = req.body;
+    const { status, extendedHours } = req.body;
 
     const booking = await Booking.findById(bookingId).populate("entity_id");
     if (!booking) {
@@ -453,14 +453,13 @@ exports.updateBookingStatus = async (req, res) => {
 
     // Update booking status
     booking.booking_status = status;
-    if (extraHours && status === "ACCEPTED") {
-      const hourlyPrice = booking.entity_id.price_per_hour || 150;
-      const extraPrice = hourlyPrice * extraHours;
+   if (extendedHours && status === "ACCEPTED") {
+  const hourlyPrice = booking.entity_id.price_per_hour || 150;
+  const extraPrice = hourlyPrice * extendedHours;
 
-      booking.extended_hours = `${extraHours} hours`;
-      booking.extra_price = extraPrice;  
-      
-    }
+  booking.extended_hours = `${extendedHours} hours`;
+  booking.extra_price = extraPrice;  
+}
 
     await booking.save();
 
