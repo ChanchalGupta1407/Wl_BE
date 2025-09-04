@@ -1,5 +1,5 @@
 const express = require('express');
-const { getBookingByUser, getBookings, addBooking, getPrevBookings, getUpcomingBookings, getBookingById, deleteBooking, filterBookings } = require('../controllers/booking');
+const { getBookingByUser, getBookings, addBooking, getPrevBookings, getUpcomingBookings, getBookingsByType,getBookingById, deleteBooking, filterBookings } = require('../controllers/booking');
 
 const Booking = require('../models/booking');
 
@@ -13,17 +13,19 @@ const validateUserAccess = async (req, res, next) => {
   const { userId } = req.params;
 
   if (req.user.role === 'user' || req.user.role === 'professional') {
-    if (userId !== req.user.user_id) {
-      return res.status(403).json({ 
-        success: false, 
-        message: "Access denied to other user's data" 
+    if (String(userId) !== String(req.user.user_id)) {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied to other user's data"
       });
     }
-  } 
-  
+  }
+
   if (req.user.role === 'entity') {
-    // Check if this booking is for this entity
-    const booking = await Booking.findOne({ user_id: userId, entity_id: req.user.user_id });
+    const booking = await Booking.findOne({
+      user_id: userId,
+      entity_id: req.user.user_id
+    });
     if (!booking) {
       return res.status(403).json({
         success: false,
@@ -73,8 +75,7 @@ const restrictEntities = (req, res, next) => {
 };
 router.get("/filter", filterBookings);
 router.get("/user/:userId", validateUserAccess, getBookingByUser);
-router.get("/previous_bookings/:userId", validateUserAccess, getPrevBookings);
-router.get("/upcoming_bookings/:userId", validateUserAccess, getUpcomingBookings);
+router.get("/bookings/:userId", validateUserAccess, getBookingsByType);
 router.get("/", getBookings); 
 router.post("/create_booking", restrictEntities, addBooking);
 router.get("/:bookingId", validateBookingAccess, getBookingById); 
