@@ -117,6 +117,16 @@ exports.addBooking = async function (req, res) {
       const [hh, mm] = t.split(":").map(Number);
       return hh * 60 + mm;
     };
+    const startMin = parseTime(booking_start_time);
+    const endMin = parseTime(booking_end_time);
+    const durationHours = (endMin - startMin) / 60;
+    const hourlyRate = 150;
+    let totalPrice = 0;
+    if (booking_type === "Weekly") {
+    totalPrice = hourlyRate * durationHours * 7;
+    } else if (booking_type === "Daily") {
+    totalPrice = hourlyRate * durationHours * diffDays;
+    }
     if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
       return res.status(400).json({
         success: false,
@@ -138,6 +148,9 @@ exports.addBooking = async function (req, res) {
       no_of_guests,
       booking_purpose,
       booking_status: "ACCEPTED",
+      total_price: totalPrice,
+      extra_price: 0,          
+      extended_hours: 0 
     });
 
     await newBooking.save();
@@ -428,36 +441,39 @@ exports.filterBookings = async (req, res) => {
     });
   }
 };
-exports.updateBookingStatus = async function (req, res) {
-    try {
-        const { bookingId } = req.params;
-        const { status } = req.body;
+exports.updateBookingStatus = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+    const { status, extendedHours } = req.body;
 
-        const updatedBooking = await Booking.findByIdAndUpdate(bookingId, { booking_status: status }, { new: true });
-
-        if (!updatedBooking) {
-            return res.status(404).json({
-                success: false,
-                message: "Booking not found"
-            });
-        }
-
-        await updatedBooking.populate('entity_id');
-
-        await notifyBookingStatusChange(updatedBooking.user_id, updatedBooking.entity_id._id, updatedBooking._id, status);
-
-        res.status(200).json({ 
-            success: true,
-            message: `Booking ${status === Accepted ? 'Accepted' : 'Rejected'}`,
-            booking: updatedBooking 
-        });
-    } catch (error) {
-        res.status(500).json({ 
-            success: false,
-            message: error.message,
-        });
+    const booking = await Booking.findById(bookingId).populate("entity_id");
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking not found" });
     }
+
+    // Update booking status
+    booking.booking_status = status;
+   if (extendedHours && status === "ACCEPTED") {
+  const hourlyPrice = booking.entity_id.price_per_hour || 150;
+  const extraPrice = hourlyPrice * extendedHours;
+
+  booking.extended_hours = `${extendedHours} hours`;
+  booking.extra_price = extraPrice;  
+}
+
+    await booking.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Booking updated successfully",
+      booking,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
 };
+
 
 exports.deleteBooking = async function (req, res) {
     try {
