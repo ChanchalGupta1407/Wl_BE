@@ -56,6 +56,22 @@ const bookingSchema = new mongoose.Schema({
   booking_purpose: {
     type: String,
     required: true
+  },
+  extended_hours: {
+    type: String,
+    required: false
+  },
+  extra_price: { 
+    type: Number, 
+    default: 0 
+  },
+  total_price: {
+    type: Number,
+    required: true
+  },
+  payment_status: {
+    type: String,
+    default: "PAID"
   }
 }, { timestamps: true });
 
