@@ -35,17 +35,17 @@ exports.addBooking = async function (req, res) {
 
     // Basic required fields
     const missing = [];
-    if (!user_id) missing.push("user_id");
-    if (!entity_id) missing.push("entity_id");
-    if (!booking_type) missing.push("booking_type");
-    if (!booking_name) missing.push("booking_name");
-    if (!booking_start_date) missing.push("booking_start_date");
-    if (!booking_end_date) missing.push("booking_end_date");
-    if (!booking_start_time) missing.push("booking_start_time");
-    if (!booking_end_time) missing.push("booking_end_time");
-    if (!table_no || (Array.isArray(table_no) && table_no.length === 0)) missing.push("table_no");
-    if (!no_of_guests) missing.push("no_of_guests");
-    if (!booking_purpose) missing.push("booking_purpose");
+  if (!user_id) missing.push('user_id');
+    if (!entity_id) missing.push('entity_id');
+    if (!booking_type) missing.push('booking_type');
+    if (!booking_name) missing.push('booking_name');
+    if (!booking_start_date) missing.push('booking_start_date');
+    if (!booking_end_date) missing.push('booking_end_date');
+    if (!booking_start_time) missing.push('booking_start_time');
+    if (!booking_end_time) missing.push('booking_end_time');
+    if (!table_no || (Array.isArray(table_no) && table_no.length === 0)) missing.push('table_no');
+    if (!no_of_guests) missing.push('no_of_guests');
+    if (!booking_purpose) missing.push('booking_purpose');
 
     if (missing.length > 0) {
       return res
@@ -275,95 +275,6 @@ exports.getBookingByUser = async function (req, res) {
   }
 };
 
-// exports.getPrevBookings = async function (req, res) {
-//   try {
-//     const { userId } = req.params;
-//     const { limit = 10, page = 1 } = req.query;
- 
-//     const currentDate = new Date();
-//     const today = new Date(Date.UTC(
-//       currentDate.getUTCFullYear(),
-//       currentDate.getUTCMonth(),
-//       currentDate.getUTCDate()
-//     ));
- 
-//     let filter = { booking_start_date: { $lt: today } };
- 
-//     if (req.user.role === 'user' || req.user.role === 'professional') {
-//       if (String(userId) !== String(req.user.user_id)) {
-//         return res.status(403).json({ success: false, message: "Access denied" });
-//       }
-//       filter.user_id = req.user.user_id;
-//     } else if (req.user.role === 'entity' || req.user.role === 'entity_manager') {
-//       filter.entity_id = req.user.entity_id;
-//     }
- 
-//     const prevBookings = await Booking.find(filter)
-//       .populate('user_id', 'name email contact_no')
-//       .populate('entity_id', 'name address')
-//       .limit(parseInt(limit))
-//       .skip((page - 1) * limit)
-//       .sort({ booking_start_date: -1, booking_start_time: -1 });
- 
-//     const totalPrevBookings = await Booking.countDocuments(filter);
- 
-//     res.status(200).json({
-//       success: true,
-//       message: prevBookings.length ? "Fetched previous bookings" : "No record found",
-//       data: prevBookings,
-//       totalPages: Math.ceil(totalPrevBookings / limit),
-//       currentPage: parseInt(page),
-//     });
-//   } catch (error) {
-//     res.status(500).json({ success: false, message: "Server Error", error: error.message });
-//   }
-// };
-
-// exports.getUpcomingBookings = async function (req, res) {
-//   try {
-//     const { userId } = req.params;
-//     const { limit = 10, page = 1 } = req.query;
- 
-//     const currentDate = new Date();
-//     const today = new Date(Date.UTC(
-//       currentDate.getUTCFullYear(),
-//       currentDate.getUTCMonth(),
-//       currentDate.getUTCDate()
-//     ));
- 
-//     let filter = { booking_start_date: { $gte: today } };
- 
-//     if (req.user.role === 'user' || req.user.role === 'professional') {
-//       if (String(userId) !== String(req.user.user_id)) {
-//         return res.status(403).json({ success: false, message: "Access denied" });
-//       }
-//       filter.user_id = req.user.user_id;
-//     } else if (req.user.role === 'entity' || req.user.role === 'entity_manager') {
-//       filter.entity_id = req.user.entity_id;
-//     }
- 
-//     const upcomingBookings = await Booking.find(filter)
-//       .populate('user_id', 'name email contact_no')
-//       .populate('entity_id', 'name address')
-//       .limit(parseInt(limit))
-//       .skip((page - 1) * limit)
-//       .sort({ booking_start_date: 1, booking_start_time: 1 });
- 
-//     const totalUpcomingBookings = await Booking.countDocuments(filter);
- 
-//     res.status(200).json({
-//       success: true,
-//       message: upcomingBookings.length ? "Fetched upcoming bookings" : "No record found",
-//       data: upcomingBookings,
-//       totalPages: Math.ceil(totalUpcomingBookings / limit),
-//       currentPage: parseInt(page),
-//     });
-//   } catch (err) {
-//     res.status(500).json({ success: false, message: "Server Error", error: err.message });
-//   }
-// };
-
-
 exports.getBookingsByType = async function (req, res) {
   try {
     const { userId } = req.params;
@@ -380,10 +291,8 @@ exports.getBookingsByType = async function (req, res) {
 
     // Type filter
     if (type === "previous") {
-      // fully ended before today
       filter.booking_end_date = { $lt: today };
     } else if (type === "upcoming") {
-      // starting today or later
       filter.booking_start_date = { $gte: today };
     } else {
       return res.status(400).json({
@@ -402,10 +311,9 @@ exports.getBookingsByType = async function (req, res) {
       filter.entity_id = req.user.entity_id;
     }
 
-    // Sorting
     const sortOption = type === "previous"
-      ? { booking_start_date: -1, booking_start_time: -1 } // latest past first
-      : { booking_start_date: 1, booking_start_time: 1 };  // earliest upcoming first
+      ? { booking_start_date: -1, booking_start_time: -1 } 
+      : { booking_start_date: 1, booking_start_time: 1 };  
 
     const bookings = await Booking.find(filter)
       .populate('user_id', 'name email contact_no')
