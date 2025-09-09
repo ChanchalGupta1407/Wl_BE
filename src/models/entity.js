@@ -63,10 +63,8 @@ const entitySchema = new mongoose.Schema({
     },
     
   },
-<<<<<<< Updated upstream
-=======
-  keyhiglights: [{ type: mongoose.Schema.Types.ObjectId, ref: "KeyHighlight" }],
->>>>>>> Stashed changes
+  keyhiglights: [
+    { type: mongoose.Schema.Types.ObjectId, ref: "KeyHighlight" }],
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
   totalRating: { type: Number, default: 0 },
