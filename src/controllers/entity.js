@@ -352,10 +352,9 @@ exports.getEntityById = async function (req, res) {
 exports.updateEntityById = async function (req, res) {
     try {
         const id = req.params.id || req.user.entity_id;
-
         let updateData = { ...req.body };
 
-       
+        // Handle isNewUser update for User
         if (req.body.hasOwnProperty('isNewUser')) {
             const entity = await Entity.findById(id);
             if (!entity) {
@@ -369,23 +368,39 @@ exports.updateEntityById = async function (req, res) {
             delete updateData.isNewUser;
         }
 
-      
+        
+        if (req.body.keyhiglights !== undefined) {
+            updateData.keyhiglights = req.body.keyhiglights;
+        }
+
+       
+        if (updateData.keyhighlights !== undefined) {
+            delete updateData.keyhighlights;
+        }
+
         if (Object.keys(updateData).length > 0) {
-            await Entity.findByIdAndUpdate(
+            const updatedEntity = await Entity.findByIdAndUpdate(
                 id,
                 { $set: updateData },
                 { new: true, runValidators: true }
             );
+            
+            if (!updatedEntity) {
+                return res.status(404).json({ message: "Entity not found." });
+            }
         }
 
+        
         const updatedEntity = await Entity.findById(id)
             .populate('owner')
-            .populate('tables');
+            .populate('amenities')
+            .populate('spacetypes')
+            .populate('tables')
+            .populate('keyhiglights'); 
 
         if (!updatedEntity) {
             return res.status(404).json({ message: "Entity not found." });
         }
-
 
         const entityObj = updatedEntity.toObject();
         delete entityObj.bookings;
@@ -398,6 +413,7 @@ exports.updateEntityById = async function (req, res) {
         });
 
     } catch (error) {
+        console.error("Update entity error:", error);
         res.status(500).json({
             success: false,
             msg: "Server Error",

@@ -24,6 +24,7 @@ const uploadRoutes = require("./src/routes/upload");
 const filterRoutes = require("./src/routes/filter");
 const uploadDoc = require("./src/utils/uploadDocument");
 const RecommendedRoutes = require("./src/routes/Recommended");
+const KeyHighlightRoutes = require('./src/routes/keyhighlights');
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
 
@@ -99,6 +100,7 @@ app.use("/api", uploadRoutes);
 app.use("/api", bookingRoutes);
 app.use("/api", organisationRoutes);
 app.use("/api", employeeRoutes);
+app.use("/api", KeyHighlightRoutes); 
 
 app.use('/api', filterRoutes);
 app.get('/', function(req, res){
