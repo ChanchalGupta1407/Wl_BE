@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const keyhiglights = require("./keyhiglights");
 
 const entitySchema = new mongoose.Schema({
   name: { type: String, trim: true },
@@ -60,7 +61,10 @@ const entitySchema = new mongoose.Schema({
       type: [Number], 
       required: true,
     },
+    
   },
+  keyhiglights: [
+    { type: mongoose.Schema.Types.ObjectId, ref: "KeyHighlight" }],
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
   totalRating: { type: Number, default: 0 },
