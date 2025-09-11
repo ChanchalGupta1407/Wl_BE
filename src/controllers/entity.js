@@ -131,6 +131,50 @@ exports.addEntity = async function (req, res) {
 };
 
 
+exports.searchEntities = async function (req, res) {
+  try {
+    const { search } = req.query;
+    const { role, user_id } = req.user;
+
+    if (role !== "professional") {
+      return res.status(403).json({ 
+        success: false, 
+        msg: "Access denied. Only professional users can search entities." 
+      });
+    }
+
+    if (!search || search.trim().length === 0) {
+      return res.status(400).json({ 
+        success: false, 
+        msg: "Search query is required" 
+      });
+    }
+
+    const query = {
+      activity_status: 'Deactive',
+      audit_status: 'Pending',
+      name: { $regex: search.trim(), $options: "i" }
+    };
+    let entities = await Entity.find(query)
+      .limit(10) 
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      msg: "Search results fetched successfully",
+      data: entities
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ 
+      success: false, 
+      msg: "Server error", 
+      error: error.message 
+    });
+  }
+};
+
 
 exports.getEntity = async function (req, res) {
   try {
@@ -368,35 +412,37 @@ exports.updateEntityById = async function (req, res) {
             delete updateData.isNewUser;
         }
 
+        if (req.body.images !== undefined) {
+            updateData.images = req.body.images;
+        }
+        if (req.body.keyHighlights !== undefined) {
+            updateData.keyHighlights = req.body.keyHighlights;
+        }
+        let updatedEntity;
         
-        if (req.body.keyhiglights !== undefined) {
-            updateData.keyhiglights = req.body.keyhiglights;
-        }
-
-       
-        if (updateData.keyhighlights !== undefined) {
-            delete updateData.keyhighlights;
-        }
-
         if (Object.keys(updateData).length > 0) {
-            const updatedEntity = await Entity.findByIdAndUpdate(
+            updatedEntity = await Entity.findByIdAndUpdate(
                 id,
                 { $set: updateData },
                 { new: true, runValidators: true }
-            );
+            ).populate('owner')
+             .populate('amenities')
+             .populate('spacetypes')
+             .populate('tables')
+             .populate('keyHighlights');
             
             if (!updatedEntity) {
                 return res.status(404).json({ message: "Entity not found." });
             }
-        }
+        } else {
 
-        
-        const updatedEntity = await Entity.findById(id)
-            .populate('owner')
-            .populate('amenities')
-            .populate('spacetypes')
-            .populate('tables')
-            .populate('keyhiglights'); 
+            updatedEntity = await Entity.findById(id)
+                .populate('owner')
+                .populate('amenities')
+                .populate('spacetypes')
+                .populate('tables')
+                .populate('keyHighlights');
+        }
 
         if (!updatedEntity) {
             return res.status(404).json({ message: "Entity not found." });

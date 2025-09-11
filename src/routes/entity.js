@@ -20,6 +20,7 @@ const {
     getSpaceById,
     editSpace,
     deleteSpace,
+    searchEntities,
     updateEntityTiming
 } = require('../controllers/entity');
 const auth = require('../middlewares/auth');
@@ -27,6 +28,7 @@ const auth = require('../middlewares/auth');
 //routes for entity management
 router.post('/entities', auth, addEntity);
 router.post('/filter', auth, getEntity);
+router.get('/search-entities', auth, searchEntities);
 router.get('/entity/:id', auth, getEntityById);
 router.put('/entity/:id', auth, updateEntityById);
 
