@@ -63,7 +63,7 @@ const entitySchema = new mongoose.Schema({
     },
     
   },
-  keyhiglights: [
+  keyHighlights: [
     { type: mongoose.Schema.Types.ObjectId, ref: "KeyHighlight" }],
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },

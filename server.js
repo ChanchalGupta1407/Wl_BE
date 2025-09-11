@@ -25,6 +25,7 @@ const filterRoutes = require("./src/routes/filter");
 const uploadDoc = require("./src/utils/uploadDocument");
 const RecommendedRoutes = require("./src/routes/Recommended");
 const KeyHighlightRoutes = require('./src/routes/keyhighlights');
+const auth = require("./src/middlewares/auth");
 const admin = require("firebase-admin");
 const { verifyEmail } = require('./src/controllers/auth');
 
@@ -80,12 +81,13 @@ admin.initializeApp({
 });
 
 
+app.use("/api/auth",  authRoutes);
 
+app.use(auth);
 app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
-app.use("/api/auth",  authRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
 app.use("/api", EntityRoutes);
