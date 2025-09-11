@@ -23,40 +23,39 @@ const {
     searchEntities,
     updateEntityTiming
 } = require('../controllers/entity');
-const auth = require('../middlewares/auth');
+
 
 //routes for entity management
-router.post('/entities', auth, addEntity);
-router.post('/filter', auth, getEntity);
-router.get('/search-entities', auth, searchEntities);
-router.get('/entity/:id', auth, getEntityById);
-router.put('/entity/:id', auth, updateEntityById);
+router.post('/entities', addEntity);
+router.post('/filter', getEntity);
+router.get('/search-entities', searchEntities);
+router.get('/entity/:id', getEntityById);
+router.put('/entity/:id', updateEntityById);
 
 //routes for menu management
-router.post('/addMenuItem', auth, addMenuItem);
-router.get('/getMenuItem', auth, getMenuItem);
-router.get('/getmenuItemById/:id', auth, getMenuItemById);
-router.put('/editMenuItem/:id', auth, editMenuItem);
-router.delete('/deleteMenuItem/:id', auth, deleteMenuItem);
+router.post('/addMenuItem', addMenuItem);
+router.get('/getMenuItem', getMenuItem);
+router.get('/getmenuItemById/:id', getMenuItemById);
+router.put('/editMenuItem/:id', editMenuItem);
+router.delete('/deleteMenuItem/:id', deleteMenuItem);
 
 
 //routes for amenity management
-router.post('/addAmenity', auth, addAmenity);
-router.get('/getAmenity', auth, getAmenity);
-router.get('/getAmenityById/:id', auth, getAmenityById);
-router.put('/editAmenity/:id', auth, editAmenity);
-router.delete('/deleteAmenity/:id', auth,  deleteAmenity);
+router.post('/addAmenity', addAmenity);
+router.get('/getAmenity', getAmenity);
+router.get('/getAmenityById/:id', getAmenityById);
+router.put('/editAmenity/:id', editAmenity);
+router.delete('/deleteAmenity/:id', deleteAmenity);
 
 
 //routes for space management 
-router.post('/addSpace', auth, addSpace);
-router.get('/getSpace', auth, getSpace);
-router.get('/getSpaceById/:id', auth, getSpaceById);
-router.put('/editSpace/:id', auth, editSpace);
-router.delete('/deleteSpace/:id', auth,  deleteSpace);
-
+router.post('/addSpace', addSpace);
+router.get('/getSpace', getSpace);
+router.get('/getSpaceById/:id', getSpaceById);
+router.put('/editSpace/:id', editSpace);
+router.delete('/deleteSpace/:id', deleteSpace);
 
 //route for update entity timings 
-router.put('/update-timing',auth,  updateEntityTiming);
+router.put('/update-timing', updateEntityTiming);
 
 module.exports = router;
