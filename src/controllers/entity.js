@@ -4,6 +4,7 @@ const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
 const User = require('../models/user');
 const Entity = require("../models/entity");
+ const KeyHighlight = require("../models/keyhiglights");
 const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader"); 
 const multer = require("multer");
@@ -27,6 +28,36 @@ const upload = multer({
   },
   fileFilter: fileFilter,
 });
+
+// Format highlights cleanly
+const formatHighlight = (highlight, isCustom = true) => ({
+  _id: highlight._id,
+  id: highlight._id,
+  name: highlight.name || highlight.label,
+  label: highlight.label || highlight.name,
+  icon: highlight.icon || "Star",
+  color: highlight.color || "#000000",
+  isCustom,
+});
+
+// Check current status
+const getCurrentStatus = (opening_time, closing_time) => {
+  if (!opening_time || !closing_time) return "Closed";
+
+  const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  // If stored as Date objects, extract time parts
+  const openDate = new Date(opening_time);
+  const closeDate = new Date(closing_time);
+
+  const openMinutes = openDate.getHours() * 60 + openDate.getMinutes();
+  const closeMinutes = closeDate.getHours() * 60 + closeDate.getMinutes();
+
+  return currentMinutes >= openMinutes && currentMinutes <= closeMinutes
+    ? "Open"
+    : "Closed";
+};
 
 // Admin Entity Management
 exports.addEntity = async function (req, res) {
@@ -312,162 +343,233 @@ exports.getEntity = async function (req, res) {
 };
 
 exports.getEntityById = async function (req, res) {
-    try {
-        const entity_id = req.params.id || req.user.entity_id; 
-        const entity = await Entity.findById(entity_id)
-            .populate("amenities.amenity_id", "_id title description logo")
-            .populate("spacetypes.space_id", "_id title description logo")
-            .populate("bookings")
-            .populate("owner");
+  try {
+    const entityId = req.params.id || req.user.entity_id;
+    const entity = await Entity.findById(entityId)
+      .populate("amenities.amenity_id", "_id title description logo")
+      .populate("spacetypes.space_id", "_id title description logo")
+      .populate("bookings")
+      .populate("owner");
 
-        if (!entity) {
-            return res.status(404).json({ success: false, msg: "Entity not found" });
-        }
-        const getCurrentStatus = (opening_time, closing_time) => {
-            const now = new Date();
-            const currentTime = now.getHours() * 60 + now.getMinutes();
-            const [openHour, openMin] = opening_time.split(':').map(Number);
-            const [closeHour, closeMin] = closing_time.split(':').map(Number);
-            
-            const openTime = openHour * 60 + openMin;
-            const closeTime = closeHour * 60 + closeMin;
-            
-            return currentTime >= openTime && currentTime <= closeTime ? "Open" : "Closed";
-        };
-
-        const baseResponse = {
-            entity_id: entity._id,
-            name: entity.name,
-            email: entity.email,
-            contact_no: entity.contact_no,
-            address: entity.address,
-            images: entity.images,
-            opening_time: entity.opening_time,
-            closing_time: entity.closing_time,
-            status: entity.status,
-            amenities: entity.amenities.map(a => ({
-                _id: a.amenity_id?._id,
-                title: a.amenity_id?.title,
-                description: a.amenity_id?.description,
-                logo: a.amenity_id?.logo,
-                status: a.status
-            })),
-            spacetypes: entity.spacetypes.map(s => ({
-                _id: s.space_id?._id,
-                title: s.space_id?.title,
-                description: s.space_id?.description,
-                logo: s.space_id?.logo,
-                status: s.status
-            })),
-            Submitted_at: entity.submitted_at?.createdAt || null,
-            referredBy: entity.referredBy,
-            referredOn: entity.createdAt,
-        };
-
-        if (req.user.role === "referral_partner") {
-            baseResponse.activity_status = entity.activity_status;
-            baseResponse.audit_status = entity.audit_status;
-        }
-        if (req.user.role === "professional") {
-            baseResponse.keyHighlight = entity.keyHighlight || [];
-            baseResponse.currentStatus = entity.currentStatus || getCurrentStatus(entity.opening_time, entity.closing_time);
-            baseResponse.mockReview = entity.mockReview || {
-                rating: 0,
-                totalReviews: 0,
-                reviews: []
-            };
-            baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
-        }
-
-        res.status(200).json({
-            success: true,
-            msg: "Entity fetched",
-            data: baseResponse,
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            msg: "server error",
-            error: error.message
-        });
+    if (!entity) {
+      return res.status(404).json({ success: false, msg: "Entity not found" });
     }
+
+    const adminHighlights = await KeyHighlight.find({
+      entityId,
+      referenceId: { $ne: null },
+    }).populate("referenceId", "_id name icon");
+
+    const keyHighlights = [
+      ...(entity.keyHighlights || [])
+        .filter(h => h.isCustom)
+        .map(h => formatHighlight(h, true)),
+
+      ...adminHighlights
+        .filter(sel => sel.referenceId)
+        .map(sel => ({
+          _id: sel.referenceId._id,
+          id: sel.referenceId._id,
+          name: sel.referenceId.name,
+          label: sel.referenceId.name,
+          icon: sel.referenceId.icon,
+          color: "#000000",
+          isCustom: false,
+        })),
+    ];
+
+    const baseResponse = {
+      entity_id: entity._id,
+      name: entity.name,
+      email: entity.email,
+      contact_no: entity.contact_no,
+      address: entity.address,
+      images: entity.images,
+      opening_time: entity.opening_time,
+      closing_time: entity.closing_time,
+      status: entity.status,
+      keyHighlights,
+      weeklyAvailability: entity.weeklyAvailability,
+      amenities: entity.amenities.map(a => ({
+        _id: a.amenity_id?._id,
+        title: a.amenity_id?.title,
+        description: a.amenity_id?.description,
+        logo: a.amenity_id?.logo,
+        status: a.status,
+      })),
+      spacetypes: entity.spacetypes.map(s => ({
+        _id: s.space_id?._id,
+        title: s.space_id?.title,
+        description: s.space_id?.description,
+        logo: s.space_id?.logo,
+        status: s.status,
+      })),
+      Submitted_at: entity.submitted_at?.createdAt || null,
+      referredBy: entity.referredBy,
+      referredOn: entity.createdAt,
+      owner: entity.owner,
+    };
+
+    if (req.user.role === "referral_partner") {
+      baseResponse.activity_status = entity.activity_status;
+      baseResponse.audit_status = entity.audit_status;
+    }
+    if (req.user.role === "professional") {
+      baseResponse.currentStatus =
+        entity.currentStatus ||
+        getCurrentStatus(entity.opening_time, entity.closing_time);
+
+      baseResponse.mockReview = entity.mockReview || {
+        rating: 0,
+        totalReviews: 0,
+        reviews: [],
+      };
+
+      baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
+    }
+
+    return res.status(200).json({
+      success: true,
+      msg: "Entity fetched",
+      data: baseResponse,
+    });
+  } catch (error) {
+    console.error("Get entity error:", error);
+    return res.status(500).json({
+      success: false,
+      msg: "Server error",
+      error: error.message,
+    });
+  }
 };
 
 exports.updateEntityById = async function (req, res) {
-    try {
-        const id = req.params.id || req.user.entity_id;
-        let updateData = { ...req.body };
+  try {
+    const id = req.params.id || req.user.entity_id;
+    let updateData = { ...req.body };
 
-        // Handle isNewUser update for User
-        if (req.body.hasOwnProperty('isNewUser')) {
-            const entity = await Entity.findById(id);
-            if (!entity) {
-                return res.status(404).json({ message: "Entity not found." });
-            }
-            await User.findByIdAndUpdate(
-                entity.owner,
-                { $set: { isNewUser: req.body.isNewUser } },
-                { new: true }
-            );
-            delete updateData.isNewUser;
-        }
+    if ("isNewUser" in req.body) {
+      const entity = await Entity.findById(id).select("owner");
+      if (!entity) {
+        return res.status(404).json({ message: "Entity not found." });
+      }
 
-        if (req.body.images !== undefined) {
-            updateData.images = req.body.images;
-        }
-        if (req.body.keyHighlights !== undefined) {
-            updateData.keyHighlights = req.body.keyHighlights;
-        }
-        let updatedEntity;
-        
-        if (Object.keys(updateData).length > 0) {
-            updatedEntity = await Entity.findByIdAndUpdate(
-                id,
-                { $set: updateData },
-                { new: true, runValidators: true }
-            ).populate('owner')
-             .populate('amenities')
-             .populate('spacetypes')
-             .populate('tables')
-             .populate('keyHighlights');
-            
-            if (!updatedEntity) {
-                return res.status(404).json({ message: "Entity not found." });
-            }
-        } else {
+      await User.findByIdAndUpdate(entity.owner, {
+        $set: { isNewUser: req.body.isNewUser },
+      });
 
-            updatedEntity = await Entity.findById(id)
-                .populate('owner')
-                .populate('amenities')
-                .populate('spacetypes')
-                .populate('tables')
-                .populate('keyHighlights');
-        }
-
-        if (!updatedEntity) {
-            return res.status(404).json({ message: "Entity not found." });
-        }
-
-        const entityObj = updatedEntity.toObject();
-        delete entityObj.bookings;
-        delete entityObj.customers;
-
-        return res.status(200).json({
-            success: true,
-            msg: "Entity Updated Successfully",
-            data: entityObj
-        });
-
-    } catch (error) {
-        console.error("Update entity error:", error);
-        res.status(500).json({
-            success: false,
-            msg: "Server Error",
-            error: error.message
-        });
+      delete updateData.isNewUser;
     }
-};
 
+    if (req.body.images !== undefined) {
+      updateData.images = req.body.images;
+    }
+ if (Array.isArray(req.body.keyHighlights)) {
+  const highlights = req.body.keyHighlights;
+  const processedHighlights = [];
+  const adminHighlightOps = [];
+
+  for (const highlight of highlights) {
+    const isCustom = !!highlight.isCustom;
+
+    if (isCustom) {
+      processedHighlights.push({
+        _id:
+          highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
+            ? highlight._id
+            : new mongoose.Types.ObjectId(),
+        name: highlight.name?.trim() || highlight.label?.trim() || "Custom Highlight",
+        label: highlight.label?.trim() || highlight.name?.trim() || "Custom Highlight",
+        icon: highlight.icon || "Star",
+        color: highlight.color || "#000000",
+        isCustom: true,
+        entityId: id,
+        createdBy: highlight.createdBy || req.user?.id || id,
+        createdAt: highlight.createdAt || new Date(),
+        updatedAt: new Date(),
+      });
+    } else {
+      const adminHighlightId = highlight.id || highlight._id;
+      if (adminHighlightId) {
+        adminHighlightOps.push(
+          (async () => {
+            const exists = await KeyHighlight.findOne({
+              entityId: id,
+              referenceId: adminHighlightId,
+            });
+
+            if (!exists) {
+              const adminHighlight = await KeyHighlight.findById(adminHighlightId);
+              if (adminHighlight) {
+                const newSelection = new KeyHighlight({
+                  name: adminHighlight.name,
+                  icon: adminHighlight.icon,
+                  createdBy: req.user?.id || id,
+                  entityId: id,
+                  referenceId: adminHighlightId,
+                });
+                await newSelection.save();
+              }
+            }
+          })()
+        );
+      }
+
+      processedHighlights.push({
+        id: highlight.id || highlight._id,
+        label: highlight.label || highlight.name || "Admin Highlight",
+        icon: highlight.icon || "Star",
+        color: highlight.color || "#000000",
+        isCustom: false,
+      });
+    }
+  }
+
+  await Promise.all(adminHighlightOps);
+  updateData.keyHighlights = processedHighlights;
+}
+
+    let updatedEntity = null;
+    if (Object.keys(updateData).length > 0) {
+      updatedEntity = await Entity.findByIdAndUpdate(
+        id,
+        { $set: updateData },
+        { new: true, runValidators: true }
+      )
+        .populate("owner")
+        .populate("amenities")
+        .populate("spacetypes")
+        .populate("tables");
+    } else {
+      updatedEntity = await Entity.findById(id)
+        .populate("owner")
+        .populate("amenities")
+        .populate("spacetypes")
+        .populate("tables");
+    }
+
+    if (!updatedEntity) {
+      return res.status(404).json({ message: "Entity not found." });
+    }
+
+    const entityObj = updatedEntity.toObject();
+    delete entityObj.bookings;
+    delete entityObj.customers;
+    
+    return res.status(200).json({
+      success: true,
+      msg: "Entity Updated Successfully",
+      data: entityObj,
+    });
+  } catch (error) {
+    console.error("Update entity error:", error);
+    return res.status(500).json({
+      success: false,
+      msg: "Server Error",
+      error: error.message,
+    });
+  }
+};
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
