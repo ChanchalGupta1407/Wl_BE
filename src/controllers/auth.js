@@ -200,6 +200,10 @@ exports.register = async (req, res) => {
     };
     if (newUser.entity_id) response.body.entity_id = newUser.entity_id;
     if (organisationData) response.body.organisation_id = organisationData._id;
+    
+    if (userRole === "entity_manager") {
+  response.body.keyHighlights = [];
+    }
 
     res.status(200).json(response);
   } catch (err) {
