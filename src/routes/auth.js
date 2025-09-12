@@ -10,11 +10,11 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 router.get('/refresh_token', refresh_token);
-router.post('/logout',auth, logout);
+router.post('/logout', logout);
 router.post('/forget_password', forgetPassword);
 router.post('/verify_token', verifyResetToken);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
-router.get("/verify-email/:token", verifyEmail);
+router.get("/verify_email/:token", verifyEmail);
 router.post("/send-otp", sendOtp);
 router.post("/verify-otp", verifyOtp);
 
