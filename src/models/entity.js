@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const keyhiglights = require("./keyhiglights");
 
 const entitySchema = new mongoose.Schema({
   name: { type: String, trim: true },
@@ -8,7 +7,6 @@ const entitySchema = new mongoose.Schema({
   contact_no: { type: String, trim: true },
   date: { type: Date },
 
-  // Better as Date if you want comparisons
   opening_time: { type: Date },
   closing_time: { type: Date },
 
@@ -27,7 +25,7 @@ const entitySchema = new mongoose.Schema({
     enum: ["Pending", "Approved", "Rejected"],
     default: "Pending",
   },
-    allowIndividualBooking: {
+  allowIndividualBooking: {
     type: Boolean,
     default: false, 
   },
@@ -51,7 +49,7 @@ const entitySchema = new mongoose.Schema({
   images: [{ type: String }],
   owner: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
 
- location: {
+  location: {
     type: {
       type: String,
       enum: ["Point"],
@@ -61,10 +59,23 @@ const entitySchema = new mongoose.Schema({
       type: [Number], 
       required: true,
     },
-    
   },
-  keyHighlights: [
-    { type: mongoose.Schema.Types.ObjectId, ref: "KeyHighlight" }],
+ keyHighlights: [{
+  // For both admin and custom highlights
+  _id: { type: mongoose.Schema.Types.ObjectId },
+  name: { type: String },
+  label: { type: String },
+  icon: { type: String, required: true },
+  color: { type: String },
+  
+  // Common fields
+  isCustom: { type: Boolean, required: true },
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  entityId: { type: mongoose.Schema.Types.ObjectId, ref: "Entity" },
+  createdAt: { type: Date },
+  updatedAt: { type: Date }
+}],
+  
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
   totalRating: { type: Number, default: 0 },

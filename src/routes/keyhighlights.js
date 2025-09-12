@@ -27,6 +27,6 @@ router.post('/entity/custom-highlights', addCustomHighlight); //Entity can creat
 
 // General routes (with permission checks)
 router.put('/highlights/:id', updateHighlight); // Update highlight
-router.delete('/highlights/:id', deleteHighlight); // Delete highlight
+router.delete('/highlights/:entityId/:highlightId', deleteHighlight);; // Delete highlight
 
 module.exports = router;

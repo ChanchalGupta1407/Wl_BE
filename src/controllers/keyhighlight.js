@@ -1,4 +1,6 @@
 const KeyHighlight = require("../models/keyhiglights");
+const Entity = require("../models/entity");
+const mongoose = require("mongoose");
 
 // Add a new highlight (for both admin and entity)
 exports.addHighlight = async (req, res) => {
@@ -9,7 +11,7 @@ exports.addHighlight = async (req, res) => {
       name,
       icon,
       createdBy,
-      entityId: entityId || null, // null = admin highlight, non-null = entity highlight
+      entityId: entityId || null, 
       referenceId: referenceId || null,
     });
     
@@ -21,7 +23,6 @@ exports.addHighlight = async (req, res) => {
 };
 
 // Get admin highlights (global highlights available to all entities)
-// Admin highlights are those with entityId: null
 exports.getAdminHighlights = async (req, res) => {
   try {
     const { adminId } = req.params;
@@ -214,41 +215,38 @@ exports.updateHighlight = async (req, res) => {
   }
 };
 
-// Delete highlight (with permission check)
-exports.deleteHighlight = async (req, res) => {
+// Delete highlight --> permission check
+exports.deleteHighlight = async function (req, res) {
   try {
-    const { id } = req.params;
-    const { userId } = req.body;
+    const { entityId, highlightId } = req.params;
     
-    const highlight = await KeyHighlight.findById(id);
-    if (!highlight) {
-      return res.status(404).json({ 
-        success: false, 
-        message: "Highlight not found" 
-      });
+    const entity = await Entity.findById(entityId);
+    if (!entity) {
+      return res.status(404).json({ message: "Entity not found." });
     }
     
-    // Check if user has permission to delete
-    if (highlight.createdBy.toString() !== userId) {
-      return res.status(403).json({ 
-        success: false, 
-        message: "You don't have permission to delete this highlight" 
-      });
-    }
+    // Remove the custom highlight
+    entity.keyHighlights = entity.keyHighlights.filter(
+      h => !(h._id.toString() === highlightId && h.isCustom)
+    );
     
-    // If deleting an admin highlight, also delete all entity selections of it
-    if (highlight.entityId === null) {
-      await KeyHighlight.deleteMany({ referenceId: id });
-    }
+    await entity.save();
     
-    await KeyHighlight.findByIdAndDelete(id);
-    res.json({ success: true, message: "Deleted successfully" });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return res.status(200).json({
+      success: true,
+      msg: "Custom highlight deleted successfully"
+    });
+  } catch (error) {
+    console.error("Delete custom highlight error:", error);
+    res.status(500).json({
+      success: false,
+      msg: "Server Error",
+      error: error.message
+    });
   }
 };
 
-// Get only entity's own highlights (selected admin highlights + custom highlights)
+// entity can get own highlight (custom + admin)
 exports.getOwnHighlights = async (req, res) => {
   try {
     const { entityId } = req.params;
@@ -263,35 +261,61 @@ exports.getOwnHighlights = async (req, res) => {
   }
 };
 
-// In your backend controller
+//enity can create his coustom highlight
 exports.addCustomHighlight = async (req, res) => {
   try {
-    const { name, icon, createdBy, entityId } = req.body;
-    
-    // Validate required fields
-    if (!name || !createdBy || !entityId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: "Name, createdBy, and entityId are required" 
+    const { name, icon, color, entityId } = req.body;
+    const actualEntityId = entityId || req.user.entity_id;
+
+    if (!name || !icon) {
+      return res.status(400).json({
+        success: false,
+        message: "Name and icon are required",
       });
     }
+
+    const entity = await Entity.findById(actualEntityId);
+    if (!entity) {
+      return res.status(404).json({
+        success: false,
+        message: "Entity not found",
+      });
+    }
+
+    // Create a new custom highlight
+    const newHighlight = {
+      _id: new mongoose.Types.ObjectId(),
+      name: name.trim(),
+      label: name.trim(), 
+      icon: icon,
+      color: color || "#000000",
+      isCustom: true,
+      createdBy: req.user.id,
+      entityId: actualEntityId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const existingHighlights = entity.keyHighlights || [];
+    entity.keyHighlights = [...existingHighlights, newHighlight];
     
-    const newHighlight = new KeyHighlight({
-      name,
-      icon: icon || "Star",
-      createdBy,
-      entityId,
-      referenceId: null, // Custom highlights have no reference to admin highlights
-      isCustom: true, // Add this field to distinguish custom highlights
+    // Save the entity
+    await entity.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Custom highlight added successfully",
+      data: newHighlight,
     });
-    
-    await newHighlight.save();
-    res.status(201).json({ success: true, data: newHighlight });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch (error) {
+    console.error("Add custom highlight error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+      error: error.message,
+    });
   }
 };
-
 // Get available admin highlights for selection (not selected by entity yet)
 exports.getAvailableAdminHighlights = async (req, res) => {
   try {
