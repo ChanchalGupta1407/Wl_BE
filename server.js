@@ -14,6 +14,7 @@ const spacetypeRoutes = require("./src/routes/space-type");
 const EntityRoutes = require("./src/routes/entity");
 const customerRoutes = require("./src/routes/customer");
 const UserRoutes = require("./src/routes/user");
+const CreditRoutes = require("./src/routes/creditpoint");
 const organisationRoutes = require("./src/routes/organisation")
 const DashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
@@ -99,10 +100,12 @@ app.use("/api", paymentRoutes);
 app.use('/api', RecommendedRoutes);
 app.use("/api", uploadDoc);
 app.use("/api", uploadRoutes);
+app.use("/api", CreditRoutes);
 app.use("/api", bookingRoutes);
 app.use("/api", organisationRoutes);
 app.use("/api", employeeRoutes);
 app.use("/api", KeyHighlightRoutes); 
+
 
 app.use('/api', filterRoutes);
 app.get('/', function(req, res){
