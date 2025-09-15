@@ -448,7 +448,7 @@ exports.updateProfile = async function (req, res) {
     const { role, user_id, entity_id } = req.user; 
     let updateData = { ...req.body };
 
-    if (role === "professional") {
+    if (role.toLowerCase() === "professional") {
       const updatedUser = await User.findByIdAndUpdate(
         user_id,
         { $set: updateData },
