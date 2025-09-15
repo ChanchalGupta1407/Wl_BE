@@ -483,7 +483,7 @@ exports.updateProfile = async function (req, res) {
       if ("isNewUser" in updateData) {
         const entity = await Entity.findById(id).select("owner");
         if (!entity) {
-          return res.status(404).json({ message: "Entity not found." });
+          return res.status(401).json({ message: "Entity not found." });
         }
         await User.findByIdAndUpdate(entity.owner, {
           $set: { isNewUser: req.body.isNewUser },

@@ -70,6 +70,10 @@ const UserSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  fcmToken: {
+  type: String,
+  default: null
+  },
   isVerified: {
     type: Boolean,
     default: false
