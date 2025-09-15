@@ -4,7 +4,7 @@ const {
     addEntity, 
     getEntity, 
     getEntityById, 
-    updateEntityById,
+    updateProfile,
     addMenuItem,
     getMenuItem,
     getMenuItemById,
@@ -30,7 +30,7 @@ router.post('/entities', addEntity);
 router.post('/filter', getEntity);
 router.get('/search-entities', searchEntities);
 router.get('/entity/:id', getEntityById);
-router.put('/entity/:id', updateEntityById);
+router.put('/profile/:id', updateProfile);
 
 //routes for menu management
 router.post('/addMenuItem', addMenuItem);

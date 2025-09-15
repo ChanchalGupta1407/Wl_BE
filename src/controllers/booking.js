@@ -480,7 +480,7 @@ exports.cancelBooking = async (req, res) => {
     const { bookingId } = req.params;
 
     // Only professionals can cancel their own bookings
-    if (req.user.role !== "professional") {
+    if (req.user.role.toLowerCase() !== "professional") {
       return res.status(403).json({
         success: false,
         message: "Only professional users can cancel bookings"
@@ -495,19 +495,19 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    if (booking.status === "Cancelled") {
+    if (booking.booking_status.toLowerCase() === "CANCELED") {
       return res.status(400).json({
         success: false,
-        message: "Booking is already cancelled"
+        message: "Booking is already canceled"
       });
     }
 
-    booking.status = "Cancelled";
+    booking.booking_status = "CANCELED"; 
     await booking.save();
 
     return res.status(200).json({
       success: true,
-      message: "Booking cancelled successfully",
+      message: "Booking canceled successfully",
       data: booking
     });
 
