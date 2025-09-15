@@ -3,7 +3,8 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user");
 const Entity = require("../models/entity");
-const Organisation = require("../models/organisation")
+const Organisation = require("../models/organisation");
+const fAuth = require("../routes/firebaseAuth");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 // const asyncErrorHandler = require("../utils/asyncErrorHandler")
@@ -221,7 +222,7 @@ exports.register = async (req, res) => {
 };
 exports.login = async (req, res) => {
   try {
-    let { email, password } = req.body;
+    let { email, password, fcmToken } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({
@@ -231,102 +232,94 @@ exports.login = async (req, res) => {
     }
 
     email = email.toLowerCase();
-
-    let user = await User.findOne({ email });
+    const user = await User.findOne({ email });
     if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "User not found",
-      });
+      return res.status(401).json({ success: false, message: "User not found" });
     }
 
-    if (user.isVerified === false) {
-      return res.status(401).json({
-        success: false,
-        message: "User is not verified. Please verify your email.",
-      });
+    if (!user.isVerified) {
+      return res.status(401).json({ success: false, message: "User is not verified. Please verify your email." });
     }
-    
+
     if (user.status === "Block") {
-      return res.status(401).json({
-        success: false,
-        message: "User is blocked. Please contact support.",
-      });
+      return res.status(401).json({ success: false, message: "User is blocked. Please contact support." });
     }
 
-    if (await bcrypt.compare(password, user.password)) {
-      const userOrganisation = await findUserOrganisation(user._id);
-      const payload = {
-        user_id: user._id,
-        email: user.email,
-        role: user.role,
-        entity_id: user.entity_id,
-        organisation_id: userOrganisation ? userOrganisation._id : null,
-      };
-
-      if (!process.env.JWT_SECRET || !process.env.REFRESH_TOKEN_SECRET) {
-        throw new Error('JWT_SECRET or REFRESH_TOKEN_SECRET is missing in environment variables');
-      }
-      
-      const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-        expiresIn: "15m",
-        algorithm: "HS256",
-      });
-      const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
-        expiresIn: "7d",
-        algorithm: "HS256",
-      });
-      
-      user.refreshToken = refreshToken;
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: "Incorrect password" });
+    }
+    if (fcmToken) {
+      user.fcmToken = fcmToken;
       await user.save();
-      let responseData = {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        isNewUser: user.isNewUser,
-      };
-
-      if (user.role === "entity_manager" && user.entity_id) {
-        responseData = {
-          ...responseData,
-          entity_name: user.entity_name,
-          address: user.address,
-          opening_time: user.opening_time,
-          closing_time: user.closing_time,
-          status: user.status,
-          entity_id: user.entity_id,
-        };
-      }
-
-      if (user.role === "organisation" && userOrganisation) {
-        responseData = {
-          ...responseData,
-          organisation_id: userOrganisation._id,
-          companyName: userOrganisation.companyName,
-          companyType: userOrganisation.companyType,
-          gstNumber: userOrganisation.gstNumber,
-          companyWebsite: userOrganisation.website, 
-          companylinkedin: userOrganisation.linkedin, 
-          instagram: userOrganisation.instagram,
-          postalAddress: userOrganisation.postalAddress,
-          organisationStatus: userOrganisation.status,
-        };
-      }
-
-      res.status(200).json({
-        success: true,
-        message: "Login successful",
-        accessToken: accessToken,
-        refreshToken: refreshToken,
-        user: responseData,
-      });
-    } else {
-      res.status(401).json({
-        success: false,
-        message: "Incorrect password",
-      });
     }
+    if (user.fcmToken) {
+      await fAuth.sendNotification(
+        user.fcmToken,
+        "Login Successful",
+        `Welcome back, ${user.name || "User"}!`
+      );
+    }
+
+    const userOrganisation = await findUserOrganisation(user._id);
+
+    const payload = {
+      user_id: user._id,
+      email: user.email,
+      role: user.role,
+      entity_id: user.entity_id,
+      organisation_id: userOrganisation ? userOrganisation._id : null,
+    };
+
+    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "15m" });
+    const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
+
+    user.refreshToken = refreshToken;
+    await user.save();
+
+    // Prepare response data based on role
+    let responseData = {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isNewUser: user.isNewUser,
+    };
+
+    if (user.role === "entity_manager" && user.entity_id) {
+      responseData = {
+        ...responseData,
+        entity_name: user.entity_name,
+        address: user.address,
+        opening_time: user.opening_time,
+        closing_time: user.closing_time,
+        status: user.status,
+        entity_id: user.entity_id,
+      };
+    }
+
+    if (user.role === "organisation" && userOrganisation) {
+      responseData = {
+        ...responseData,
+        organisation_id: userOrganisation._id,
+        companyName: userOrganisation.companyName,
+        companyType: userOrganisation.companyType,
+        gstNumber: userOrganisation.gstNumber,
+        companyWebsite: userOrganisation.website, 
+        companylinkedin: userOrganisation.linkedin, 
+        instagram: userOrganisation.instagram,
+        postalAddress: userOrganisation.postalAddress,
+        organisationStatus: userOrganisation.status,
+      };
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Login successful",
+      accessToken,
+      refreshToken,
+      user: responseData,
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({

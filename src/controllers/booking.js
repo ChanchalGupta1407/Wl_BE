@@ -475,6 +475,47 @@ exports.updateBookingStatus = async (req, res) => {
 };
 
 
+exports.cancelBooking = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+
+    // Only professionals can cancel their own bookings
+    if (req.user.role.toLowerCase() !== "professional") {
+      return res.status(403).json({
+        success: false,
+        message: "Only professional users can cancel bookings"
+      });
+    }
+
+    const booking = await Booking.findOne({ _id: bookingId, user_id: req.user.user_id });
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found or not owned by this user"
+      });
+    }
+
+    if (booking.booking_status.toLowerCase() === "CANCELED") {
+      return res.status(400).json({
+        success: false,
+        message: "Booking is already canceled"
+      });
+    }
+
+    booking.booking_status = "CANCELED"; 
+    await booking.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking canceled successfully",
+      data: booking
+    });
+
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 exports.deleteBooking = async function (req, res) {
     try {
         const { bookingId } = req.params;

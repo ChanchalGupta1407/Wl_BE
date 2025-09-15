@@ -1,5 +1,5 @@
 const express = require('express');
-const { getBookingByUser, getBookings, addBooking, getBookingsByType,getBookingById, deleteBooking, filterBookings, updateBookingStatus } = require('../controllers/booking');
+const { getBookingByUser, getBookings, addBooking, getBookingsByType,getBookingById, deleteBooking, filterBookings, updateBookingStatus, cancelBooking } = require('../controllers/booking');
 
 const Booking = require('../models/booking');
 
@@ -80,5 +80,6 @@ router.get("/", getBookings);
 router.post("/create_booking", restrictEntities, addBooking);
 router.get("/:bookingId", validateBookingAccess, getBookingById); 
 router.delete("/:bookingId", restrictEntities, deleteBooking);
+router.put("/cancel/:bookingId", restrictEntities, cancelBooking);
 router.put("/update_booking/:bookingId", restrictEntities, updateBookingStatus);
 module.exports = router;

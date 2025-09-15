@@ -443,95 +443,123 @@ exports.getEntityById = async function (req, res) {
   }
 };
 
-exports.updateEntityById = async function (req, res) {
-  try {
-    const id = req.params.id || req.user.entity_id;
+exports.updateProfile = async function (req, res) {
+     try {
+    const { role, user_id, entity_id } = req.user; 
     let updateData = { ...req.body };
 
-    if ("isNewUser" in req.body) {
-      const entity = await Entity.findById(id).select("owner");
-      if (!entity) {
-        return res.status(404).json({ message: "Entity not found." });
+    if (role.toLowerCase() === "professional") {
+      const updatedUser = await User.findByIdAndUpdate(
+        user_id,
+        { $set: updateData },
+        { new: true, runValidators: true }
+      ).select("-password -otp -otpExpiry -refreshToken"); 
+
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found." });
       }
 
-      await User.findByIdAndUpdate(entity.owner, {
-        $set: { isNewUser: req.body.isNewUser },
+      return res.status(200).json({
+        success: true,
+        msg: "Professional Profile Updated Successfully",
+        user: {
+          id: updatedUser._id,
+          name: updatedUser.name,
+          email: updatedUser.email,
+          contact_no: updatedUser.contact_no,
+          profile_img: updatedUser.profile_img,
+          role: updatedUser.role,
+          isNewUser: updatedUser.isNewUser,
+          status: updatedUser.status,
+          createdAt: updatedUser.createdAt,
+          updatedAt: updatedUser.updatedAt,
+        }
       });
-
-      delete updateData.isNewUser;
     }
 
-    if (req.body.images !== undefined) {
-      updateData.images = req.body.images;
-    }
- if (Array.isArray(req.body.keyHighlights)) {
-  const highlights = req.body.keyHighlights;
-  const processedHighlights = [];
-  const adminHighlightOps = [];
+    else if (["organisation", "entity_manager"].includes(role)) {
+      const id = req.params.id || entity_id;
 
-  for (const highlight of highlights) {
-    const isCustom = !!highlight.isCustom;
+      if ("isNewUser" in updateData) {
+        const entity = await Entity.findById(id).select("owner");
+        if (!entity) {
+          return res.status(401).json({ message: "Entity not found." });
+        }
+        await User.findByIdAndUpdate(entity.owner, {
+          $set: { isNewUser: req.body.isNewUser },
+        });
+        delete updateData.isNewUser;
+      }
 
-    if (isCustom) {
-      processedHighlights.push({
-        _id:
-          highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
-            ? highlight._id
-            : new mongoose.Types.ObjectId(),
-        name: highlight.name?.trim() || highlight.label?.trim() || "Custom Highlight",
-        label: highlight.label?.trim() || highlight.name?.trim() || "Custom Highlight",
-        icon: highlight.icon || "Star",
-        color: highlight.color || "#000000",
-        isCustom: true,
-        entityId: id,
-        createdBy: highlight.createdBy || req.user?.id || id,
-        createdAt: highlight.createdAt || new Date(),
-        updatedAt: new Date(),
-      });
-    } else {
-      const adminHighlightId = highlight.id || highlight._id;
-      if (adminHighlightId) {
-        adminHighlightOps.push(
-          (async () => {
-            const exists = await KeyHighlight.findOne({
+      if (req.body.images !== undefined) {
+        updateData.images = req.body.images;
+      }
+      if (Array.isArray(req.body.keyHighlights)) {
+        const highlights = req.body.keyHighlights;
+        const processedHighlights = [];
+        const adminHighlightOps = [];
+
+        for (const highlight of highlights) {
+          const isCustom = !!highlight.isCustom;
+
+          if (isCustom) {
+            processedHighlights.push({
+              _id:
+                highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
+                  ? highlight._id
+                  : new mongoose.Types.ObjectId(),
+              name: highlight.name?.trim() || highlight.label?.trim() || "Custom Highlight",
+              label: highlight.label?.trim() || highlight.name?.trim() || "Custom Highlight",
+              icon: highlight.icon || "Star",
+              color: highlight.color || "#000000",
+              isCustom: true,
               entityId: id,
-              referenceId: adminHighlightId,
+              createdBy: highlight.createdBy || userId || id,
+              createdAt: highlight.createdAt || new Date(),
+              updatedAt: new Date(),
             });
+          } else {
+            const adminHighlightId = highlight.id || highlight._id;
+            if (adminHighlightId) {
+              adminHighlightOps.push(
+                (async () => {
+                  const exists = await KeyHighlight.findOne({
+                    entityId: id,
+                    referenceId: adminHighlightId,
+                  });
 
-            if (!exists) {
-              const adminHighlight = await KeyHighlight.findById(adminHighlightId);
-              if (adminHighlight) {
-                const newSelection = new KeyHighlight({
-                  name: adminHighlight.name,
-                  icon: adminHighlight.icon,
-                  createdBy: req.user?.id || id,
-                  entityId: id,
-                  referenceId: adminHighlightId,
-                });
-                await newSelection.save();
-              }
+                  if (!exists) {
+                    const adminHighlight = await KeyHighlight.findById(adminHighlightId);
+                    if (adminHighlight) {
+                      const newSelection = new KeyHighlight({
+                        name: adminHighlight.name,
+                        icon: adminHighlight.icon,
+                        createdBy: userId || id,
+                        entityId: id,
+                        referenceId: adminHighlightId,
+                      });
+                      await newSelection.save();
+                    }
+                  }
+                })()
+              );
             }
-          })()
-        );
+
+            processedHighlights.push({
+              id: highlight.id || highlight._id,
+              label: highlight.label || highlight.name || "Admin Highlight",
+              icon: highlight.icon || "Star",
+              color: highlight.color || "#000000",
+              isCustom: false,
+            });
+          }
+        }
+
+        await Promise.all(adminHighlightOps);
+        updateData.keyHighlights = processedHighlights;
       }
 
-      processedHighlights.push({
-        id: highlight.id || highlight._id,
-        label: highlight.label || highlight.name || "Admin Highlight",
-        icon: highlight.icon || "Star",
-        color: highlight.color || "#000000",
-        isCustom: false,
-      });
-    }
-  }
-
-  await Promise.all(adminHighlightOps);
-  updateData.keyHighlights = processedHighlights;
-}
-
-    let updatedEntity = null;
-    if (Object.keys(updateData).length > 0) {
-      updatedEntity = await Entity.findByIdAndUpdate(
+      updatedProfile = await Entity.findByIdAndUpdate(
         id,
         { $set: updateData },
         { new: true, runValidators: true }
@@ -540,29 +568,29 @@ exports.updateEntityById = async function (req, res) {
         .populate("amenities")
         .populate("spacetypes")
         .populate("tables");
-    } else {
-      updatedEntity = await Entity.findById(id)
-        .populate("owner")
-        .populate("amenities")
-        .populate("spacetypes")
-        .populate("tables");
-    }
 
-    if (!updatedEntity) {
-      return res.status(404).json({ message: "Entity not found." });
-    }
+      if (!updatedProfile) {
+        return res.status(404).json({ message: "Entity not found." });
+      }
 
-    const entityObj = updatedEntity.toObject();
-    delete entityObj.bookings;
-    delete entityObj.customers;
-    
-    return res.status(200).json({
-      success: true,
-      msg: "Entity Updated Successfully",
-      data: entityObj,
-    });
+      const entityObj = updatedProfile.toObject();
+      delete entityObj.bookings;
+      delete entityObj.customers;
+
+      return res.status(200).json({
+        success: true,
+        msg: "Entity Updated Successfully",
+        data: entityObj,
+      });
+    } 
+    else {
+      return res.status(403).json({ 
+        success: false, 
+        msg: "Your role is not allowed to update profile here." 
+      });
+    }
   } catch (error) {
-    console.error("Update entity error:", error);
+    console.error("Update profile error:", error);
     return res.status(500).json({
       success: false,
       msg: "Server Error",
@@ -570,6 +598,7 @@ exports.updateEntityById = async function (req, res) {
     });
   }
 };
+
 
 //Admin Amenity Managment section
 exports.addAmenity = async (req, res) => {
