@@ -37,8 +37,21 @@ exports.getTodayBookingTimer = async (req, res) => {
           b.booking_start_time_full <= endOfDay
       );
 
+      if(todaysBookings.length === 0){
+        return res.json({
+            success: true,
+            message:"No Booking Today",
+            data : {
+                startOfDay,
+                endOfDay,
+                bookings : []
+            } 
+        })
+      }
+
     const booking = todaysBookings[0];
 
+    //start 30 min before actual booking time
     const triggerTime = new Date(
       booking.booking_start_time_full.getTime() - 30 * 60000
     );
