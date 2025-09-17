@@ -502,57 +502,65 @@ exports.updateProfile = async function (req, res) {
         for (const highlight of highlights) {
           const isCustom = !!highlight.isCustom;
 
-          if (isCustom) {
-            processedHighlights.push({
-              _id:
-                highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
-                  ? highlight._id
-                  : new mongoose.Types.ObjectId(),
-              name: highlight.name?.trim() || highlight.label?.trim() || "Custom Highlight",
-              label: highlight.label?.trim() || highlight.name?.trim() || "Custom Highlight",
-              icon: highlight.icon || "Star",
-              color: highlight.color || "#000000",
-              isCustom: true,
-              entityId: id,
-              createdBy: highlight.createdBy || userId || id,
-              createdAt: highlight.createdAt || new Date(),
-              updatedAt: new Date(),
-            });
-          } else {
-            const adminHighlightId = highlight.id || highlight._id;
-            if (adminHighlightId) {
-              adminHighlightOps.push(
-                (async () => {
-                  const exists = await KeyHighlight.findOne({
-                    entityId: id,
-                    referenceId: adminHighlightId,
-                  });
+         if (isCustom) {
+           processedHighlights.push({
+             _id:
+               highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
+                 ? highlight._id
+                 : new mongoose.Types.ObjectId(),
+             name:
+               highlight.name?.trim() ||
+               highlight.label?.trim() ||
+               "Custom Highlight",
+             label:
+               highlight.label?.trim() ||
+               highlight.name?.trim() ||
+               "Custom Highlight",
+             icon: highlight.icon || "Star",
+             color: highlight.color || "#000000",
+             isCustom: true,
+             entityId: id,
+             createdBy: highlight.createdBy || user_id || id,
+             createdAt: highlight.createdAt || new Date(),
+             updatedAt: new Date(),
+           });
+         } else {
+           const adminHighlightId = highlight.id || highlight._id;
+           if (adminHighlightId) {
+             adminHighlightOps.push(
+               (async () => {
+                 const exists = await KeyHighlight.findOne({
+                   entityId: id,
+                   referenceId: adminHighlightId,
+                 });
 
-                  if (!exists) {
-                    const adminHighlight = await KeyHighlight.findById(adminHighlightId);
-                    if (adminHighlight) {
-                      const newSelection = new KeyHighlight({
-                        name: adminHighlight.name,
-                        icon: adminHighlight.icon,
-                        createdBy: userId || id,
-                        entityId: id,
-                        referenceId: adminHighlightId,
-                      });
-                      await newSelection.save();
-                    }
-                  }
-                })()
-              );
-            }
+                 if (!exists) {
+                   const adminHighlight = await KeyHighlight.findById(
+                     adminHighlightId
+                   );
+                   if (adminHighlight) {
+                     const newSelection = new KeyHighlight({
+                       name: adminHighlight.name,
+                       icon: adminHighlight.icon,
+                       createdBy: user_id || id,
+                       entityId: id,
+                       referenceId: adminHighlightId,
+                     });
+                     await newSelection.save();
+                   }
+                 }
+               })()
+             );
+           }
 
-            processedHighlights.push({
-              id: highlight.id || highlight._id,
-              label: highlight.label || highlight.name || "Admin Highlight",
-              icon: highlight.icon || "Star",
-              color: highlight.color || "#000000",
-              isCustom: false,
-            });
-          }
+           processedHighlights.push({
+             id: highlight.id || highlight._id,
+             label: highlight.label || highlight.name || "Admin Highlight",
+             icon: highlight.icon || "Star",
+             color: highlight.color || "#000000",
+             isCustom: false,
+           });
+         }
         }
 
         await Promise.all(adminHighlightOps);
