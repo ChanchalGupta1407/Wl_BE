@@ -4,6 +4,7 @@ const { createBookingNotification, notifyBookingStatusChange } = require("../hel
 const Booking = require("../models/booking");
 const Entity = require("../models/entity");
 const User = require("../models/user");
+const CreditPoint = require("../models/creditpoint");
 const dotenv = require('dotenv');
 dotenv.config();
 
@@ -150,10 +151,27 @@ exports.addBooking = async function (req, res) {
       booking_status: "ACCEPTED",
       total_price: totalPrice,
       extra_price: 0,          
-      extended_hours: 0 
+      extended_hours: 0
     });
 
     await newBooking.save();
+
+    // Create credit points for the booking (100% of total price as points)
+    try {
+      const pointsAmount = Math.floor(totalPrice); 
+      
+      if (pointsAmount > 0) {
+        const creditPoint = new CreditPoint({
+          userId: user_id,
+          booking_id: newBooking._id,
+          amount: totalPrice,
+          points: pointsAmount 
+        });
+        await creditPoint.save();
+      }
+    } catch (creditError) {
+      console.error("Error creating credit points:", creditError);
+    }
 
     // Notify owner
     const entityOwner = await Entity.findById(entity_id)
