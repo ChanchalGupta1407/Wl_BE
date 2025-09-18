@@ -39,6 +39,18 @@ exports.filterEntities = async function (req, res) {
         }
       };
     }
+    if (opening_time || closing_time) {
+      const timeFilter = {};
+
+      if (opening_time) {
+        timeFilter.opening_time = { $lte: timeToMinutes(opening_time) };
+      }
+      if (closing_time) {
+        timeFilter.closing_time = { $gte: timeToMinutes(closing_time) };
+      }
+      Object.assign(filter, timeFilter);
+    }
+    
     if (status) {
       filter.status = status;
     }
@@ -59,17 +71,12 @@ exports.filterEntities = async function (req, res) {
         { email: { $regex: search, $options: "i" } }
       ];
     }
-    if (opening_time) {
-      filter.opening_time = { $lte: opening_time }; 
-    }
-    if (closing_time) {
-      filter.closing_time = { $gte: closing_time }; 
-    }
     const skip = (page - 1) * limit;
     const sort = { [sortBy]: sortOrder === "desc" ? -1 : 1 };
     const [total, entities] = await Promise.all([
       Entity.countDocuments(filter),
       Entity.find(filter)
+        .select("-bookings -customers")
         .populate({
           path: "amenities.amenity_id",
           select: "_id title description logo"
@@ -96,7 +103,7 @@ exports.filterEntities = async function (req, res) {
       activity_status: entity.activity_status,
       audit_status: entity.audit_status,
       amenities: entity.amenities
-        .filter(a => a.status === 'Approved')
+        .filter(a => a.status === 'Pending')
         .map(a => ({
           _id: a.amenity_id?._id,
           title: a.amenity_id?.title,
@@ -105,7 +112,7 @@ exports.filterEntities = async function (req, res) {
           status: a.status
         })),
       spacetypes: entity.spacetypes
-        .filter(s => s.status === 'Approved') 
+        .filter(s => s.status === 'Pending') 
         .map(s => ({
           _id: s.space_id?._id,
           title: s.space_id?.title,
@@ -144,6 +151,11 @@ exports.filterEntities = async function (req, res) {
     });
   }
 };
+//helper function to covert time into minute
+function timeToMinutes(timeStr) {
+  const [h, m] = timeStr.split(":").map(Number);
+  return h * 60 + m;
+}
 
 //all we will use in future
 // Advanced search method(in-future with location-based search)

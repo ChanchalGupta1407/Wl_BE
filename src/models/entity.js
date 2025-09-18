@@ -7,14 +7,31 @@ const entitySchema = new mongoose.Schema({
   contact_no: { type: String, trim: true },
   date: { type: Date },
 
-  opening_time: { type: Date },
-  closing_time: { type: Date },
+  opening_time: { type: String },
+  closing_time: { type: String },
 
   status: {
     type: String,
     enum: ["Open", "Closed"],
     default: "Closed",
   },
+  weeklyAvailability: {
+  type: Map,
+  of: new mongoose.Schema({
+    open: { type: String, default: "09:00" },
+    close: { type: String, default: "18:00" },
+    status: { type: String, default: "Open" },
+  }),
+  default: {
+    Monday: { open: "09:00", close: "18:00", status: "Open" },
+    Tuesday: { open: "09:00", close: "18:00", status: "Open" },
+    Wednesday: { open: "09:00", close: "18:00", status: "Open" },
+    Thursday: { open: "09:00", close: "18:00", status: "Open" },
+    Friday: { open: "09:00", close: "18:00", status: "Open" },
+    Saturday: { open: "09:00", close: "18:00", status: "Closed" },
+    Sunday: { open: "09:00", close: "18:00", status: "Closed" },
+  },
+},
   activity_status: {
     type: String,
     enum: ["Active", "Deactive"],

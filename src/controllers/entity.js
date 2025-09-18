@@ -68,7 +68,7 @@ exports.addEntity = async function (req, res) {
       opening_time, closing_time, status,
       amenities, spacetypes, tables, bookings,
       customers, images, referredBy, keyHighlight,
-      mockReview, currentStatus,
+      mockReview, currentStatus, weeklyAvailability,
       location
     } = req.body;
 
@@ -102,6 +102,7 @@ exports.addEntity = async function (req, res) {
       customers,
       images,
       referredBy,
+      weeklyAvailability: weeklyAvailability || [],
       keyHighlight: keyHighlight || [],
       mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
       currentStatus: currentStatus || "Closed",
@@ -494,6 +495,9 @@ exports.updateProfile = async function (req, res) {
       if (req.body.images !== undefined) {
         updateData.images = req.body.images;
       }
+      if (updateData.weeklyAvailability) {
+      updateData.weeklyAvailability = updateData.weeklyAvailability;
+    }
       if (Array.isArray(req.body.keyHighlights)) {
         const highlights = req.body.keyHighlights;
         const processedHighlights = [];
