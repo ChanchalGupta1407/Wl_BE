@@ -33,6 +33,9 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
     } else if (newStatus === Rejected) {
         statusMessageCustomer = 'Your booking has been rejected.';
         statusMessageOwner = 'You have rejected a booking.';
+    } else if (newStatus === 'CANCELLED') {
+        statusMessageCustomer = 'Your booking has been cancelled.';
+        statusMessageOwner = 'A booking has been cancelled by the customer.';
     } else {
         statusMessageCustomer = 'Your booking status has been updated.';
         statusMessageOwner = 'A booking status has been updated.';
