@@ -521,7 +521,7 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    // Update booking status to CANCELLED (matching the enum in model)
+
     booking.booking_status = "CANCELLED"; 
     await booking.save();
 
@@ -533,7 +533,6 @@ exports.cancelBooking = async (req, res) => {
       });
     } catch (creditError) {
       console.error("Error removing credit points:", creditError);
-      // Don't fail the cancellation if credit point removal fails
     }
 
     // Notify entity owner about the cancellation
@@ -548,7 +547,6 @@ exports.cancelBooking = async (req, res) => {
       }
     } catch (notificationError) {
       console.error("Error sending cancellation notification:", notificationError);
-      // Don't fail the cancellation if notification fails
     }
 
     return res.status(200).json({
