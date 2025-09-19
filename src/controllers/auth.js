@@ -377,17 +377,10 @@ exports.refresh_token = async (req, res) => {
 };
 exports.logout = async (req, res) => {
   try {
-    if (!req.user || !req.user.user_id) {
-      return res.status(401).json({
-        success: false,
-        message: "User not authenticated",
-      });
-    }
-
     const { user_id } = req.user;
     const user = await User.findById(user_id);
     if (!user) {
-      return res.status(401).json({
+      return res.status(400).json({
         success: false,
         message: "User not found",
       });
