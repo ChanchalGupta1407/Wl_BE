@@ -8,15 +8,16 @@ const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
 const feedbackRoutes = require("./src/routes/feedback");
 const tableRoutes = require("./src/routes/tables");
+const commonRoutes = require("./src/routes/common");
 const authRoutes = require("./src/routes/auth");
 const amenityRoutes = require("./src/routes/amenities");
 const spacetypeRoutes = require("./src/routes/space-type");
-const EntityRoutes = require("./src/routes/entity");
+const entityRoutes = require("./src/routes/entity");
 const customerRoutes = require("./src/routes/customer");
-const UserRoutes = require("./src/routes/user");
-const CreditRoutes = require("./src/routes/creditpoint");
+const userRoutes = require("./src/routes/user");
+const creditRoutes = require("./src/routes/creditpoint");
 const organisationRoutes = require("./src/routes/organisation")
-const DashboardRoutes = require("./src/routes/dashboard");
+const dashboardRoutes = require("./src/routes/dashboard");
 const walletRoutes = require("./src/routes/wallet");
 const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
@@ -24,8 +25,8 @@ const employeeRoutes = require("./src/routes/employee");
 const uploadRoutes = require("./src/routes/upload");
 const filterRoutes = require("./src/routes/filter");
 const uploadDoc = require("./src/utils/uploadDocument");
-const RecommendedRoutes = require("./src/routes/Recommended");
-const KeyHighlightRoutes = require('./src/routes/keyhighlights');
+const recommendedRoutes = require("./src/routes/Recommended");
+const keyHighlightRoutes = require('./src/routes/keyhighlights');
 const userNotificationsRoutes = require("./src/routes/usernotification");
 const triggerTimeRoutes = require("./src/routes/todayTimer");
 const auth = require("./src/middlewares/auth");
@@ -85,30 +86,31 @@ if (!admin.apps.length) {
   });
 }
 
-app.use("/api/auth",  authRoutes);
+app.use("/api", commonRoutes);
 
 app.use(auth);
+app.use("/api", authRoutes);
 app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
 app.use("/api", amenityRoutes);
 app.use("/api", spacetypeRoutes);
-app.use("/api", EntityRoutes);
+app.use("/api", entityRoutes);
 app.use("/api", customerRoutes);
-app.use("/api", UserRoutes);
-app.use("/api", DashboardRoutes);
+app.use("/api", userRoutes);
+app.use("/api", dashboardRoutes);
 app.use("/api", walletRoutes);
 app.use("/api", paymentRoutes);
-app.use('/api', RecommendedRoutes);
+app.use('/api', recommendedRoutes);
 app.use("/api", uploadDoc);
 app.use("/api", uploadRoutes);
-app.use("/api", CreditRoutes);
+app.use("/api", creditRoutes);
 app.use("/api", triggerTimeRoutes);
 app.use("/api", bookingRoutes);
 app.use("/api", organisationRoutes);
 app.use("/api", employeeRoutes);
-app.use("/api", KeyHighlightRoutes); 
+app.use("/api", keyHighlightRoutes); 
 app.use("/api", userNotificationsRoutes);
 
 
