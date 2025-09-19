@@ -10,7 +10,7 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 router.get('/refresh_token', refresh_token);
-router.post('/logout', logout);
+router.post('/logout',auth, logout);
 router.post('/forget_password', forgetPassword);
 router.post('/verify_token', verifyResetToken);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);

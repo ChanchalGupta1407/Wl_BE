@@ -377,27 +377,35 @@ exports.refresh_token = async (req, res) => {
 };
 exports.logout = async (req, res) => {
   try {
-    const { user_id } = req.user;
-    const user = await User.findById(user_id);
-    if (!user) {
+    if (!req.user || !req.user.user_id) {
       return res.status(401).json({
         success: false,
         message: "User not authenticated",
       });
     }
+
+    const { user_id } = req.user;
+    const user = await User.findById(user_id);
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "User not found",
+      });
+    }
     user.refreshToken = null;
     await user.save();
     
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: "User logged out",
+      message: "User logged out successfully",
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Logout error:", error);
+    return res.status(500).json({
       success: false,
-      message: "Server error",
+      message: "Server error during logout",
       error: error.message
-    })
+    });
   }
 };
 
