@@ -23,7 +23,7 @@ const findUserOrganisation = async (userId) => {
 
 const sendVerification = async (email, token) => {
   try {
-    const verificationLink = `https://workleisure.in/verify-email/${token}`;
+    const verificationLink = `https://workleisure.in/verify_email/${token}`;
     await sendEmailForVerification(email, verificationLink);
   } catch (err) {
     console.error("Error sending verification email:", err);

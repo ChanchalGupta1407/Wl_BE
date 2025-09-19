@@ -505,7 +505,8 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    const booking = await Booking.findOne({ _id: bookingId, user_id: req.user.user_id });
+    const booking = await Booking.findOne({ _id: bookingId, user_id: req.user.user_id })
+      .populate('entity_id', 'owner');
     if (!booking) {
       return res.status(404).json({
         success: false,
@@ -513,15 +514,40 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    if (booking.booking_status.toLowerCase() === "CANCELED") {
+    if (booking.booking_status.toLowerCase() === "cancelled") {
       return res.status(400).json({
         success: false,
         message: "Booking is already canceled"
       });
     }
 
-    booking.booking_status = "CANCELED"; 
+
+    booking.booking_status = "CANCELLED"; 
     await booking.save();
+
+    // Remove credit points associated with this booking
+    try {
+      await CreditPoint.deleteMany({ 
+        userId: req.user.user_id, 
+        booking_id: bookingId 
+      });
+    } catch (creditError) {
+      console.error("Error removing credit points:", creditError);
+    }
+
+    // Notify entity owner about the cancellation
+    try {
+      if (booking.entity_id && booking.entity_id.owner) {
+        await notifyBookingStatusChange(
+          req.user.user_id,
+          booking.entity_id.owner,
+          bookingId,
+          "CANCELLED"
+        );
+      }
+    } catch (notificationError) {
+      console.error("Error sending cancellation notification:", notificationError);
+    }
 
     return res.status(200).json({
       success: true,
@@ -530,6 +556,7 @@ exports.cancelBooking = async (req, res) => {
     });
 
   } catch (error) {
+    console.error("cancelBooking error:", error);
     return res.status(500).json({ success: false, message: error.message });
   }
 };
