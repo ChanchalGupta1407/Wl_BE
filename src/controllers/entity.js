@@ -29,7 +29,67 @@ const upload = multer({
   fileFilter: fileFilter,
 });
 
-// Format highlights cleanly
+// Get all entities 
+exports.getAllEntitiesForAdmin = async function (req, res) {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
+    const query = {};
+    if (fromDate && toDate) {
+      query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
+    } else if (fromDate) {
+      query.createdAt = { $gte: new Date(fromDate) };
+    } else if (toDate) {
+      query.createdAt = { $lte: new Date(toDate) };
+    }
+
+    if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
+    if (status) query.status = status;
+    if (activity_status) query.activity_status = activity_status;
+    if (audit_status) query.audit_status = audit_status;
+
+    const [entities, total] = await Promise.all([
+      Entity.find(query)
+        .populate('amenities.amenity')
+        .populate('spacetypes.spacetype')
+        .populate('owner', 'name email')
+        .populate('referredBy', 'name email')
+        .populate({
+          path: 'tables',
+          select: 'table_no occupancy available_seats isAvailable'
+        })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .lean(),
+      Entity.countDocuments(query)
+    ]);
+
+    const totalPages = Math.ceil(total / parseInt(limit));
+
+    res.status(200).json({
+      success: true,
+      msg: 'All entities fetched successfully',
+      data: entities,
+      pagination: {
+        total,
+        totalPages,
+        currentPage: page,
+        itemsPerPage: parseInt(limit)
+      }
+    });
+  } catch (error) {
+    console.error('Get all entities error:', error);
+    res.status(500).json({
+      success: false,
+      msg: 'Server error',
+      error: error.message
+    });
+  }
+};
+
 const formatHighlight = (highlight, isCustom = true) => ({
   _id: highlight._id,
   id: highlight._id,
