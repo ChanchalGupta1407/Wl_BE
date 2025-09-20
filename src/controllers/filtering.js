@@ -1,32 +1,32 @@
-const mongoose = require("mongoose");       
-const Entity = require("../models/entity");   
-const Amenity = require("../models/Amenities"); 
+const mongoose = require("mongoose");
+const Entity = require("../models/entity");
+const Amenity = require("../models/Amenities");
 const Space = require("../models/space-types");
 exports.filterEntities = async function (req, res) {
   try {
     const {
-      amenities,           
-      spacetypes,          
+      amenities,
+      spacetypes,
       page = 1,
       limit = 10,
       sortBy = "createdAt",
       sortOrder = "desc",
-      search,              
-      status,              
-      activity_status,     
-      audit_status,        
-      opening_time,        
-      closing_time,        
+      search,
+      status,
+      activity_status,
+      audit_status,
+      opening_time,
+      closing_time,
     } = req.body;
 
     const filter = {
-      activity_status: 'Active', 
-      audit_status: 'Pending'   
+      activity_status: 'Active',
+      audit_status: 'Pending'
     };
     if (amenities?.length) {
       filter.amenities = {
         $elemMatch: {
-          amenity_id: { $in: amenities.map(id => new mongoose.Types.ObjectId(id)) },
+          amenity: { $in: amenities.map(id => new mongoose.Types.ObjectId(id)) },
           status: 'Pending'
         }
       };
@@ -34,7 +34,7 @@ exports.filterEntities = async function (req, res) {
     if (spacetypes?.length) {
       filter.spacetypes = {
         $elemMatch: {
-          space_id: { $in: spacetypes.map(id => new mongoose.Types.ObjectId(id)) },
+          spacetype: { $in: spacetypes.map(id => new mongoose.Types.ObjectId(id)) },
           status: 'Pending'
         }
       };
@@ -50,7 +50,7 @@ exports.filterEntities = async function (req, res) {
       }
       Object.assign(filter, timeFilter);
     }
-    
+
     if (status) {
       filter.status = status;
     }
@@ -78,11 +78,11 @@ exports.filterEntities = async function (req, res) {
       Entity.find(filter)
         .select("-bookings -customers")
         .populate({
-          path: "amenities.amenity_id",
+          path: "amenities.amenity",
           select: "_id title description logo"
         })
         .populate({
-          path: "spacetypes.space_id", 
+          path: "spacetypes.spacetype",
           select: "_id title description logo"
         })
         .populate("tables")
@@ -105,19 +105,19 @@ exports.filterEntities = async function (req, res) {
       amenities: entity.amenities
         .filter(a => a.status === 'Pending')
         .map(a => ({
-          _id: a.amenity_id?._id,
-          title: a.amenity_id?.title,
-          description: a.amenity_id?.description,
-          logo: a.amenity_id?.logo,
+          _id: a.amenity?._id,
+          title: a.amenity?.title,
+          description: a.amenity?.description,
+          logo: a.amenity?.logo,
           status: a.status
         })),
       spacetypes: entity.spacetypes
-        .filter(s => s.status === 'Pending') 
+        .filter(s => s.status === 'Pending')
         .map(s => ({
-          _id: s.space_id?._id,
-          title: s.space_id?.title,
-          description: s.space_id?.description,
-          logo: s.space_id?.logo,
+          _id: s.spacetype?._id,
+          title: s.spacetype?.title,
+          description: s.spacetype?.description,
+          logo: s.spacetype?.logo,
           status: s.status
         })),
       createdAt: entity.createdAt
@@ -162,10 +162,10 @@ function timeToMinutes(timeStr) {
 exports.searchEntities = async function (req, res) {
   try {
     const {
-      amenities,     
-      spacetypes,    
-      search,        
-      status,       
+      amenities,
+      spacetypes,
+      search,
+      status,
       page = 1,
       limit = 10,
       lat,          // Latitude for location-based search
@@ -181,7 +181,7 @@ exports.searchEntities = async function (req, res) {
       const amenityIds = amenities.split(',').map(id => new mongoose.Types.ObjectId(id.trim()));
       filter.amenities = {
         $elemMatch: {
-          amenity_id: { $in: amenityIds },
+          amenity: { $in: amenityIds },
           status: 'Approved'
         }
       };
@@ -191,7 +191,7 @@ exports.searchEntities = async function (req, res) {
       const spacetypeIds = spacetypes.split(',').map(id => new mongoose.Types.ObjectId(id.trim()));
       filter.spacetypes = {
         $elemMatch: {
-          space_id: { $in: spacetypeIds },
+          spacetype: { $in: spacetypeIds },
           status: 'Approved'
         }
       };
@@ -210,8 +210,8 @@ exports.searchEntities = async function (req, res) {
 
     const skip = (page - 1) * limit;
     const entities = await Entity.find(filter)
-      .populate("amenities.amenity_id", "_id title description logo")
-      .populate("spacetypes.space_id", "_id title description logo")
+      .populate("amenities.amenity", "_id title description logo")
+      .populate("spacetypes.spacetype", "_id title description logo")
       .skip(skip)
       .limit(limit);
 
@@ -241,7 +241,7 @@ exports.getEntitiesBySpaceType = async function (req, res) {
       audit_status: 'Approved',
       spacetypes: {
         $elemMatch: {
-          space_id: new mongoose.Types.ObjectId(spacetypeId),
+          spacetype: new mongoose.Types.ObjectId(spacetypeId),
           status: 'Approved'
         }
       }
@@ -251,8 +251,8 @@ exports.getEntitiesBySpaceType = async function (req, res) {
     const [total, entities] = await Promise.all([
       Entity.countDocuments(filter),
       Entity.find(filter)
-        .populate("amenities.amenity_id", "_id title description logo")
-        .populate("spacetypes.space_id", "_id title description logo")
+        .populate("amenities.amenity", "_id title description logo")
+        .populate("spacetypes.spacetype", "_id title description logo")
         .skip(skip)
         .limit(limit)
     ]);
@@ -287,7 +287,7 @@ exports.getEntitiesByAmenity = async function (req, res) {
       audit_status: 'Approved',
       amenities: {
         $elemMatch: {
-          amenity_id: new mongoose.Types.ObjectId(amenityId),
+          amenity: new mongoose.Types.ObjectId(amenityId),
           status: 'Approved'
         }
       }
@@ -297,8 +297,8 @@ exports.getEntitiesByAmenity = async function (req, res) {
     const [total, entities] = await Promise.all([
       Entity.countDocuments(filter),
       Entity.find(filter)
-        .populate("amenities.amenity_id", "_id title description logo")
-        .populate("spacetypes.space_id", "_id title description logo")
+        .populate("amenities.amenity", "_id title description logo")
+        .populate("spacetypes.spacetype", "_id title description logo")
         .skip(skip)
         .limit(limit)
     ]);
@@ -346,7 +346,7 @@ exports.getAllAmenities = async function (req, res) {
     const amenities = await Amenity.find({}, '_id title description logo');
     res.status(200).json({
       success: true,
-      message: "Amenities fetched successfully", 
+      message: "Amenities fetched successfully",
       data: amenities
     });
   } catch (error) {
