@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "1.0.102",
+  "version": "1.0.103",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
@@ -34,7 +34,8 @@
     "onnxruntime-node": "^1.19.2",
     "pdf-parse": "^1.1.1",
     "razorpay": "^2.9.6",
-    "sharp": "^0.33.5"
+    "sharp": "^0.33.5",
+    "@aws-sdk/client-bedrock": "^3.621.0"
   },
   "devDependencies": {
     "@babel/cli": "^7.25.9",

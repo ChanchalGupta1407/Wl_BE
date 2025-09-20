@@ -4,16 +4,16 @@ const Amenity = require('../models/Amenities');
 const Space = require('../models/space-types');
 const User = require('../models/user');
 const Entity = require("../models/entity");
- const KeyHighlight = require("../models/keyhiglights");
+const KeyHighlight = require("../models/keyhiglights");
 const mongoose = require("mongoose");
-const { uploadFileToS3 } = require("../utils/s3Uploader"); 
+const { uploadFileToS3 } = require("../utils/s3Uploader");
 const multer = require("multer");
 
 //multer Config 
 const storage = multer.memoryStorage();
 const fileFilter = (req, file, cb) => {
   const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png'];
-  
+
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
@@ -24,7 +24,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({
   storage: storage,
   limits: {
-    fileSize: 5 * 1024 * 1024, 
+    fileSize: 5 * 1024 * 1024,
   },
   fileFilter: fileFilter,
 });
@@ -106,7 +106,7 @@ exports.addEntity = async function (req, res) {
       keyHighlight: keyHighlight || [],
       mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
       currentStatus: currentStatus || "Closed",
-      allowIndividualBooking 
+      allowIndividualBooking
     });
 
     if (role === "referral_partner") {
@@ -169,16 +169,16 @@ exports.searchEntities = async function (req, res) {
     const { role, user_id } = req.user;
 
     if (role !== "professional") {
-      return res.status(403).json({ 
-        success: false, 
-        msg: "Access denied. Only professional users can search entities." 
+      return res.status(403).json({
+        success: false,
+        msg: "Access denied. Only professional users can search entities."
       });
     }
 
     if (!search || search.trim().length === 0) {
-      return res.status(400).json({ 
-        success: false, 
-        msg: "Search query is required" 
+      return res.status(400).json({
+        success: false,
+        msg: "Search query is required"
       });
     }
 
@@ -188,7 +188,7 @@ exports.searchEntities = async function (req, res) {
       name: { $regex: search.trim(), $options: "i" }
     };
     let entities = await Entity.find(query)
-      .limit(10) 
+      .limit(10)
       .lean();
 
     res.status(200).json({
@@ -199,10 +199,10 @@ exports.searchEntities = async function (req, res) {
 
   } catch (error) {
     console.error(error);
-    res.status(500).json({ 
-      success: false, 
-      msg: "Server error", 
-      error: error.message 
+    res.status(500).json({
+      success: false,
+      msg: "Server error",
+      error: error.message
     });
   }
 };
@@ -236,7 +236,7 @@ exports.getEntity = async function (req, res) {
           $exists: true,
           $not: { $size: 0 },
           $all: amenities.map(id => ({
-            $elemMatch: { 
+            $elemMatch: {
               amenity_id: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
@@ -249,7 +249,7 @@ exports.getEntity = async function (req, res) {
           $exists: true,
           $not: { $size: 0 },
           $all: spacetypes.map(id => ({
-            $elemMatch: { 
+            $elemMatch: {
               space_id: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
@@ -276,12 +276,12 @@ exports.getEntity = async function (req, res) {
     let entities = await Entity.find(query)
       .populate('amenities.amenity_id')
       .populate('spacetypes.space_id')
-             .populate({
-    path: 'tables', 
-    model: 'Table',  
-    select: 'table_no occupancy available_seats isAvailable' 
-  })
-     
+      .populate({
+        path: 'tables',
+        model: 'Table',
+        select: 'table_no occupancy available_seats isAvailable'
+      })
+
       .skip(skip)
       .limit(parseInt(limit))
       .lean();
@@ -306,17 +306,17 @@ exports.getEntity = async function (req, res) {
             logo: s.space_id?.logo,
             status: s.status
           })),
-                  tables: entity.tables.map(t => ({
-      _id: t._id,
-      table_no: t.table_no,
-      occupancy: t.occupancy,
-      available_seats: t.available_seats,
-      isAvailable: t.isAvailable
-    })),
+        tables: entity.tables.map(t => ({
+          _id: t._id,
+          table_no: t.table_no,
+          occupancy: t.occupancy,
+          available_seats: t.available_seats,
+          isAvailable: t.isAvailable
+        })),
       };
     });
 
- 
+
     if (amenities?.length > 0 || spacetypes?.length > 0) {
       entities = entities.filter(entity => {
         const hasAmenities = amenities?.length > 0 ? entity.amenities.length > 0 : true;
@@ -445,8 +445,8 @@ exports.getEntityById = async function (req, res) {
 };
 
 exports.updateProfile = async function (req, res) {
-     try {
-    const { role, user_id, entity_id } = req.user; 
+  try {
+    const { role, user_id, entity_id } = req.user;
     let updateData = { ...req.body };
 
     if (role.toLowerCase() === "professional") {
@@ -454,7 +454,7 @@ exports.updateProfile = async function (req, res) {
         user_id,
         { $set: updateData },
         { new: true, runValidators: true }
-      ).select("-password -otp -otpExpiry -refreshToken"); 
+      ).select("-password -otp -otpExpiry -refreshToken");
 
       if (!updatedUser) {
         return res.status(404).json({ message: "User not found." });
@@ -496,8 +496,8 @@ exports.updateProfile = async function (req, res) {
         updateData.images = req.body.images;
       }
       if (updateData.weeklyAvailability) {
-      updateData.weeklyAvailability = updateData.weeklyAvailability;
-    }
+        updateData.weeklyAvailability = updateData.weeklyAvailability;
+      }
       if (Array.isArray(req.body.keyHighlights)) {
         const highlights = req.body.keyHighlights;
         const processedHighlights = [];
@@ -506,65 +506,65 @@ exports.updateProfile = async function (req, res) {
         for (const highlight of highlights) {
           const isCustom = !!highlight.isCustom;
 
-         if (isCustom) {
-           processedHighlights.push({
-             _id:
-               highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
-                 ? highlight._id
-                 : new mongoose.Types.ObjectId(),
-             name:
-               highlight.name?.trim() ||
-               highlight.label?.trim() ||
-               "Custom Highlight",
-             label:
-               highlight.label?.trim() ||
-               highlight.name?.trim() ||
-               "Custom Highlight",
-             icon: highlight.icon || "Star",
-             color: highlight.color || "#000000",
-             isCustom: true,
-             entityId: id,
-             createdBy: highlight.createdBy || user_id || id,
-             createdAt: highlight.createdAt || new Date(),
-             updatedAt: new Date(),
-           });
-         } else {
-           const adminHighlightId = highlight.id || highlight._id;
-           if (adminHighlightId) {
-             adminHighlightOps.push(
-               (async () => {
-                 const exists = await KeyHighlight.findOne({
-                   entityId: id,
-                   referenceId: adminHighlightId,
-                 });
+          if (isCustom) {
+            processedHighlights.push({
+              _id:
+                highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
+                  ? highlight._id
+                  : new mongoose.Types.ObjectId(),
+              name:
+                highlight.name?.trim() ||
+                highlight.label?.trim() ||
+                "Custom Highlight",
+              label:
+                highlight.label?.trim() ||
+                highlight.name?.trim() ||
+                "Custom Highlight",
+              icon: highlight.icon || "Star",
+              color: highlight.color || "#000000",
+              isCustom: true,
+              entityId: id,
+              createdBy: highlight.createdBy || user_id || id,
+              createdAt: highlight.createdAt || new Date(),
+              updatedAt: new Date(),
+            });
+          } else {
+            const adminHighlightId = highlight.id || highlight._id;
+            if (adminHighlightId) {
+              adminHighlightOps.push(
+                (async () => {
+                  const exists = await KeyHighlight.findOne({
+                    entityId: id,
+                    referenceId: adminHighlightId,
+                  });
 
-                 if (!exists) {
-                   const adminHighlight = await KeyHighlight.findById(
-                     adminHighlightId
-                   );
-                   if (adminHighlight) {
-                     const newSelection = new KeyHighlight({
-                       name: adminHighlight.name,
-                       icon: adminHighlight.icon,
-                       createdBy: user_id || id,
-                       entityId: id,
-                       referenceId: adminHighlightId,
-                     });
-                     await newSelection.save();
-                   }
-                 }
-               })()
-             );
-           }
+                  if (!exists) {
+                    const adminHighlight = await KeyHighlight.findById(
+                      adminHighlightId
+                    );
+                    if (adminHighlight) {
+                      const newSelection = new KeyHighlight({
+                        name: adminHighlight.name,
+                        icon: adminHighlight.icon,
+                        createdBy: user_id || id,
+                        entityId: id,
+                        referenceId: adminHighlightId,
+                      });
+                      await newSelection.save();
+                    }
+                  }
+                })()
+              );
+            }
 
-           processedHighlights.push({
-             id: highlight.id || highlight._id,
-             label: highlight.label || highlight.name || "Admin Highlight",
-             icon: highlight.icon || "Star",
-             color: highlight.color || "#000000",
-             isCustom: false,
-           });
-         }
+            processedHighlights.push({
+              id: highlight.id || highlight._id,
+              label: highlight.label || highlight.name || "Admin Highlight",
+              icon: highlight.icon || "Star",
+              color: highlight.color || "#000000",
+              isCustom: false,
+            });
+          }
         }
 
         await Promise.all(adminHighlightOps);
@@ -594,11 +594,11 @@ exports.updateProfile = async function (req, res) {
         msg: "Entity Updated Successfully",
         data: entityObj,
       });
-    } 
+    }
     else {
-      return res.status(403).json({ 
-        success: false, 
-        msg: "Your role is not allowed to update profile here." 
+      return res.status(403).json({
+        success: false,
+        msg: "Your role is not allowed to update profile here."
       });
     }
   } catch (error) {
@@ -622,14 +622,14 @@ exports.addAmenity = async (req, res) => {
           message: "File size exceeds 5MB limit",
         });
       }
-      
+
       if (uploadError.message.includes('Invalid file format')) {
         return res.status(400).json({
           success: false,
           message: uploadError.message,
         });
       }
-      
+
       return res.status(400).json({
         success: false,
         message: "File upload error: " + uploadError.message,
@@ -645,6 +645,7 @@ exports.addAmenity = async (req, res) => {
           message: "No file uploaded",
         });
       }
+
 
       if (!amenityId) {
         return res.status(400).json({
@@ -669,15 +670,15 @@ exports.addAmenity = async (req, res) => {
       }
       const fileUrl = await uploadFileToS3(file);
       const updatedAmenity = await Amenity.findByIdAndUpdate(
-        amenityId, 
-        { imageUrl: fileUrl }, 
+        amenityId,
+        { imageUrl: fileUrl },
         { new: true }
       );
-      
+
       res.status(200).json({
         success: true,
         message: "Amenity image updated successfully",
-        fileUrl: fileUrl, 
+        fileUrl: fileUrl,
         data: updatedAmenity,
       });
     } catch (err) {
@@ -692,209 +693,209 @@ exports.addAmenity = async (req, res) => {
 
 
 exports.getAmenity = async (req, res) => {
-    try {
-        const response = await Amenity.find({});
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+  try {
+    const response = await Amenity.find({});
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.getAmenityById = async (req, res) => {
-    try {
-        const id = req.params.id;
-        const response = await Amenity.findById({ _id: id });
-        if (!response) {
-            return res.status(404).json({
-                success: false,
-                data: null,
-                message: "Amenity not found",
-            });
-        }
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
+  try {
+    const id = req.params.id;
+    const response = await Amenity.findById({ _id: id });
+    if (!response) {
+      return res.status(404).json({
+        success: false,
+        data: null,
+        message: "Amenity not found",
+      });
     }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.deleteAmenity = async (req, res) => {
-    try {
-        const { id } = req.params;
-        await Amenity.findByIdAndDelete(id);
-        res.status(200).json({
-            success: true,
-            message: 'Amenity deleted successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    await Amenity.findByIdAndDelete(id);
+    res.status(200).json({
+      success: true,
+      message: 'Amenity deleted successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 
 exports.editAmenity = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { imageUrl, amenityTitle } = req.body;
-        const response = await Amenity.findByIdAndUpdate(
-            { _id: id },
-            { imageUrl, amenityTitle },
-        );
-        res.status(200).json({
-            success: true,
-            data: response,
-            message: 'Amenity updated successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    const { imageUrl, amenityTitle } = req.body;
+    const response = await Amenity.findByIdAndUpdate(
+      { _id: id },
+      { imageUrl, amenityTitle },
+    );
+    res.status(200).json({
+      success: true,
+      data: response,
+      message: 'Amenity updated successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 
 
 // User Entity Menu management section
 exports.addMenuItem = async (req, res) => {
-    try {
-        const { itemTitle, price } = req.body;
-        const file = req.files.file;
-        if (!file) {
-            return res.status(400).json({
-                success: false,
-                message: "No file uploaded"
-            });
-        }
-        const formattypes = ["jpeg", "jpg", "png"];
-        const fileformat = file.name.split(".")[1].toLowerCase();
-        if (!formattypes.includes(fileformat)) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid file format. Only jpeg, jpg, and png are allowed"
-            });
-        }
-        const response = await cloudinaryFileUpload(file, "uploadFolder");
-        let menu = await Menu.create({ imageUrl: response.secure_url, itemTitle, price });
-        res.status(200).json({
-            success: true,
-            message: 'Menu item added successfully',
-            data: menu
-        });
+  try {
+    const { itemTitle, price } = req.body;
+    const file = req.files.file;
+    if (!file) {
+      return res.status(400).json({
+        success: false,
+        message: "No file uploaded"
+      });
     }
-    catch (err) {
-        console.error(err);
-        return res.status(500).json({
-            success: false,
-            message: "Server Error"
-        });
+    const formattypes = ["jpeg", "jpg", "png"];
+    const fileformat = file.name.split(".")[1].toLowerCase();
+    if (!formattypes.includes(fileformat)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid file format. Only jpeg, jpg, and png are allowed"
+      });
     }
+    const response = await cloudinaryFileUpload(file, "uploadFolder");
+    let menu = await Menu.create({ imageUrl: response.secure_url, itemTitle, price });
+    res.status(200).json({
+      success: true,
+      message: 'Menu item added successfully',
+      data: menu
+    });
+  }
+  catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error"
+    });
+  }
 };
 
 exports.getMenuItem = async (req, res) => {
-    try {
-        const response = await Menu.find({});
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+  try {
+    const response = await Menu.find({});
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.getMenuItemById = async (req, res) => {
-    try {
-        const id = req.params.id;
-        const response = await Menu.findById({ _id: id });
-        if (!response) {
-            return res.status(404).json({
-                success: false,
-                data: null,
-                message: "Item not found",
-            });
-        }
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
+  try {
+    const id = req.params.id;
+    const response = await Menu.findById({ _id: id });
+    if (!response) {
+      return res.status(404).json({
+        success: false,
+        data: null,
+        message: "Item not found",
+      });
     }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.deleteMenuItem = async (req, res) => {
-    try {
-        const { id } = req.params;
-        await Menu.findByIdAndDelete(id);
-        res.status(200).json({
-            success: true,
-            message: 'Item deleted successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    await Menu.findByIdAndDelete(id);
+    res.status(200).json({
+      success: true,
+      message: 'Item deleted successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 
 exports.editMenuItem = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { imageUrl, itemTitle, price } = req.body;
-        const response = await Menu.findByIdAndUpdate(
-            { _id: id },
-            { imageUrl, itemTitle, price },
-        );
-        res.status(200).json({
-            success: true,
-            data: response,
-            message: 'Item updated successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    const { imageUrl, itemTitle, price } = req.body;
+    const response = await Menu.findByIdAndUpdate(
+      { _id: id },
+      { imageUrl, itemTitle, price },
+    );
+    res.status(200).json({
+      success: true,
+      data: response,
+      message: 'Item updated successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 
 
@@ -951,7 +952,7 @@ exports.addSpace = async (req, res) => {
       res.status(200).json({
         success: true,
         message: "Space type image updated successfully",
-        fileUrl: fileUrl, 
+        fileUrl: fileUrl,
         data: updatedSpace,
       });
     } catch (err) {
@@ -965,107 +966,107 @@ exports.addSpace = async (req, res) => {
 };
 
 exports.getSpace = async (req, res) => {
-    try {
-        const response = await Space.find({});
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+  try {
+    const response = await Space.find({});
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.getSpaceById = async (req, res) => {
-    try {
-        const id = req.params.id;
-        const response = await Space.findById({ _id: id });
-        if (!response) {
-            return res.status(404).json({
-                success: false,
-                data: null,
-                message: "Space not found",
-            });
-        }
-        res.status(200).json({
-            success: true,
-            data: response,
-        });
+  try {
+    const id = req.params.id;
+    const response = await Space.findById({ _id: id });
+    if (!response) {
+      return res.status(404).json({
+        success: false,
+        data: null,
+        message: "Space not found",
+      });
     }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({
-            success: false,
-            error: err.message,
-        });
-    }
+    res.status(200).json({
+      success: true,
+      data: response,
+    });
+  }
+  catch (err) {
+    console.error(err);
+    res.status(500).json({
+      success: false,
+      error: err.message,
+    });
+  }
 };
 
 exports.deleteSpace = async (req, res) => {
-    try {
-        const { id } = req.params;
-        await Space.findByIdAndDelete(id);
-        res.status(200).json({
-            success: true,
-            message: 'Space deleted successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    await Space.findByIdAndDelete(id);
+    res.status(200).json({
+      success: true,
+      message: 'Space deleted successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 exports.editSpace = async (req, res) => {
-    try {
-        const { id } = req.params;
-        const { imageUrl, spaceTitle } = req.body;
-        const response = await Space.findByIdAndUpdate(
-            { _id: id },
-            { imageUrl, spaceTitle },
-        );
-        res.status(200).json({
-            success: true,
-            data: response,
-            message: 'Space updated successfully',
-        });
-    }
-    catch (err) {
-        console.error(err);
-        
-        res.status(500).json({
-            success: false,
-            message: 'Server Error',
-        });
-    }
+  try {
+    const { id } = req.params;
+    const { imageUrl, spaceTitle } = req.body;
+    const response = await Space.findByIdAndUpdate(
+      { _id: id },
+      { imageUrl, spaceTitle },
+    );
+    res.status(200).json({
+      success: true,
+      data: response,
+      message: 'Space updated successfully',
+    });
+  }
+  catch (err) {
+    console.error(err);
+
+    res.status(500).json({
+      success: false,
+      message: 'Server Error',
+    });
+  }
 };
 
 
 // Update Entity Timings
 exports.updateEntityTiming = async (req, res) => {
-    try {
-        const userId = req.user._id; // Assuming user is authenticated and user ID is available in req.user
-        const { opening_time, closing_time, status } = req.body;
-        const updatedUser = await User.findByIdAndUpdate(
-            userId,
-            { opening_time, closing_time, status },
-            { new: true }
-        );
-        res.status(200).json({
-            success: true,
-            message: 'Entity timings updated successfully',
-            data: updatedUser
-        });
-    } catch (err) {
-        console.error(err);
-        res.status(500).send('Server Error');
-    }
+  try {
+    const userId = req.user._id; // Assuming user is authenticated and user ID is available in req.user
+    const { opening_time, closing_time, status } = req.body;
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { opening_time, closing_time, status },
+      { new: true }
+    );
+    res.status(200).json({
+      success: true,
+      message: 'Entity timings updated successfully',
+      data: updatedUser
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Server Error');
+  }
 };
