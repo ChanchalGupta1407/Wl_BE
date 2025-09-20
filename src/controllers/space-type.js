@@ -113,7 +113,7 @@ exports.getSpacetypesByEntityId = async (req, res) => {
   try {
     const { entityId } = req.params;
     const entity = await Entity.findById(entityId).populate(
-    "spacetypes.space_id"
+    "spacetypes.spacetype"
     );
     if (!entity) {
       return res.status(404).json({ msg: "Entity not found" });
@@ -146,7 +146,7 @@ exports.chooseSpacetypesForEntity = async (req, res) => {
     }
 
     const spacetypesData = spacetypes.map(id => ({
-      space_id: new mongoose.Types.ObjectId(id),
+      spacetype: new mongoose.Types.ObjectId(id),
       status: 'Pending' 
     }));
 
@@ -192,10 +192,10 @@ exports.updateEntitySpaceTypeStatus = async (req, res) => {
 
   try {
     const updatedEntity = await Entity.findOneAndUpdate(
-      { _id: entityId, "spacetypes.space_id": spacetypeId },
+      { _id: entityId, "spacetypes.spacetype": spacetypeId },
       { $set: { "spacetypes.$.status": status } },
       { new: true }
-    ).populate("spacetypes.space_id");
+    ).populate("spacetypes.spacetype");
 
     if (!updatedEntity) {
       return res.status(404).json({

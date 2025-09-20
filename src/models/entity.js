@@ -49,13 +49,13 @@ const entitySchema = new mongoose.Schema({
 
   amenities: [
     {
-      amenity_id: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
+      amenity: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
     },
   ],
   spacetypes: [
     {
-      space_id: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
+      spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
     },
   ],

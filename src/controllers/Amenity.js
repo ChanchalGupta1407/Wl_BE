@@ -37,7 +37,7 @@ exports.chooseAmenitiesForEntity = async (req, res) => {
 
 
     const amenitiesWithStatus = amenities.map(id => ({
-      amenity_id: new mongoose.Types.ObjectId(id),
+      amenity: new mongoose.Types.ObjectId(id),
       status: "Pending" 
     }));
 
@@ -74,7 +74,7 @@ exports.getAmenitiesByEntityId = async (req, res) => {
     const { entityId } = req.params;
 
     const entity = await Entity.findById(entityId).populate(
-      "amenities.amenity_id"
+      "amenities.amenity"
     );
 
     if (!entity) {
@@ -208,10 +208,10 @@ exports.updateEntityAmenityStatus = async (req, res) => {
 
   try {
     const updatedEntity = await Entity.findOneAndUpdate(
-      { _id: entityId, "amenities.amenity_id": amenityId },
+      { _id: entityId, "amenities.amenity": amenityId },
       { $set: { "amenities.$.status": status } },
       { new: true }
-    ).populate("amenities.amenity_id");
+    ).populate("amenities.amenity");
 
     if (!updatedEntity) {
       return res.status(404).json({
@@ -233,4 +233,3 @@ exports.updateEntityAmenityStatus = async (req, res) => {
     });
   }
 };
-

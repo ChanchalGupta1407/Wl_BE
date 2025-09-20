@@ -237,7 +237,7 @@ exports.getEntity = async function (req, res) {
           $not: { $size: 0 },
           $all: amenities.map(id => ({
             $elemMatch: {
-              amenity_id: new mongoose.Types.ObjectId(id),
+              amenity: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
           }))
@@ -250,7 +250,7 @@ exports.getEntity = async function (req, res) {
           $not: { $size: 0 },
           $all: spacetypes.map(id => ({
             $elemMatch: {
-              space_id: new mongoose.Types.ObjectId(id),
+              spacetype: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
           }))
@@ -274,8 +274,8 @@ exports.getEntity = async function (req, res) {
     }
 
     let entities = await Entity.find(query)
-      .populate('amenities.amenity_id')
-      .populate('spacetypes.space_id')
+      .populate('amenities.amenity')
+      .populate('spacetypes.spacetype')
       .populate({
         path: 'tables',
         model: 'Table',
@@ -289,21 +289,21 @@ exports.getEntity = async function (req, res) {
       return {
         ...entity,
         amenities: entity.amenities
-          .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity_id?._id.toString())))
+          .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity?._id.toString())))
           .map(a => ({
-            _id: a.amenity_id?._id,
-            title: a.amenity_id?.title,
-            description: a.amenity_id?.description,
-            logo: a.amenity_id?.logo,
+            _id: a.amenity?._id,
+            title: a.amenity?.title,
+            description: a.amenity?.description,
+            logo: a.amenity?.logo,
             status: a.status
           })),
         spacetypes: entity.spacetypes
-          .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.space_id?._id.toString())))
+          .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.spacetype?._id.toString())))
           .map(s => ({
-            _id: s.space_id?._id,
-            title: s.space_id?.title,
-            description: s.space_id?.description,
-            logo: s.space_id?.logo,
+            _id: s.spacetype?._id,
+            title: s.spacetype?.title,
+            description: s.spacetype?.description,
+            logo: s.spacetype?.logo,
             status: s.status
           })),
         tables: entity.tables.map(t => ({
@@ -347,8 +347,8 @@ exports.getEntityById = async function (req, res) {
   try {
     const entityId = req.params.id || req.user.entity_id;
     const entity = await Entity.findById(entityId)
-      .populate("amenities.amenity_id", "_id title description logo")
-      .populate("spacetypes.space_id", "_id title description logo")
+      .populate("amenities.amenity", "_id title description logo")
+      .populate("spacetypes.spacetype", "_id title description logo")
       .populate("bookings")
       .populate("owner");
 
@@ -392,17 +392,17 @@ exports.getEntityById = async function (req, res) {
       keyHighlights,
       weeklyAvailability: entity.weeklyAvailability,
       amenities: entity.amenities.map(a => ({
-        _id: a.amenity_id?._id,
-        title: a.amenity_id?.title,
-        description: a.amenity_id?.description,
-        logo: a.amenity_id?.logo,
+        _id: a.amenity?._id,
+        title: a.amenity?.title,
+        description: a.amenity?.description,
+        logo: a.amenity?.logo,
         status: a.status,
       })),
       spacetypes: entity.spacetypes.map(s => ({
-        _id: s.space_id?._id,
-        title: s.space_id?.title,
-        description: s.space_id?.description,
-        logo: s.space_id?.logo,
+        _id: s.spacetype?._id,
+        title: s.spacetype?.title,
+        description: s.spacetype?.description,
+        logo: s.spacetype?.logo,
         status: s.status,
       })),
       Submitted_at: entity.submitted_at?.createdAt || null,

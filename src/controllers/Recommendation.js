@@ -80,11 +80,11 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
 const entitiesWithDistance = entities.map(entity => {
     const entityObj = entity.toObject();
      entityObj.spacetypes = entityObj.spacetypes?.map(st => ({
-      ...st.space_id?._doc ? st.space_id._doc : st.space_id,
+      ...st.spacetype?._doc ? st.spacetype._doc : st.spacetype,
       _id: st._id,
     })) || [];
      entityObj.amenities = entityObj.amenities?.map(am => ({
-      ...am.amenity_id?._doc ? am.amenity_id._doc : am.amenity_id,
+      ...am.amenity?._doc ? am.amenity._doc : am.amenity,
       _id: am._id,
     })) || [];
     if (entityObj.location?.coordinates) {
@@ -103,8 +103,8 @@ function queryEntities(searchQuery, options = {}) {
   
   let query = Entity.find(searchQuery)
     .select(ENTITY_FIELDS)
-    .populate('spacetypes.space_id') 
-    .populate('amenities.amenity_id'); 
+    .populate('spacetypes.spacetype') 
+    .populate('amenities.amenity'); 
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
