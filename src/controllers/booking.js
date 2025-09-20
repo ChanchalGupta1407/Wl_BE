@@ -31,7 +31,10 @@ exports.addBooking = async function (req, res) {
       booking_end_time,
       table_no,
       no_of_guests,
-      booking_purpose
+      booking_purpose,
+      payment_id,
+      total_price,
+      payment_status,
     } = req.body;
 
     // Basic required fields
@@ -135,29 +138,43 @@ exports.addBooking = async function (req, res) {
       });
     }
 
-    // All validations passed - create booking
-    const newBooking = new Booking({
-      user_id,
-      entity_id,
-      booking_type,
-      booking_name,
-      booking_start_date: start,
-      booking_end_date: end,
-      booking_start_time,
-      booking_end_time,
-      table_no,
-      no_of_guests,
-      booking_purpose,
-      booking_status: "ACCEPTED",
-      total_price: totalPrice,
-      extra_price: 0,          
-      extended_hours: 0
-    });
+    // First validate payment
+    if (!payment_id) {
+      return res.status(400).json({
+        success: false,
+        msg: "Payment ID is required"
+      });
+    }
 
-    await newBooking.save();
+  
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-    // Create credit points for the booking (100% of total price as points)
     try {
+      const newBooking = new Booking({
+        user_id,
+        entity_id,
+        booking_type,
+        booking_name,
+        booking_start_date: start,
+        booking_end_date: end,
+        booking_start_time,
+        booking_end_time,
+        table_no,
+        no_of_guests,
+        booking_purpose,
+        booking_status: "ACCEPTED",
+        total_price: totalPrice,
+        extra_price: 0,          
+        extended_hours: 0,
+        payment_status,
+        payment_id,
+        total_price,
+        payment_timestamp: new Date(),
+      });
+
+      await newBooking.save({ session });
+
       const pointsAmount = Math.floor(totalPrice); 
       
       if (pointsAmount > 0) {
@@ -165,31 +182,38 @@ exports.addBooking = async function (req, res) {
           userId: user_id,
           booking_id: newBooking._id,
           amount: totalPrice,
-          points: pointsAmount 
+          points: pointsAmount,
+          status: 'ACTIVE'
         });
-        await creditPoint.save();
+        await creditPoint.save({ session });
       }
-    } catch (creditError) {
-      console.error("Error creating credit points:", creditError);
-    }
 
-    // Notify owner
-    const entityOwner = await Entity.findById(entity_id)
-      .select("owner")
-      .populate("owner");
-    if (entityOwner && entityOwner.owner) {
-      await createBookingNotification(
-        newBooking.user_id,
-        entityOwner.owner._id,
-        newBooking._id
-      );
-    }
+      await session.commitTransaction();
+      session.endSession();
 
-    return res.status(201).json({
-      success: true,
-      msg: "Booking created successfully",
-      data: newBooking,
-    });
+      // Notify owner
+      const entityOwner = await Entity.findById(entity_id)
+        .select("owner")
+        .populate("owner");
+      if (entityOwner && entityOwner.owner) {
+        await createBookingNotification(
+          newBooking.user_id,
+          entityOwner.owner._id,
+          newBooking._id
+        );
+      }
+
+      return res.status(201).json({
+        success: true,
+        msg: "Booking created successfully",
+        data: newBooking,
+      });
+    } catch (error) {
+      await session.abortTransaction();
+      session.endSession();
+      console.error("Error in booking transaction:", error);
+      throw error; 
+    }
   } catch (err) {
     console.error("addBooking error:", err);
     return res
