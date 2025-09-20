@@ -16,7 +16,15 @@ const spacetypeSchema = new mongoose.Schema({
         type: String,
         enum: ["APPROVED","PENDING", "REJECTED"],
         default: "PENDING"
-    }
+    },
+    isVerified: {
+      type: Boolean,
+      default: false,
+    },
+    verificationDetails: {
+      type: Object,
+      default: {},
+    },
 })
 
 const Spacetype = mongoose.model("Spacetype", spacetypeSchema);

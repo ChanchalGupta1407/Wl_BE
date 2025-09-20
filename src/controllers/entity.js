@@ -8,6 +8,7 @@ const KeyHighlight = require("../models/keyhiglights");
 const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader");
 const multer = require("multer");
+const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
 
 //multer Config 
 const storage = multer.memoryStorage();
@@ -646,7 +647,6 @@ exports.addAmenity = async (req, res) => {
         });
       }
 
-
       if (!amenityId) {
         return res.status(400).json({
           success: false,
@@ -669,9 +669,31 @@ exports.addAmenity = async (req, res) => {
         });
       }
       const fileUrl = await uploadFileToS3(file);
+
+      let isVerified = false;
+      let verificationDetails = {};
+      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0"; // Placeholder, user to define
+
+      try {
+        const bedrockResponse = await invokeBedrockImageAnalysis(fileUrl, BEDROCK_VISION_MODEL_ID, { type: "amenity", title: existingAmenity.title || "amenity image" });
+
+        // Placeholder for actual verification logic based on Nova Lite's output
+        // Example: if bedrockResponse.labels contains "amenity" and no "inappropriate_content"
+        isVerified = bedrockResponse && bedrockResponse.isSafe; // Assuming a property like 'isSafe'
+        verificationDetails = bedrockResponse; // Store the full response for audit
+      } catch (bedrockError) {
+        console.error("Bedrock image analysis failed:", bedrockError);
+        // If Bedrock fails, we can decide to:
+        // 1. Default to unverified (false) and log the error.
+        // 2. Reject the upload.
+        // For now, default to unverified and proceed.
+        isVerified = false;
+        verificationDetails = { error: bedrockError.message, status: "failed_bedrock_analysis" };
+      }
+
       const updatedAmenity = await Amenity.findByIdAndUpdate(
         amenityId,
-        { imageUrl: fileUrl },
+        { imageUrl: fileUrl, isVerified, verificationDetails },
         { new: true }
       );
 
@@ -679,6 +701,8 @@ exports.addAmenity = async (req, res) => {
         success: true,
         message: "Amenity image updated successfully",
         fileUrl: fileUrl,
+        isVerified: isVerified,
+        verificationDetails: verificationDetails,
         data: updatedAmenity,
       });
     } catch (err) {
@@ -943,9 +967,23 @@ exports.addSpace = async (req, res) => {
 
       const fileUrl = await uploadFileToS3(file);
 
+      let isVerified = false;
+      let verificationDetails = {};
+      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0"; // Placeholder, user to define
+
+      try {
+        const bedrockResponse = await invokeBedrockImageAnalysis(fileUrl, BEDROCK_VISION_MODEL_ID, { type: "space type", title: existingSpace.title || "space type image" });
+        isVerified = bedrockResponse && bedrockResponse.isSafe; // Assuming a property like 'isSafe'
+        verificationDetails = bedrockResponse;
+      } catch (bedrockError) {
+        console.error("Bedrock image analysis failed for space type:", bedrockError);
+        isVerified = false;
+        verificationDetails = { error: bedrockError.message, status: "failed_bedrock_analysis" };
+      }
+
       const updatedSpace = await Space.findByIdAndUpdate(
         spaceTypeId,
-        { imageUrl: fileUrl },
+        { imageUrl: fileUrl, isVerified, verificationDetails },
         { new: true }
       );
 
@@ -953,6 +991,8 @@ exports.addSpace = async (req, res) => {
         success: true,
         message: "Space type image updated successfully",
         fileUrl: fileUrl,
+        isVerified: isVerified,
+        verificationDetails: verificationDetails,
         data: updatedSpace,
       });
     } catch (err) {
