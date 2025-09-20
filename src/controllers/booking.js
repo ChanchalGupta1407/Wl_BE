@@ -146,6 +146,14 @@ exports.addBooking = async function (req, res) {
       });
     }
 
+    // Validate Razorpay payment ID format
+    const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
+    if (!razorpayPaymentIdRegex.test(payment_id)) {
+      return res.status(400).json({
+        success: false,
+        msg: "Invalid payment ID format. Please provide a valid Razorpay payment ID."
+      });
+    }
   
     const session = await mongoose.startSession();
     session.startTransaction();

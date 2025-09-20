@@ -71,7 +71,8 @@ const bookingSchema = new mongoose.Schema({
   },
   payment_status: {
     type: String,
-    default: 'PAID'
+    enum:['PAID', 'UNPAID'],
+    default: 'UNPAID'
   },
   payment_id: {
     type: String,
