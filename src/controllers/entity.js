@@ -32,6 +32,12 @@ const upload = multer({
 // Get all entities 
 exports.getAllEntitiesForAdmin = async function (req, res) {
   try {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied. Admin privileges required.' 
+      });
+    }
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
@@ -131,7 +137,6 @@ exports.addEntity = async function (req, res) {
       mockReview, currentStatus, weeklyAvailability,
       location
     } = req.body;
-
     if (role === 'referral_partner') {
       const existingEntity = await Entity.findOne({ email });
       if (existingEntity) {
@@ -412,7 +417,6 @@ exports.getEntity = async function (req, res) {
     res.status(500).json({ success: false, msg: "Server error", error: error.message });
   }
 };
-
 exports.getEntityById = async function (req, res) {
   try {
     const entityId = req.params.id || req.user.entity_id;
