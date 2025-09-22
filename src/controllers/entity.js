@@ -140,7 +140,7 @@ exports.addEntity = async function (req, res) {
     if (role === 'referral_partner') {
       const existingEntity = await Entity.findOne({ email });
       if (existingEntity) {
-        return res.status(401).json({
+        return res.status(403).json({
           success: false,
           message: 'An entity with this email already exists'
         });
