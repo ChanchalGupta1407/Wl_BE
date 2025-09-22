@@ -30,7 +30,67 @@ const upload = multer({
   fileFilter: fileFilter,
 });
 
-// Format highlights cleanly
+// Get all entities 
+exports.getAllEntitiesForAdmin = async function (req, res) {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
+    const query = {};
+    if (fromDate && toDate) {
+      query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
+    } else if (fromDate) {
+      query.createdAt = { $gte: new Date(fromDate) };
+    } else if (toDate) {
+      query.createdAt = { $lte: new Date(toDate) };
+    }
+
+    if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
+    if (status) query.status = status;
+    if (activity_status) query.activity_status = activity_status;
+    if (audit_status) query.audit_status = audit_status;
+
+    const [entities, total] = await Promise.all([
+      Entity.find(query)
+        .populate('amenities.amenity')
+        .populate('spacetypes.spacetype')
+        .populate('owner', 'name email')
+        .populate('referredBy', 'name email')
+        .populate({
+          path: 'tables',
+          select: 'table_no occupancy available_seats isAvailable'
+        })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .lean(),
+      Entity.countDocuments(query)
+    ]);
+
+    const totalPages = Math.ceil(total / parseInt(limit));
+
+    res.status(200).json({
+      success: true,
+      msg: 'All entities fetched successfully',
+      data: entities,
+      pagination: {
+        total,
+        totalPages,
+        currentPage: page,
+        itemsPerPage: parseInt(limit)
+      }
+    });
+  } catch (error) {
+    console.error('Get all entities error:', error);
+    res.status(500).json({
+      success: false,
+      msg: 'Server error',
+      error: error.message
+    });
+  }
+};
+
 const formatHighlight = (highlight, isCustom = true) => ({
   _id: highlight._id,
   id: highlight._id,
@@ -238,7 +298,7 @@ exports.getEntity = async function (req, res) {
           $not: { $size: 0 },
           $all: amenities.map(id => ({
             $elemMatch: {
-              amenity_id: new mongoose.Types.ObjectId(id),
+              amenity: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
           }))
@@ -251,7 +311,7 @@ exports.getEntity = async function (req, res) {
           $not: { $size: 0 },
           $all: spacetypes.map(id => ({
             $elemMatch: {
-              space_id: new mongoose.Types.ObjectId(id),
+              spacetype: new mongoose.Types.ObjectId(id),
               status: 'Pending'
             }
           }))
@@ -275,8 +335,8 @@ exports.getEntity = async function (req, res) {
     }
 
     let entities = await Entity.find(query)
-      .populate('amenities.amenity_id')
-      .populate('spacetypes.space_id')
+      .populate('amenities.amenity')
+      .populate('spacetypes.spacetype')
       .populate({
         path: 'tables',
         model: 'Table',
@@ -290,21 +350,21 @@ exports.getEntity = async function (req, res) {
       return {
         ...entity,
         amenities: entity.amenities
-          .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity_id?._id.toString())))
+          .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity?._id.toString())))
           .map(a => ({
-            _id: a.amenity_id?._id,
-            title: a.amenity_id?.title,
-            description: a.amenity_id?.description,
-            logo: a.amenity_id?.logo,
+            _id: a.amenity?._id,
+            title: a.amenity?.title,
+            description: a.amenity?.description,
+            logo: a.amenity?.logo,
             status: a.status
           })),
         spacetypes: entity.spacetypes
-          .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.space_id?._id.toString())))
+          .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.spacetype?._id.toString())))
           .map(s => ({
-            _id: s.space_id?._id,
-            title: s.space_id?.title,
-            description: s.space_id?.description,
-            logo: s.space_id?.logo,
+            _id: s.spacetype?._id,
+            title: s.spacetype?.title,
+            description: s.spacetype?.description,
+            logo: s.spacetype?.logo,
             status: s.status
           })),
         tables: entity.tables.map(t => ({
@@ -348,8 +408,8 @@ exports.getEntityById = async function (req, res) {
   try {
     const entityId = req.params.id || req.user.entity_id;
     const entity = await Entity.findById(entityId)
-      .populate("amenities.amenity_id", "_id title description logo")
-      .populate("spacetypes.space_id", "_id title description logo")
+      .populate("amenities.amenity", "_id title description logo")
+      .populate("spacetypes.spacetype", "_id title description logo")
       .populate("bookings")
       .populate("owner");
 
@@ -393,17 +453,17 @@ exports.getEntityById = async function (req, res) {
       keyHighlights,
       weeklyAvailability: entity.weeklyAvailability,
       amenities: entity.amenities.map(a => ({
-        _id: a.amenity_id?._id,
-        title: a.amenity_id?.title,
-        description: a.amenity_id?.description,
-        logo: a.amenity_id?.logo,
+        _id: a.amenity?._id,
+        title: a.amenity?.title,
+        description: a.amenity?.description,
+        logo: a.amenity?.logo,
         status: a.status,
       })),
       spacetypes: entity.spacetypes.map(s => ({
-        _id: s.space_id?._id,
-        title: s.space_id?.title,
-        description: s.space_id?.description,
-        logo: s.space_id?.logo,
+        _id: s.spacetype?._id,
+        title: s.spacetype?.title,
+        description: s.spacetype?.description,
+        logo: s.spacetype?.logo,
         status: s.status,
       })),
       Submitted_at: entity.submitted_at?.createdAt || null,

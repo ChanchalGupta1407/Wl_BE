@@ -21,14 +21,16 @@ const {
     editSpace,
     deleteSpace,
     searchEntities,
-    updateEntityTiming
+    updateEntityTiming,
+    getAllEntitiesForAdmin,
 } = require('../controllers/entity');
 
 
-//routes for entity management
+// Entity management routes
 router.post('/entities', addEntity);
 router.post('/filter', getEntity);
 router.get('/search-entities', searchEntities);
+router.get('/admin/entities', getAllEntitiesForAdmin);
 router.get('/entity/:id', getEntityById);
 router.put('/profile/:id', updateProfile);
 

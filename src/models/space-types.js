@@ -12,19 +12,11 @@ const spacetypeSchema = new mongoose.Schema({
     logo: { 
         type: String
     },
-    status: {
-        type: String,
-        enum: ["APPROVED","PENDING", "REJECTED"],
-        default: "PENDING"
-    },
-    isVerified: {
-      type: Boolean,
-      default: false,
-    },
-    verificationDetails: {
-      type: Object,
-      default: {},
-    },
+    // status: {
+    //     type: String,
+    //     enum: ["APPROVED","PENDING", "REJECTED"],
+    //     default: "PENDING"
+    // }
 })
 
 const Spacetype = mongoose.model("Spacetype", spacetypeSchema);
