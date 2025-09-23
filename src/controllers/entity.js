@@ -302,6 +302,10 @@ exports.getEntity = async function (req, res) {
     else if (toDate) query.createdAt = { $lte: new Date(toDate) };
     if (entity_name) query.name = { $regex: entity_name, $options: "i" };
 
+    if (role === "referral_partner" && status) {
+      query.audit_status = status;
+    }
+
     if (role === "professional") {
       query.activity_status = 'Deactive';
       query.audit_status = 'Pending';
@@ -405,7 +409,7 @@ exports.getEntity = async function (req, res) {
 
     res.status(200).json({
       success: true,
-      msg: "Entities fetched successfully for professional",
+      msg: "Entities fetched successfully",
       data: entities,
       totalDocuments,
       totalPages,
