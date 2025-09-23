@@ -1,6 +1,6 @@
 // bedrockClient.js
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
-import fetch from "node-fetch"; // You'll need to install: npm install node-fetch
+import fetch from "node-fetch";
 
 const client = new BedrockRuntimeClient({
   region: process.env.AWS_REGION,
