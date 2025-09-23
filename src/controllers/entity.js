@@ -32,6 +32,12 @@ const upload = multer({
 // Get all entities 
 exports.getAllEntitiesForAdmin = async function (req, res) {
   try {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied. Admin privileges required.' 
+      });
+    }
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
@@ -131,6 +137,15 @@ exports.addEntity = async function (req, res) {
       mockReview, currentStatus, weeklyAvailability,
       location
     } = req.body;
+    if (role === 'referral_partner') {
+      const existingEntity = await Entity.findOne({ email });
+      if (existingEntity) {
+        return res.status(400).json({
+          success: false,
+          message: 'An entity with this email already exists'
+        });
+      }
+    }
 
     if (!name || !email || !address) {
       return res.status(400).json({
@@ -287,6 +302,10 @@ exports.getEntity = async function (req, res) {
     else if (toDate) query.createdAt = { $lte: new Date(toDate) };
     if (entity_name) query.name = { $regex: entity_name, $options: "i" };
 
+    if (role === "referral_partner" && status) {
+      query.audit_status = status;
+    }
+
     if (role === "professional") {
       query.activity_status = 'Deactive';
       query.audit_status = 'Pending';
@@ -390,7 +409,7 @@ exports.getEntity = async function (req, res) {
 
     res.status(200).json({
       success: true,
-      msg: "Entities fetched successfully for professional",
+      msg: "Entities fetched successfully",
       data: entities,
       totalDocuments,
       totalPages,
@@ -402,7 +421,6 @@ exports.getEntity = async function (req, res) {
     res.status(500).json({ success: false, msg: "Server error", error: error.message });
   }
 };
-
 exports.getEntityById = async function (req, res) {
   try {
     const entityId = req.params.id || req.user.entity_id;
