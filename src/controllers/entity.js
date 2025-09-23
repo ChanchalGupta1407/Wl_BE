@@ -393,7 +393,7 @@ exports.getEntity = async function (req, res) {
 
     res.status(200).json({
       success: true,
-      msg: "Entities fetched successfully for professional",
+      msg: "Entities fetched successfully",
       data: entities,
       totalDocuments,
       totalPages,
