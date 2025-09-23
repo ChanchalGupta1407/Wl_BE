@@ -679,14 +679,14 @@ exports.updateProfile = async function (req, res) {
 exports.addAmenity = async (req, res) => {
   upload.single("file")(req, res, async (uploadError) => {
     if (uploadError) {
-      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+      if (uploadError.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({
           success: false,
           message: "File size exceeds 5MB limit",
         });
       }
 
-      if (uploadError.message.includes('Invalid file format')) {
+      if (uploadError.message.includes("Invalid file format")) {
         return res.status(400).json({
           success: false,
           message: uploadError.message,
@@ -700,13 +700,13 @@ exports.addAmenity = async (req, res) => {
     }
 
     try {
-      const { amenityId } = req.body;
+      const { entityId, amenityId } = req.body;
       const file = req.file;
 
-      if (!file) {
+      if (!entityId) {
         return res.status(400).json({
           success: false,
-          message: "No file uploaded",
+          message: "Entity ID is required",
         });
       }
 
@@ -717,6 +717,23 @@ exports.addAmenity = async (req, res) => {
         });
       }
 
+      if (!file) {
+        return res.status(400).json({
+          success: false,
+          message: "No file uploaded",
+        });
+      }
+
+      // Find entity
+      const entity = await Entity.findById(entityId);
+      if (!entity) {
+        return res.status(404).json({
+          success: false,
+          message: "Entity not found with the provided ID",
+        });
+      }
+
+      // Validate amenity master data
       const existingAmenity = await Amenity.findById(amenityId);
       if (!existingAmenity) {
         return res.status(404).json({
@@ -725,6 +742,7 @@ exports.addAmenity = async (req, res) => {
         });
       }
 
+      // Validate file format
       const allowedFormats = ["jpeg", "jpg", "png"];
       const fileFormat = file.originalname.split(".").pop().toLowerCase();
       if (!allowedFormats.includes(fileFormat)) {
@@ -734,77 +752,64 @@ exports.addAmenity = async (req, res) => {
         });
       }
 
-      // Upload file to S3
       const fileUrl = await uploadFileToS3(file);
 
-      // Initialize verification variables
       let isVerified = false;
-      let verificationDetails = {};
+      let verificationDetails = "";
 
-      // Get Bedrock model ID from environment variables
       const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID;
-
       if (!BEDROCK_VISION_MODEL_ID) {
-        console.error("BEDROCK_VISION_MODEL_ID environment variable is not set");
         return res.status(500).json({
           success: false,
           message: "Bedrock configuration error - Model ID not configured",
         });
       }
 
-      // Perform Bedrock image analysis
       try {
         const bedrockResponse = await invokeBedrockImageAnalysis(
-          fileUrl, 
-          BEDROCK_VISION_MODEL_ID, 
-          { 
-            type: "amenity", 
-            title: existingAmenity.title || "amenity image" 
-          }
+          fileUrl,
+          BEDROCK_VISION_MODEL_ID,
+          { type: "amenity", title: existingAmenity.title || "amenity image" }
         );
-        
-        isVerified = bedrockResponse.isVerified;
-        verificationDetails = bedrockResponse.verificationDetails;
 
+        isVerified = bedrockResponse.isVerified;
+        verificationDetails = bedrockResponse.verificationDetails?.rawResponse?.output?.message?.content?.[0]?.text ||
+          bedrockResponse.verificationDetails?.reason ||
+          "";
       } catch (bedrockError) {
         console.error("Bedrock image analysis failed:", bedrockError);
-        
-        // If Bedrock fails, default to unverified and proceed with upload
+
         isVerified = false;
-        verificationDetails = { 
-          error: bedrockError.message, 
-          status: "failed_bedrock_analysis",
-          timestamp: new Date().toISOString()
-        };
+        verificationDetails = `Error: ${bedrockError.message}`;
       }
 
-      // Update amenity with new image URL and verification details
-      const updatedAmenity = await Amenity.findByIdAndUpdate(
-        amenityId,
-        { 
-          imageUrl: fileUrl, 
-          isVerified: isVerified, 
-          verificationDetails: verificationDetails 
-        },
-        { new: true }
-      );
-
-      // Return success response
-      res.status(200).json({
-        success: true,
-        message: "Amenity image updated successfully",
-        fileUrl: fileUrl,
-        isVerified: isVerified,
-        verificationDetails: verificationDetails,
-        data: updatedAmenity,
+      entity.amenities.push({
+        amenity: amenityId,
+        isVerified,
+        verificationDetails,  
+        status: "Pending", 
       });
 
+      await entity.save();
+
+      const responseEntity = entity.toObject();
+      if (responseEntity.amenities && responseEntity.amenities.length > 0) {
+        responseEntity.amenities.forEach(amenity => {
+          delete amenity.imageUrl;
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: "Amenity added to entity successfully",
+        entity: responseEntity,
+      });
     } catch (err) {
       console.error("Error in addAmenity controller:", err);
       return res.status(500).json({
         success: false,
         message: "Server Error",
-        error: err.message
+        error: err.message,
       });
     }
   });

@@ -50,21 +50,17 @@ const entitySchema = new mongoose.Schema({
 
   amenities: [
     {
-      amenity_id: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
+      amenity: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
-      isVerified: {
-        type: Boolean,
-        default: false,
-      },
-      verificationDetails: {
-        type: Object,
-        default: {},
-      },
+      isVerified: { type: Boolean, default: false },
+      verificationDetails: { type: String, default: "" }, // ✅ store text only
+      imageUrl: { type: String, default: "" },
     },
   ],
+
   spacetypes: [
     {
-      space_id: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
+      spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
     },
   ],

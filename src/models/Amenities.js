@@ -13,14 +13,6 @@ const amenitySchema = new mongoose.Schema({
     type: String ,
     default : ""
   },
-  isVerified: {
-    type: Boolean,
-    default: false,
-  },
-  verificationDetails: {
-    type: Object,
-    default: {},
-  },
   // status: {
   //   type: String,
   //   enum: ["APPROVED", "PENDING", "REJECTED"],

@@ -21,13 +21,13 @@ const fetchImageAsBase64 = async (imageUrl) => {
     if (!response.ok) {
       throw new Error(`Failed to fetch image: ${response.statusText}`);
     }
-    
+
     const arrayBuffer = await response.arrayBuffer();
     const base64 = Buffer.from(arrayBuffer).toString('base64');
-    
+
     // Determine MIME type from URL extension or response headers
     const contentType = response.headers.get('content-type') || 'image/jpeg';
-    
+
     return { base64, mimeType: contentType };
   } catch (error) {
     throw new Error(`Error fetching image: ${error.message}`);
@@ -56,16 +56,16 @@ Please verify if the image accurately represents a ${contextType} and check for:
 3. Relevance to the specified ${contextType}
 
 Respond with "VERIFIED" if it passes all checks, or "REJECTED: <specific reason>" if it fails any check.
-Provide only the verification result.`;
+Append verified/rejected reasoning at the end of your response.`;
 
-    const payload = {
+    const payload = { 
       schemaVersion: "messages-v1",
       messages: [
         {
           role: "user",
           content: [
-            { 
-              text: prompt 
+            {
+              text: prompt
             },
             {
               image: {
@@ -101,7 +101,7 @@ Provide only the verification result.`;
       "";
 
     let isVerified = false;
-    let verificationDetails = { 
+    let verificationDetails = {
       rawResponse: result,
       prompt: prompt, // Include the prompt in the response
       imageUrl: imageUrl // Include the image URL for reference
@@ -153,8 +153,8 @@ Provide only the verification result.`;
       {
         role: "user",
         content: [
-          { 
-            text: prompt 
+          {
+            text: prompt
           },
           {
             image: {
@@ -188,7 +188,7 @@ Provide only the verification result.`;
     const modelOutput = result?.output?.message?.content?.[0]?.text || "";
 
     let isVerified = false;
-    let verificationDetails = { 
+    let verificationDetails = {
       rawResponse: result,
       prompt: prompt
     };
