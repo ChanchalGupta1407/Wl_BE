@@ -1,4 +1,6 @@
+// bedrockClient.js
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
+import fetch from "node-fetch"; // You'll need to install: npm install node-fetch
 
 const client = new BedrockRuntimeClient({
   region: process.env.AWS_REGION,
@@ -8,97 +10,210 @@ const client = new BedrockRuntimeClient({
   },
 });
 
+/**
+ * Fetch image from URL and convert to base64
+ * @param {string} imageUrl - Public or presigned S3 URL of the image
+ * @returns {Promise<{base64: string, mimeType: string}>}
+ */
+const fetchImageAsBase64 = async (imageUrl) => {
+  try {
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch image: ${response.statusText}`);
+    }
+    
+    const arrayBuffer = await response.arrayBuffer();
+    const base64 = Buffer.from(arrayBuffer).toString('base64');
+    
+    // Determine MIME type from URL extension or response headers
+    const contentType = response.headers.get('content-type') || 'image/jpeg';
+    
+    return { base64, mimeType: contentType };
+  } catch (error) {
+    throw new Error(`Error fetching image: ${error.message}`);
+  }
+};
+
+/**
+ * Invoke Bedrock Nova Lite model to analyze an image via its URL
+ * @param {string} imageUrl - Public or presigned S3 URL of the image
+ * @param {string} modelId - Bedrock model ARN / inference profile
+ * @param {object} verificationContext - Optional context: { type, title }
+ * @returns {Promise<{isVerified: boolean, verificationDetails: object}>}
+ */
 export const invokeBedrockImageAnalysis = async (imageUrl, modelId, verificationContext = {}) => {
   const contextType = verificationContext.type || "item";
   const contextTitle = verificationContext.title || "this image";
-  const prompt = `Analyze this image. It is an image of a ${contextType} titled "${contextTitle}". Please verify if the image accurately represents a ${contextType} and if it contains any inappropriate or unsafe content. Respond with 'VERIFIED' if it passes, and 'REJECTED' with a reason if it fails.`;
 
-  if (modelId.includes('claude')) {
-    const payload = JSON.stringify({
-      anthropic_version: "bedrock-2023-05-31",
-      max_tokens: 500,
-      temperature: 0.3,
+  try {
+    // Fetch the image and convert to base64
+    const { base64, mimeType } = await fetchImageAsBase64(imageUrl);
+
+    const prompt = `Analyze this image of a ${contextType} titled "${contextTitle}".
+Please verify if the image accurately represents a ${contextType} and check for:
+1. Content appropriateness (no inappropriate or unsafe content)
+2. Image quality and clarity
+3. Relevance to the specified ${contextType}
+
+Respond with "VERIFIED" if it passes all checks, or "REJECTED: <specific reason>" if it fails any check.
+Provide only the verification result.`;
+
+    const payload = {
+      schemaVersion: "messages-v1",
       messages: [
         {
           role: "user",
           content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: (await convertUrlToBase64(imageUrl)).mediaType,
-                data: (await convertUrlToBase64(imageUrl)).base64
-              }
+            { 
+              text: prompt 
             },
             {
-              type: "text",
-              text: prompt
+              image: {
+                format: mimeType.split('/')[1], // e.g., "jpeg", "png"
+                source: {
+                  bytes: base64
+                }
+              }
             }
-          ]
-        }
-      ]
-    });
+          ],
+        },
+      ],
+      inferenceConfig: {
+        maxTokens: 500,
+        temperature: 0.1,
+      },
+    };
 
     const command = new InvokeModelCommand({
+      modelId, // ARN of the inference profile
+      body: JSON.stringify(payload),
       contentType: "application/json",
-      body: payload,
-      modelId,
+      accept: "application/json",
     });
 
-    try {
-      const response = await client.send(command);
-      const result = JSON.parse(new TextDecoder().decode(response.body));
+    const response = await client.send(command);
+    const raw = new TextDecoder().decode(response.body);
+    const result = JSON.parse(raw);
 
-      let isVerified = false;
-      let verificationDetails = { rawResponse: result };
+    const modelOutput =
+      result?.output?.message?.content?.[0]?.text ||
+      result?.outputText ||
+      "";
 
-      const modelOutput = result.content?.[0]?.text?.toUpperCase() || "";
+    let isVerified = false;
+    let verificationDetails = { 
+      rawResponse: result,
+      prompt: prompt, // Include the prompt in the response
+      imageUrl: imageUrl // Include the image URL for reference
+    };
 
-      if (modelOutput.includes("VERIFIED")) {
-        isVerified = true;
-      } else if (modelOutput.includes("REJECTED")) {
-        isVerified = false;
-        verificationDetails.reason = modelOutput;
-      } else {
-        isVerified = false;
-        verificationDetails.reason = "Ambiguous model response";
-      }
-
-      return { isVerified, verificationDetails };
-    } catch (error) {
-      console.error("Error invoking Bedrock model:", error);
-      return {
-        isVerified: false,
-        verificationDetails: {
-          error: error.message,
-          status: "failed_bedrock_analysis",
-        },
-      };
+    if (modelOutput.toUpperCase().includes("VERIFIED")) {
+      isVerified = true;
+    } else if (modelOutput.toUpperCase().includes("REJECTED")) {
+      isVerified = false;
+      verificationDetails.reason = modelOutput;
+    } else {
+      isVerified = false;
+      verificationDetails.reason = "Ambiguous model response: " + modelOutput;
     }
+
+    return { isVerified, verificationDetails };
+
+  } catch (error) {
+    console.error("Error invoking Nova Lite:", error);
+    return {
+      isVerified: false,
+      verificationDetails: {
+        error: error.message,
+        status: "failed_bedrock_analysis",
+        prompt: `Analysis of ${contextType} titled "${contextTitle}"`, // Include prompt even on error
+        imageUrl: imageUrl
+      },
+    };
   }
 };
 
-async function convertUrlToBase64(imageUrl) {
+// Alternative implementation using direct image bytes (if you already have the image data)
+export const invokeBedrockImageAnalysisFromBytes = async (imageBytes, mimeType, modelId, verificationContext = {}) => {
+  const contextType = verificationContext.type || "item";
+  const contextTitle = verificationContext.title || "this image";
+
+  const prompt = `Analyze this image of a ${contextType} titled "${contextTitle}".
+Please verify if the image accurately represents a ${contextType} and check for:
+1. Content appropriateness (no inappropriate or unsafe content)
+2. Image quality and clarity
+3. Relevance to the specified ${contextType}
+
+Respond with "VERIFIED" if it passes all checks, or "REJECTED: <specific reason>" if it fails any check.
+Provide only the verification result.`;
+
+  const payload = {
+    schemaVersion: "messages-v1",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { 
+            text: prompt 
+          },
+          {
+            image: {
+              format: mimeType.split('/')[1],
+              source: {
+                bytes: Buffer.from(imageBytes).toString('base64')
+              }
+            }
+          }
+        ],
+      },
+    ],
+    inferenceConfig: {
+      maxTokens: 500,
+      temperature: 0.1,
+    },
+  };
+
+  const command = new InvokeModelCommand({
+    modelId,
+    body: JSON.stringify(payload),
+    contentType: "application/json",
+    accept: "application/json",
+  });
+
   try {
-    const response = await fetch(imageUrl);
-    const buffer = await response.arrayBuffer();
-    const base64 = Buffer.from(buffer).toString('base64');
-    
-    const contentType = response.headers.get('content-type');
-    let mediaType = 'image/jpeg'; 
-    
-    if (contentType) {
-      mediaType = contentType;
+    const response = await client.send(command);
+    const raw = new TextDecoder().decode(response.body);
+    const result = JSON.parse(raw);
+
+    const modelOutput = result?.output?.message?.content?.[0]?.text || "";
+
+    let isVerified = false;
+    let verificationDetails = { 
+      rawResponse: result,
+      prompt: prompt
+    };
+
+    if (modelOutput.toUpperCase().includes("VERIFIED")) {
+      isVerified = true;
+    } else if (modelOutput.toUpperCase().includes("REJECTED")) {
+      isVerified = false;
+      verificationDetails.reason = modelOutput;
     } else {
-      const url = imageUrl.toLowerCase();
-      if (url.includes('.png')) mediaType = 'image/png';
-      else if (url.includes('.gif')) mediaType = 'image/gif';
-      else if (url.includes('.webp')) mediaType = 'image/webp';
-      else if (url.includes('.jpg') || url.includes('.jpeg')) mediaType = 'image/jpeg';
+      isVerified = false;
+      verificationDetails.reason = "Ambiguous model response: " + modelOutput;
     }
-    
-    return { base64, mediaType };
+
+    return { isVerified, verificationDetails };
+
   } catch (error) {
-    throw new Error(`Failed to convert image URL to base64: ${error.message}`);
+    console.error("Error invoking Nova Lite:", error);
+    return {
+      isVerified: false,
+      verificationDetails: {
+        error: error.message,
+        status: "failed_bedrock_analysis",
+        prompt: prompt
+      },
+    };
   }
-}
+};

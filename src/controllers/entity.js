@@ -9,6 +9,8 @@ const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader");
 const multer = require("multer");
 const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
+require("dotenv").config();
+
 
 //multer Config 
 const storage = multer.memoryStorage();
@@ -696,6 +698,7 @@ exports.addAmenity = async (req, res) => {
         message: "File upload error: " + uploadError.message,
       });
     }
+
     try {
       const { amenityId } = req.body;
       const file = req.file;
@@ -713,6 +716,7 @@ exports.addAmenity = async (req, res) => {
           message: "Amenity ID is required",
         });
       }
+
       const existingAmenity = await Amenity.findById(amenityId);
       if (!existingAmenity) {
         return res.status(404).json({
@@ -720,6 +724,7 @@ exports.addAmenity = async (req, res) => {
           message: "Amenity not found with the provided ID",
         });
       }
+
       const allowedFormats = ["jpeg", "jpg", "png"];
       const fileFormat = file.originalname.split(".").pop().toLowerCase();
       if (!allowedFormats.includes(fileFormat)) {
@@ -728,35 +733,63 @@ exports.addAmenity = async (req, res) => {
           message: "Invalid file format. Only jpeg, jpg, and png are allowed",
         });
       }
+
+      // Upload file to S3
       const fileUrl = await uploadFileToS3(file);
 
+      // Initialize verification variables
       let isVerified = false;
       let verificationDetails = {};
-      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0"; // Placeholder, user to define
 
-      try {
-        const bedrockResponse = await invokeBedrockImageAnalysis(fileUrl, BEDROCK_VISION_MODEL_ID, { type: "amenity", title: existingAmenity.title || "amenity image" });
+      // Get Bedrock model ID from environment variables
+      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID;
 
-        // Placeholder for actual verification logic based on Nova Lite's output
-        // Example: if bedrockResponse.labels contains "amenity" and no "inappropriate_content"
-        isVerified = bedrockResponse && bedrockResponse.isSafe; // Assuming a property like 'isSafe'
-        verificationDetails = bedrockResponse; // Store the full response for audit
-      } catch (bedrockError) {
-        console.error("Bedrock image analysis failed:", bedrockError);
-        // If Bedrock fails, we can decide to:
-        // 1. Default to unverified (false) and log the error.
-        // 2. Reject the upload.
-        // For now, default to unverified and proceed.
-        isVerified = false;
-        verificationDetails = { error: bedrockError.message, status: "failed_bedrock_analysis" };
+      if (!BEDROCK_VISION_MODEL_ID) {
+        console.error("BEDROCK_VISION_MODEL_ID environment variable is not set");
+        return res.status(500).json({
+          success: false,
+          message: "Bedrock configuration error - Model ID not configured",
+        });
       }
 
+      // Perform Bedrock image analysis
+      try {
+        const bedrockResponse = await invokeBedrockImageAnalysis(
+          fileUrl, 
+          BEDROCK_VISION_MODEL_ID, 
+          { 
+            type: "amenity", 
+            title: existingAmenity.title || "amenity image" 
+          }
+        );
+        
+        isVerified = bedrockResponse.isVerified;
+        verificationDetails = bedrockResponse.verificationDetails;
+
+      } catch (bedrockError) {
+        console.error("Bedrock image analysis failed:", bedrockError);
+        
+        // If Bedrock fails, default to unverified and proceed with upload
+        isVerified = false;
+        verificationDetails = { 
+          error: bedrockError.message, 
+          status: "failed_bedrock_analysis",
+          timestamp: new Date().toISOString()
+        };
+      }
+
+      // Update amenity with new image URL and verification details
       const updatedAmenity = await Amenity.findByIdAndUpdate(
         amenityId,
-        { imageUrl: fileUrl, isVerified, verificationDetails },
+        { 
+          imageUrl: fileUrl, 
+          isVerified: isVerified, 
+          verificationDetails: verificationDetails 
+        },
         { new: true }
       );
 
+      // Return success response
       res.status(200).json({
         success: true,
         message: "Amenity image updated successfully",
@@ -765,11 +798,13 @@ exports.addAmenity = async (req, res) => {
         verificationDetails: verificationDetails,
         data: updatedAmenity,
       });
+
     } catch (err) {
-      console.error(err);
+      console.error("Error in addAmenity controller:", err);
       return res.status(500).json({
         success: false,
         message: "Server Error",
+        error: err.message
       });
     }
   });
