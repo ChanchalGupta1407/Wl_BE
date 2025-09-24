@@ -1,11 +1,12 @@
 {
   "name": "restaurantbackend",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
-    "dev": "nodemon server.js",
-    "build": "babel src -d dist"
+    "dev": "nodemon --exec babel-node server.js",
+    "build": "babel src -d dist",
+    "lint": "eslint ."
   },
   "keywords": [],
   "author": "Yagyansh Sharma",
@@ -40,6 +41,8 @@
   "devDependencies": {
     "@babel/cli": "^7.25.9",
     "@babel/core": "^7.26.0",
-    "@babel/preset-env": "^7.26.0"
+    "@babel/preset-env": "^7.26.0",
+    "eslint": "^9.36.0",
+    "@babel/node": "^7.22.19"
   }
 }
