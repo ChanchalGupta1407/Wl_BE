@@ -8,6 +8,9 @@ const KeyHighlight = require("../models/keyhiglights");
 const mongoose = require("mongoose");
 const { uploadFileToS3 } = require("../utils/s3Uploader");
 const multer = require("multer");
+const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
+require("dotenv").config();
+
 
 //multer Config 
 const storage = multer.memoryStorage();
@@ -137,6 +140,7 @@ exports.addEntity = async function (req, res) {
       mockReview, currentStatus, weeklyAvailability,
       location
     } = req.body;
+
     if (role === 'referral_partner') {
       const existingEntity = await Entity.findOne({ email });
       if (existingEntity) {
@@ -302,7 +306,7 @@ exports.getEntity = async function (req, res) {
     else if (toDate) query.createdAt = { $lte: new Date(toDate) };
     if (entity_name) query.name = { $regex: entity_name, $options: "i" };
 
-    if (role === "referral_partner" && status) {
+      if (role === "referral_partner" && status) {
       query.audit_status = status;
     }
 
@@ -421,6 +425,7 @@ exports.getEntity = async function (req, res) {
     res.status(500).json({ success: false, msg: "Server error", error: error.message });
   }
 };
+
 exports.getEntityById = async function (req, res) {
   try {
     const entityId = req.params.id || req.user.entity_id;
@@ -694,14 +699,14 @@ exports.updateProfile = async function (req, res) {
 exports.addAmenity = async (req, res) => {
   upload.single("file")(req, res, async (uploadError) => {
     if (uploadError) {
-      if (uploadError.code === 'LIMIT_FILE_SIZE') {
+      if (uploadError.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({
           success: false,
           message: "File size exceeds 5MB limit",
         });
       }
 
-      if (uploadError.message.includes('Invalid file format')) {
+      if (uploadError.message.includes("Invalid file format")) {
         return res.status(400).json({
           success: false,
           message: uploadError.message,
@@ -713,9 +718,24 @@ exports.addAmenity = async (req, res) => {
         message: "File upload error: " + uploadError.message,
       });
     }
+
     try {
-      const { amenityId } = req.body;
+      const { entityId, amenityId } = req.body;
       const file = req.file;
+
+      if (!entityId) {
+        return res.status(400).json({
+          success: false,
+          message: "Entity ID is required",
+        });
+      }
+
+      if (!amenityId) {
+        return res.status(400).json({
+          success: false,
+          message: "Amenity ID is required",
+        });
+      }
 
       if (!file) {
         return res.status(400).json({
@@ -724,13 +744,16 @@ exports.addAmenity = async (req, res) => {
         });
       }
 
-
-      if (!amenityId) {
-        return res.status(400).json({
+      // Find entity
+      const entity = await Entity.findById(entityId);
+      if (!entity) {
+        return res.status(404).json({
           success: false,
-          message: "Amenity ID is required",
+          message: "Entity not found with the provided ID",
         });
       }
+
+      // Validate amenity master data
       const existingAmenity = await Amenity.findById(amenityId);
       if (!existingAmenity) {
         return res.status(404).json({
@@ -738,6 +761,8 @@ exports.addAmenity = async (req, res) => {
           message: "Amenity not found with the provided ID",
         });
       }
+
+      // Validate file format
       const allowedFormats = ["jpeg", "jpg", "png"];
       const fileFormat = file.originalname.split(".").pop().toLowerCase();
       if (!allowedFormats.includes(fileFormat)) {
@@ -746,24 +771,65 @@ exports.addAmenity = async (req, res) => {
           message: "Invalid file format. Only jpeg, jpg, and png are allowed",
         });
       }
-      const fileUrl = await uploadFileToS3(file);
-      const updatedAmenity = await Amenity.findByIdAndUpdate(
-        amenityId,
-        { imageUrl: fileUrl },
-        { new: true }
-      );
 
-      res.status(200).json({
+      const fileUrl = await uploadFileToS3(file);
+
+      let isVerified = false;
+      let verificationDetails = "";
+
+      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID;
+      if (!BEDROCK_VISION_MODEL_ID) {
+        return res.status(500).json({
+          success: false,
+          message: "Bedrock configuration error - Model ID not configured",
+        });
+      }
+
+      try {
+        const bedrockResponse = await invokeBedrockImageAnalysis(
+          fileUrl,
+          BEDROCK_VISION_MODEL_ID,
+          { type: "amenity", title: existingAmenity.title || "amenity image" }
+        );
+
+        isVerified = bedrockResponse.isVerified;
+        verificationDetails = bedrockResponse.verificationDetails?.rawResponse?.output?.message?.content?.[0]?.text ||
+          bedrockResponse.verificationDetails?.reason ||
+          "";
+      } catch (bedrockError) {
+        console.error("Bedrock image analysis failed:", bedrockError);
+
+        isVerified = false;
+        verificationDetails = `Error: ${bedrockError.message}`;
+      }
+
+      entity.amenities.push({
+        amenity: amenityId,
+        isVerified,
+        verificationDetails,  
+        status: "Pending", 
+      });
+
+      await entity.save();
+
+      const responseEntity = entity.toObject();
+      if (responseEntity.amenities && responseEntity.amenities.length > 0) {
+        responseEntity.amenities.forEach(amenity => {
+          delete amenity.imageUrl;
+        });
+      }
+
+      return res.status(200).json({
         success: true,
-        message: "Amenity image updated successfully",
-        fileUrl: fileUrl,
-        data: updatedAmenity,
+        message: "Amenity added to entity successfully",
+        entity: responseEntity,
       });
     } catch (err) {
-      console.error(err);
+      console.error("Error in addAmenity controller:", err);
       return res.status(500).json({
         success: false,
         message: "Server Error",
+        error: err.message,
       });
     }
   });
@@ -1021,9 +1087,23 @@ exports.addSpace = async (req, res) => {
 
       const fileUrl = await uploadFileToS3(file);
 
+      let isVerified = false;
+      let verificationDetails = {};
+      const BEDROCK_VISION_MODEL_ID = process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0"; // Placeholder, user to define
+
+      try {
+        const bedrockResponse = await invokeBedrockImageAnalysis(fileUrl, BEDROCK_VISION_MODEL_ID, { type: "space type", title: existingSpace.title || "space type image" });
+        isVerified = bedrockResponse && bedrockResponse.isSafe; // Assuming a property like 'isSafe'
+        verificationDetails = bedrockResponse;
+      } catch (bedrockError) {
+        console.error("Bedrock image analysis failed for space type:", bedrockError);
+        isVerified = false;
+        verificationDetails = { error: bedrockError.message, status: "failed_bedrock_analysis" };
+      }
+
       const updatedSpace = await Space.findByIdAndUpdate(
         spaceTypeId,
-        { imageUrl: fileUrl },
+        { imageUrl: fileUrl, isVerified, verificationDetails },
         { new: true }
       );
 
@@ -1031,6 +1111,8 @@ exports.addSpace = async (req, res) => {
         success: true,
         message: "Space type image updated successfully",
         fileUrl: fileUrl,
+        isVerified: isVerified,
+        verificationDetails: verificationDetails,
         data: updatedSpace,
       });
     } catch (err) {

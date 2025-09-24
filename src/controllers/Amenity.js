@@ -38,7 +38,7 @@ exports.chooseAmenitiesForEntity = async (req, res) => {
 
     const amenitiesWithStatus = amenities.map(id => ({
       amenity: new mongoose.Types.ObjectId(id),
-      status: "Pending" 
+      status: "Pending"
     }));
 
     const updatedEntity = await Entity.findByIdAndUpdate(
@@ -233,3 +233,4 @@ exports.updateEntityAmenityStatus = async (req, res) => {
     });
   }
 };
+

@@ -16,22 +16,22 @@ const entitySchema = new mongoose.Schema({
     default: "Closed",
   },
   weeklyAvailability: {
-  type: Map,
-  of: new mongoose.Schema({
-    open: { type: String, default: "09:00" },
-    close: { type: String, default: "18:00" },
-    status: { type: String, default: "Open" },
-  }),
-  default: {
-    Monday: { open: "09:00", close: "18:00", status: "Open" },
-    Tuesday: { open: "09:00", close: "18:00", status: "Open" },
-    Wednesday: { open: "09:00", close: "18:00", status: "Open" },
-    Thursday: { open: "09:00", close: "18:00", status: "Open" },
-    Friday: { open: "09:00", close: "18:00", status: "Open" },
-    Saturday: { open: "09:00", close: "18:00", status: "Closed" },
-    Sunday: { open: "09:00", close: "18:00", status: "Closed" },
+    type: Map,
+    of: new mongoose.Schema({
+      open: { type: String, default: "09:00" },
+      close: { type: String, default: "18:00" },
+      status: { type: String, default: "Open" },
+    }),
+    default: {
+      Monday: { open: "09:00", close: "18:00", status: "Open" },
+      Tuesday: { open: "09:00", close: "18:00", status: "Open" },
+      Wednesday: { open: "09:00", close: "18:00", status: "Open" },
+      Thursday: { open: "09:00", close: "18:00", status: "Open" },
+      Friday: { open: "09:00", close: "18:00", status: "Open" },
+      Saturday: { open: "09:00", close: "18:00", status: "Closed" },
+      Sunday: { open: "09:00", close: "18:00", status: "Closed" },
+    },
   },
-},
   activity_status: {
     type: String,
     enum: ["Active", "Deactive"],
@@ -44,15 +44,20 @@ const entitySchema = new mongoose.Schema({
   },
   allowIndividualBooking: {
     type: Boolean,
-    default: false, 
+    default: false,
   },
+
 
   amenities: [
     {
       amenity: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+      isVerified: { type: Boolean, default: false },
+      verificationDetails: { type: String, default: "" }, // ✅ store text only
+      imageUrl: { type: String, default: "" },
     },
   ],
+
   spacetypes: [
     {
       spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
@@ -73,26 +78,26 @@ const entitySchema = new mongoose.Schema({
       default: "Point",
     },
     coordinates: {
-      type: [Number], 
+      type: [Number],
       required: true,
     },
   },
- keyHighlights: [{
-  // For both admin and custom highlights
-  _id: { type: mongoose.Schema.Types.ObjectId },
-  name: { type: String },
-  label: { type: String },
-  icon: { type: String, required: true },
-  color: { type: String },
-  
-  // Common fields
-  isCustom: { type: Boolean, required: true },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  entityId: { type: mongoose.Schema.Types.ObjectId, ref: "Entity" },
-  createdAt: { type: Date },
-  updatedAt: { type: Date }
-}],
-  
+  keyHighlights: [{
+    // For both admin and custom highlights
+    _id: { type: mongoose.Schema.Types.ObjectId },
+    name: { type: String },
+    label: { type: String },
+    icon: { type: String, required: true },
+    color: { type: String },
+
+    // Common fields
+    isCustom: { type: Boolean, required: true },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    entityId: { type: mongoose.Schema.Types.ObjectId, ref: "Entity" },
+    createdAt: { type: Date },
+    updatedAt: { type: Date }
+  }],
+
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
   totalRating: { type: Number, default: 0 },
@@ -108,6 +113,7 @@ entitySchema.methods.updateRating = function (newRating) {
   this.averageRating = this.totalRating / this.feedbackCount;
   return this.save();
 };
+
 
 const Entity = mongoose.model("Entity", entitySchema);
 module.exports = Entity;
