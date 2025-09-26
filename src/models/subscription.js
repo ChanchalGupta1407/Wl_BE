@@ -1,23 +1,51 @@
 const mongoose = require('mongoose');
 
 const subscriptionSchema = new mongoose.Schema({
-    planType: {
+    planId: {
         type: String,
         required: true,
-        unique: true
+        unique: true,
+    },
+    name: {
+        type: String,
+        required: true,
     },
     price: {
         type: Number,
         required: true
     },
-    benefits: {
+    originalPrice: {
+        type: Number,
+    },
+    period: {
+        type: String,
+        enum: ['Daily', 'Weekly', 'Monthly', 'Annually'],
+        default: 'Monthly',
+    },
+    desc: {
+        type: String,
+    },
+    recommended: {
+        type: Boolean,
+        default: false,
+    },
+    popular: {
+        type: Boolean,
+        default: false,
+    },
+    color: {
+        type: String,
+    },
+    savings: {
+        type: String,
+    },
+    badge: {
+        type: String,
+    },
+    features: {
         type: [String],
         required: true
     },
-    isRecommended:{
-        type: Boolean,
-        default: false
-    }    
 },{timestamps:true});
 
 const Subscription = mongoose.model('Subscription', subscriptionSchema);

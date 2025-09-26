@@ -1,8 +1,12 @@
 const mongoose = require("mongoose");
 
 const entitySchema = new mongoose.Schema({
-  name: { type: String, trim: true },
-  address: { type: String },
+  name: { type: String, trim: true, index: true },
+  address: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Address',
+    default: null
+  },
   email: { type: String, trim: true },
   contact_no: { type: String, trim: true },
   date: { type: Date },
@@ -14,6 +18,7 @@ const entitySchema = new mongoose.Schema({
     type: String,
     enum: ["Open", "Closed"],
     default: "Closed",
+    index: true
   },
   weeklyAvailability: {
     type: Map,
@@ -36,11 +41,13 @@ const entitySchema = new mongoose.Schema({
     type: String,
     enum: ["Active", "Deactive"],
     default: "Deactive",
+    index: true
   },
   audit_status: {
     type: String,
     enum: ["Pending", "Approved", "Rejected"],
     default: "Pending",
+    index: true
   },
   allowIndividualBooking: {
     type: Boolean,
@@ -50,18 +57,20 @@ const entitySchema = new mongoose.Schema({
 
   amenities: [
     {
-      amenity: { type: mongoose.Schema.Types.ObjectId, ref: "Amenity", required: true },
+      amenity: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
-      isVerified: { type: Boolean, default: false },
-      verificationDetails: { type: String, default: "" }, // ✅ store text only
-      imageUrl: { type: String, default: "" },
+      // isVerified: { type: Boolean, default: false },
+      imageUrl: { type: String },
+      verificationResult: { type: String, default: "" }, // ✅ store text only
     },
   ],
 
   spacetypes: [
     {
-      spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "Spacetype", required: true },
+      spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+      imageUrl: { type: String },
+      verificationResult: { type: String, default: "" },
     },
   ],
 
@@ -69,7 +78,7 @@ const entitySchema = new mongoose.Schema({
   bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Booking" }],
   customers: [{ type: mongoose.Schema.Types.ObjectId, ref: "Customer" }],
   images: [{ type: String }],
-  owner: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+  owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
 
   location: {
     type: {

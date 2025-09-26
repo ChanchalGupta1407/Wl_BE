@@ -1,5 +1,5 @@
 const express = require('express');
-const { getBookingByUser, getBookings, addBooking, getBookingsByType,getBookingById, deleteBooking, filterBookings, updateBookingStatus, cancelBooking } = require('../controllers/booking');
+const { getBookingByUser, getBookings, addBooking, getBookingsByType,getBookingById, filterBookings, cancelBooking, getAllBookings, updateBookingStatus, deleteBooking } = require('../controllers/booking');
 
 const Booking = require('../models/booking');
 
@@ -74,12 +74,12 @@ const restrictEntities = (req, res, next) => {
   next();
 };
 router.get("/filter", filterBookings);
-router.get("/user/:userId", validateUserAccess, getBookingByUser);
-router.get("/bookings/:userId", validateUserAccess, getBookingsByType);
-router.get("/", getBookings); 
+router.get("/users/:userId/bookings/all", validateUserAccess, getBookingByUser);
+router.get("/users/:userId/bookings/type", validateUserAccess, getBookingsByType);
+router.get("/admin/bookings", auth, getAllBookings); // Admin only
 router.post("/create_booking", restrictEntities, addBooking);
-router.get("/:bookingId", validateBookingAccess, getBookingById); 
-router.delete("/:bookingId", restrictEntities, deleteBooking);
+router.get("/bookings/:bookingId", validateBookingAccess, getBookingById); 
+router.put("/admin/booking/status/:bookingId", auth, updateBookingStatus); // Admin only
+router.delete("/admin/booking/:bookingId", auth, deleteBooking); // Admin only
 router.put("/cancel/:bookingId", restrictEntities, cancelBooking);
-router.put("/update_booking/:bookingId", restrictEntities, updateBookingStatus);
 module.exports = router;

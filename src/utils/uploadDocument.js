@@ -3,8 +3,7 @@ const multer = require('multer');
 const { uploadFileToS3 } = require('../utils/s3Uploader'); 
 const auth = require('../middlewares/auth'); 
 const router = express.Router();
-const Amenity = require('../models/Amenities');
-const SpaceType = require('../models/space-types'); 
+const MasterData = require('../models/MasterData'); 
 const Entity = require('../models/entity'); 
 
 const storage = multer.memoryStorage();
@@ -57,7 +56,7 @@ router.post('/upload-document', auth, (req, res, next) => {
     if (amenityId) {
       entityType = 'amenity';
       entityId = amenityId;
-      const existingAmenity = await Amenity.findById(amenityId);
+      const existingAmenity = await MasterData.findOne({ _id: amenityId, type: 'Amenity' });
       if (!existingAmenity) {
         return res.status(404).json({
           success: false,
@@ -65,16 +64,16 @@ router.post('/upload-document', auth, (req, res, next) => {
         });
       }
 
-      updateResult = await Amenity.findByIdAndUpdate(
+      updateResult = await MasterData.findByIdAndUpdate(
         amenityId,
-        { imageUrl: fileUrl },
+        { icon: fileUrl },
         { new: true }
       );
 
     } else if (spaceTypeId) {
       entityType = 'spaceType';
       entityId = spaceTypeId;
-      const existingSpace = await SpaceType.findById(spaceTypeId);
+      const existingSpace = await MasterData.findOne({ _id: spaceTypeId, type: 'SpaceType' });
       if (!existingSpace) {
         return res.status(404).json({
           success: false,
@@ -82,9 +81,9 @@ router.post('/upload-document', auth, (req, res, next) => {
         });
       }
 
-      updateResult = await SpaceType.findByIdAndUpdate(
+      updateResult = await MasterData.findByIdAndUpdate(
         spaceTypeId,
-        { imageUrl: fileUrl },
+        { icon: fileUrl },
         { new: true }
       );
 

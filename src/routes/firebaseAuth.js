@@ -3,41 +3,7 @@ const admin = require("firebase-admin");
 const jwt = require("../middlewares/auth");
 const User = require("../models/user");
 
-// notification function
-const sendNotification = async (fcmToken, title, body, data = {}) => {
-  try {
-    const message = {
-      token: fcmToken,
-      notification: { title, body },
-      data, 
-    };
-
-    const response = await admin.messaging().send(message);
-    console.log("Notification sent successfully:", response);
-    return response;
-  } catch (error) {
-    console.error("Error sending notification:", error);
-    throw error;
-  }
-};
-
-// notify all professionals about new offers
-const notifyProfessionals = async (professionals,title, body) => {
- try{
-  for (const prof of professionals) {
-    await sendNotification(
-      prof.fcmToken,
-      title,
-      body,
-      { msg: `Hi ${prof.name}, a new offer has been posted: ${title}` }
-    );
-  }
-} catch (err) {
-  console.error(err.message)
-}
-};
-
-
+const { sendNotification, notifyProfessionals } = require("../helper/notificationHelper");
 
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {
@@ -77,7 +43,7 @@ const verifyIdTokenAndLogin = async (req, res) => {
       entity_id: user.entity_id,
     };
 
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "15m" });
+    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
     const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
 
     user.refreshToken = refreshToken;
@@ -114,6 +80,4 @@ const verifyIdTokenAndLogin = async (req, res) => {
 
 module.exports = {
   verifyIdTokenAndLogin,
-  notifyProfessionals,
-  sendNotification
 };

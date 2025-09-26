@@ -9,10 +9,6 @@ const notificationSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Booking',
     },
-    customerId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: 'User',
-    },
     type: {
         type: String,
         enum: ['BOOKING', 'PROFILE', 'GENERAL'],  

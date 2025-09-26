@@ -1,87 +1,64 @@
 const Transaction = require("../../models/transaction");
 const User = require("../../models/user");
+const asyncErrorHandler = require('../../../utils/asyncErrorHandler');
+const { success, error } = require('../../../utils/responseHandler');
+const { validateRequiredFields, isValidObjectId } = require('../../../utils/validationHelpers');
 
-exports.addtransactions = async(req, res) => {
-    try {
-        const { referral_partner_id, wallet_id, amount, transactionType, description, status, reference_id } = req.body;
+exports.addtransactions = asyncErrorHandler(async(req, res) => {
+  const { referral_partner_id, amount, transactionType, description, status, reference_id } = req.body;
 
-        const transaction = await Transaction.create({
-            referral_partner_id: referral_partner_id,
-            wallet_id,
-            amount, 
-            transactionType,
-            description,
-            status: status || 'pending',
-            reference_id,
-        });
-        
-        await transaction.save();
+  const validationError = validateRequiredFields(req.body, ['referral_partner_id', 'amount', 'transactionType', 'description']);
+  if (validationError) {
+    return error(res, 400, validationError);
+  }
 
-        res.status(201).json({
-            success: true,
-            message: "Transaction added successfully.",
-            transaction: {
-                transaction:transaction._id,
-                user_id: referral_partner_id,
-                wallet_id: wallet_id,
-                balance: amount,
-                type: transactionType,
-                description: description,
-                status: status,
-                reference_id: reference_id
-            }
-        })
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Sever error in creating a transaction.",
-            error: error.message,
-        })
-    }
-};
+  if (!isValidObjectId(referral_partner_id)) {
+    return error(res, 400, 'Invalid Referral Partner ID.');
+  }
 
-exports.totalTransactions = async(req, res) => {
-    try {
-        const { page, limit } = req.query;
-        const skip = (page - 1) * limit;
+  const transaction = await Transaction.create({
+    referral_partner_id: referral_partner_id,
+    amount, 
+    transactionType,
+    description,
+    status: status || 'pending',
+    reference_id,
+  });
+  
+  await transaction.save();
 
-        const transactions = await Transaction.find();
-        const totalTransactions = await Transaction.countDocuments();
+  success(res, 201, "Transaction added successfully.", {
+    transaction:transaction._id,
+    user_id: referral_partner_id,
+    type: transactionType,
+    description: description,
+    status: status,
+    reference_id: reference_id
+  });
+});
+exports.totalTransactions = asyncErrorHandler(async(req, res) => {
+  const { page, limit } = req.query;
+  const skip = (page - 1) * limit;
 
-        res.status(200).json({
-            success: true,
-            message: "Fetched all transacrtions",
-            data: transactions,
-            totalDocuments: totalTransactions,
-            totalPages: Math.ceil(totalTransactions / limit),
-            currentPage: page,
-            transactionsPerPage: limit
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            message: "Server Error in fetching all transactions",
-            error: error.message,
-        });
-    }
-};
+  const transactions = await Transaction.find();
+  const totalTransactions = await Transaction.countDocuments();
 
-exports.transactionHistory = async(req, res) => { 
-    try {
-        const referral_partner_id = req.body;
+  success(res, 200, "Fetched all transactions", {
+    data: transactions,
+    totalDocuments: totalTransactions,
+    totalPages: Math.ceil(totalTransactions / limit),
+    currentPage: page,
+    transactionsPerPage: limit
+  });
+});
+exports.transactionHistory = asyncErrorHandler(async(req, res) => {
+  const { referral_partner_id } = req.body;
 
-        const transactions = await Transaction.findMany({ referral_partner_id });
+  if (!isValidObjectId(referral_partner_id)) {
+    return error(res, 400, 'Invalid Referral Partner ID.');
+  }
 
-        res.status(200).json({
-            status: true,
-            message: " fetched transaction histroy of Referral partner",
-            data: transactions
-        });
-    } catch (error) {
-        res.status(500).json({
-            status: false,
-            message: "Server Error occured in fetching transaction history",
-            error: error.message
-        })
-    }
-}
+  const transactions = await Transaction.find({ referral_partner_id });
+
+  success(res, 200, "Fetched transaction history of Referral partner", { data: transactions });
+});

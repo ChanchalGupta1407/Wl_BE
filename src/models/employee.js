@@ -52,47 +52,30 @@ const employeeSchema = new mongoose.Schema({
     default: "Employee" 
   },
   address: {
-    country: {
-      type: String,
-      default: "India",
-      trim: true
-    },
-    state: {
-      type: String,
-      trim: true
-    },
-    city: {
-      type: String,
-      trim: true
-    },
-    street: {
-      type: String,
-      trim: true
-    },
-    pincode: {
-      type: String,
-      trim: true
-    },
-    
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Address',
+    default: null
   },
   workLocation: {
     type: String,
     trim: true
   },
-  organisationId: {
+  myOrganisation: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Organisation",
-    required: true
+    required: true,
+    index: true
   },
-  monthlyCreditPoints: {
+  creditPoints: {
     type: Number,
-    default: 1000,
+    default: 0,
     min: 0
   },
   status: {
     type: String,
     enum: ["Active", "Inactive", "Suspended", "Terminated"],
-    default: "Active"
+    default: "Active",
+    index: true
   },
   isVerified: {
     type: Boolean,

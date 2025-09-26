@@ -10,7 +10,7 @@ const UserSchema = new mongoose.Schema({
   email: { 
     type: String, 
     required: true, 
-    // unique: true,
+    unique: true,
     trim: true
   },
   password: { 
@@ -22,6 +22,11 @@ const UserSchema = new mongoose.Schema({
     trim: true,
     unique : true
   },
+  address: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Address',
+    default: null
+  },
   profile_img: {
     type: String,
   },
@@ -29,18 +34,21 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ["entity_manager", "admin", "referral_partner", "professional", "organisation", "employee"],
     required: true,
+    index: true
   },
   entity_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Entity',
     default: null,
+    index: true
   },
   referral_code: {
     type: String
   },
   referredBy: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User'
+    ref: 'User',
+    index: true
   },
   isNewUser: {
     type: Boolean,
@@ -49,18 +57,13 @@ const UserSchema = new mongoose.Schema({
   refreshToken: {
     type: String
   },
-  wallet: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Wallet',
-  },
   subscription: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Subscription'
   },
-  status: {
-    type: String,
-    enum: ["Block", "Unblock"],
-    default: "Unblock"
+  isBlocked: {
+    type: Boolean,
+    default: false
   },
   otp: {
     type: String,
@@ -77,6 +80,10 @@ const UserSchema = new mongoose.Schema({
   isVerified: {
     type: Boolean,
     default: false
+  },
+  creditPoints: {
+    type: Number,
+    default: 0
   },
 }, {timestamps: true});
 

@@ -4,10 +4,13 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/user");
 const Entity = require("../models/entity");
 const Organisation = require("../models/organisation");
+const Address = require("../models/address"); // Moved from inside the register function
 const fAuth = require("../routes/firebaseAuth");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
-// const asyncErrorHandler = require("../utils/asyncErrorHandler")
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const { validateRequiredFields } = require("../utils/validationHelpers");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 
 
@@ -23,7 +26,8 @@ const findUserOrganisation = async (userId) => {
 
 const sendVerification = async (email, token) => {
   try {
-    const verificationLink = `https://workleisure.in/verify_email/${token}`;
+    const frontendBaseUrl = process.env.FRONTEND_BASE_URL || "https://workleisure.in";
+    const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
     await sendEmailForVerification(email, verificationLink);
   } catch (err) {
     console.error("Error sending verification email:", err);
@@ -31,7 +35,14 @@ const sendVerification = async (email, token) => {
 };
 
 
-exports.register = async (req, res) => {
+/**
+ * @description Handles user registration for different roles (professional, entity_manager, organisation).
+ * It creates a new user, and if applicable, an associated entity or organisation, and sends a verification email.
+ * @route POST /api/auth/register
+ * @param {object} req - The request object containing user registration details.
+ * @param {object} res - The response object.
+ */
+exports.register = asyncErrorHandler(async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -44,7 +55,7 @@ exports.register = async (req, res) => {
       profile_img, 
       role: userRole,
       entity_name,
-      address,
+      address: addressObject, // Renamed to avoid conflict with string 'address'
       companyName,
       location 
     } = req.body;
@@ -53,18 +64,21 @@ exports.register = async (req, res) => {
       name = companyName; 
     }
     
-    if (!name || !email || !password || !contact_no) {
-      return res.status(400).json({
-        success: false,
-        message: "Name, email, password, and contact number are required.",
-      });
+    const requiredFields = ['name', 'email', 'password', 'contact_no'];
+    const validationError = validateRequiredFields(req.body, requiredFields);
+    if (validationError) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 400, validationError);
     }
 
     email = email.toLowerCase();
 
     let user = await User.findOne({ email });
     if (user) {
-      return res.status(400).json({ success: false, message: "User already exists" });
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 400, "User already exists");
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -82,16 +96,19 @@ exports.register = async (req, res) => {
     const newUser = await user.save({ session });
 
    if (userRole === "entity_manager") {
-  if (!entity_name || !address) {
+  if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
     await session.abortTransaction();
     session.endSession();
-    return res.status(400).json({ success: false, message: "Entity Name and Address are required." });
+    return error(res, 400, "Entity Name and complete Address (street, city, state, pincode) are required.");
   }
 
+  const Address = require("../models/address");
+  const newAddress = new Address(addressObject);
+  const savedAddress = await newAddress.save({ session });
 
   const entityData = {
     name: entity_name,
-    address,
+    address: savedAddress._id, // Use the ObjectId of the new Address document
     email: email,
     contact_no: contact_no,
     status: "Closed",
@@ -152,7 +169,7 @@ exports.register = async (req, res) => {
       if (!companyName) {
         await session.abortTransaction();
         session.endSession();
-        return res.status(400).json({ success: false, message: "Organisation Name is required." });
+        return error(res, 400, "Organisation Name is required.");
       }
 
       const organisation = new Organisation({
@@ -183,354 +200,273 @@ exports.register = async (req, res) => {
       organisationData = await findUserOrganisation(newUser._id);
     }
 
-    const response = {
-      success: true,
-      message: userRole === "professional" 
-        ? "User created successfully. You can now log in."
-        : "User created successfully. Please check your email for verification.",
-      body: {
-        id: newUser._id,
-        name: newUser.name,
-        email: newUser.email,
-        contact_no: newUser.contact_no,
-        role: newUser.role,
-        isNewUser: newUser.isNewUser,
-        createdAt: newUser.createdAt,
-        updatedAt: newUser.updatedAt
-      }
+    const responseBody = {
+      id: newUser._id,
+      name: newUser.name,
+      email: newUser.email,
+      contact_no: newUser.contact_no,
+      role: newUser.role,
+      isNewUser: newUser.isNewUser,
+      createdAt: newUser.createdAt,
+      updatedAt: newUser.updatedAt
     };
-    if (newUser.entity_id) response.body.entity_id = newUser.entity_id;
-    if (organisationData) response.body.organisation_id = organisationData._id;
+    if (newUser.entity_id) responseBody.entity_id = newUser.entity_id;
+    if (organisationData) responseBody.organisation_id = organisationData._id;
     
     if (userRole === "entity_manager") {
-  response.body.keyHighlights = [];
+  responseBody.keyHighlights = [];
     }
 
-    res.status(200).json(response);
+    success(res, 200, userRole === "professional" 
+        ? "User created successfully. You can now log in."
+        : "User created successfully. Please check your email for verification.", responseBody);
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
       session.endSession();
     }
-    console.error(err.message);
-    res.status(500).json({
-      success: false,
-      message: "Error during Registration",
-      error: err.message,
-    });
+    throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
-};
-exports.login = async (req, res) => {
-  try {
-    let { email, password, fcmToken } = req.body;
+});
+/**
+ * @description Authenticates a user by verifying their email and password.
+ * Upon successful login, it generates access and refresh tokens, and can send a Firebase notification.
+ * @route POST /api/auth/login
+ * @param {object} req - The request object containing user credentials (email, password) and optional fcmToken.
+ * @param {object} res - The response object.
+ */
+exports.login = asyncErrorHandler(async (req, res) => {
+  let { email, password, fcmToken } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide email and password",
-      });
+  const validationError = validateRequiredFields(req.body, ['email', 'password']);
+  if (validationError) {
+    return error(res, 400, validationError);
+  }
+
+  email = email.toLowerCase();
+  const user = await User.findOne({ email });
+  if (!user) {
+    return error(res, 401, "User not found");
+  }
+
+  if (!user.isVerified) {
+    return error(res, 401, "User is not verified. Please verify your email.");
+  }
+
+  if (user.status === "Block") {
+    return error(res, 401, "User is blocked. Please contact support.");
+  }
+
+  if (user.role === "entity_manager" && user.entity_id) {
+    const entity = await Entity.findById(user.entity_id);
+    if (!entity) {
+      return error(res, 404, "Associated entity not found. Please contact support.");
     }
+  }
 
-    email = email.toLowerCase();
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({ success: false, message: "User not found" });
-    }
-
-    if (!user.isVerified) {
-      return res.status(401).json({ success: false, message: "User is not verified. Please verify your email." });
-    }
-
-    if (user.status === "Block") {
-      return res.status(401).json({ success: false, message: "User is blocked. Please contact support." });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: "Incorrect password" });
-    }
-    if (fcmToken) {
-      user.fcmToken = fcmToken;
-      await user.save();
-    }
-    if (user.fcmToken) {
-      await fAuth.sendNotification(
-        user.fcmToken,
-        "Login Successful",
-        `Welcome back, ${user.name || "User"}!`
-      );
-    }
-
-    const userOrganisation = await findUserOrganisation(user._id);
-
-    const payload = {
-      user_id: user._id,
-      email: user.email,
-      role: user.role,
-      entity_id: user.entity_id,
-      organisation_id: userOrganisation ? userOrganisation._id : null,
-    };
-
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "15m" });
-    const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
-
-    user.refreshToken = refreshToken;
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    return error(res, 401, "Incorrect password");
+  }
+  if (fcmToken) {
+    user.fcmToken = fcmToken;
     await user.save();
-
-    // Prepare response data based on role
-    let responseData = {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      isNewUser: user.isNewUser,
-    };
-
-    if (user.role === "entity_manager" && user.entity_id) {
-      responseData = {
-        ...responseData,
-        entity_name: user.entity_name,
-        address: user.address,
-        opening_time: user.opening_time,
-        closing_time: user.closing_time,
-        status: user.status,
-        entity_id: user.entity_id,
-      };
-    }
-
-    if (user.role === "organisation" && userOrganisation) {
-      responseData = {
-        ...responseData,
-        organisation_id: userOrganisation._id,
-        companyName: userOrganisation.companyName,
-        companyType: userOrganisation.companyType,
-        gstNumber: userOrganisation.gstNumber,
-        companyWebsite: userOrganisation.website, 
-        companylinkedin: userOrganisation.linkedin, 
-        instagram: userOrganisation.instagram,
-        postalAddress: userOrganisation.postalAddress,
-        organisationStatus: userOrganisation.status,
-      };
-    }
-
-    res.status(200).json({
-      success: true,
-      message: "Login successful",
-      accessToken,
-      refreshToken,
-      user: responseData,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-      error: err.message,
-    });
   }
-};
+  if (user.fcmToken) {
+    await fAuth.sendNotification(
+      user.fcmToken,
+      "Login Successful",
+      `Welcome back, ${user.name || "User"}!`
+    );
+  }
 
-exports.refresh_token = async (req, res) => {
+  const userOrganisation = await findUserOrganisation(user._id);
+
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisation_id: userOrganisation ? userOrganisation._id : null,
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
+
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  // Prepare response data based on role
+  let responseData = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+  };
+
+  if (user.entity_id) {
+    responseData.entity_id = user.entity_id;
+  }
+
+  if (user.role === "entity_manager") {
+    responseData = {
+      ...responseData,
+      entity_name: user.entity_name,
+      address: user.address,
+      opening_time: user.opening_time,
+      closing_time: user.closing_time,
+      status: user.status,
+    };
+  }
+
+  if (user.role === "organisation" && userOrganisation) {
+    responseData = {
+      ...responseData,
+      organisation_id: userOrganisation._id,
+      companyName: userOrganisation.companyName,
+      companyType: userOrganisation.companyType,
+      gstNumber: userOrganisation.gstNumber,
+      companyWebsite: userOrganisation.website, 
+      companylinkedin: userOrganisation.linkedin, 
+      instagram: userOrganisation.instagram,
+      postalAddress: userOrganisation.postalAddress,
+      organisationStatus: userOrganisation.status,
+    };
+  }
+
+  success(res, 200, "Login successful", {
+    accessToken,
+    refreshToken,
+    user: responseData,
+  });
+});
+/**
+ * @description Refreshes an expired access token using a valid refresh token provided in the request headers.
+ * @route POST /api/auth/refresh-token
+ * @param {object} req - The request object containing the refresh token in headers.
+ * @param {object} res - The response object.
+ */
+exports.refresh_token = asyncErrorHandler(async (req, res) => {
   const refreshToken = req.headers['refresh-token']
 
   if (!refreshToken) {
-    return res.status(401).json({ msg: "No refresh token provided." });
+    return error(res, 401, "No refresh token provided.");
   }
 
-  try {
-    const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+  const decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
 
-    const user = await User.findById(decoded.user_id);
-    if (!user || user.refreshToken !== refreshToken) {
-      return res.status(403).json({ msg: "Invalid refresh token" });
-    }
-    const userOrganisation = await findUserOrganisation(user._id);
-
-    const payload = {
-      user_id: user._id,
-      email: user.email,
-      role: user.role,
-      entity_id: user.entity_id,
-      organisation_id: userOrganisation ? userOrganisation._id : null, 
-    };
-
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-      expiresIn: "15m",
-      algorithm: "HS256",
-    });
-
-    res.setHeader('Authorization', `Bearer ${accessToken}`);
-
-    res.status(200).json({
-      success: true,
-      message: "Received new access token",
-      token: accessToken,
-    });
-  } catch (error) {
-    console.error("Refresh Token Error:", error);
-    res.status(403).json({
-      success: false,
-      message: "Invalid refresh token",
-      error: error.message,
-    });
+  const user = await User.findById(decoded.user_id);
+  if (!user || user.refreshToken !== refreshToken) {
+    return error(res, 403, "Invalid refresh token");
   }
-};
-exports.logout = async (req, res) => {
-  try {
-    const { user_id } = req.user;
-    const user = await User.findById(user_id);
-    if (!user) {
-      return res.status(400).json({
-        success: false,
-        message: "User not found",
-      });
-    }
-    user.refreshToken = null;
-    await user.save();
-    
-    return res.status(200).json({
-      success: true,
-      message: "User logged out successfully",
-    });
-  } catch (error) {
-    console.error("Logout error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Server error during logout",
-      error: error.message
-    });
-  }
-};
+  const userOrganisation = await findUserOrganisation(user._id);
 
-exports.forgetPassword = async (req, res) => {
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisation_id: userOrganisation ? userOrganisation._id : null, 
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+    expiresIn: "1d",
+    algorithm: "HS256",
+  });
+
+  res.setHeader('Authorization', `Bearer ${accessToken}`);
+
+  success(res, 200, "Received new access token", { token: accessToken });
+});/**
+ * @description Logs out a user by invalidating their refresh token, effectively ending their session.
+ * @route POST /api/auth/logout
+ * @param {object} req - The request object containing user information (user_id) from the authenticated session.
+ * @param {object} res - The response object.
+ */
+exports.logout = asyncErrorHandler(async (req, res) => {
+  const { user_id } = req.user;
+  const user = await User.findById(user_id);
+  if (!user) {
+    return error(res, 400, "User not found");
+  }
+  user.refreshToken = null;
+  await user.save();
+  
+  success(res, 200, "User logged out successfully");
+});
+/**
+ * @description Initiates the password reset process by sending a password reset link to the user's registered email address.
+ * @route POST /api/auth/forget-password
+ * @param {object} req - The request object containing the user's email.
+ * @param {object} res - The response object.
+ */
+exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const { email } = req.body;
 
-  if (!email) {
-    return res.status(400).json({
-      success: false,
-      message: "Please provide an email",
-    });
+  const validationError = validateRequiredFields(req.body, ['email']);
+  if (validationError) {
+    return error(res, 400, validationError);
   }
 
-  try {
-    let user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "User not found. Please provide a valid email address.",
-      });
-    }
-
-    const token = jwt.sign(
-      { user_id: user._id }, 
-      process.env.JWT_SECRET, 
-      { expiresIn: '15m' } 
-    );
-
-    const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
-    await sendEmail(email, resetLink);
-
-    return res.status(200).json({
-      success: true,
-      message: "Password reset link sent to your email.",
-    });
-
-  } catch (error) {
-    console.error("Error in forgetPassword:", error);
-    return res.status(500).json({
-      success: false,
-      message: "An error occurred. Please try again later.",
-    });
+  let user = await User.findOne({ email });
+  if (!user) {
+    return error(res, 401, "User not found. Please provide a valid email address.");
   }
-};
 
-exports.verifyResetToken = (req, res) => {
+  const token = jwt.sign(
+    { user_id: user._id }, 
+    process.env.JWT_SECRET, 
+    { expiresIn: '15m' } 
+  );
+
+  const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
+  await sendEmail(email, resetLink);
+
+  success(res, 200, "Password reset link sent to your email.");
+});
+/**
+ * @description Verifies the validity of a password reset token provided by the user.
+ * @route POST /api/auth/verify-reset-token
+ * @param {object} req - The request object containing the reset token.
+ * @param {object} res - The response object.
+ */
+exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
   const { token } = req.body;
 
-  if (!token) {
-    return res.status(400).json({
-      success: false,
-      message: "Token is required.",
-    });
+  const validationError = validateRequiredFields(req.body, ['token']);
+  if (validationError) {
+    return error(res, 400, validationError);
   }
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    return res.status(200).json({
-      success: true,
-      message: "Token is valid.",
-      userId: decoded.id, 
-    }); 
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token.",
-    });
-  }
-};
-
-exports.verifyEmail = async (req, res) => {
+  success(res, 200, "Token is valid.", { userId: decoded.id }); 
+});
+/**
+ * @description Verifies a user's email address using a token sent to their email during registration.
+ * @route GET /api/auth/verify-email/:token
+ * @param {object} req - The request object containing the verification token in params.
+ * @param {object} res - The response object.
+ */
+exports.verifyEmail = asyncErrorHandler(async (req, res) => {
   const { token } = req.params;
 
   if (!token) {
-    return res.status(400).json({
-      success: false,
-      message: "Token is required.",
-    });
+    return error(res, 400, "Token is required.");
   }
 
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    const user = await User.findById(decoded.user_id);
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: "User not found",
-      });
-    }
-
-    user.isVerified = true;
-    await user.save();
-
-    return res.status(200).json({
-      success: true,
-      message: "Email verified successfully.",
-    });
-  } catch (error) {
-    return res.status(401).json({
-      success: false,
-      message: "Invalid or expired token.",
-    });
+  const user = await User.findById(decoded.user_id);
+  if (!user) {
+    return error(res, 401, "User not found");
   }
-};
 
+  user.isVerified = true;
+  await user.save();
 
-//Testing not done yet will test for protecting global routes
-// exports.protect = async (req, res, next) => {
-//   try {
-//     let token;
-//     if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
-//       token = req.headers.authorization.split(" ")[1];
-//     }
+  success(res, 200, "Email verified successfully.");
+});
 
-//     if (!token) {
-//       return res.status(401).json({ success: false, message: "Not authorized, token missing" });
-//     }
-
-//     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-//     // notice: you stored user_id in the payload, not "id"
-//     const user = await User.findById(decoded.user_id);
-//     if (!user) {
-//       return res.status(401).json({ success: false, message: "User not found" });
-//     }
-
-//     req.user = { user_id: user._id, email: user.email };
-//     next();
-//   } catch (err) {
-//     console.error(err);
-//     return res.status(401).json({ success: false, message: "Not authorized, invalid token" });
-//   }
-// };
+// Exports are already defined using exports.functionName

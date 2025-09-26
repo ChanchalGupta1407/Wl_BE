@@ -2,108 +2,88 @@ const Booking = require('../models/booking');
 const Subscription = require('../models/subscription');
 const User = require('../models/user');
 const { subscribe } = require('../routes/audit');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { isValidObjectId, validateRequiredFields, checkRole } = require('../utils/validationHelpers');
 
-exports.getSubscriptions = async(req, res) => {
-    try {
-        const subscriptions = await Subscription.find();
-        res.status(200).json(subscriptions);
-    } catch (err) {
-        res.status(500).json({error: err.message})
-    }
-}
+exports.getSubscriptions = asyncErrorHandler(async(req, res) => {
+  const subscriptions = await Subscription.find();
+  success(res, 200, 'Subscriptions fetched successfully', subscriptions);
+});
+exports.getSubscriptionsById = asyncErrorHandler(async(req, res) => {
+  const { id } = req.params;
 
-exports.getSubscriptionsById = async(req, res) => {
-    try {
-        const subscription = await Subscription.findById(req.params.id);
+  if (!isValidObjectId(id)) {
+    return error(res, 400, 'Invalid Subscription ID.');
+  }
 
-        if(!subscription) return res.status(404).json({ error: "Subscription not found" });
+  const subscription = await Subscription.findById(id);
 
-        res.status(200).json(subscription);
-    } catch (err) {
-        res.status(500).json({error: err.message})
-    }
-}
+  if(!subscription) return error(res, 404, "Subscription not found");
 
-exports.addSubscription = async(req, res) => {
-    try {
-        const { planType, price,  benefits, isRecommended } = req.body;
+  success(res, 200, 'Subscription fetched successfully', subscription);
+});
+exports.addSubscription = asyncErrorHandler(async(req, res) => {
+  const { planType, price,  benefits, isRecommended } = req.body;
 
-        const subscription = new Subscription({
-            planType,
-            price,
-            benefits,
-            isRecommended
-            // createdAt
-        })
+  const validationError = validateRequiredFields(req.body, ['planType', 'price', 'benefits']);
+  if (validationError) {
+    return error(res, 400, validationError);
+  }
 
-        await subscription.save();
-        res.status(201).json(subscription);
-    } catch (err) {
-        res.status(500).json({ error: err.message })
-    }
-}
+  const subscription = new Subscription({
+    planType,
+    price,
+    benefits,
+    isRecommended
+    // createdAt
+  })
 
-exports.optForSubscription = async (req, res) => {
-    try {
-        const { user_id, role } = req.user; 
-        const { id } = req.params; 
-        
-        if (role !== "entity_manager" && role !== "referral_partner") {
-            return res.status(403).json({
-                success: false,
-                msg: "Only entity managers and referral partners can opt for subscriptions.",
-            });
-        }
-        
-        if (!id) {
-            return res.status(400).json({
-                success: false,
-                msg: "Subscription ID is required to subscribe.",
-            });
-        }
+  await subscription.save();
+  success(res, 201, 'Subscription added successfully', subscription);
+});
+exports.optForSubscription = asyncErrorHandler(async (req, res) => {
+  const { user_id, role } = req.user; 
+  const { id } = req.params; 
+  
+  if (!checkRole(role, ["entity_manager", "referral_partner"])) {
+    return error(res, 403, "Only entity managers and referral partners can opt for subscriptions.");
+  }
+  
+  if (!isValidObjectId(id)) {
+    return error(res, 400, "Subscription ID is required to subscribe.");
+  }
 
-        const subscription = await Subscription.findById(id);
-        if (!subscription) {
-            return res.status(404).json({
-                success: false,
-                msg: "Subscription not found.",
-            });
-        }
+  if (!isValidObjectId(user_id)) {
+    return error(res, 400, "Invalid User ID.");
+  }
 
-        const updatedUser = await User.findByIdAndUpdate(
-            user_id,
-            { subscription: subscription._id },
-            { new: true }
-        );
+  const subscription = await Subscription.findById(id);
+  if (!subscription) {
+    return error(res, 404, "Subscription not found.");
+  }
 
-        if (!updatedUser) {
-            return res.status(404).json({
-                success: false,
-                msg: "User not found.",
-            });
-        }
+  const updatedUser = await User.findByIdAndUpdate(
+    user_id,
+    { subscription: subscription._id },
+    { new: true }
+  );
 
-        res.status(200).json({
-            success: true,
-            msg: "Subscription opted successfully.",
-            data: {
-                user_id: updatedUser._id,
-                name: updatedUser.name,
-                email: updatedUser.email,
-                subscription: {
-                    planId: subscription._id,
-                    planType: subscription.planType,
-                    price: subscription.price,
-                    benefits: subscription.benefits,
-                },
-            },
-        });
-    } catch (error) {
-        console.error(error.message);
-        res.status(500).json({
-            success: false,
-            msg: "Server error.",
-            error: error.message,
-        });
-    }
-};
+  if (!updatedUser) {
+    return error(res, 404, "User not found.");
+  }
+
+  success(res, 200, "Subscription opted successfully.", {
+    data: {
+      user_id: updatedUser._id,
+      name: updatedUser.name,
+      email: updatedUser.email,
+      subscription: {
+        planId: subscription._id,
+        planType: subscription.planType,
+        price: subscription.price,
+        benefits: subscription.benefits,
+      },
+    },
+  });
+});
