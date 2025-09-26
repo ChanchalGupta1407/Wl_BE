@@ -1,73 +1,62 @@
 const Booking = require("../models/booking");
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { checkRole, isValidObjectId } = require('../utils/validationHelpers');
 
-exports.getTodayBookingTimer = async (req, res) => {
-  try {
-    const { userId, role } = req.user;
+exports.getTodayBookingTimer = asyncErrorHandler(async (req, res) => {
+  const { userId, role } = req.user;
 
-    if (role !== "professional") {
-      return res
-        .status(403)
-        .json({
-          success: false,
-          message: "Access denied. Only professionals allowed.",
-        });
-    }
-    
-    //combining date and time
-    const today = new Date();
-    const startOfDay = new Date(today.setHours(0, 0, 0, 0));
-    const endOfDay = new Date(today.setHours(23, 59, 59, 999));
+  if (!checkRole(role, ["professional"])) {
+    return error(res, 403, "Access denied. Only professionals allowed.");
+  }
+  
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
 
-    const allBookings = await Booking.find({ userId }).sort({ createdAt: -1 });
+  //combining date and time
+  const today = new Date();
+  const startOfDay = new Date(today.setHours(0, 0, 0, 0));
+  const endOfDay = new Date(today.setHours(23, 59, 59, 999));
 
-    const todaysBookings = allBookings
-      .map((b) => {
-        const [hours, minutes] = b.booking_start_time.split(":").map(Number);
-        const startDate = new Date(b.booking_start_date);
-        startDate.setHours(hours, minutes, 0, 0);
+  const allBookings = await Booking.find({ userId }).sort({ createdAt: -1 });
 
-        return {
-          ...b._doc,
-          booking_start_time_full: startDate,
-        };
-      })
-      .filter(
-        (b) =>
-          b.booking_start_time_full >= startOfDay &&
-          b.booking_start_time_full <= endOfDay
-      );
+  const todaysBookings = allBookings
+    .map((b) => {
+      const [hours, minutes] = b.booking_start_time.split(":").map(Number);
+      const startDate = new Date(b.booking_start_date);
+      startDate.setHours(hours, minutes, 0, 0);
 
-      if(todaysBookings.length === 0){
-        return res.json({
-            success: true,
-            message:"No Booking Today",
-            data : {
-                startOfDay,
-                endOfDay,
-                bookings : []
-            } 
-        })
-      }
-
-    const booking = todaysBookings[0];
-
-    //start 30 min before actual booking time
-    const triggerTime = new Date(
-      booking.booking_start_time_full.getTime() - 30 * 60000
+      return {
+        ...b._doc,
+        booking_start_time_full: startDate,
+      };
+    })
+    .filter(
+      (b) =>
+        b.booking_start_time_full >= startOfDay &&
+        b.booking_start_time_full <= endOfDay
     );
 
-    return res.json({
-      success: true,
-      message: "Today's booking found",
-      data: {
-        bookingId : booking._id,
-        bookingName: booking.booking_name,
-        bookingStartTime: booking.booking_start_time_full,
-        timerShouldStartAt: triggerTime,
-      },
-    });
-  } catch (error) {
-    console.error("Error in getTodayBookingTimer:", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+    if(todaysBookings.length === 0){
+      return success(res, 200, "No Booking Today", {
+          startOfDay,
+          endOfDay,
+          bookings : []
+      });
+    }
+
+  const booking = todaysBookings[0];
+
+  //start 30 min before actual booking time
+  const triggerTime = new Date(
+    booking.booking_start_time_full.getTime() - 30 * 60000
+  );
+
+  success(res, 200, "Today's booking found", {
+    bookingId : booking._id,
+    bookingName: booking.booking_name,
+    bookingStartTime: booking.booking_start_time_full,
+    timerShouldStartAt: triggerTime,
+  });
+});

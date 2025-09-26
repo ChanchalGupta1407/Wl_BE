@@ -1,97 +1,100 @@
 const { processAudit } = require("../helper/auditHelper");
 const Audit = require("../models/audit");
 const Entity = require("../models/entity");
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { isValidObjectId } = require('../utils/validationHelpers');
 
-exports.createAudit = async function (req, res) {
-  try {
-    const audit = await Audit.create(req.body);
-    await audit.save(); // it will create redundant in code 
-    res.status(200).json({
-      sucess: true,
-      data: audit,
-    });
-  } catch (err) {
-    res.status(500).json({
-      sucess: false,
-      message: "An error has occured in creating the audit",
-      error: err.message,
-    });
+/**
+ * @description Creates a new audit log entry in the system.
+ * @route POST /api/audits
+ * @param {object} req - The request object containing the audit details.
+ * @param {object} res - The response object.
+ */
+exports.createAudit = asyncErrorHandler(async function (req, res) {
+  const audit = await Audit.create(req.body);
+  success(res, 200, 'Audit created successfully', { data: audit });
+});
+/**
+ * @description Retrieves all audit log entries associated with a specific entity ID.
+ * @route GET /api/audits/entity/:id
+ * @param {object} req - The request object containing the entity ID in params.
+ * @param {object} res - The response object.
+ */
+exports.getAuditReportByEntityId = asyncErrorHandler(async function (req, res) {
+  // const restaurantId = req.user.id;
+  const entityId = req.params.id;
+
+  if (!isValidObjectId(entityId)) {
+    return error(res, 400, 'Invalid Entity ID.');
   }
-};
 
-exports.getAuditReportByEntityId = async function (req, res) {
-  try {
-    // const restaurantId = req.user.id;
-    const entityId = req.params.id;
-    const query = { entity_id: entityId };
-    const audits = await Audit.find(query);
-    res.status(200).json({
-      success: true,
-      data: audits,
-    });
-  } catch (err) {
-    res.status(500).json({
-      success: false,
-      message: "An error has occurred in getting the audit report by id",
-      error: err.message,
-    });
-  }
-};
+  const query = { entity_id: entityId };
+  const audits = await Audit.find(query);
+  success(res, 200, 'Audit report fetched successfully', { data: audits });
+});
+/**
+ * @description Retrieves all audit log entries with filtering, sorting, and pagination options.
+ * @route GET /api/audits
+ * @param {object} req - The request object containing query parameters for filtering (userId, entityId, action, startDate, endDate), pagination (page, limit), and sorting.
+ * @param {object} res - The response object.
+ */
+exports.getAllAudits = asyncErrorHandler(async function (req, res) {
+  const { page = 1, limit = 10, userId, entityId, action, startDate, endDate } = req.query;
 
-exports.getAllAudits = async function (req, res) {
-  try {
-    const { from, to, entity_name, page = 1, limit = 10 } = req.query;
-    const query = {};
-    if (from && to) {
-      query.createdAt = {
-        $gte: new Date(from),
-        $lte: new Date(to),
-      };
-    } else if (from) {
-      query.createdAt = { $gte: new Date(from) };
-    } else if (to) {
-      query.createdAt = { $lte: new Date(to) };
+  let query = {};
+  if (userId) {
+    if (!isValidObjectId(userId)) {
+      return error(res, 400, 'Invalid User ID.');
     }
-    if (entity_name) {
-      query.entityName = { $regex: entity_name, $options: "i" }; 
+    query.user = userId;
+  }
+  if (entityId) {
+    if (!isValidObjectId(entityId)) {
+      return error(res, 400, 'Invalid Entity ID.');
     }
-    const skip = (page - 1) * limit;
-    const audits = await Audit.find(query)
-      .skip(skip)
-      .limit(parseInt(limit))
-      .sort({ createdAt: -1 });
-    const auditCount = await Audit.countDocuments(query);
-    res.status(200).json({
-      sucess: true,
-      message: "all audits fetched successfully",
-      data: audits,
-      totalDocuments: auditCount,        
-      currentPage: page, 
-      auditsPerPage: limit  
-    });
-  } catch (err) {
-    res.status(500).json({
-      sucess: false,
-      message: "An error has occured in getting all the audits",
-      error: err.message,
-    });
+    query.entity = entityId;
   }
-};
-
-exports.getAuditVerfied = async function (req, res) {
-  try {
-    const response = await processAudit(req.body);
-
-    res.status(200).json({
-      sucess: true,
-      data: response,
-    });
-  } catch (err) {
-    console.log("ERROR >>>>> ", err);
-    res.status(500).json({
-      sucess: false,
-      message: "An error has occured in verifying the audit",
-      error: err.message,
-    });
+  if (action) {
+    query.action = action;
   }
-};
+  if (startDate || endDate) {
+    query.timestamp = {};
+    if (startDate) {
+      query.timestamp.$gte = new Date(startDate);
+    }
+    if (endDate) {
+      query.timestamp.$lte = new Date(endDate);
+    }
+  }
+
+  const skip = (page - 1) * limit;
+
+  const audits = await Audit.find(query)
+    .populate('user', 'name email')
+    .populate('entity', 'name')
+    .sort({ timestamp: -1 })
+    .skip(skip)
+    .limit(limit)
+    .exec();
+
+  const totalAudits = await Audit.countDocuments(query);
+
+  success(res, 200, "Successfully fetched audit logs", {
+    currentPage: page,
+    totalPages: Math.ceil(totalAudits / limit),
+    totalAudits,
+    data: audits
+  });
+});
+/**
+ * @description Processes and verifies an audit, likely for integrity checks or compliance purposes.
+ * This function interacts with an external audit processing helper.
+ * @route POST /api/audits/verify
+ * @param {object} req - The request object containing the audit data to be verified.
+ * @param {object} res - The response object.
+ */
+exports.getAuditVerfied = asyncErrorHandler(async function (req, res) {
+  const response = await processAudit(req.body);
+  success(res, 200, 'Audit verified successfully', { data: response });
+});

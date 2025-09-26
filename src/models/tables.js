@@ -12,10 +12,6 @@ const tableSchema = new mongoose.Schema({
         type: Number,
         required: true,
     },
-    available_seats: {
-        type: Number,
-        required: false
-    },
     isAvailable:{
         type: Boolean,
     },

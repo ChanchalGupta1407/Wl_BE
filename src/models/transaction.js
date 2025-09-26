@@ -6,11 +6,7 @@ const transactionSchema = new mongoose.Schema({
     ref: 'ReferralPartner',
     required: true
   },
-  wallet_id: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Wallet',
-    required: true
-  },
+
   amount: {
     type: Number,
     required: true

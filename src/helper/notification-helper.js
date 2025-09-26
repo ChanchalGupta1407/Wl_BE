@@ -1,6 +1,6 @@
 const { Booking, Accepted, Rejected } = require("../constants");
 const Notification = require("../models/notification");
-dotenv = require('dotenv');
+const dotenv = require('dotenv');
 dotenv.config();
 
 async function createBookingNotification(customerId, entityOwnerId, bookingId) {

@@ -1,81 +1,85 @@
 const CreditPoint = require("../models/creditpoint");
 const Booking = require("../models/booking");
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
 
-exports.addCreditPoint = async (req, res) => {
-  try {
-    const { userId, booking_id, amount } = req.body;
+/**
+ * @description Adds new credit points to a user's account, typically associated with a booking.
+ * @route POST /api/creditpoints
+ * @param {object} req - The request object containing userId, booking_id, and amount.
+ * @param {object} res - The response object.
+ */
+exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
+  const { userId, booking_id, amount } = req.body;
 
-    if (!userId || !booking_id || !amount) {
-      return res.status(400).json({ success: false, msg: "userId, booking_id and amount are required" });
-    }
-
-        const points = Math.floor(amount); 
-    const newCredit = new CreditPoint({
-      userId,
-      booking_id,
-      amount,
-      points
-    });
-
-    await newCredit.save();
-
-    res.status(201).json({
-      success: true,
-      message: "Credit points added successfully",
-      data: newCredit
-    });
-
-  } catch (error) {
-    res.status(500).json({ success: false, msg: error.message });
+  const validationError = validateRequiredFields(req.body, ['userId', 'booking_id', 'amount']);
+  if (validationError) {
+    return error(res, 400, validationError);
   }
-};
 
-exports.getUserCreditPoints = async (req, res) => {
-  try {
-    const { userId } = req.params; 
-
-    if (!userId) {
-      return res.status(400).json({ success: false, msg: "userId is required" });
-    }
-
-    // Get all bookings of this user
-    const bookings = await Booking.find({ user_id: userId })
-      .select("_id booking_start_date booking_end_date booking_name booking_type total_price")
-      .lean();
-
-    if (!bookings || bookings.length === 0) {
-      return res.status(404).json({ success: false, msg: "No bookings found" });
-    }
-
-    // For each booking, find matching credit points
-    const results = await Promise.all(
-      bookings.map(async (booking) => {
-        const credits = await CreditPoint.findOne({
-          userId: userId,
-          booking_id: booking._id
-        }).select("points amount date");
-
-        return {
-          bookingId: booking._id,
-          bookingName: booking.booking_name,
-          bookingType: booking.booking_type,
-          bookingStartDate: booking.booking_start_date,
-          bookingEndDate: booking.booking_end_date,
-          bookingAmount: booking.total_price,
-          creditPoints: credits ? credits.points : 0,
-          creditedAmount: credits ? credits.amount : 0,
-          creditedAt: credits ? credits.date : null
-        };
-      })
-    );
-
-    res.status(200).json({
-      success: true,
-      totalCreditPoints: results.reduce((sum, b) => sum + b.creditPoints, 0),
-      bookings: results
-    });
-
-  } catch (error) {
-    res.status(500).json({ success: false, msg: error.message });
+  if (!isValidObjectId(userId) || !isValidObjectId(booking_id)) {
+    return error(res, 400, 'Invalid User ID or Booking ID.');
   }
-};
+
+  const points = Math.floor(amount); 
+  const newCredit = new CreditPoint({
+    userId,
+    booking_id,
+    amount,
+    points
+  });
+
+  await newCredit.save();
+
+  success(res, 201, "Credit points added successfully", { data: newCredit });
+});
+/**
+ * @description Retrieves all credit points accumulated by a specific user, along with the associated booking details.
+ * @route GET /api/creditpoints/user/:userId
+ * @param {object} req - The request object containing the user ID in params.
+ * @param {object} res - The response object.
+ */
+exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params; 
+
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, "Invalid User ID.");
+  }
+
+  // Get all bookings of this user
+  const bookings = await Booking.find({ user_id: userId })
+    .select("_id booking_start_date booking_end_date booking_name booking_type total_price")
+    .lean();
+
+  if (!bookings || bookings.length === 0) {
+    return error(res, 404, "No bookings found");
+  }
+
+  // For each booking, find matching credit points
+  const results = await Promise.all(
+    bookings.map(async (booking) => {
+      const credits = await CreditPoint.findOne({
+        userId: userId,
+        booking_id: booking._id
+      }).select("points amount date");
+
+      return {
+        bookingId: booking._id,
+        bookingName: booking.booking_name,
+        bookingType: booking.booking_type,
+        bookingStartDate: booking.booking_start_date,
+        bookingEndDate: booking.booking_end_date,
+        bookingAmount: booking.total_price,
+        creditPoints: credits ? credits.points : 0,
+        creditedAmount: credits ? credits.amount : 0,
+        creditedAt: credits ? credits.date : null
+      };
+    })
+  );
+
+  success(res, 200, "User credit points fetched successfully", {
+    totalCreditPoints: results.reduce((sum, b) => sum + b.creditPoints, 0),
+    bookings: results
+  });
+});

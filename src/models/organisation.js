@@ -4,7 +4,8 @@ const organisationSchema = new mongoose.Schema({
   companyName: {
     type: String,
     required: true,
-    trim: true
+    trim: true,
+    index: true
   },
   email: {
     type: String,
@@ -36,14 +37,16 @@ const organisationSchema = new mongoose.Schema({
     type: String,
     default: null
   },
-  postalAddress: {
-    type: String,
+  address: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Address',
     default: null
   },
   owner: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "User",
-    required: true
+    required: true,
+    index: true
   },
   employees: [{
     type: mongoose.Schema.Types.ObjectId,
@@ -52,7 +55,8 @@ const organisationSchema = new mongoose.Schema({
   status: {
     type: String,
     enum: ["Pending", "Verified", "Rejected"],
-    default: "Pending"
+    default: "Pending",
+    index: true
   }
 }, { timestamps: true });
 

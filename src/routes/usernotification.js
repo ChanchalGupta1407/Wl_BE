@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const User = require("../models/user");
-const { sendNotification, notifyProfessionals } = require("./firebaseAuth"); 
+const { sendNotification, notifyProfessionals } = require("../helper/notificationHelper");
 
 
 
