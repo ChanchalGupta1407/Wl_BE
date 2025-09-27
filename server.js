@@ -99,13 +99,13 @@ app.use("/api", uploadDoc);
 app.use("/api", uploadRoutes);
 app.use("/api", creditRoutes);
 app.use("/api", triggerTimeRoutes);
-  app.use("/api", menuRoutes);
-  app.use("/api", masterDataRoutes);
-  app.use("/api", referralRoutes);
-  app.use("/api", userNotificationsRoutes);
-  app.use("/api", visitorRoutes);
+app.use("/api", menuRoutes);
+app.use("/api", masterDataRoutes);
+app.use("/api", referralRoutes);
+app.use("/api", userNotificationsRoutes);
+app.use("/api", visitorRoutes);
 
-  app.use("/api", bookingRoutes);
+app.use("/api", bookingRoutes);
 
 
 app.use('/api', filterRoutes);
