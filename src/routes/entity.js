@@ -12,7 +12,7 @@ const {
     getAllEntities,
     approveRejectEntity,
     deleteEntity,
-    verifyAndUploadImage
+    entityVerificaton 
 } = require('../controllers/entity');
 
 // Entity management routes
@@ -25,11 +25,10 @@ router.delete('/admin/entity/:entityId', auth, deleteEntity);
 router.get('/entity/:id', getEntityById);
 router.put('/entities/:id/profile', updateProfile);
 
-// ✅ Use multer here
 router.post(
-  '/verifyAndUploadImage',
-  upload.array("files", 10),   // "files" key must match Postman
-  verifyAndUploadImage
+  '/entity-verification',
+  upload.array("files", 10),
+  entityVerificaton
 );
 
 module.exports = router;
