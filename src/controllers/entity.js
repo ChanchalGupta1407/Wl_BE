@@ -756,7 +756,7 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
   success(res, 200, "Entity deleted successfully");
 });
 
-exports.verifyAndUploadImage = asyncErrorHandler(async (req, res) => {
+exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
   // Early check for empty body
   if (!req.body || Object.keys(req.body).length === 0) {
     return res.status(400).json({
