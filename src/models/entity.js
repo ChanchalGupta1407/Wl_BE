@@ -59,7 +59,7 @@ const entitySchema = new mongoose.Schema({
     {
       amenity: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
-      // isVerified: { type: Boolean, default: false },
+      isVerified: { type: Boolean, default: false },
       imageUrl: { type: String },
       verificationResult: { type: String, default: "" }, // ✅ store text only
     },
@@ -70,7 +70,7 @@ const entitySchema = new mongoose.Schema({
       spacetype: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
       imageUrl: { type: String },
-      verificationResult: { type: String, default: "" },
+      isVerified: { type: Boolean, default: false },
     },
   ],
 

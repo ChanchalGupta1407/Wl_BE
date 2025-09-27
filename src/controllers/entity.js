@@ -386,6 +386,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     bookingsPerPage: parseInt(limit)
   });
 });
+
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
   let entityId;
 
@@ -487,6 +488,8 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
   success(res, 200, "Entity fetched", { data: baseResponse });
 });
+
+
 exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const { role, user_id, entity_id } = req.user;
   let updateData = { ...req.body };
@@ -929,4 +932,208 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
 });
 
 
-// Exports are already defined using exports.functionName
+exports.verifyAndUploadImage = asyncErrorHandler(async (req, res) => {
+  // Early check for empty body
+  if (!req.body || Object.keys(req.body).length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Request body is empty. Please provide required fields.",
+      error: "Empty request body",
+    });
+  }
+
+  const entityId = req.body.entityId;
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return res.status(404).json({
+      success: false,
+      message: "Entity not found",
+    });
+  }
+
+  const results = [];
+  let fileIndex = 0;
+
+  // Iterate over all keys from body
+  for (const key of Object.keys(req.body)) {
+    // --- Handle Amenity images ---
+    if (key.startsWith("amenity_")) {
+      const amenityId = req.body[key];
+      const file = req.files[fileIndex++];
+      if (!file) continue;
+
+      try {
+        const amenityDoc = await MasterData.findById(amenityId).select("value description");
+        const amenityTitle = amenityDoc ? amenityDoc.value : "amenity image";
+
+        const imageUrl = await uploadFileToS3(file);
+
+        const bedrockResponse = await invokeBedrockImageAnalysis(
+          imageUrl,
+          process.env.BEDROCK_VISION_MODEL_ID,
+          {
+            type: "amenity",
+            title: amenityTitle,
+            extraInstructions:
+              "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
+          }
+        );
+
+        const isVerified = bedrockResponse?.isVerified === true;
+        const isRejected = !isVerified;
+
+        let verificationReason = "";
+        if (bedrockResponse?.verificationDetails) {
+          if (typeof bedrockResponse.verificationDetails === "string") {
+            verificationReason = bedrockResponse.verificationDetails;
+          } else if (bedrockResponse.verificationDetails.reason) {
+            verificationReason = bedrockResponse.verificationDetails.reason;
+          } else if (bedrockResponse.verificationDetails.text) {
+            verificationReason = bedrockResponse.verificationDetails.text;
+          } else {
+            try {
+              const nested = bedrockResponse.verificationDetails;
+              if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
+                verificationReason = nested.rawResponse.output.message.content[0].text.trim();
+              } else {
+                verificationReason = JSON.stringify(nested);
+              }
+            } catch (e) {
+              verificationReason = JSON.stringify(bedrockResponse.verificationDetails);
+            }
+          }
+        }
+
+        entity.amenities.push({
+          amenity: amenityId,
+          status: isRejected ? "Rejected" : "Approved",
+          isVerified: isVerified,
+          imageUrl: imageUrl,
+          verificationResult: verificationReason,
+        });
+
+        results.push({
+          type: "amenity",
+          amenityId,
+          title: amenityTitle,
+          imageUrl,
+          verificationDetails: verificationReason,
+          status: isRejected ? "Rejected" : "Approved",
+          isVerified: isVerified,
+          bedrockVerified: bedrockResponse?.isVerified === true,
+        });
+      } catch (err) {
+        results.push({
+          type: "amenity",
+          amenityId,
+          error: err.message,
+          status: "Error",
+          isVerified: false,
+        });
+      }
+
+      // --- Handle SpaceType images ---
+    } else if (key.startsWith("spaceType_")) {
+      const spaceTypeId = req.body[key];
+      const file = req.files[fileIndex++];
+      if (!file) continue;
+
+      try {
+        const spaceTypeDoc = await MasterData.findById(spaceTypeId).select("value description");
+        const spaceTypeTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
+
+        const imageUrl = await uploadFileToS3(file);
+
+        const bedrockResponse = await invokeBedrockImageAnalysis(
+          imageUrl,
+          process.env.BEDROCK_VISION_MODEL_ID,
+          {
+            type: "space type",
+            title: spaceTypeTitle,
+          }
+        );
+
+        const isVerified = bedrockResponse?.isVerified === true;
+        const isRejected = !isVerified;
+
+        let verificationReason = "";
+        if (bedrockResponse?.verificationDetails) {
+          if (typeof bedrockResponse.verificationDetails === "string") {
+            verificationReason = bedrockResponse.verificationDetails;
+          } else if (bedrockResponse.verificationDetails.reason) {
+            verificationReason = bedrockResponse.verificationDetails.reason;
+          } else if (bedrockResponse.verificationDetails.text) {
+            verificationReason = bedrockResponse.verificationDetails.text;
+          } else {
+            try {
+              const nested = bedrockResponse.verificationDetails;
+              if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
+                verificationReason = nested.rawResponse.output.message.content[0].text.trim();
+              } else {
+                verificationReason = JSON.stringify(nested);
+              }
+            } catch (e) {
+              verificationReason = JSON.stringify(bedrockResponse.verificationDetails);
+            }
+          }
+        }
+
+        entity.spacetypes.push({
+          spacetype: spaceTypeId,
+          status: isRejected ? "Rejected" : "Approved",
+          imageUrl: imageUrl,
+          isVerified: isVerified,
+        });
+
+        results.push({
+          type: "spaceType",
+          spaceTypeId,
+          title: spaceTypeTitle,
+          imageUrl,
+          verificationDetails: verificationReason,
+          status: isRejected ? "Rejected" : "Approved",
+          isVerified: isVerified,
+          bedrockVerified: bedrockResponse?.isVerified === true,
+        });
+      } catch (err) {
+        results.push({
+          type: "spaceType",
+          spaceTypeId,
+          error: err.message,
+          status: "Error",
+          isVerified: false,
+        });
+      }
+    }
+  }
+
+  // --- Save entity ---
+  try {
+    await entity.save({ validateBeforeSave: false });
+  } catch (saveError) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to save entity",
+      error: saveError.message,
+      results,
+    });
+  }
+
+  const hasErrors = results.some((r) => r.error);
+  const successCount = results.filter((r) => !r.error).length;
+
+  return res.status(hasErrors ? 207 : 200).json({
+    success: !hasErrors,
+    message: hasErrors
+      ? `Partially completed: ${successCount}/${results.length} processed`
+      : "All images uploaded and verified successfully",
+    data: results,
+    summary: {
+      total: results.length,
+      successful: successCount,
+      failed: results.length - successCount,
+    },
+  });
+});
+
+
