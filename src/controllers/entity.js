@@ -804,23 +804,23 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
         const isRejected = !isVerified;
 
         let verificationReason = "";
-        if (bedrockResponse?.verificationDetails) {
-          if (typeof bedrockResponse.verificationDetails === "string") {
-            verificationReason = bedrockResponse.verificationDetails;
-          } else if (bedrockResponse.verificationDetails.reason) {
-            verificationReason = bedrockResponse.verificationDetails.reason;
-          } else if (bedrockResponse.verificationDetails.text) {
-            verificationReason = bedrockResponse.verificationDetails.text;
+        if (bedrockResponse?.verificationResults) {
+          if (typeof bedrockResponse.verificationResults === "string") {
+            verificationReason = bedrockResponse.verificationResults;
+          } else if (bedrockResponse.verificationResults.reason) {
+            verificationReason = bedrockResponse.verificationResults.reason;
+          } else if (bedrockResponse.verificationResults.text) {
+            verificationReason = bedrockResponse.verificationResults.text;
           } else {
             try {
-              const nested = bedrockResponse.verificationDetails;
+              const nested = bedrockResponse.verificationResults;
               if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
                 verificationReason = nested.rawResponse.output.message.content[0].text.trim();
               } else {
                 verificationReason = JSON.stringify(nested);
               }
             } catch (e) {
-              verificationReason = JSON.stringify(bedrockResponse.verificationDetails);
+              verificationReason = JSON.stringify(bedrockResponse.verificationResults);
             }
           }
         }
@@ -838,7 +838,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
           amenityId,
           title: amenityTitle,
           imageUrl,
-          verificationDetails: verificationReason,
+          verificationResults: verificationReason,
           status: isRejected ? "Rejected" : "Approved",
           isVerified: isVerified,
           bedrockVerified: isVerified,
@@ -872,23 +872,23 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
         const isRejected = !isVerified;
 
         let verificationReason = "";
-        if (bedrockResponse?.verificationDetails) {
-          if (typeof bedrockResponse.verificationDetails === "string") {
-            verificationReason = bedrockResponse.verificationDetails;
-          } else if (bedrockResponse.verificationDetails.reason) {
-            verificationReason = bedrockResponse.verificationDetails.reason;
-          } else if (bedrockResponse.verificationDetails.text) {
-            verificationReason = bedrockResponse.verificationDetails.text;
+        if (bedrockResponse?.verificationResults) {
+          if (typeof bedrockResponse.verificationResults === "string") {
+            verificationReason = bedrockResponse.verificationResults;
+          } else if (bedrockResponse.verificationResults.reason) {
+            verificationReason = bedrockResponse.verificationResults.reason;
+          } else if (bedrockResponse.verificationResults.text) {
+            verificationReason = bedrockResponse.verificationResults.text;
           } else {
             try {
-              const nested = bedrockResponse.verificationDetails;
+              const nested = bedrockResponse.verificationResults;
               if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
                 verificationReason = nested.rawResponse.output.message.content[0].text.trim();
               } else {
                 verificationReason = JSON.stringify(nested);
               }
             } catch (e) {
-              verificationReason = JSON.stringify(bedrockResponse.verificationDetails);
+              verificationReason = JSON.stringify(bedrockResponse.verificationResults);
             }
           }
         }
@@ -905,7 +905,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
           spaceTypeId,
           title: spaceTypeTitle,
           imageUrl,
-          verificationDetails: verificationReason,
+          verificationResults: verificationReason,
           status: isRejected ? "Rejected" : "Approved",
           isVerified: isVerified,
           bedrockVerified: isVerified,
@@ -935,7 +935,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
             { type: "gstNumber", title: "GST Certificate" }
           );
           isVerified = bedrockResponse?.isVerified === true;
-          verificationReason = bedrockResponse?.verificationDetails || "Verification complete";
+          verificationReason = bedrockResponse?.verificationResults || "Verification complete";
         }
 
         entity.gst = {
@@ -952,7 +952,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
           title: "GST Certificate",
           gstNumber: req.body.gstNumber,
           fileUrl,
-          verificationDetails: verificationReason,
+          verificationResults: verificationReason,
           status: isVerified ? "Approved" : "Rejected",
           isVerified,
         });
@@ -983,7 +983,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
             { type: "gstNumber", title: "GST Certificate" }
           );
           isVerified = bedrockResponse?.isVerified === true;
-          verificationReason = bedrockResponse?.verificationDetails || "Verification complete";
+          verificationReason = bedrockResponse?.verificationResults || "Verification complete";
         } else if (file.mimetype === "application/pdf") {
           verificationReason = "PDF document uploaded successfully";
           isVerified = true;
@@ -1006,7 +1006,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
           title: "GST Certificate",
           gstNumber,
           fileUrl,
-          verificationDetails: verificationReason,
+          verificationResults: verificationReason,
           status: isVerified ? "Approved" : "Rejected",
           isVerified,
           fileName: file.originalname,
