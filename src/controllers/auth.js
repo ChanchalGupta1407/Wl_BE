@@ -5,7 +5,7 @@ const User = require("../models/user");
 const Entity = require("../models/entity");
 const Organisation = require("../models/organisation");
 const Address = require("../models/address"); // Moved from inside the register function
-const fAuth = require("../routes/firebaseAuth");
+const {sendNotification} = require("../helper/notificationHelper");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const asyncErrorHandler = require("../utils/asyncErrorHandler");
@@ -273,7 +273,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     await user.save();
   }
   if (user.fcmToken) {
-    await fAuth.sendNotification(
+    await sendNotification(
       user.fcmToken,
       "Login Successful",
       `Welcome back, ${user.name || "User"}!`
