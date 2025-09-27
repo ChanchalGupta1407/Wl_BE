@@ -54,14 +54,13 @@ const entitySchema = new mongoose.Schema({
     default: false,
   },
 
-
   amenities: [
     {
       amenity: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
       isVerified: { type: Boolean, default: false },
       imageUrl: { type: String },
-      verificationResult: { type: String, default: "" }, // ✅ store text only
+      verificationResult: { type: String, default: "" },
     },
   ],
 
@@ -71,8 +70,19 @@ const entitySchema = new mongoose.Schema({
       status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
       imageUrl: { type: String },
       isVerified: { type: Boolean, default: false },
+      verificationResult: { type: String, default: "" },
     },
   ],
+
+  // ✅ ADD GST SUPPORT
+  gst: {
+    gstNumber: { type: String },
+    fileUrl: { type: String },
+    status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+    isVerified: { type: Boolean, default: false },
+    verificationResult: { type: String, default: "" },
+    uploadedAt: { type: Date, default: Date.now }
+  },
 
   tables: [{ type: mongoose.Schema.Types.ObjectId, ref: "Table" }],
   bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Booking" }],
@@ -92,14 +102,12 @@ const entitySchema = new mongoose.Schema({
     },
   },
   keyHighlights: [{
-    // For both admin and custom highlights
     _id: { type: mongoose.Schema.Types.ObjectId },
     name: { type: String },
     label: { type: String },
     icon: { type: String, required: true },
     color: { type: String },
 
-    // Common fields
     isCustom: { type: Boolean, required: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     entityId: { type: mongoose.Schema.Types.ObjectId, ref: "Entity" },
@@ -122,7 +130,6 @@ entitySchema.methods.updateRating = function (newRating) {
   this.averageRating = this.totalRating / this.feedbackCount;
   return this.save();
 };
-
 
 const Entity = mongoose.model("Entity", entitySchema);
 module.exports = Entity;

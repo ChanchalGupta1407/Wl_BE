@@ -87,7 +87,7 @@ At the end, append a short reason why it was verified or rejected.`;
       "";
 
     let isVerified = false;
-    let verificationDetails = {
+    let verificationResults = {
       rawResponse: result,
       prompt: prompt,
       imageUrl: imageUrl
@@ -97,18 +97,18 @@ At the end, append a short reason why it was verified or rejected.`;
       isVerified = true;
     } else if (modelOutput.toUpperCase().includes("REJECTED")) {
       isVerified = false;
-      verificationDetails.reason = modelOutput;
+      verificationResults.reason = modelOutput;
     } else {
       isVerified = false;
-      verificationDetails.reason = "Ambiguous model response: " + modelOutput;
+      verificationResults.reason = "Ambiguous model response: " + modelOutput;
     }
 
-    return { isVerified, verificationDetails };
+    return { isVerified, verificationResults };
 
   } catch (error) {
     return {
       isVerified: false,
-      verificationDetails: {
+      verificationResults: {
         error: error.message,
         status: "failed_bedrock_analysis",
         prompt: `Analysis of ${contextType} titled "${contextTitle}"`,
