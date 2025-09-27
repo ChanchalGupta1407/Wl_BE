@@ -756,8 +756,8 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
   success(res, 200, "Entity deleted successfully");
 });
 
-exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
-  // Early check for empty body
+
+exports.entityVerification = asyncErrorHandler(async (req, res) => {
   if (!req.body || Object.keys(req.body).length === 0) {
     return res.status(400).json({
       success: false,
@@ -778,10 +778,8 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
   const results = [];
   let fileIndex = 0;
 
-  // Iterate over all keys from body
   for (const key of Object.keys(req.body)) {
-    // --- Handle Amenity images ---
-    if (key.startsWith("amenity_")) {
+    if (key.startsWith("amenity")) {
       const amenityId = req.body[key];
       const file = req.files[fileIndex++];
       if (!file) continue;
@@ -789,7 +787,6 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
       try {
         const amenityDoc = await MasterData.findById(amenityId).select("value description");
         const amenityTitle = amenityDoc ? amenityDoc.value : "amenity image";
-
         const imageUrl = await uploadFileToS3(file);
 
         const bedrockResponse = await invokeBedrockImageAnalysis(
@@ -844,7 +841,7 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
           verificationDetails: verificationReason,
           status: isRejected ? "Rejected" : "Approved",
           isVerified: isVerified,
-          bedrockVerified: bedrockResponse?.isVerified === true,
+          bedrockVerified: isVerified,
         });
       } catch (err) {
         results.push({
@@ -855,9 +852,7 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
           isVerified: false,
         });
       }
-
-      // --- Handle SpaceType images ---
-    } else if (key.startsWith("spaceType_")) {
+    } else if (key.startsWith("spaceType")) {
       const spaceTypeId = req.body[key];
       const file = req.files[fileIndex++];
       if (!file) continue;
@@ -865,16 +860,12 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
       try {
         const spaceTypeDoc = await MasterData.findById(spaceTypeId).select("value description");
         const spaceTypeTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
-
         const imageUrl = await uploadFileToS3(file);
 
         const bedrockResponse = await invokeBedrockImageAnalysis(
           imageUrl,
           process.env.BEDROCK_VISION_MODEL_ID,
-          {
-            type: "space type",
-            title: spaceTypeTitle,
-          }
+          { type: "spaceTypes", title: spaceTypeTitle }
         );
 
         const isVerified = bedrockResponse?.isVerified === true;
@@ -917,7 +908,7 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
           verificationDetails: verificationReason,
           status: isRejected ? "Rejected" : "Approved",
           isVerified: isVerified,
-          bedrockVerified: bedrockResponse?.isVerified === true,
+          bedrockVerified: isVerified,
         });
       } catch (err) {
         results.push({
@@ -928,10 +919,110 @@ exports.entityVerificaton = asyncErrorHandler(async (req, res) => {
           isVerified: false,
         });
       }
+    } else if (key === "gstNumber") {
+      const file = req.files[fileIndex++];
+      if (!file) continue;
+
+      try {
+        const fileUrl = await uploadFileToS3(file);
+        let verificationReason = "Uploaded successfully";
+        let isVerified = true;
+
+        if (file.mimetype.startsWith("image/")) {
+          const bedrockResponse = await invokeBedrockImageAnalysis(
+            fileUrl,
+            process.env.BEDROCK_VISION_MODEL_ID,
+            { type: "gstNumber", title: "GST Certificate" }
+          );
+          isVerified = bedrockResponse?.isVerified === true;
+          verificationReason = bedrockResponse?.verificationDetails || "Verification complete";
+        }
+
+        entity.gst = {
+          gstNumber: req.body.gstNumber,
+          fileUrl,
+          status: isVerified ? "Approved" : "Rejected",
+          isVerified,
+          verificationResult: verificationReason,
+          uploadedAt: new Date(),
+        };
+
+        results.push({
+          type: "gst",
+          title: "GST Certificate",
+          gstNumber: req.body.gstNumber,
+          fileUrl,
+          verificationDetails: verificationReason,
+          status: isVerified ? "Approved" : "Rejected",
+          isVerified,
+        });
+      } catch (err) {
+        results.push({
+          type: "gst",
+          error: err.message,
+          status: "Error",
+          isVerified: false,
+        });
+      }
     }
   }
 
-  // --- Save entity ---
+  if (req.files && fileIndex < req.files.length) {
+    for (let i = fileIndex; i < req.files.length; i++) {
+      const file = req.files[i];
+      try {
+        const fileUrl = await uploadFileToS3(file);
+        let verificationReason = "Uploaded successfully";
+        let isVerified = true;
+        const gstNumber = req.body.gstNumber || file.originalname.replace(/\.[^/.]+$/, "") || "GST-" + Date.now();
+
+        if (file.mimetype.startsWith("image/")) {
+          const bedrockResponse = await invokeBedrockImageAnalysis(
+            fileUrl,
+            process.env.BEDROCK_VISION_MODEL_ID,
+            { type: "gstNumber", title: "GST Certificate" }
+          );
+          isVerified = bedrockResponse?.isVerified === true;
+          verificationReason = bedrockResponse?.verificationDetails || "Verification complete";
+        } else if (file.mimetype === "application/pdf") {
+          verificationReason = "PDF document uploaded successfully";
+          isVerified = true;
+        } else {
+          verificationReason = "Unknown file type - requires manual review";
+          isVerified = false;
+        }
+
+        entity.gst = {
+          gstNumber,
+          fileUrl,
+          status: isVerified ? "Approved" : "Rejected",
+          isVerified,
+          verificationResult: verificationReason,
+          uploadedAt: new Date(),
+        };
+
+        results.push({
+          type: "gst",
+          title: "GST Certificate",
+          gstNumber,
+          fileUrl,
+          verificationDetails: verificationReason,
+          status: isVerified ? "Approved" : "Rejected",
+          isVerified,
+          fileName: file.originalname,
+        });
+      } catch (err) {
+        results.push({
+          type: "gst",
+          error: err.message,
+          status: "Error",
+          isVerified: false,
+          fileName: file.originalname,
+        });
+      }
+    }
+  }
+
   try {
     await entity.save({ validateBeforeSave: false });
   } catch (saveError) {
