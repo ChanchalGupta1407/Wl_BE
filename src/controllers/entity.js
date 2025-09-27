@@ -6,7 +6,6 @@ const Entity = require("../models/entity");
 const KeyHighlight = require("../models/keyhiglights");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
-const { uploadFileToS3 } = require("../utils/s3Uploader");
 const multer = require("multer");
 const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
 require("dotenv").config();
@@ -757,291 +756,159 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
 });
 
 
+
 exports.entityVerification = asyncErrorHandler(async (req, res) => {
-  if (!req.body || Object.keys(req.body).length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: "Request body is empty. Please provide required fields.",
-      error: "Empty request body",
-    });
+  const { entityId, verifications } = req.body;
+
+  if (!entityId || !verifications || !Array.isArray(verifications) || verifications.length === 0) {
+    return error(res, 400, "Invalid request body. 'entityId' and 'verifications' array are required.");
   }
 
-  const entityId = req.body.entityId;
   const entity = await Entity.findById(entityId);
   if (!entity) {
-    return res.status(404).json({
-      success: false,
-      message: "Entity not found",
-    });
+    return error(res, 404, "Entity not found.");
   }
 
   const results = [];
-  let fileIndex = 0;
 
-  for (const key of Object.keys(req.body)) {
-    if (key.startsWith("amenity")) {
-      const amenityId = req.body[key];
-      const file = req.files[fileIndex++];
-      if (!file) continue;
-
-      try {
-        const amenityDoc = await MasterData.findById(amenityId).select("value description");
-        const amenityTitle = amenityDoc ? amenityDoc.value : "amenity image";
-        const imageUrl = await uploadFileToS3(file);
-
-        const bedrockResponse = await invokeBedrockImageAnalysis(
-          imageUrl,
-          process.env.BEDROCK_VISION_MODEL_ID,
-          {
-            type: "amenity",
-            title: amenityTitle,
-            extraInstructions:
-              "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
-          }
-        );
-
-        const isVerified = bedrockResponse?.isVerified === true;
-        const isRejected = !isVerified;
-
-        let verificationReason = "";
-        if (bedrockResponse?.verificationResults) {
-          if (typeof bedrockResponse.verificationResults === "string") {
-            verificationReason = bedrockResponse.verificationResults;
-          } else if (bedrockResponse.verificationResults.reason) {
-            verificationReason = bedrockResponse.verificationResults.reason;
-          } else if (bedrockResponse.verificationResults.text) {
-            verificationReason = bedrockResponse.verificationResults.text;
-          } else {
-            try {
-              const nested = bedrockResponse.verificationResults;
-              if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
-                verificationReason = nested.rawResponse.output.message.content[0].text.trim();
-              } else {
-                verificationReason = JSON.stringify(nested);
-              }
-            } catch (e) {
-              verificationReason = JSON.stringify(bedrockResponse.verificationResults);
-            }
-          }
-        }
-
-        entity.amenities.push({
-          amenity: amenityId,
-          status: isRejected ? "Rejected" : "Approved",
-          isVerified: isVerified,
-          imageUrl: imageUrl,
-          verificationResult: verificationReason,
-        });
-
-        results.push({
-          type: "amenity",
-          amenityId,
-          title: amenityTitle,
-          imageUrl,
-          verificationResults: verificationReason,
-          status: isRejected ? "Rejected" : "Approved",
-          isVerified: isVerified,
-          bedrockVerified: isVerified,
-        });
-      } catch (err) {
-        results.push({
-          type: "amenity",
-          amenityId,
-          error: err.message,
-          status: "Error",
-          isVerified: false,
-        });
-      }
-    } else if (key.startsWith("spaceType")) {
-      const spaceTypeId = req.body[key];
-      const file = req.files[fileIndex++];
-      if (!file) continue;
-
-      try {
-        const spaceTypeDoc = await MasterData.findById(spaceTypeId).select("value description");
-        const spaceTypeTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
-        const imageUrl = await uploadFileToS3(file);
-
-        const bedrockResponse = await invokeBedrockImageAnalysis(
-          imageUrl,
-          process.env.BEDROCK_VISION_MODEL_ID,
-          { type: "spaceTypes", title: spaceTypeTitle }
-        );
-
-        const isVerified = bedrockResponse?.isVerified === true;
-        const isRejected = !isVerified;
-
-        let verificationReason = "";
-        if (bedrockResponse?.verificationResults) {
-          if (typeof bedrockResponse.verificationResults === "string") {
-            verificationReason = bedrockResponse.verificationResults;
-          } else if (bedrockResponse.verificationResults.reason) {
-            verificationReason = bedrockResponse.verificationResults.reason;
-          } else if (bedrockResponse.verificationResults.text) {
-            verificationReason = bedrockResponse.verificationResults.text;
-          } else {
-            try {
-              const nested = bedrockResponse.verificationResults;
-              if (nested.rawResponse?.output?.message?.content?.[0]?.text) {
-                verificationReason = nested.rawResponse.output.message.content[0].text.trim();
-              } else {
-                verificationReason = JSON.stringify(nested);
-              }
-            } catch (e) {
-              verificationReason = JSON.stringify(bedrockResponse.verificationResults);
-            }
-          }
-        }
-
-        entity.spacetypes.push({
-          spacetype: spaceTypeId,
-          status: isRejected ? "Rejected" : "Approved",
-          imageUrl: imageUrl,
-          isVerified: isVerified,
-        });
-
-        results.push({
-          type: "spaceType",
-          spaceTypeId,
-          title: spaceTypeTitle,
-          imageUrl,
-          verificationResults: verificationReason,
-          status: isRejected ? "Rejected" : "Approved",
-          isVerified: isVerified,
-          bedrockVerified: isVerified,
-        });
-      } catch (err) {
-        results.push({
-          type: "spaceType",
-          spaceTypeId,
-          error: err.message,
-          status: "Error",
-          isVerified: false,
-        });
-      }
-    } else if (key === "gstNumber") {
-      const file = req.files[fileIndex++];
-      if (!file) continue;
-
-      try {
-        const fileUrl = await uploadFileToS3(file);
-        let verificationReason = "Uploaded successfully";
-        let isVerified = true;
-
-        if (file.mimetype.startsWith("image/")) {
-          const bedrockResponse = await invokeBedrockImageAnalysis(
-            fileUrl,
-            process.env.BEDROCK_VISION_MODEL_ID,
-            { type: "gstNumber", title: "GST Certificate" }
-          );
-          isVerified = bedrockResponse?.isVerified === true;
-          verificationReason = bedrockResponse?.verificationResults || "Verification complete";
-        }
-
-        entity.gst = {
-          gstNumber: req.body.gstNumber,
-          fileUrl,
-          status: isVerified ? "Approved" : "Rejected",
-          isVerified,
-          verificationResult: verificationReason,
-          uploadedAt: new Date(),
-        };
-
-        results.push({
-          type: "gst",
-          title: "GST Certificate",
-          gstNumber: req.body.gstNumber,
-          fileUrl,
-          verificationResults: verificationReason,
-          status: isVerified ? "Approved" : "Rejected",
-          isVerified,
-        });
-      } catch (err) {
-        results.push({
-          type: "gst",
-          error: err.message,
-          status: "Error",
-          isVerified: false,
-        });
-      }
+  // Collect all unique amenity and spaceType IDs for batch fetching
+  const amenityIds = new Set();
+  const spaceTypeIds = new Set();
+  for (const verification of verifications) {
+    if (verification.type === "amenity" && verification.id) {
+      amenityIds.add(verification.id);
+    } else if (verification.type === "spaceType" && verification.id) {
+      spaceTypeIds.add(verification.id);
     }
   }
 
-  if (req.files && fileIndex < req.files.length) {
-    for (let i = fileIndex; i < req.files.length; i++) {
-      const file = req.files[i];
-      try {
-        const fileUrl = await uploadFileToS3(file);
-        let verificationReason = "Uploaded successfully";
-        let isVerified = true;
-        const gstNumber = req.body.gstNumber || file.originalname.replace(/\.[^/.]+$/, "") || "GST-" + Date.now();
+  const masterDataDocs = await MasterData.find({
+    _id: { $in: [...amenityIds, ...spaceTypeIds] },
+  }).select("value description");
 
-        if (file.mimetype.startsWith("image/")) {
-          const bedrockResponse = await invokeBedrockImageAnalysis(
-            fileUrl,
-            process.env.BEDROCK_VISION_MODEL_ID,
-            { type: "gstNumber", title: "GST Certificate" }
-          );
-          isVerified = bedrockResponse?.isVerified === true;
-          verificationReason = bedrockResponse?.verificationResults || "Verification complete";
-        } else if (file.mimetype === "application/pdf") {
-          verificationReason = "PDF document uploaded successfully";
-          isVerified = true;
-        } else {
-          verificationReason = "Unknown file type - requires manual review";
-          isVerified = false;
-        }
+  const masterDataMap = new Map();
+  masterDataDocs.forEach((doc) => masterDataMap.set(doc._id.toString(), doc));
 
+  for (const verification of verifications) {
+    const { type, id, imageUrl, gstNumber } = verification;
+
+    if (!type || !imageUrl) {
+      results.push({
+        type: type || "unknown",
+        error: "Missing 'type' or 'imageUrl' in verification object.",
+        status: "Error",
+        isVerified: false,
+      });
+      continue;
+    }
+
+    try {
+      let verificationContext = {};
+      let docTitle = "";
+      let updateField = {};
+
+      switch (type) {
+        case "amenity":
+          if (!id) throw new Error("Amenity ID is required for amenity verification.");
+          const amenityDoc = masterDataMap.get(id);
+          docTitle = amenityDoc ? amenityDoc.value : "amenity image";
+          verificationContext = {
+            type: "amenity",
+            title: docTitle,
+            extraInstructions: "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
+          };
+          break;
+        case "spaceType":
+          if (!id) throw new Error("SpaceType ID is required for spaceType verification.");
+          const spaceTypeDoc = masterDataMap.get(id);
+          docTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
+          verificationContext = { type: "spaceTypes", title: docTitle };
+          break;
+        case "gst":
+          if (!gstNumber) throw new Error("GST Number is required for GST verification.");
+          docTitle = "GST Certificate";
+          verificationContext = { type: "gstNumber", title: docTitle };
+          break;
+        default:
+          throw new Error(`Unsupported verification type: ${type}`);
+      }
+
+      const bedrockResponse = await invokeBedrockImageAnalysis(
+        imageUrl,
+        process.env.BEDROCK_VISION_MODEL_ID,
+        verificationContext
+      );
+
+      const isVerified = bedrockResponse?.isVerified === true;
+      const verificationReason = bedrockResponse?.verificationResults?.reason || "Verification complete";
+      const status = isVerified ? "Approved" : "Rejected";
+
+      if (type === "amenity") {
+        entity.amenities.push({
+          amenity: id,
+          status: status,
+          isVerified: isVerified,
+          imageUrl: imageUrl,
+          verificationResult: verificationReason,
+        });
+      } else if (type === "spaceType") {
+        entity.spacetypes.push({
+          spacetype: id,
+          status: status,
+          imageUrl: imageUrl,
+          isVerified: isVerified,
+          verificationResult: verificationReason,
+        });
+      } else if (type === "gst") {
         entity.gst = {
-          gstNumber,
-          fileUrl,
-          status: isVerified ? "Approved" : "Rejected",
-          isVerified,
+          gstNumber: gstNumber,
+          fileUrl: imageUrl,
+          status: status,
+          isVerified: isVerified,
           verificationResult: verificationReason,
           uploadedAt: new Date(),
         };
-
-        results.push({
-          type: "gst",
-          title: "GST Certificate",
-          gstNumber,
-          fileUrl,
-          verificationResults: verificationReason,
-          status: isVerified ? "Approved" : "Rejected",
-          isVerified,
-          fileName: file.originalname,
-        });
-      } catch (err) {
-        results.push({
-          type: "gst",
-          error: err.message,
-          status: "Error",
-          isVerified: false,
-          fileName: file.originalname,
-        });
       }
+
+      results.push({
+        type: type,
+        id: id || gstNumber,
+        title: docTitle,
+        imageUrl: imageUrl,
+        verificationResults: verificationReason,
+        status: status,
+        isVerified: isVerified,
+        bedrockVerified: isVerified,
+      });
+    } catch (err) {
+      results.push({
+        type: type,
+        id: verification.id || verification.gstNumber,
+        error: err.message,
+        status: "Error",
+        isVerified: false,
+        imageUrl: imageUrl,
+      });
     }
   }
 
   try {
     await entity.save({ validateBeforeSave: false });
   } catch (saveError) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to save entity",
+    return error(res, 500, "Failed to save entity", {
       error: saveError.message,
       results,
     });
   }
 
-  const hasErrors = results.some((r) => r.error);
-  const successCount = results.filter((r) => !r.error).length;
+  const hasErrors = results.some((r) => r.status === "Error");
+  const successCount = results.filter((r) => r.status !== "Error").length;
 
   return res.status(hasErrors ? 207 : 200).json({
     success: !hasErrors,
     message: hasErrors
       ? `Partially completed: ${successCount}/${results.length} processed`
-      : "All images uploaded and verified successfully",
+      : "All verifications processed successfully",
     data: results,
     summary: {
       total: results.length,
@@ -1050,5 +917,4 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
     },
   });
 });
-
 

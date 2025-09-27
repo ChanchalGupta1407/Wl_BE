@@ -90,14 +90,16 @@ At the end, append a short reason why it was verified or rejected.`;
     let verificationResults = {
       rawResponse: result,
       prompt: prompt,
-      imageUrl: imageUrl
+      imageUrl: imageUrl,
+      reason: "", // Initialize reason
     };
 
     if (modelOutput.toUpperCase().includes("VERIFIED")) {
       isVerified = true;
+      verificationResults.reason = modelOutput; // Store full model output as reason
     } else if (modelOutput.toUpperCase().includes("REJECTED")) {
       isVerified = false;
-      verificationResults.reason = modelOutput;
+      verificationResults.reason = modelOutput; // Store full model output as reason
     } else {
       isVerified = false;
       verificationResults.reason = "Ambiguous model response: " + modelOutput;
