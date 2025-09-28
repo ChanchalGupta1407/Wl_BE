@@ -20,11 +20,10 @@ const validateUserAccess = async (req, res, next) => {
       });
     }
   }
-
   if (req.user.role === 'entity') {
     const booking = await Booking.findOne({
       user_id: userId,
-      entity_id: req.user.user_id
+      entity_id: req.user.entity_id
     });
     if (!booking) {
       return res.status(403).json({
@@ -42,7 +41,7 @@ const validateBookingAccess = async (req, res, next) => {
   const { bookingId } = req.params; 
 
   if (req.user.role === 'entity') {
-    const booking = await Booking.findOne({ _id: bookingId, entity_id: req.user.user_id });
+    const booking = await Booking.findOne({ _id: bookingId, entity_id: req.user.entity_id });
     if (!booking) {
       return res.status(403).json({
         success: false,

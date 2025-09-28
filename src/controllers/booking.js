@@ -378,14 +378,19 @@ exports.deleteBooking = asyncErrorHandler(async (req, res) => {
  */
 exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
-  let filter = { user_id: userId };
+  let filter = {};
 
   if (checkRole(req.user.role, ['user', 'professional'])) {
     if (req.user.user_id !== userId) {
       return error(res, 403, "Access denied");
     }
+    filter.user_id = userId;
   } else if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
     filter.entity_id = req.user.entity_id; 
+
+    if (userId) {
+      filter.user_id = userId;
+    }
   } else {
     return error(res, 403, "Access denied");
   }
