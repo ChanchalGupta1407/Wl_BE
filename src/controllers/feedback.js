@@ -1,39 +1,147 @@
+const mongoose = require('mongoose');
 const Feedback = require('../models/feedback');
 const Entity = require('../models/entity');
-const Reply = require("../models/reply")
+const Booking = require('../models/booking');
+const User = require('../models/user');
+const Reply = require("../models/reply");
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
 
-
 /**
- * @description Allows a user to submit feedback and a rating for a specific entity.
+ * @description Allows a professional to submit feedback for a completed booking.
  * @route POST /api/feedback
- * @param {object} req - The request object containing userId, entityId, feedbackText, and rating.
+ * @param {object} req - The request object containing bookingId, feedbackText, rating, and isAnonymous.
  * @param {object} res - The response object.
  */
 exports.submitFeedback = asyncErrorHandler(async (req, res) => {
-  const { userId, entityId, feedbackText, rating } = req.body;
+  const { bookingId, feedbackText, ratings, isAnonymous = false } = req.body;
+  const userId = req.user.user_id; // Get user ID from authenticated request
 
-  const validationError = validateRequiredFields(req.body, ['userId', 'entityId', 'feedbackText', 'rating']);
+  // Validate required fields
+  const validationError = validateRequiredFields(req.body, ['bookingId', 'feedbackText']);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
-  if (!isValidObjectId(userId) || !isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid User ID or Entity ID.');
+  // Validate ObjectIDs
+  if (!isValidObjectId(bookingId) || (userId && !isValidObjectId(userId))) {
+    return error(res, 400, 'Invalid Booking ID or User ID.');
   }
 
+  // Set default ratings if not provided
+  const defaultRating = 5;
+  const finalRatings = {
+    workspaceExperience: (ratings?.workspaceExperience >= 1 && ratings.workspaceExperience <= 5) 
+      ? ratings.workspaceExperience 
+      : defaultRating,
+    foodExperience: (ratings?.foodExperience >= 1 && ratings.foodExperience <= 5) 
+      ? ratings.foodExperience 
+      : defaultRating,
+    overallExperience: (ratings?.overallExperience >= 1 && ratings.overallExperience <= 5) 
+      ? ratings.overallExperience 
+      : defaultRating
+  };
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID in authentication token.');
+  }
+
+  // Check if booking exists and is completed
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    booking_status: 'COMPLETED'
+  });
+
+  if (!booking) {
+    return error(res, 404, 'No completed booking found with this ID.');
+  }
+
+  // Verify the booking belongs to the authenticated user
+  if (booking.user_id.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the user who made this booking can submit feedback.');
+  }
+
+  // Check if feedback already exists for this booking
+  const existingFeedback = await Feedback.findOne({ bookingId });
+  if (existingFeedback) {
+    return error(res, 400, 'Feedback already submitted for this booking.');
+  }
+  // Create and save the feedback
   const feedback = new Feedback({
     userId,
-    entityId,
+    entityId: booking.entity_id,
+    bookingId,
     feedbackText,
-    rating
+    ratings: finalRatings,
+    isAnonymous: !!isAnonymous  // Ensure boolean value
   });
-  await feedback.save()
-  // const entity = await Entity.findById(entityId);
-  // await entity.updateRating(rating);
-  success(res, 201, 'Feedback Submitted Successfully', { feedback });
+
+  await feedback.save();
+
+  // Update entity's average rating
+  await updateEntityRating(booking.entity_id);
+
+  success(res, 201, 'Feedback submitted successfully', { feedback });
+});
+
+/**
+ * Helper function to update entity's average rating
+ */
+async function updateEntityRating(entityId) {
+  // Convert entityId to ObjectId if it's a string
+  const entityObjectId = typeof entityId === 'string' ? new mongoose.Types.ObjectId(entityId) : entityId;
+  
+  const result = await Feedback.aggregate([
+    { $match: { entityId: entityObjectId } },
+    { 
+      $group: { 
+        _id: null, 
+        workspaceAvg: { $avg: '$ratings.workspaceExperience' },
+        foodAvg: { $avg: '$ratings.foodExperience' },
+        overallAvg: { $avg: '$ratings.overallExperience' },
+        count: { $sum: 1 }
+      } 
+    }
+  ]);
+
+  if (result.length > 0) {
+    const { workspaceAvg, foodAvg, overallAvg, count } = result[0];
+    const averageRating = (workspaceAvg + foodAvg + overallAvg) / 3;
+    
+    await Entity.findByIdAndUpdate(entityObjectId, {
+      averageRating: parseFloat(averageRating.toFixed(1)),
+      feedbackCount: count,
+      'ratings.workspace': parseFloat(workspaceAvg.toFixed(1)),
+      'ratings.food': parseFloat(foodAvg.toFixed(1)),
+      'ratings.overall': parseFloat(overallAvg.toFixed(1))
+    });
+  }
+}
+
+/**
+ * @description Retrieves feedback for a specific booking
+ * @route GET /api/feedback/booking/:bookingId
+ * @param {object} req - The request object containing the booking ID in params
+ * @param {object} res - The response object
+ */
+exports.getFeedbackByBooking = asyncErrorHandler(async (req, res) => {
+  const { bookingId } = req.params;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(bookingId)) {
+    return error(res, 400, 'Invalid Booking ID.');
+  }
+
+  const feedback = await Feedback.findOne({ 
+    bookingId,
+    userId 
+  }).populate('entityId', 'name');
+
+  if (!feedback) {
+    return error(res, 404, 'No feedback found for this booking.');
+  }
+
+  success(res, 201, 'Feedback retrieved successfully', { feedback });
 });
 
 /**

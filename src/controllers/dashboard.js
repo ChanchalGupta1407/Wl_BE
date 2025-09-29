@@ -71,10 +71,10 @@ exports.getDashboardData = asyncErrorHandler(async (req, res) => {
     if (!isValidObjectId(entity_id)) {
       return error(res, 400, 'Invalid Restaurant ID.');
     }
-    const totalBookings = await Booking.countDocuments({ entity: entity_id });
+    const totalBookings = await Booking.countDocuments({ entity_id: entity_id });
     const cancelledBookings = await Booking.countDocuments({
-      entity: entity_id,
-      reservaton_status: 'CANCELLED'
+      entity_id: entity_id,
+      booking_status: 'CANCELLED'
     });
 
     success(res, 200, "Fetched Dashboard Data for Entity Manager", {
