@@ -7,6 +7,7 @@
 
 ## Run it locally
 
+
 - clone the repo
 ```bash
 git clone https://github.com/SolutionsDeotech/workleisure_restaurant_BE.git
