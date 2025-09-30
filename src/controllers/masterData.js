@@ -1,4 +1,4 @@
-const MasterData = require('../models/MasterData');
+const MasterData = require('../models/masterData');
 const Entity = require('../models/entity');
 const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');

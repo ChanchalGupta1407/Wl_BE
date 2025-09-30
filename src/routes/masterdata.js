@@ -1,5 +1,5 @@
 const express = require('express');
-const masterDataController = require('../controllers/MasterData');
+const masterDataController = require('../controllers/masterData');
 
 const router = express.Router();
 
