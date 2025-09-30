@@ -28,6 +28,16 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
   if (!isValidObjectId(bookingId) || (userId && !isValidObjectId(userId))) {
     return error(res, 400, 'Invalid Booking ID or User ID.');
   }
+   // Check if booking exists and is completed
+   const booking = await Booking.findOne({
+    _id: bookingId,
+    booking_status: 'COMPLETED'
+  });
+  // Verify the booking belongs to the authenticated user
+  if (booking.user_id.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the user who made this booking can submit feedback.');
+  }
+
 
   // Set default ratings if not provided
   const defaultRating = 5;
@@ -42,25 +52,6 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
       ? ratings.overallExperience 
       : defaultRating
   };
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID in authentication token.');
-  }
-
-  // Check if booking exists and is completed
-  const booking = await Booking.findOne({
-    _id: bookingId,
-    booking_status: 'COMPLETED'
-  });
-
-  if (!booking) {
-    return error(res, 404, 'No completed booking found with this ID.');
-  }
-
-  // Verify the booking belongs to the authenticated user
-  if (booking.user_id.toString() !== userId.toString()) {
-    return error(res, 403, 'Only the user who made this booking can submit feedback.');
-  }
-
   // Check if feedback already exists for this booking
   const existingFeedback = await Feedback.findOne({ bookingId });
   if (existingFeedback) {
