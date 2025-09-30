@@ -4,7 +4,6 @@ const cors = require("cors");
 const express = require('express');
 const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
-const auditRoutes = require("./src/routes/audit");
 const subscriptionRoutes = require("./src/routes/subscription");
 const feedbackRoutes = require("./src/routes/feedback");
 const tableRoutes = require("./src/routes/tables");
@@ -20,7 +19,6 @@ const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
 const employeeRoutes = require("./src/routes/employee");
 const uploadRoutes = require("./src/routes/upload");
-const filterRoutes = require("./src/routes/filter");
 const uploadDoc = require("./src/utils/uploadDocument");
 const recommendedRoutes = require("./src/routes/Recommended");
 const menuRoutes = require("./src/routes/menu");
@@ -84,7 +82,6 @@ app.use("/api", commonRoutes);
 
 app.use(auth);
 app.use("/api", authRoutes);
-app.use("/api", auditRoutes);
 app.use("/api", subscriptionRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
@@ -107,7 +104,6 @@ app.use("/api", visitorRoutes);
 app.use("/api", bookingRoutes);
 
 
-app.use('/api', filterRoutes);
 app.get('/', function (req, res) {
   res.send("Entity Portal Backend is Up-n-Running !!!");
 });

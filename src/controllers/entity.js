@@ -1,6 +1,6 @@
 // controllers/restaurantController.js
 const Menu = require('../models/Menu');
-const MasterData = require('../models/MasterData');
+const MasterData = require('../models/masterData');
 const User = require('../models/user');
 const Entity = require("../models/entity");
 const KeyHighlight = require("../models/keyhiglights");
@@ -453,6 +453,8 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       description: a.amenity?.description,
       logo: a.amenity?.logo,
       status: a.status,
+      isVerified: a.isVerified,
+      imageUrl: a.imageUrl
     })),
     spacetypes: entity.spacetypes.map(s => ({
       _id: s.spacetype?._id,
@@ -460,11 +462,15 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       description: s.spacetype?.description,
       logo: s.spacetype?.logo,
       status: s.status,
+      isVerified: s.isVerified,
+      imageUrl: s.imageUrl
     })),
     Submitted_at: entity.submitted_at?.createdAt || null,
     referredBy: entity.referredBy,
     referredOn: entity.createdAt,
     owner: entity.owner,
+    gst_number: entity.gst?.gstNumber,
+    gst_certificate_url: entity.gst?.fileUrl,
   };
 
   if (req.user.role === "referral_partner") {
@@ -665,6 +671,91 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   );
   success(res, 200, 'Entity timings updated successfully', { data: updatedUser });
 });
+
+/**
+ * @description Toggles the status of a specific amenity for an entity.
+ * @route PUT /api/entities/:id/amenities/:amenityId/status
+ * @param {object} req - The request object containing entity ID, amenity ID, and new status.
+ * @param {object} res - The response object.
+ */
+exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
+  const { id, amenityId } = req.params;
+
+  if (!isValidObjectId(id) || !isValidObjectId(amenityId)) {
+    return error(res, 400, 'Invalid Entity ID or Amenity ID.');
+  }
+
+  const entity = await Entity.findById(id);
+  if (!entity) {
+    return error(res, 404, 'Entity not found.');
+  }
+
+  const amenityIndex = entity.amenities.findIndex(a => a.amenity.toString() === amenityId);
+  let message;
+
+  if (amenityIndex > -1) {
+    // Amenity exists, remove it
+    entity.amenities.splice(amenityIndex, 1);
+    message = 'Amenity removed successfully.';
+  } else {
+    // Amenity does not exist, add it with default status 'Pending'
+    entity.amenities.push({
+      amenity: amenityId,
+      status: 'Pending',
+      isVerified: false,
+      imageUrl: null,
+      verificationResult: null,
+    });
+    message = 'Amenity added successfully.';
+  }
+
+  await entity.save();
+
+  success(res, 200, message, { data: entity });
+});
+
+/**
+ * @description Toggles the status of a specific space type for an entity.
+ * @route PUT /api/entities/:id/spacetypes/:spaceTypeId/status
+ * @param {object} req - The request object containing entity ID, space type ID, and new status.
+ * @param {object} res - The response object.
+ */
+exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
+  const { id, spaceTypeId } = req.params;
+
+  if (!isValidObjectId(id) || !isValidObjectId(spaceTypeId)) {
+    return error(res, 400, 'Invalid Entity ID or Space Type ID.');
+  }
+
+  const entity = await Entity.findById(id);
+  if (!entity) {
+    return error(res, 404, 'Entity not found.');
+  }
+
+  const spaceTypeIndex = entity.spacetypes.findIndex(s => s.spacetype.toString() === spaceTypeId);
+  let message;
+
+  if (spaceTypeIndex > -1) {
+    // SpaceType exists, remove it
+    entity.spacetypes.splice(spaceTypeIndex, 1);
+    message = 'Space Type removed successfully.';
+  } else {
+    // SpaceType does not exist, add it with default status 'Pending'
+    entity.spacetypes.push({
+      spacetype: spaceTypeId,
+      status: 'Pending',
+      isVerified: false,
+      imageUrl: null,
+      verificationResult: null,
+    });
+    message = 'Space Type added successfully.';
+  }
+
+  await entity.save();
+
+  success(res, 200, message, { data: entity });
+});
+
 /**
  * @description Retrieves all entities with filtering and pagination options, typically for administrative use.
  * @route GET /api/entities
@@ -809,7 +900,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
 
       switch (type) {
         case "amenity":
-          if (!id) throw new Error("Amenity ID is required for amenity verification.");
+          { if (!id) throw new Error("Amenity ID is required for amenity verification.");
           const amenityDoc = masterDataMap.get(id);
           docTitle = amenityDoc ? amenityDoc.value : "amenity image";
           verificationContext = {
@@ -817,13 +908,13 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
             title: docTitle,
             extraInstructions: "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
           };
-          break;
+          break; }
         case "spaceType":
-          if (!id) throw new Error("SpaceType ID is required for spaceType verification.");
+          { if (!id) throw new Error("SpaceType ID is required for spaceType verification.");
           const spaceTypeDoc = masterDataMap.get(id);
           docTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
           verificationContext = { type: "spaceTypes", title: docTitle };
-          break;
+          break; }
         case "gst":
           if (!gstNumber) throw new Error("GST Number is required for GST verification.");
           docTitle = "GST Certificate";
@@ -841,24 +932,49 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
 
       const isVerified = bedrockResponse?.isVerified === true;
       const verificationReason = bedrockResponse?.verificationResults?.reason || "Verification complete";
+      console.log("Bedrock Response:", bedrockResponse);
       const status = isVerified ? "Approved" : "Rejected";
 
       if (type === "amenity") {
-        entity.amenities.push({
-          amenity: id,
-          status: status,
-          isVerified: isVerified,
-          imageUrl: imageUrl,
-          verificationResult: verificationReason,
-        });
+        const existingAmenityIndex = entity.amenities.findIndex(a => a.amenity.toString() === id);
+        if (existingAmenityIndex > -1) {
+          entity.amenities[existingAmenityIndex] = {
+            ...entity.amenities[existingAmenityIndex],
+            amenity: id,
+            status: status,
+            isVerified: isVerified,
+            imageUrl: imageUrl,
+            verificationResult: verificationReason,
+          };
+        } else {
+          entity.amenities.push({
+            amenity: id,
+            status: status,
+            isVerified: isVerified,
+            imageUrl: imageUrl,
+            verificationResult: verificationReason,
+          });
+        }
       } else if (type === "spaceType") {
-        entity.spacetypes.push({
-          spacetype: id,
-          status: status,
-          imageUrl: imageUrl,
-          isVerified: isVerified,
-          verificationResult: verificationReason,
-        });
+        const existingSpaceTypeIndex = entity.spacetypes.findIndex(s => s.spacetype.toString() === id);
+        if (existingSpaceTypeIndex > -1) {
+          entity.spacetypes[existingSpaceTypeIndex] = {
+            ...entity.spacetypes[existingSpaceTypeIndex],
+            spacetype: id,
+            status: status,
+            imageUrl: imageUrl,
+            isVerified: isVerified,
+            verificationResult: verificationReason,
+          };
+        } else {
+          entity.spacetypes.push({
+            spacetype: id,
+            status: status,
+            imageUrl: imageUrl,
+            isVerified: isVerified,
+            verificationResult: verificationReason,
+          });
+        }
       } else if (type === "gst") {
         entity.gst = {
           gstNumber: gstNumber,

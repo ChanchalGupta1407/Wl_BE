@@ -3,7 +3,7 @@ const multer = require('multer');
 const { uploadFileToS3 } = require('../utils/s3Uploader'); 
 const auth = require('../middlewares/auth'); 
 const router = express.Router();
-const MasterData = require('../models/MasterData'); 
+const MasterData = require('../models/masterData'); 
 const Entity = require('../models/entity'); 
 
 const storage = multer.memoryStorage();
