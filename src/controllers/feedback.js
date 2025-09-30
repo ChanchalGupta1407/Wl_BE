@@ -72,16 +72,38 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
     entityId: booking.entity_id,
     bookingId,
     feedbackText,
-    ratings: finalRatings,
-    isAnonymous: !!isAnonymous  // Ensure boolean value
+    ratings: finalRatings
   });
 
-  await feedback.save();
+  // Start a session for transaction
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  // Update entity's average rating
-  await updateEntityRating(booking.entity_id);
+  try {
+    // Save the feedback
+    await feedback.save({ session });
 
-  success(res, 201, 'Feedback submitted successfully', { feedback });
+    // Add feedback to entity's feedback array
+    await Entity.findByIdAndUpdate(
+      booking.entity_id,
+      { $push: { feedback: feedback._id } },
+      { new: true, session }
+    );
+
+    // Update entity's average rating
+    await updateEntityRating(booking.entity_id);
+
+    // Commit the transaction
+    await session.commitTransaction();
+    session.endSession();
+
+    success(res, 201, 'Feedback submitted successfully', { feedback });
+  } catch (error) {
+    // If any error occurs, abort the transaction
+    await session.abortTransaction();
+    session.endSession();
+    throw error; // This will be caught by the asyncErrorHandler
+  }
 });
 
 /**
@@ -159,14 +181,41 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Entity ID.');
   }
 
-  const feedback = await Feedback.find({ entityId })
-    .populate("userId")
-    .populate('entityId')
-    .limit(limit)
-    .skip((page - 1) * limit);
-  const totalFeedback = await Feedback.countDocuments({ entityId });
-  success(res, 200, "Successfully fetched feedbacks", {
-    data: feedback,
+  // First find the entity and populate its feedback
+  const entity = await Entity.findById(entityId)
+    .select('feedback')
+    .populate({
+      path: 'feedback',
+      populate: [
+        {
+          path: 'userId',
+          select: 'name email profilePicture',
+          match: { isAnonymous: { $ne: true } } // Only populate if not anonymous
+        },
+        {
+          path: 'bookingId',
+          select: 'booking_start_date booking_end_date'
+        }
+      ],
+      options: {
+        sort: { createdAt: -1 }, // Sort by newest first
+        limit: limit,
+        skip: (page - 1) * limit
+      }
+    });
+
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  // Get total feedback count for pagination
+  const totalFeedback = entity.feedback.length;
+  
+  // Convert feedback documents to plain objects
+  const feedbackData = entity.feedback.map(fb => fb.toObject());
+
+  success(res, 200, 'Successfully fetched feedbacks', {
+    data: feedbackData,
     currentPage: page,
     totalPages: Math.ceil(totalFeedback / limit),
     totalFeedback

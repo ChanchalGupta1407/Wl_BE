@@ -54,6 +54,10 @@ const entitySchema = new mongoose.Schema({
     default: false,
   },
 
+  feedback:[
+    {type:mongoose.Schema.Types.ObjectId, ref: "Feedback", required: false}
+  ],
+
   amenities: [
     {
       amenity: { type: mongoose.Schema.Types.ObjectId, ref: "MasterData", required: true },
