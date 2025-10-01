@@ -19,7 +19,7 @@ const { validateRequiredFields, isValidObjectId, checkRole } = require('../utils
  * @param {object} res - The response object.
  */
 exports.addBooking = asyncErrorHandler(async function (req, res) {
-  const user = req.user; 
+  const user = req.user;
 
   // PROFESSIONAL ROLE ONLY 
   if (!checkRole(user.role, ["professional"])) {
@@ -119,9 +119,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const hourlyRate = 150;
   let totalPrice = 0;
   if (booking_type === "Weekly") {
-  totalPrice = hourlyRate * durationHours * 7;
+    totalPrice = hourlyRate * durationHours * 7;
   } else if (booking_type === "Daily") {
-  totalPrice = hourlyRate * durationHours * diffDays;
+    totalPrice = hourlyRate * durationHours * diffDays;
   }
   if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
     return error(res, 400, "booking_end_time must be after booking_start_time");
@@ -151,7 +151,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       booking_purpose,
       booking_status: "ACCEPTED",
       total_price: totalPrice,
-      extra_price: 0,          
+      extra_price: 0,
       extended_hours: 0,
       payment_status,
       payment_id,
@@ -160,8 +160,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     await newBooking.save({ session });
 
-    const pointsAmount = Math.floor(totalPrice); 
-    
+    const pointsAmount = Math.floor(totalPrice);
+
     if (pointsAmount > 0) {
       const creditPoint = new CreditPoint({
         userId: user_id,
@@ -193,7 +193,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     await session.abortTransaction();
     session.endSession();
     console.error("Error in booking transaction:", err);
-    throw err; 
+    throw err;
   }
 });
 /**
@@ -210,8 +210,8 @@ exports.getBookings = asyncErrorHandler(async function (req, res) {
 
   //entity_manager can see bookings for their entity
   if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
-    filter.entity_id = req.user.entity_id; 
-  } 
+    filter.entity_id = req.user.entity_id;
+  }
   // proffesional can see only their own bookings
   else if (checkRole(req.user.role, ['professional'])) {
     filter.user_id = req.user.user_id;
@@ -219,7 +219,7 @@ exports.getBookings = asyncErrorHandler(async function (req, res) {
   // For regular users, show only their own bookings
   else if (checkRole(req.user.role, ['user'])) {
     filter.user_id = req.user.user_id;
-  } 
+  }
   else {
     return error(res, 403, "Access denied");
   }
@@ -386,7 +386,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     }
     filter.user_id = userId;
   } else if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
-    filter.entity_id = req.user.entity_id; 
+    filter.entity_id = req.user.entity_id;
 
     if (userId) {
       filter.user_id = userId;
@@ -398,7 +398,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const userBookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
     .populate('entity_id', 'name address')
-   .sort({ booking_start_date: 1, booking_start_time: 1 });
+    .sort({ booking_start_date: 1, booking_start_time: 1 });
 
   success(res, 200, "User's bookings fetched", { data: userBookings });
 });
@@ -441,8 +441,8 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
   }
 
   const sortOption = type === "previous"
-    ? { booking_start_date: -1, booking_start_time: -1 } 
-    : { booking_start_date: 1, booking_start_time: 1 };  
+    ? { booking_start_date: -1, booking_start_time: -1 }
+    : { booking_start_date: 1, booking_start_time: 1 };
 
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
@@ -494,8 +494,8 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
       const filterEndOfDay = new Date(filterEndDate);
       filterEndOfDay.setHours(23, 59, 59, 999);
       dateFilter.$and = [
-        { booking_start_date: { $lte: filterEndOfDay } },   
-        { booking_end_date: { $gte: filterStartDate } }      
+        { booking_start_date: { $lte: filterEndOfDay } },
+        { booking_end_date: { $gte: filterStartDate } }
       ];
     } else if (filterStartDate) {
 
@@ -565,7 +565,7 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
     const extraPrice = hourlyPrice * extendedHours;
 
     booking.extended_hours = `${extendedHours} hours`;
-    booking.extra_price = extraPrice;  
+    booking.extra_price = extraPrice;
   }
 
   await booking.save();
@@ -603,14 +603,14 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   }
 
 
-  booking.booking_status = "CANCELLED"; 
+  booking.booking_status = "CANCELLED";
   await booking.save();
 
   // Remove credit points associated with this booking
   try {
-    await CreditPoint.deleteMany({ 
-      userId: req.user.user_id, 
-      booking_id: bookingId 
+    await CreditPoint.deleteMany({
+      userId: req.user.user_id,
+      booking_id: bookingId
     });
   } catch (creditError) {
     console.error("Error removing credit points:", creditError);

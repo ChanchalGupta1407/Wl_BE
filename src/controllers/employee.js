@@ -33,7 +33,7 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
     }
     const organisation = await findOrganisationByUser(userId);
 
-    const { 
+    const {
       name, email, password, contact_no, employeeId,
       designation, department, dob, gender, address,
       workLocation, monthlyCreditPoints = 1000
@@ -113,9 +113,9 @@ exports.getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
 
   const { page = 1, limit = 10, status, search, department } = req.query;
 
-  const filter = { 
+  const filter = {
     organisationId: organisation._id,
-    status: { $ne: 'Terminated' } 
+    status: { $ne: 'Terminated' }
   };
 
   if (status && status !== 'all') filter.status = status;
@@ -138,15 +138,13 @@ exports.getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   const total = await Employee.countDocuments(filter);
 
   success(res, 200, "Employees fetched successfully", {
-    body: {
-      employees,
-      pagination: {
-        currentPage: page,
-        totalPages: Math.ceil(total / limit),
-        totalEmployees: total,
-        hasNext: page < Math.ceil(total / limit),
-        hasPrev: page > 1
-      }
+    employees,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      totalEmployees: total,
+      hasNext: page < Math.ceil(total / limit),
+      hasPrev: page > 1
     }
   });
 });
@@ -170,8 +168,8 @@ exports.getEmployee = asyncErrorHandler(async (req, res) => {
     _id: employeeId,
     organisationId: organisation._id
   })
-  .populate('name designation employeeId')
-  .populate('organisationId', 'companyName');
+    .populate('name designation employeeId')
+    .populate('organisationId', 'companyName');
 
   if (!employee) {
     return error(res, 404, "Employee not found");

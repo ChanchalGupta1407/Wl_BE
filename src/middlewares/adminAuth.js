@@ -1,29 +1,14 @@
-const jwt = require('jsonwebtoken');
+const { error } = require('../utils/responseHandler');
 
-exports.adminAuth = (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    if(!token) {
-        return res.status(403).json({
-            success: false,
-            message: 'Access denied. No token Provided.'
-        });
+/**
+ * Middleware to check if a user has admin privileges.
+ * This should be used AFTER the standard 'auth' middleware.
+ */
+const isAdmin = (req, res, next) => {
+    if (req.user && req.user.role === 'admin') {
+        return next();
     }
-    try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        if(decoded.role !== 'admin') {
-            return res.status(403).json({
-                success: false,
-                message: 'Access denied. Admins only.'
-            });
-        }
-
-        req.user = decoded;
-        next();
-    } catch (err) {
-        res.status(401).json({
-            success: false,
-            message: 'Invalid Token'
-        });
-    }
+    return error(res, 403, 'Access denied. Admin privileges required.');
 };
+
+module.exports = { isAdmin };

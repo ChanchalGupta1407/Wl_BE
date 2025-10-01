@@ -57,9 +57,20 @@ const UserSchema = new mongoose.Schema({
   refreshToken: {
     type: String
   },
-  subscription: {
+  activeSubscription: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Subscription'
+    ref: 'ActiveSubscription'
+  },
+  // For individual professionals to redeem against F&B
+  creditsBalance: {
+    type: Number,
+    default: 0
+  },
+  // Link to the organisation if the user is an employee
+  organisation: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Organisation',
+    default: null
   },
   isBlocked: {
     type: Boolean,

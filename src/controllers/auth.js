@@ -5,7 +5,7 @@ const User = require("../models/user");
 const Entity = require("../models/entity");
 const Organisation = require("../models/organisation");
 const Address = require("../models/address"); // Moved from inside the register function
-const {sendNotification} = require("../helper/notificationHelper");
+const { sendNotification } = require("../helper/notificationHelper");
 const Table = require("../models/tables");
 const mongoose = require("mongoose");
 const asyncErrorHandler = require("../utils/asyncErrorHandler");
@@ -47,23 +47,23 @@ exports.register = asyncErrorHandler(async (req, res) => {
   session.startTransaction();
 
   try {
-    let { 
-      name, 
-      email, 
-      password, 
-      contact_no, 
-      profile_img, 
+    let {
+      name,
+      email,
+      password,
+      contact_no,
+      profile_img,
       role: userRole,
       entity_name,
       address: addressObject, // Renamed to avoid conflict with string 'address'
       companyName,
-      location 
+      location
     } = req.body;
 
     if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
-      name = companyName; 
+      name = companyName;
     }
-    
+
     const requiredFields = ['name', 'email', 'password', 'contact_no'];
     const validationError = validateRequiredFields(req.body, requiredFields);
     if (validationError) {
@@ -95,75 +95,75 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
     const newUser = await user.save({ session });
 
-   if (userRole === "entity_manager") {
-  if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
-    await session.abortTransaction();
-    session.endSession();
-    return error(res, 400, "Entity Name and complete Address (street, city, state, pincode) are required.");
-  }
+    if (userRole === "entity_manager") {
+      if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
+        await session.abortTransaction();
+        session.endSession();
+        return error(res, 400, "Entity Name and complete Address (street, city, state, pincode) are required.");
+      }
 
-  const Address = require("../models/address");
-  const newAddress = new Address(addressObject);
-  const savedAddress = await newAddress.save({ session });
+      const Address = require("../models/address");
+      const newAddress = new Address(addressObject);
+      const savedAddress = await newAddress.save({ session });
 
-  const entityData = {
-    name: entity_name,
-    address: savedAddress._id, // Use the ObjectId of the new Address document
-    email: email,
-    contact_no: contact_no,
-    status: "Closed",
-    owner: newUser._id,
-  };
+      const entityData = {
+        name: entity_name,
+        address: savedAddress._id, // Use the ObjectId of the new Address document
+        email: email,
+        contact_no: contact_no,
+        status: "Closed",
+        owner: newUser._id,
+      };
 
-  // Handle location coordinates properly
-  if (location && location.lat !== undefined && location.lng !== undefined) {
-    entityData.location = {
-      type: "Point",
-      coordinates: [parseFloat(location.lng), parseFloat(location.lat)] // Ensure numbers
-    };
-  } else {
-    // Fallback location (Jaipur coordinates)
-    entityData.location = {
-      type: "Point",
-      coordinates: [75.7873, 26.9124]
-    };
-    
-  }
+      // Handle location coordinates properly
+      if (location && location.lat !== undefined && location.lng !== undefined) {
+        entityData.location = {
+          type: "Point",
+          coordinates: [parseFloat(location.lng), parseFloat(location.lat)] // Ensure numbers
+        };
+      } else {
+        // Fallback location (Jaipur coordinates)
+        entityData.location = {
+          type: "Point",
+          coordinates: [75.7873, 26.9124]
+        };
 
-  
+      }
 
-  const entity = new Entity(entityData);
-  
-  try {
-    const newEntity = await entity.save({ session });
 
-    
-    newUser.entity_id = newEntity._id;
-    await newUser.save({ session });
 
-    const defaultTable = new Table({
-      table_no: "A1",
-      occupancy: 2,
-      available_seats: 2,
-      isAvailable: true,
-      entity: newEntity._id,
-    });
+      const entity = new Entity(entityData);
 
-    await defaultTable.save({ session });
-    newEntity.tables.push(defaultTable._id);
-    await newEntity.save({ session });
+      try {
+        const newEntity = await entity.save({ session });
 
-    const token = jwt.sign(
-      { user_id: newUser._id },
-      process.env.JWT_SECRET,
-      { expiresIn: "2h" }
-    );
-    await sendVerification(email, token);
-  } catch (entityError) {
-    console.error("Entity save error:", entityError);
-    throw entityError; // Re-throw to be caught by outer catch block
-  }
-}
+
+        newUser.entity_id = newEntity._id;
+        await newUser.save({ session });
+
+        const defaultTable = new Table({
+          table_no: "A1",
+          occupancy: 2,
+          available_seats: 2,
+          isAvailable: true,
+          entity: newEntity._id,
+        });
+
+        await defaultTable.save({ session });
+        newEntity.tables.push(defaultTable._id);
+        await newEntity.save({ session });
+
+        const token = jwt.sign(
+          { user_id: newUser._id },
+          process.env.JWT_SECRET,
+          { expiresIn: "2h" }
+        );
+        await sendVerification(email, token);
+      } catch (entityError) {
+        console.error("Entity save error:", entityError);
+        throw entityError; // Re-throw to be caught by outer catch block
+      }
+    }
 
     if (userRole === "organisation") {
       if (!companyName) {
@@ -182,19 +182,19 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
       const newOrg = await organisation.save({ session });
       const orgToken = jwt.sign(
-        { 
+        {
           user_id: newUser._id,
-          organisation_id: newOrg._id   
+          organisation_id: newOrg._id
         },
         process.env.JWT_SECRET,
         { expiresIn: "2h" }
       );
-      await sendVerification(email, orgToken); 
+      await sendVerification(email, orgToken);
     }
-    
+
     await session.commitTransaction();
     session.endSession();
-    
+
     let organisationData = null;
     if (userRole === "organisation") {
       organisationData = await findUserOrganisation(newUser._id);
@@ -212,14 +212,14 @@ exports.register = asyncErrorHandler(async (req, res) => {
     };
     if (newUser.entity_id) responseBody.entity_id = newUser.entity_id;
     if (organisationData) responseBody.organisation_id = organisationData._id;
-    
+
     if (userRole === "entity_manager") {
-  responseBody.keyHighlights = [];
+      responseBody.keyHighlights = [];
     }
 
-    success(res, 200, userRole === "professional" 
-        ? "User created successfully. You can now log in."
-        : "User created successfully. Please check your email for verification.", responseBody);
+    success(res, 200, userRole === "professional"
+      ? "User created successfully. You can now log in."
+      : "User created successfully. Please check your email for verification.", { data: responseBody });
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
@@ -327,8 +327,8 @@ exports.login = asyncErrorHandler(async (req, res) => {
       companyName: userOrganisation.companyName,
       companyType: userOrganisation.companyType,
       gstNumber: userOrganisation.gstNumber,
-      companyWebsite: userOrganisation.website, 
-      companylinkedin: userOrganisation.linkedin, 
+      companyWebsite: userOrganisation.website,
+      companylinkedin: userOrganisation.linkedin,
       instagram: userOrganisation.instagram,
       postalAddress: userOrganisation.postalAddress,
       organisationStatus: userOrganisation.status,
@@ -367,7 +367,7 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
     email: user.email,
     role: user.role,
     entity_id: user.entity_id,
-    organisation_id: userOrganisation ? userOrganisation._id : null, 
+    organisation_id: userOrganisation ? userOrganisation._id : null,
   };
 
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
@@ -392,7 +392,7 @@ exports.logout = asyncErrorHandler(async (req, res) => {
   }
   user.refreshToken = null;
   await user.save();
-  
+
   success(res, 200, "User logged out successfully");
 });
 /**
@@ -415,9 +415,9 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   }
 
   const token = jwt.sign(
-    { user_id: user._id }, 
-    process.env.JWT_SECRET, 
-    { expiresIn: '15m' } 
+    { user_id: user._id },
+    process.env.JWT_SECRET,
+    { expiresIn: '15m' }
   );
 
   const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
@@ -441,7 +441,7 @@ exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
 
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-  success(res, 200, "Token is valid.", { userId: decoded.id }); 
+  success(res, 200, "Token is valid.", { userId: decoded.id });
 });
 /**
  * @description Verifies a user's email address using a token sent to their email during registration.

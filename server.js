@@ -5,6 +5,7 @@ const express = require('express');
 const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
 const subscriptionRoutes = require("./src/routes/subscription");
+const planRoutes = require("./src/routes/plan");
 const feedbackRoutes = require("./src/routes/feedback");
 const tableRoutes = require("./src/routes/tables");
 const commonRoutes = require("./src/routes/common");
@@ -12,12 +13,13 @@ const authRoutes = require("./src/routes/auth");
 const entityRoutes = require("./src/routes/entity");
 const userRoutes = require("./src/routes/user");
 const creditRoutes = require("./src/routes/creditpoint");
-const organisationRoutes = require("./src/routes/organisation")
+const organisationRoutes = require("./src/routes/organisation");
+const employeeRoutes = require("./src/routes/employee");
+const webhookRoutes = require("./src/routes/webhook");
 const dashboardRoutes = require("./src/routes/dashboard");
 
 const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
-const employeeRoutes = require("./src/routes/employee");
 const uploadRoutes = require("./src/routes/upload");
 const uploadDoc = require("./src/utils/uploadDocument");
 const recommendedRoutes = require("./src/routes/Recommended");
@@ -80,9 +82,12 @@ if (!admin.apps.length) {
 
 app.use("/api", commonRoutes);
 
+app.use("/api/webhooks", webhookRoutes);
+
 app.use(auth);
 app.use("/api", authRoutes);
-app.use("/api", subscriptionRoutes);
+app.use("/api/subscriptions", subscriptionRoutes);
+app.use("/api", planRoutes);
 app.use("/api", feedbackRoutes);
 app.use("/api", tableRoutes);
 app.use("/api", entityRoutes);
