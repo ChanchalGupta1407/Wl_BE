@@ -93,6 +93,7 @@ const entitySchema = new mongoose.Schema({
   customers: [{ type: mongoose.Schema.Types.ObjectId, ref: "Customer" }],
   images: [{ type: String }],
   owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+  activeSubscription: { type: mongoose.Schema.Types.ObjectId, ref: 'ActiveSubscription' },
 
   location: {
     type: {

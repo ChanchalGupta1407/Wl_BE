@@ -28,7 +28,7 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
   });
 
   await masterData.save();
-  success(res, 201, 'Master data created successfully', { masterData });
+  success(res, 201, 'Master data created successfully', { data: masterData });
 });
 
 /**

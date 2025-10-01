@@ -1,0 +1,64 @@
+const mongoose = require('mongoose');
+
+/**
+ * Defines the available subscription plans that can be purchased.
+ * This model acts as a template for subscriptions.
+ */
+const planSchema = new mongoose.Schema({
+    planId: {
+        type: String,
+        required: true,
+        unique: true,
+        trim: true,
+        // Example: 'pro_individual_monthly', 'basic_venue_yearly'
+    },
+    name: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+    userType: {
+        type: String,
+        required: true,
+        enum: ['individual', 'venue', 'corporate'],
+        index: true,
+    },
+    price: {
+        type: Number,
+        required: true,
+        min: 0,
+    },
+    // Billing cycle for this plan
+    period: {
+        type: String,
+        enum: ['day', 'week', 'month', 'year'],
+        default: 'month',
+    },
+    // User-friendly description of the plan
+    description: {
+        type: String,
+        trim: true,
+    },
+    // List of feature keys associated with this plan for programmatic access control
+    features: {
+        type: [String],
+        required: true,
+    },
+    // For UI purposes
+    isRecommended: {
+        type: Boolean,
+        default: false,
+    },
+    displayColor: {
+        type: String,
+        default: '#FFFFFF',
+    },
+    isActive: {
+        type: Boolean,
+        default: true,
+        index: true,
+    }
+}, { timestamps: true });
+
+const Plan = mongoose.model('Plan', planSchema);
+module.exports = Plan;

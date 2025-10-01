@@ -5,7 +5,7 @@ const { updateEntityTiming } = require('../controllers/entity');
 const userRouter = express.Router();
 userRouter.get("/profile", auth, getUserDetails);
 userRouter.put("/profile", auth, updateUserDetails);
-userRouter.get('/users/all', auth, getAllUsers); // Admin only
+userRouter.get('/all', auth, getAllUsers); // Admin only
 userRouter.put('/user/block/:userId', auth, blockUser); // Admin only
 userRouter.put('/user/role/:userId', auth, changeUserRole); // Admin only
 userRouter.delete('/user/:userId', auth, deleteUser); // Admin only

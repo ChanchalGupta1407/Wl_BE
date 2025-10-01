@@ -5,6 +5,8 @@ const User = require('../models/user');
 const Entity = require("../models/entity");
 const KeyHighlight = require("../models/keyhiglights");
 const Table = require("../models/tables");
+const Address = require("../models/address"); // Import Address model
+const Feedback = require("../models/feedback"); // Import Feedback model
 const mongoose = require("mongoose");
 const multer = require("multer");
 const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
@@ -119,12 +121,13 @@ const getCurrentStatus = (opening_time, closing_time) => {
 exports.addEntity = asyncErrorHandler(async function (req, res) {
   const { role, user_id } = req.user;
   const {
-    name, email, address, contact_no,
+    name, email, contact_no,
     opening_time, closing_time, status,
     amenities, spacetypes, tables, bookings,
     customers, images, referredBy, keyHighlight,
     mockReview, currentStatus, weeklyAvailability,
-    location
+    location,
+    address: addressData // Renamed to avoid conflict with geocodeAddress parameter
   } = req.body;
 
   if (role === 'referral_partner') {
@@ -134,9 +137,18 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     }
   }
 
-  const validationError = validateRequiredFields(req.body, ['name', 'email', 'address']);
+  const validationError = validateRequiredFields(req.body, ['name', 'email']); // Removed 'address' from required fields
   if (validationError) {
     return error(res, 400, validationError);
+  }
+
+  let addressId = null;
+  if (addressData && typeof addressData === 'object' && Object.keys(addressData).length > 0) {
+    const newAddress = new Address(addressData);
+    await newAddress.save();
+    addressId = newAddress._id;
+  } else {
+    return error(res, 400, 'Address data is required and must be an object with address components.');
   }
 
   //if any table has <= 2 seats
@@ -149,7 +161,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   const newEntity = new Entity({
     name,
     email,
-    address,
+    address: addressId, // Link the Address ID
     contact_no,
     date: new Date(),
     opening_time,
@@ -163,8 +175,8 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     images,
     referredBy,
     weeklyAvailability: weeklyAvailability || [],
-    keyHighlight: keyHighlight || [],
-    mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
+    keyHighlights: keyHighlight, // Directly assign keyHighlight
+    mockReview: mockReview, // Directly assign mockReview
     currentStatus: currentStatus || "Closed",
     allowIndividualBooking
   });
@@ -185,7 +197,9 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     };
   } else {
     try {
-      const geo = await geocodeAddress(address);
+      // Use the full address string for geocoding if structured address is not available
+      const fullAddressString = `${addressData.street}, ${addressData.city}, ${addressData.state}, ${addressData.pincode}, ${addressData.country}`;
+      const geo = await geocodeAddress(fullAddressString);
       if (geo && geo.lat !== undefined && geo.lng !== undefined) {
         newEntity.location = {
           type: "Point",
@@ -330,31 +344,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       model: 'Table',
       select: 'table_no occupancy available_seats isAvailable'
     })
-
     .skip(skip)
     .limit(parseInt(limit))
     .lean();
+
+  // Removed the inefficient post-query filtering and mapping for amenities and spacetypes
+  // The query itself should handle the filtering.
+  // The mapping for tables can remain if it's just reformatting.
   entities = entities.map(entity => {
     return {
       ...entity,
-      amenities: entity.amenities
-        .filter(a => a.status === 'Pending' && (!amenities || amenities.includes(a.amenity?._id.toString())))
-        .map(a => ({
-          _id: a.amenity?._id,
-          title: a.amenity?.title,
-          description: a.amenity?.description,
-          logo: a.amenity?.logo,
-          status: a.status
-        })),
-      spacetypes: entity.spacetypes
-        .filter(s => s.status === 'Pending' && (!spacetypes || spacetypes.includes(s.spacetype?._id.toString())))
-        .map(s => ({
-          _id: s.spacetype?._id,
-          title: s.spacetype?.title,
-          description: s.spacetype?.description,
-          logo: s.spacetype?.logo,
-          status: s.status
-        })),
       tables: entity.tables.map(t => ({
         _id: t._id,
         table_no: t.table_no,
@@ -364,15 +363,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       })),
     };
   });
-
-
-  if (amenities?.length > 0 || spacetypes?.length > 0) {
-    entities = entities.filter(entity => {
-      const hasAmenities = amenities?.length > 0 ? entity.amenities.length > 0 : true;
-      const hasSpacetypes = spacetypes?.length > 0 ? entity.spacetypes.length > 0 : true;
-      return hasAmenities && hasSpacetypes;
-    });
-  }
 
   const totalDocuments = await Entity.countDocuments(query);
   const totalPages = Math.ceil(totalDocuments / parseInt(limit));
@@ -537,16 +527,46 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       return error(res, 400, 'Invalid Entity ID.');
     }
 
+    const entityToUpdate = await Entity.findById(id);
+    if (!entityToUpdate) {
+      return error(res, 404, "Entity not found.");
+    }
+
     if ("isNewUser" in updateData) {
-      const entity = await Entity.findById(id).select("owner");
-      if (!entity) {
-        return error(res, 401, "Entity not found.");
-      }
-      await User.findByIdAndUpdate(entity.owner, {
+      await User.findByIdAndUpdate(entityToUpdate.owner, {
         $set: { isNewUser: req.body.isNewUser },
       });
       delete updateData.isNewUser;
     }
+
+    // Handle address update
+    if (updateData.address && typeof updateData.address === 'object' && Object.keys(updateData.address).length > 0) {
+      let addressDoc;
+      if (entityToUpdate.address) {
+        // If entity already has an address, update it
+        addressDoc = await Address.findByIdAndUpdate(
+          entityToUpdate.address,
+          updateData.address,
+          { new: true, runValidators: true }
+        );
+      } else {
+        // If no address linked, create a new one
+        addressDoc = new Address(updateData.address);
+        await addressDoc.save();
+      }
+      updateData.address = addressDoc._id; // Link the new/updated address ID
+    } else if (updateData.address === null) {
+      // If address is explicitly set to null, unlink it and potentially delete the old address
+      if (entityToUpdate.address) {
+        await Address.findByIdAndDelete(entityToUpdate.address);
+      }
+      updateData.address = null;
+    }
+    // Remove address from updateData to prevent direct update on Entity model
+    if ('address' in updateData && typeof updateData.address !== 'object') { // Check if it's not the original object
+      delete updateData.address;
+    }
+
 
     if (req.body.images !== undefined) {
       updateData.images = req.body.images;
@@ -657,19 +677,43 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
-  const userId = req.user._id; // Assuming user is authenticated and user ID is available in req.user
   const { opening_time, closing_time, status } = req.body;
+  const { role, _id: userId, entity_id: userEntityId } = req.user; // Destructure user info
 
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
+  let targetEntityId;
+
+  // Determine the entity ID based on the route and user role
+  if (req.params.id) {
+    // This path is likely for admin to update any entity
+    if (!checkRole(role, ['admin'])) {
+      return error(res, 403, 'Access denied. Admin privileges required to update other entities.');
+    }
+    targetEntityId = req.params.id;
+  } else if (userEntityId) {
+    // This path is for entity_manager/organisation to update their own entity
+    if (!checkRole(role, ['organisation', 'entity_manager'])) {
+      return error(res, 403, 'Access denied. Only organisation or entity manager can update their entity timing.');
+    }
+    targetEntityId = userEntityId;
+  } else {
+    return error(res, 400, 'Entity ID not provided or user not associated with an entity.');
   }
 
-  const updatedUser = await User.findByIdAndUpdate(
-    userId,
+  if (!isValidObjectId(targetEntityId)) {
+    return error(res, 400, 'Invalid Entity ID.');
+  }
+
+  const updatedEntity = await Entity.findByIdAndUpdate(
+    targetEntityId,
     { opening_time, closing_time, status },
-    { new: true }
+    { new: true, runValidators: true } // Add runValidators for schema validation
   );
-  success(res, 200, 'Entity timings updated successfully', { data: updatedUser });
+
+  if (!updatedEntity) {
+    return error(res, 404, 'Entity not found.');
+  }
+
+  success(res, 200, 'Entity timings updated successfully', { data: updatedEntity });
 });
 
 /**
@@ -756,43 +800,7 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   success(res, 200, message, { data: entity });
 });
 
-/**
- * @description Retrieves all entities with filtering and pagination options, typically for administrative use.
- * @route GET /api/entities
- * @param {object} req - The request object containing query parameters for pagination (page, limit), filtering (status, search).
- * @param {object} res - The response object.
- */
-exports.getAllEntities = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, status, search } = req.query;
 
-  let query = {};
-  if (status) {
-    query.status = status;
-  }
-  if (search) {
-    query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { address: { $regex: search, $options: 'i' } },
-    ];
-  }
-
-  const skip = (page - 1) * limit;
-
-  const entities = await Entity.find(query)
-    .skip(skip)
-    .limit(limit)
-    .exec();
-
-  const totalEntities = await Entity.countDocuments(query);
-
-  success(res, 200, "Successfully fetched entities", {
-    currentPage: page,
-    totalPages: Math.ceil(totalEntities / limit),
-    totalEntities,
-    data: entities
-  });
-});
 /**
  * @description Approves or rejects an entity, updating its status.
  * This is an administrative action.
@@ -822,7 +830,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 404, "Entity not found");
   }
 
-  success(res, 200, `Entity status updated to ${status} successfully`, { data: entity });
+  success(res, 200, `Entity status updated to ${status} successfully`, entity);
 });
 /**
  * @description Deletes an entity by its ID. This is an administrative action.
@@ -844,6 +852,27 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
   }
 
   success(res, 200, "Entity deleted successfully");
+});
+
+/**
+ * @description Creates a new event for an entity. (Placeholder for feature gating)
+ * This is a premium feature available to Pro and Enterprise tiers.
+ * @route POST /api/entities/:entityId/events
+ * @access Private (Pro/Enterprise Venues)
+ */
+exports.createEvent = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+  const { eventName, date, description } = req.body;
+
+  // In a real implementation, you would create an Event model and save the new event.
+  // For now, we just confirm that the feature-gated endpoint was reached.
+
+  success(res, 201, "Event created successfully (feature access granted)", {
+    entityId,
+    eventName,
+    date,
+    description
+  });
 });
 
 
@@ -900,21 +929,25 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
 
       switch (type) {
         case "amenity":
-          { if (!id) throw new Error("Amenity ID is required for amenity verification.");
-          const amenityDoc = masterDataMap.get(id);
-          docTitle = amenityDoc ? amenityDoc.value : "amenity image";
-          verificationContext = {
-            type: "amenity",
-            title: docTitle,
-            extraInstructions: "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
-          };
-          break; }
+          {
+            if (!id) throw new Error("Amenity ID is required for amenity verification.");
+            const amenityDoc = masterDataMap.get(id);
+            docTitle = amenityDoc ? amenityDoc.value : "amenity image";
+            verificationContext = {
+              type: "amenity",
+              title: docTitle,
+              extraInstructions: "Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.",
+            };
+            break;
+          }
         case "spaceType":
-          { if (!id) throw new Error("SpaceType ID is required for spaceType verification.");
-          const spaceTypeDoc = masterDataMap.get(id);
-          docTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
-          verificationContext = { type: "spaceTypes", title: docTitle };
-          break; }
+          {
+            if (!id) throw new Error("SpaceType ID is required for spaceType verification.");
+            const spaceTypeDoc = masterDataMap.get(id);
+            docTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
+            verificationContext = { type: "spaceTypes", title: docTitle };
+            break;
+          }
         case "gst":
           if (!gstNumber) throw new Error("GST Number is required for GST verification.");
           docTitle = "GST Certificate";

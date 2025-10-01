@@ -3,20 +3,8 @@ const router = express.Router();
 const auth = require("../middlewares/auth");
 const upload = require("../middlewares/multerConfig");
 
-const {
-  addEntity,
-  getEntity,
-  getEntityById,
-  updateProfile,
-  searchEntities,
-  updateEntityTiming,
-  getAllEntities,
-  approveRejectEntity,
-  deleteEntity,
-  entityVerification,
-  addRemoveAmenity,
-  addRemoveSpaceType,
-} = require("../controllers/entity");
+const { addEntity, searchEntities, getEntity, getEntityById, updateProfile, updateEntityTiming, addRemoveAmenity, addRemoveSpaceType, approveRejectEntity, deleteEntity, entityVerification, getAllEntitiesForAdmin, createEvent } = require("../controllers/entity");
+const { checkFeature } = require("../middlewares/subscriptionAuth");
 
 // ------------------- Entity Management Routes ------------------- //
 
@@ -30,7 +18,7 @@ router.get("/entities/filter", getEntity);
 router.get("/search-entities", searchEntities);
 
 // Admin: get all entities
-router.get("/admin/entities", auth, getAllEntities);
+router.get("/admin/entities", auth, getAllEntitiesForAdmin);
 
 // Admin: approve or reject entity
 router.put("/admin/entity/status/:entityId", auth, approveRejectEntity);
@@ -46,6 +34,9 @@ router.put("/entities/:id/profile", updateProfile);
 
 // Update entity timing
 router.put("/entities/:id/timing", updateEntityTiming);
+
+// Create a new event for an entity (Pro/Enterprise feature)
+router.post("/entities/:entityId/events", auth, checkFeature('event_listings'), createEvent);
 
 // Add or remove amenity
 router.put("/entities/:id/amenities/:amenityId", addRemoveAmenity);

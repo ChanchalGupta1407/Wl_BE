@@ -48,6 +48,15 @@ const organisationSchema = new mongoose.Schema({
     required: true,
     index: true
   },
+  activeSubscription: { 
+    type: mongoose.Schema.Types.ObjectId, 
+    ref: 'ActiveSubscription' 
+  },
+  sharedWalletBalance: {
+    type: Number,
+    default: 0
+  },
+  // Employees belonging to the organisation
   employees: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: "User"   
