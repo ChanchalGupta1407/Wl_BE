@@ -90,10 +90,18 @@ exports.register = asyncErrorHandler(async (req, res) => {
       contact_no,
       profile_img,
       role: userRole,
-      isVerified: userRole === "professional" ? true : false,
+      isVerified: false,
     });
+    // Generate verification token for all users including professionals
+    const token = jwt.sign(
+      { user_id: user._id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "2h" }
+    );
 
     const newUser = await user.save({ session });
+    // Send verification email to all users including professionals
+    await sendVerification(email, token);
 
    if (userRole === "entity_manager") {
   if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
@@ -226,6 +234,46 @@ exports.register = asyncErrorHandler(async (req, res) => {
       session.endSession();
     }
     throw err; // Re-throw the error to be caught by asyncErrorHandler
+  }
+});
+
+/**
+ * @description Verifies a user's email using the token sent to their email.
+ * @route GET /api/auth/verify-email/:token
+ * @param {object} req - The request object containing the verification token in params.
+ * @param {object} res - The response object.
+ */
+exports.verifyEmail = asyncErrorHandler(async (req, res) => {
+  const { token } = req.params;
+
+  if (!token) {
+    return error(res, 400, "Verification token is required");
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.user_id);
+    if (!user) {
+      return error(res, 404, "User not found");
+    }
+    if (user.isVerified) {
+      return success(res, 200, "Email already verified");
+    }
+
+    // Update user as verified
+    user.isVerified = true;
+    await user.save();
+
+    return success(res, 200, "Email verified successfully");
+  } catch (err) {
+    console.error("Email verification error:", err);
+    if (err.name === 'TokenExpiredError') {
+      return error(res, 401, "Verification link has expired. Please request a new one.");
+    }
+    if (err.name === 'JsonWebTokenError') {
+      return error(res, 400, "Invalid verification token.");
+    }
+    return error(res, 500, "An error occurred during email verification.");
   }
 });
 /**
