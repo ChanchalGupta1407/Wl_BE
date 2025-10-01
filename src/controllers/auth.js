@@ -90,10 +90,18 @@ exports.register = asyncErrorHandler(async (req, res) => {
       contact_no,
       profile_img,
       role: userRole,
-      isVerified: userRole === "professional" ? true : false,
+      isVerified: false,
     });
+    // Generate verification token for all users including professionals
+    const token = jwt.sign(
+      { user_id: user._id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "2h" }
+    );
 
     const newUser = await user.save({ session });
+    // Send verification email to all users including professionals
+    await sendVerification(email, token);
 
    if (userRole === "entity_manager") {
   if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
@@ -228,6 +236,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
+
+
 /**
  * @description Authenticates a user by verifying their email and password.
  * Upon successful login, it generates access and refresh tokens, and can send a Firebase notification.
