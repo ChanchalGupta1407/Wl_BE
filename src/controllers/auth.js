@@ -237,45 +237,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
   }
 });
 
-/**
- * @description Verifies a user's email using the token sent to their email.
- * @route GET /api/auth/verify-email/:token
- * @param {object} req - The request object containing the verification token in params.
- * @param {object} res - The response object.
- */
-exports.verifyEmail = asyncErrorHandler(async (req, res) => {
-  const { token } = req.params;
 
-  if (!token) {
-    return error(res, 400, "Verification token is required");
-  }
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.user_id);
-    if (!user) {
-      return error(res, 404, "User not found");
-    }
-    if (user.isVerified) {
-      return success(res, 200, "Email already verified");
-    }
-
-    // Update user as verified
-    user.isVerified = true;
-    await user.save();
-
-    return success(res, 200, "Email verified successfully");
-  } catch (err) {
-    console.error("Email verification error:", err);
-    if (err.name === 'TokenExpiredError') {
-      return error(res, 401, "Verification link has expired. Please request a new one.");
-    }
-    if (err.name === 'JsonWebTokenError') {
-      return error(res, 400, "Invalid verification token.");
-    }
-    return error(res, 500, "An error occurred during email verification.");
-  }
-});
 /**
  * @description Authenticates a user by verifying their email and password.
  * Upon successful login, it generates access and refresh tokens, and can send a Firebase notification.
