@@ -253,8 +253,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name } = req.query;
-  const { amenities, spacetypes, status, activity_status, audit_status, opening_time, closing_time, search } = req.body;
+  const { fromDate, toDate, entity_name, status, activity_status, audit_status, opening_time, closing_time, search } = req.query;
+  let { amenities, spacetypes } = req.query;
+
+  // Parse amenities and spacetypes from comma-separated strings to arrays
+  if (amenities && typeof amenities === 'string') {
+    amenities = amenities.split(',');
+  }
+  if (spacetypes && typeof spacetypes === 'string') {
+    spacetypes = spacetypes.split(',');
+  }
   const { role, user_id } = req.user;
 
   const query = {};
@@ -320,20 +328,20 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       };
     }
 
-    if (status) query.status = status;
-    if (activity_status) query.activity_status = activity_status;
-    if (audit_status) query.audit_status = audit_status;
+  if (status) query.status = status;
+  if (activity_status) query.activity_status = activity_status;
+  if (audit_status) query.audit_status = audit_status;
 
-    if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { address: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } }
-      ];
-    }
+  if (search) {
+    query.$or = [
+      { name: { $regex: search, $options: "i" } },
+      // Assuming address is stored as a string or can be searched this way
+      { email: { $regex: search, $options: "i" } }
+    ];
+  }
 
-    if (opening_time) query.opening_time = { $lte: opening_time };
-    if (closing_time) query.closing_time = { $gte: closing_time };
+  if (opening_time) query.opening_time = { $lte: opening_time };
+  if (closing_time) query.closing_time = { $gte: closing_time };
   }
 
   let entities = await Entity.find(query)
@@ -352,15 +360,59 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
   // The query itself should handle the filtering.
   // The mapping for tables can remain if it's just reformatting.
   entities = entities.map(entity => {
+    const formattedAmenities = entity.amenities ? entity.amenities.map(a => ({
+      _id: a.amenity?._id || null,
+      value: a.amenity?.value || null,
+      description: a.amenity?.description || null,
+      icon: a.amenity?.icon || null,
+      status: a.status || null,
+      isVerified: a.isVerified || false,
+      imageUrl: a.imageUrl || null
+    })) : [];
+
+    const formattedSpacetypes = entity.spacetypes ? entity.spacetypes.map(s => ({
+      _id: s.spacetype?._id || null,
+      value: s.spacetype?.value || null,
+      description: s.spacetype?.description || null,
+      icon: s.spacetype?.icon || null,
+      status: s.status || null,
+      isVerified: s.isVerified || false,
+      imageUrl: s.imageUrl || null
+    })) : [];
+
+    const formattedTables = entity.tables ? entity.tables.map(t => ({
+      _id: t._id || null,
+      table_no: t.table_no || null,
+      occupancy: t.occupancy || 0,
+      available_seats: t.available_seats || 0,
+      isAvailable: t.isAvailable || false
+    })) : [];
+
     return {
-      ...entity,
-      tables: entity.tables.map(t => ({
-        _id: t._id,
-        table_no: t.table_no,
-        occupancy: t.occupancy,
-        available_seats: t.available_seats,
-        isAvailable: t.isAvailable
-      })),
+      _id: entity._id || null,
+      name: entity.name || null,
+      email: entity.email || null,
+      contact_no: entity.contact_no || null,
+      address: entity.address || null, // Assuming address is populated or just the ID
+      images: entity.images || [],
+      opening_time: entity.opening_time || null,
+      closing_time: entity.closing_time || null,
+      status: entity.status || null,
+      activity_status: entity.activity_status || null,
+      audit_status: entity.audit_status || null,
+      referredBy: entity.referredBy || null,
+      owner: entity.owner || null,
+      createdAt: entity.createdAt || null,
+      updatedAt: entity.updatedAt || null,
+      weeklyAvailability: entity.weeklyAvailability || [],
+      keyHighlights: entity.keyHighlights || [],
+      mockReview: entity.mockReview || { rating: 0, totalReviews: 0, reviews: [] },
+      currentStatus: entity.currentStatus || getCurrentStatus(entity.opening_time, entity.closing_time),
+      allowIndividualBooking: entity.allowIndividualBooking || false,
+      gst: entity.gst || { gstNumber: null, fileUrl: null, status: null, isVerified: false, verificationResult: null, uploadedAt: null },
+      amenities: formattedAmenities,
+      spacetypes: formattedSpacetypes,
+      tables: formattedTables,
     };
   });
 
