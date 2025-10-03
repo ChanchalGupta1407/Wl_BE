@@ -13,7 +13,14 @@ const { isValidObjectId } = require('../utils/validationHelpers');
  * @access Public
  */
 exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
-    const plans = await Plan.find({ isActive: true });
+    const { userType } = req.query;
+    const filter = { isActive: true };
+
+    if (userType) {
+        filter.userType = userType;
+    }
+
+    const plans = await Plan.find(filter);
     success(res, 200, 'Available subscription plans fetched successfully', { data: plans });
 });
 
@@ -43,7 +50,7 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
         subscriberId = userId;
         subscriberType = 'User';
         subscriberModel = await User.findById(userId);
-    } else if (plan.userType === 'venue' && role === 'entity_manager') {
+    } else if (plan.userType === 'entity' && role === 'entity_manager') {
         subscriberId = entity_id;
         subscriberType = 'Entity';
         subscriberModel = await Entity.findById(entity_id);
