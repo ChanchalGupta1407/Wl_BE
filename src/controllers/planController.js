@@ -7,7 +7,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 // @desc    Create a new subscription plan
 // @access  Admin
 exports.createPlan = asyncErrorHandler(async (req, res) => {
-    const { planId, name, userType, price, period, description, features, isRecommended, displayColor, isActive } = req.body;
+    const { planId, name, userType, minPrice, maxPrice, period, description, features, isRecommended, displayColor, isActive } = req.body;
 
     const existingPlan = await Plan.findOne({ planId });
     if (existingPlan) {
@@ -18,7 +18,8 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
         planId,
         name,
         userType,
-        price,
+        minPrice,
+        maxPrice,
         period,
         description,
         features,
@@ -55,7 +56,7 @@ exports.getPlanById = asyncErrorHandler(async (req, res) => {
 // @desc    Update a subscription plan
 // @access  Admin
 exports.updatePlan = asyncErrorHandler(async (req, res) => {
-    const { name, userType, price, period, description, features, isRecommended, displayColor, isActive } = req.body;
+    const { name, userType, minPrice, maxPrice, period, description, features, isRecommended, displayColor, isActive } = req.body;
 
     let plan = await Plan.findById(req.params.id);
 
@@ -65,7 +66,8 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
 
     plan.name = name || plan.name;
     plan.userType = userType || plan.userType;
-    plan.price = price || plan.price;
+    plan.minPrice = minPrice || plan.minPrice;
+    plan.maxPrice = maxPrice || plan.maxPrice;
     plan.period = period || plan.period;
     plan.description = description || plan.description;
     plan.features = features || plan.features;
