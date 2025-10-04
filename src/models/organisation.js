@@ -1,72 +1,77 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
-const organisationSchema = new mongoose.Schema({
-  companyName: {
-    type: String,
-    required: true,
-    trim: true,
-    index: true
+const organisationSchema = new mongoose.Schema(
+  {
+    companyName: {
+      type: String,
+      required: true,
+      trim: true,
+      index: true,
+    },
+    email: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    contact_no: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    companyType: {
+      type: String,
+      default: null,
+    },
+    gstNumber: {
+      type: String,
+      default: null,
+    },
+    website: {
+      type: String,
+      default: null,
+    },
+    linkedin: {
+      type: String,
+      default: null,
+    },
+    instagram: {
+      type: String,
+      default: null,
+    },
+    address: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Address",
+      default: null,
+    },
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    activeSubscription: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "ActiveSubscription",
+    },
+    sharedWalletBalance: {
+      type: Number,
+      default: 0,
+    },
+    // Employees belonging to the organisation
+    employees: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
+    status: {
+      type: String,
+      enum: ["Pending", "Verified", "Rejected"],
+      default: "Pending",
+      index: true,
+    },
   },
-  email: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  contact_no: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  companyType: {
-    type: String,
-    default: null
-  },
-  gstNumber: {
-    type: String,
-    default: null
-  },
-  website: {
-    type: String,
-    default: null
-  },
-  linkedin: {
-    type: String,
-    default: null
-  },
-  instagram: {
-    type: String,
-    default: null
-  },
-  address: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Address',
-    default: null
-  },
-  owner: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
-    required: true,
-    index: true
-  },
-  activeSubscription: { 
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: 'ActiveSubscription' 
-  },
-  sharedWalletBalance: {
-    type: Number,
-    default: 0
-  },
-  // Employees belonging to the organisation
-  employees: [{
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "User"   
-  }],
-  status: {
-    type: String,
-    enum: ["Pending", "Verified", "Rejected"],
-    default: "Pending",
-    index: true
-  }
-}, { timestamps: true });
+  { timestamps: true },
+);
 
 module.exports = mongoose.model("Organisation", organisationSchema);

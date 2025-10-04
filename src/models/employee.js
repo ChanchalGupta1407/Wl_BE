@@ -1,23 +1,23 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const employeeSchema = new mongoose.Schema({
-  name: { 
-    type: String, 
+  name: {
+    type: String,
     required: true,
-    trim: true
+    trim: true,
   },
-  email: { 
-    type: String, 
+  email: {
+    type: String,
     required: true,
     unique: true,
     trim: true,
-    lowercase: true
+    lowercase: true,
   },
   employeeId: {
     type: String,
     required: true,
     unique: true,
-    trim: true
+    trim: true,
   },
   contact_no: {
     type: String,
@@ -27,66 +27,69 @@ const employeeSchema = new mongoose.Schema({
   },
   profile_img: {
     type: String,
-    default: null
+    default: null,
   },
   designation: {
     type: String,
     required: true,
-    trim: true
+    trim: true,
   },
   department: {
     type: String,
-    trim: true
+    trim: true,
   },
   dob: {
-    type: Date
+    type: Date,
   },
   gender: {
     type: String,
     enum: ["Male", "Female", "Other"],
-    default: null
+    default: null,
   },
-  role: { 
-    type: String, 
-    required: true, 
-    default: "Employee" 
+  role: {
+    type: String,
+    required: true,
+    default: "Employee",
   },
   address: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Address',
-    default: null
+    ref: "Address",
+    default: null,
   },
   workLocation: {
     type: String,
-    trim: true
+    trim: true,
   },
   myOrganisation: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Organisation",
     required: true,
-    index: true
+    index: true,
   },
   creditPoints: {
     type: Number,
     default: 0,
-    min: 0
+    min: 0,
   },
   status: {
     type: String,
     enum: ["Active", "Inactive", "Suspended", "Terminated"],
     default: "Active",
-    index: true
+    index: true,
   },
   isVerified: {
     type: Boolean,
-    default: true 
-  }
-}); 
-employeeSchema.statics.findByOrganisation = function(organisationId) {
-  return this.find({ organisation: organisationId, status: { $ne: 'Terminated' } });
+    default: true,
+  },
+});
+employeeSchema.statics.findByOrganisation = function (organisationId) {
+  return this.find({
+    organisation: organisationId,
+    status: { $ne: "Terminated" },
+  });
 };
-employeeSchema.statics.findActive = function() {
-  return this.find({ status: 'Active' });
+employeeSchema.statics.findActive = function () {
+  return this.find({ status: "Active" });
 };
 
-module.exports = mongoose.model('Employee', employeeSchema);
+module.exports = mongoose.model("Employee", employeeSchema);

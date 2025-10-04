@@ -1,11 +1,20 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const masterDataSchema = new mongoose.Schema({
   type: {
     type: String,
     required: true,
     trim: true,
-    enum: ['Category', 'Cuisine', 'Amenity', 'SpaceType', 'TableType', 'SubscriptionPlan', 'FeedbackType', 'Highlight'], // Example types
+    enum: [
+      "Category",
+      "Cuisine",
+      "Amenity",
+      "SpaceType",
+      "TableType",
+      "SubscriptionPlan",
+      "FeedbackType",
+      "Highlight",
+    ], // Example types
   },
   value: {
     type: String,
@@ -19,7 +28,7 @@ const masterDataSchema = new mongoose.Schema({
   },
   icon: {
     type: String,
-    default: '',
+    default: "",
   },
   isActive: {
     type: Boolean,
@@ -33,4 +42,4 @@ const masterDataSchema = new mongoose.Schema({
 
 masterDataSchema.index({ type: 1, value: 1 }, { unique: true });
 
-module.exports = mongoose.model('MasterData', masterDataSchema);
+module.exports = mongoose.model("MasterData", masterDataSchema);

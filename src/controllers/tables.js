@@ -1,16 +1,19 @@
 const Table = require("../models/tables");
 const Entity = require("../models/entity");
 const Booking = require("../models/booking");
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const {
+  validateRequiredFields,
+  isValidObjectId,
+} = require("../utils/validationHelpers");
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.user.entity_id;
   const tablesData = req.body.tables || [req.body]; // Handle single object or array
 
   if (!isValidObjectId(entity_id)) {
-    return error(res, 400, 'Invalid Entity ID.');
+    return error(res, 400, "Invalid Entity ID.");
   }
 
   const entity = await Entity.findById(entity_id);
@@ -25,7 +28,10 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   const savedTables = [];
   for (const tableData of tablesData) {
     const { table_no, occupancy, isAvailable } = tableData;
-    const validationError = validateRequiredFields(tableData, ['table_no', 'occupancy']);
+    const validationError = validateRequiredFields(tableData, [
+      "table_no",
+      "occupancy",
+    ]);
     if (validationError) {
       return error(res, 400, validationError);
     }
@@ -74,7 +80,7 @@ exports.getTableByNumber = asyncErrorHandler(async (req, res) => {
   const entityId = req.entityId;
 
   if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
+    return error(res, 400, "Invalid Entity ID.");
   }
 
   const table = await Table.findOne({ tableNumber, entityId });
@@ -84,11 +90,11 @@ exports.getTableByNumber = asyncErrorHandler(async (req, res) => {
   success(res, 200, "Table fetched successfully", { data: table });
 });
 exports.updateTableForRestaurant = asyncErrorHandler(async (req, res) => {
-  const { tableId }  = req.params;
+  const { tableId } = req.params;
   const updates = req.body;
 
   if (!isValidObjectId(tableId)) {
-    return error(res, 400, 'Invalid Table ID.');
+    return error(res, 400, "Invalid Table ID.");
   }
 
   const updatedTable = await Table.findByIdAndUpdate(tableId, updates, {
@@ -103,12 +109,16 @@ exports.deleteTableById = asyncErrorHandler(async (req, res) => {
   const { tableId } = req.params;
 
   if (!isValidObjectId(tableId)) {
-    return error(res, 400, 'Invalid Table ID.');
+    return error(res, 400, "Invalid Table ID.");
   }
 
   const bookingExists = await Booking.exists({ table: tableId });
   if (bookingExists) {
-    return error(res, 400, "Can not delete this table as it has attached bookings.");
+    return error(
+      res,
+      400,
+      "Can not delete this table as it has attached bookings.",
+    );
   }
   const deletedTable = await Table.findByIdAndDelete(tableId);
   if (!deletedTable) {

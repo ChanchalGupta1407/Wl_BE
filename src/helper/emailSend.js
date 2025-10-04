@@ -2,25 +2,25 @@ const nodemailer = require("nodemailer");
 require("dotenv").config();
 
 exports.sendEmail = async (recieverEmail, resetLink) => {
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-        host: "smtp.gmail.com",
-        port: 587,
-        secure: false,
-        auth: {
-          user: process.env.EMAIL_USER, // sender gmail address
-          pass: process.env.EMAIL_PW, //app password from gmail account
-        },
-      });
-    
-      const mailOptions = {
-        from: {
-            name: "Workleisure Accounts Management",
-            address: process.env.EMAIL_USER
-        }, 
-        to: recieverEmail, 
-        subject: "Reset Account Password", 
-        text: `Hi,
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    host: "smtp.gmail.com",
+    port: 587,
+    secure: false,
+    auth: {
+      user: process.env.EMAIL_USER, // sender gmail address
+      pass: process.env.EMAIL_PW, //app password from gmail account
+    },
+  });
+
+  const mailOptions = {
+    from: {
+      name: "Workleisure Accounts Management",
+      address: process.env.EMAIL_USER,
+    },
+    to: recieverEmail,
+    subject: "Reset Account Password",
+    text: `Hi,
     
     We received a request to reset your password for your WorkLeisure account. Click the link below to reset your password:
     
@@ -31,8 +31,8 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
     If you did not request a password reset, please ignore this email or contact support if you have questions.
     
     Thanks,
-    The WorkLeisure Team`, 
-        html: `
+    The WorkLeisure Team`,
+    html: `
         <div style="font-family: Arial, sans-serif; color: #333;">
             <div style="text-align: center; padding: 10px 0;">
                 <img src="https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/latestLogo.png" alt="WorkLeisure Logo" style="max-width: 150px;">
@@ -45,42 +45,41 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
             <p>If you did not request a password reset, please ignore this email or contact support if you have questions.</p>
             <p>Thanks,<br>The WorkLeisure Team</p>
         </div>
-        `
-    };
+        `,
+  };
 
-    const sendMail = async (transporter, mailOptions) => {
-        try {
-            await transporter.sendMail(mailOptions);
-            console.log("Email has been sent");
-        } catch (error) {
-            console.error(error);
-        }
+  const sendMail = async (transporter, mailOptions) => {
+    try {
+      await transporter.sendMail(mailOptions);
+      console.log("Email has been sent");
+    } catch (error) {
+      console.error(error);
     }
+  };
 
-    await sendMail(transporter, mailOptions);
-
-}
+  await sendMail(transporter, mailOptions);
+};
 
 exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-        host: "smtp.gmail.com",
-        port: 587,
-        secure: false,
-        auth: {
-          user: process.env.EMAIL_USER, // sender gmail address
-          pass: process.env.EMAIL_PW, //app password from gmail account
-        },
-      });
-    
-      const mailOptions = {
-        from: {
-            name: "Workleisure Accounts Management",
-            address: process.env.EMAIL_USER
-        }, 
-        to: recieverEmail, 
-        subject: "Verify Your Email Address", 
-        text: `Hi,
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    host: "smtp.gmail.com",
+    port: 587,
+    secure: false,
+    auth: {
+      user: process.env.EMAIL_USER, // sender gmail address
+      pass: process.env.EMAIL_PW, //app password from gmail account
+    },
+  });
+
+  const mailOptions = {
+    from: {
+      name: "Workleisure Accounts Management",
+      address: process.env.EMAIL_USER,
+    },
+    to: recieverEmail,
+    subject: "Verify Your Email Address",
+    text: `Hi,
     
     Welcome to WorkLeisure! Click the link below to verify your email address:
     
@@ -89,8 +88,8 @@ exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
     If you did not create an account, please ignore this email.
     
     Thanks,
-    The WorkLeisure Team`, 
-        html: `
+    The WorkLeisure Team`,
+    html: `
         <div style="font-family: Arial, sans-serif; color: #333;">
             <div style="text-align: center; padding: 10px 0;">
                 <img src="https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/latestLogo.png" alt="WorkLeisure Logo" style="max-width: 150px;">
@@ -102,18 +101,17 @@ exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
             <p>If you did not create an account, please ignore this email.</p>
             <p>Thanks,<br>The WorkLeisure Team</p>
         </div>
-        `
-    };
+        `,
+  };
 
-    const sendMail = async (transporter, mailOptions) => {
-        try {
-            await transporter.sendMail(mailOptions);
-            console.log("Email has been sent");
-        } catch (error) {
-            console.error(error);
-        }
+  const sendMail = async (transporter, mailOptions) => {
+    try {
+      await transporter.sendMail(mailOptions);
+      console.log("Email has been sent");
+    } catch (error) {
+      console.error(error);
     }
+  };
 
-    await sendMail(transporter, mailOptions);
-
-}
+  await sendMail(transporter, mailOptions);
+};

@@ -1,4 +1,4 @@
-version: '3.8'
+version: "3.8"
 
 services:
   workleisure-restaurant-be:
@@ -12,13 +12,13 @@ services:
       JWT_SECRET: "bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4="
       REFRESH_TOKEN_SECRET: "qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY="
     restart: always
-    healthcheck:       
+    healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000"]
       interval: 30s
       timeout: 10s
       retries: 3
     networks:
-      - workleisure-network  
+      - workleisure-network
 networks:
   workleisure-network:
     driver: bridge

@@ -4,9 +4,9 @@ const { uploadFileToS3 } = require("../utils/s3Uploader");
 
 const router = express.Router();
 const storage = multer.memoryStorage();
-const upload = multer({ 
-  storage, 
-  limits: { fileSize: 10 * 1024 * 1024 }
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
 });
 
 router.post("/upload", upload.single("file"), async (req, res) => {
@@ -22,7 +22,7 @@ router.post("/upload", upload.single("file"), async (req, res) => {
       region: process.env.AWS_REGION,
       bucket: process.env.AWS_BUCKET_NAME,
       keySet: !!process.env.AWS_ACCESS_KEY_ID,
-      secretSet: !!process.env.AWS_SECRET_ACCESS_KEY
+      secretSet: !!process.env.AWS_SECRET_ACCESS_KEY,
     });
     const fileUrl = await uploadFileToS3(req.file);
     console.log("File uploaded successfully:", fileUrl);

@@ -13,27 +13,22 @@ const { success, error } = require("../utils/responseHandler");
 const { validateRequiredFields } = require("../utils/validationHelpers");
 const { sendEmail, sendEmailForVerification } = require("../helper/emailSend");
 
-
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
-    $or: [
-      { owner: userId },
-      { employees: userId }
-    ]
+    $or: [{ owner: userId }, { employees: userId }],
   });
 };
 
-
 const sendVerification = async (email, token) => {
   try {
-    const frontendBaseUrl = process.env.FRONTEND_BASE_URL || "https://workleisure.in";
+    const frontendBaseUrl =
+      process.env.FRONTEND_BASE_URL || "https://workleisure.in";
     const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
     await sendEmailForVerification(email, verificationLink);
   } catch (err) {
     console.error("Error sending verification email:", err);
   }
 };
-
 
 /**
  * @description Handles user registration for different roles (professional, entity_manager, organisation).
@@ -57,14 +52,18 @@ exports.register = asyncErrorHandler(async (req, res) => {
       entity_name,
       address: addressObject, // Renamed to avoid conflict with string 'address'
       companyName,
-      location
+      location,
     } = req.body;
 
-    if ((!name || name.trim() === "") && userRole === "organisation" && companyName) {
+    if (
+      (!name || name.trim() === "") &&
+      userRole === "organisation" &&
+      companyName
+    ) {
       name = companyName;
     }
 
-    const requiredFields = ['name', 'email', 'password', 'contact_no'];
+    const requiredFields = ["name", "email", "password", "contact_no"];
     const validationError = validateRequiredFields(req.body, requiredFields);
     if (validationError) {
       await session.abortTransaction();
@@ -96,7 +95,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     const token = jwt.sign(
       { user_id: user._id, email: user.email },
       process.env.JWT_SECRET,
-      { expiresIn: "2h" }
+      { expiresIn: "2h" },
     );
 
     const newUser = await user.save({ session });
@@ -104,10 +103,21 @@ exports.register = asyncErrorHandler(async (req, res) => {
     await sendVerification(email, token);
 
     if (userRole === "entity_manager") {
-      if (!entity_name || !addressObject || !addressObject.street || !addressObject.city || !addressObject.state || !addressObject.pincode) {
+      if (
+        !entity_name ||
+        !addressObject ||
+        !addressObject.street ||
+        !addressObject.city ||
+        !addressObject.state ||
+        !addressObject.pincode
+      ) {
         await session.abortTransaction();
         session.endSession();
-        return error(res, 400, "Entity Name and complete Address (street, city, state, pincode) are required.");
+        return error(
+          res,
+          400,
+          "Entity Name and complete Address (street, city, state, pincode) are required.",
+        );
       }
 
       const Address = require("../models/address");
@@ -124,28 +134,28 @@ exports.register = asyncErrorHandler(async (req, res) => {
       };
 
       // Handle location coordinates properly
-      if (location && location.lat !== undefined && location.lng !== undefined) {
+      // Handle location coordinates properly
+      if (
+        location &&
+        location.lat !== undefined &&
+        location.lng !== undefined
+      ) {
         entityData.location = {
           type: "Point",
-          coordinates: [{lat:parseFloat(location.lat), long:parseFloat(location.lng)}] // Ensure numbers
+          coordinates: [parseFloat(location.lng), parseFloat(location.lat)],
         };
       } else {
-        // Fallback location (Jaipur coordinates)
+        // Fallback location (Jaipur)
         entityData.location = {
           type: "Point",
-          coordinates: [{lat: 26.9124, long: 75.7873}]
+          coordinates: [75.7873, 26.9124],
         };
-
       }
-
-
 
       const entity = new Entity(entityData);
 
       try {
         const newEntity = await entity.save({ session });
-
-
         newUser.entity_id = newEntity._id;
         await newUser.save({ session });
 
@@ -164,7 +174,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
         const token = jwt.sign(
           { user_id: newUser._id },
           process.env.JWT_SECRET,
-          { expiresIn: "2h" }
+          { expiresIn: "2h" },
         );
         await sendVerification(email, token);
       } catch (entityError) {
@@ -185,17 +195,17 @@ exports.register = asyncErrorHandler(async (req, res) => {
         email: email,
         contact_no: contact_no,
         status: "Pending",
-        owner: newUser._id
+        owner: newUser._id,
       });
 
       const newOrg = await organisation.save({ session });
       const orgToken = jwt.sign(
         {
           user_id: newUser._id,
-          organisation_id: newOrg._id
+          organisation_id: newOrg._id,
         },
         process.env.JWT_SECRET,
-        { expiresIn: "2h" }
+        { expiresIn: "2h" },
       );
       await sendVerification(email, orgToken);
     }
@@ -216,7 +226,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       role: newUser.role,
       isNewUser: newUser.isNewUser,
       createdAt: newUser.createdAt,
-      updatedAt: newUser.updatedAt
+      updatedAt: newUser.updatedAt,
     };
     if (newUser.entity_id) responseBody.entity_id = newUser.entity_id;
     if (organisationData) responseBody.organisation_id = organisationData._id;
@@ -225,9 +235,14 @@ exports.register = asyncErrorHandler(async (req, res) => {
       responseBody.keyHighlights = [];
     }
 
-    success(res, 200, userRole === "professional"
-      ? "User created successfully. You can now log in."
-      : "User created successfully. Please check your email for verification.", { data: responseBody });
+    success(
+      res,
+      200,
+      userRole === "professional"
+        ? "User created successfully. You can now log in."
+        : "User created successfully. Please check your email for verification.",
+      { data: responseBody },
+    );
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
@@ -236,7 +251,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
-
 
 /**
  * @description Authenticates a user by verifying their email and password.
@@ -248,7 +262,10 @@ exports.register = asyncErrorHandler(async (req, res) => {
 exports.login = asyncErrorHandler(async (req, res) => {
   let { email, password, fcmToken } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['email', 'password']);
+  const validationError = validateRequiredFields(req.body, [
+    "email",
+    "password",
+  ]);
   if (validationError) {
     return error(res, 400, validationError);
   }
@@ -270,7 +287,11 @@ exports.login = asyncErrorHandler(async (req, res) => {
   if (user.role === "entity_manager" && user.entity_id) {
     const entity = await Entity.findById(user.entity_id);
     if (!entity) {
-      return error(res, 404, "Associated entity not found. Please contact support.");
+      return error(
+        res,
+        404,
+        "Associated entity not found. Please contact support.",
+      );
     }
   }
 
@@ -286,7 +307,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     await sendNotification(
       user.fcmToken,
       "Login Successful",
-      `Welcome back, ${user.name || "User"}!`
+      `Welcome back, ${user.name || "User"}!`,
     );
   }
 
@@ -300,8 +321,12 @@ exports.login = asyncErrorHandler(async (req, res) => {
     organisation_id: userOrganisation ? userOrganisation._id : null,
   };
 
-  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
-  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+    expiresIn: "1d",
+  });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+    expiresIn: "7d",
+  });
 
   user.refreshToken = refreshToken;
   await user.save();
@@ -358,7 +383,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 exports.refresh_token = asyncErrorHandler(async (req, res) => {
-  const refreshToken = req.headers['refresh-token']
+  const refreshToken = req.headers["refresh-token"];
 
   if (!refreshToken) {
     return error(res, 401, "No refresh token provided.");
@@ -385,10 +410,11 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
     algorithm: "HS256",
   });
 
-  res.setHeader('Authorization', `Bearer ${accessToken}`);
+  res.setHeader("Authorization", `Bearer ${accessToken}`);
 
   success(res, 200, "Received new access token", { token: accessToken });
-});/**
+});
+/**
  * @description Logs out a user by invalidating their refresh token, effectively ending their session.
  * @route POST /api/auth/logout
  * @param {object} req - The request object containing user information (user_id) from the authenticated session.
@@ -414,21 +440,23 @@ exports.logout = asyncErrorHandler(async (req, res) => {
 exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const { email } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['email']);
+  const validationError = validateRequiredFields(req.body, ["email"]);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
   let user = await User.findOne({ email });
   if (!user) {
-    return error(res, 401, "User not found. Please provide a valid email address.");
+    return error(
+      res,
+      401,
+      "User not found. Please provide a valid email address.",
+    );
   }
 
-  const token = jwt.sign(
-    { user_id: user._id },
-    process.env.JWT_SECRET,
-    { expiresIn: '15m' }
-  );
+  const token = jwt.sign({ user_id: user._id }, process.env.JWT_SECRET, {
+    expiresIn: "15m",
+  });
 
   const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
   await sendEmail(email, resetLink);
@@ -444,7 +472,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
   const { token } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['token']);
+  const validationError = validateRequiredFields(req.body, ["token"]);
   if (validationError) {
     return error(res, 400, validationError);
   }

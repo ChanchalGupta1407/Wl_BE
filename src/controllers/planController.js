@@ -1,96 +1,119 @@
-const Plan = require('../models/plan');
-const { success, error } = require('../utils/responseHandler');
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-
+const Plan = require("../models/plan");
+const { success, error } = require("../utils/responseHandler");
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
 
 // @route   POST /api/v1/admin/plans
 // @desc    Create a new subscription plan
 // @access  Admin
 exports.createPlan = asyncErrorHandler(async (req, res) => {
-    const { planId, name, userType, minPrice, maxPrice, period, description, features, isRecommended, displayColor, isActive } = req.body;
+  const {
+    planId,
+    name,
+    userType,
+    minPrice,
+    maxPrice,
+    period,
+    description,
+    features,
+    isRecommended,
+    displayColor,
+    isActive,
+  } = req.body;
 
-    const existingPlan = await Plan.findOne({ planId });
-    if (existingPlan) {
-        return error(res, 400, 'Plan with this planId already exists.');
-    }
+  const existingPlan = await Plan.findOne({ planId });
+  if (existingPlan) {
+    return error(res, 400, "Plan with this planId already exists.");
+  }
 
-    const plan = await Plan.create({
-        planId,
-        name,
-        userType,
-        minPrice,
-        maxPrice,
-        period,
-        description,
-        features,
-        isRecommended,
-        displayColor,
-        isActive
-    });
+  const plan = await Plan.create({
+    planId,
+    name,
+    userType,
+    minPrice,
+    maxPrice,
+    period,
+    description,
+    features,
+    isRecommended,
+    displayColor,
+    isActive,
+  });
 
-    success(res, 201, 'Plan created successfully', plan);
+  success(res, 201, "Plan created successfully", plan);
 });
 
 // @route   GET /api/v1/admin/plans
 // @desc    Get all subscription plans (admin view)
 // @access  Admin
 exports.getPlans = asyncErrorHandler(async (req, res) => {
-    const plans = await Plan.find({});
-    success(res, 200, 'Plans fetched successfully', { data: plans });
+  const plans = await Plan.find({});
+  success(res, 200, "Plans fetched successfully", { data: plans });
 });
 
 // @route   GET /api/v1/admin/plans/:id
 // @desc    Get a single subscription plan by ID
 // @access  Admin
 exports.getPlanById = asyncErrorHandler(async (req, res) => {
-    const plan = await Plan.findById(req.params.id);
+  const plan = await Plan.findById(req.params.id);
 
-    if (!plan) {
-        return error(res, 404, 'Plan not found');
-    }
+  if (!plan) {
+    return error(res, 404, "Plan not found");
+  }
 
-    success(res, 200, 'Plan fetched successfully', plan);
+  success(res, 200, "Plan fetched successfully", plan);
 });
 
 // @route   PUT /api/v1/admin/plans/:id
 // @desc    Update a subscription plan
 // @access  Admin
 exports.updatePlan = asyncErrorHandler(async (req, res) => {
-    const { name, userType, minPrice, maxPrice, period, description, features, isRecommended, displayColor, isActive } = req.body;
+  const {
+    name,
+    userType,
+    minPrice,
+    maxPrice,
+    period,
+    description,
+    features,
+    isRecommended,
+    displayColor,
+    isActive,
+  } = req.body;
 
-    let plan = await Plan.findById(req.params.id);
+  let plan = await Plan.findById(req.params.id);
 
-    if (!plan) {
-        return error(res, 404, 'Plan not found');
-    }
+  if (!plan) {
+    return error(res, 404, "Plan not found");
+  }
 
-    plan.name = name || plan.name;
-    plan.userType = userType || plan.userType;
-    plan.minPrice = minPrice || plan.minPrice;
-    plan.maxPrice = maxPrice || plan.maxPrice;
-    plan.period = period || plan.period;
-    plan.description = description || plan.description;
-    plan.features = features || plan.features;
-    plan.isRecommended = isRecommended !== undefined ? isRecommended : plan.isRecommended;
-    plan.displayColor = displayColor || plan.displayColor;
-    plan.isActive = isActive !== undefined ? isActive : plan.isActive;
+  plan.name = name || plan.name;
+  plan.userType = userType || plan.userType;
+  plan.minPrice = minPrice || plan.minPrice;
+  plan.maxPrice = maxPrice || plan.maxPrice;
+  plan.period = period || plan.period;
+  plan.description = description || plan.description;
+  plan.features = features || plan.features;
+  plan.isRecommended =
+    isRecommended !== undefined ? isRecommended : plan.isRecommended;
+  plan.displayColor = displayColor || plan.displayColor;
+  plan.isActive = isActive !== undefined ? isActive : plan.isActive;
 
-    await plan.save();
+  await plan.save();
 
-    success(res, 200, 'Plan updated successfully', plan);
+  success(res, 200, "Plan updated successfully", plan);
 });
 
 // @route   DELETE /api/v1/admin/plans/:id
 // @desc    Delete a subscription plan
 // @access  Admin
 exports.deletePlan = asyncErrorHandler(async (req, res) => {
-    const plan = await Plan.findById(req.params.id);
+  const plan = await Plan.findById(req.params.id);
 
-    if (!plan) {
-        return error(res, 404, 'Plan not found');
-    }
+  if (!plan) {
+    return error(res, 404, "Plan not found");
+  }
 
-    await plan.deleteOne();
+  await plan.deleteOne();
 
-    success(res, 200, 'Plan deleted successfully');
+  success(res, 200, "Plan deleted successfully");
 });

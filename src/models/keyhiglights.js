@@ -4,12 +4,12 @@ const KeyHighlightSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: true, 
+      required: true,
       trim: true,
     },
     icon: {
       type: String,
-      required: true, 
+      required: true,
       trim: true,
     },
 
@@ -31,7 +31,7 @@ const KeyHighlightSchema = new mongoose.Schema(
       default: null,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 module.exports = mongoose.model("KeyHighlight", KeyHighlightSchema);
