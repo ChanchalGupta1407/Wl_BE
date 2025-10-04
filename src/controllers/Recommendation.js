@@ -9,19 +9,23 @@ const DEFAULT_LOCATION = {
 };
 
 // Common field selection for entities
-const ENTITY_FIELDS = 'name address opening_time closing_time status images location spacetypes amenities email contact_no';
+const ENTITY_FIELDS = 'name address opening_time closing_time status images location distance spacetypes amenities email contact_no';
 
 // function to calculate the distance between two coordinates using the Haversine formula
-function calculateDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371; // Radius of the earth in km
+function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
+  const R = 6371; // Radius of the Earth in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLon = (lon2 - lon1) * Math.PI / 180;
+
   const a = 
     Math.sin(dLat/2) * Math.sin(dLat/2) +
     Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
     Math.sin(dLon/2) * Math.sin(dLon/2);
+
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c; // Distance in km
+  const distanceKm = R * c; // Distance in km
+
+  return inMeters ? distanceKm * 1000 : distanceKm;
 }
 
 // Validate coordinates
@@ -51,11 +55,11 @@ function getCoordinates(req, useDefaults = true) {
 }
 
 // Build base query for active and approved entities
-function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
+function buildBaseQuery(userLatitude,userLongitude, maxDistance) {
   return {
     location: {
       $near: {
-        $geometry: { type: "Point", coordinates: [userLongitude, userLatitude] },
+        $geometry: { type: "Point", coordinates: [userLatitude,userLongitude ] },
         $maxDistance: maxDistance * 1000 // meters
       }
     },
@@ -65,11 +69,11 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
 }
 
 // Build count query using $geoWithin instead of $near
-function buildCountQuery(userLongitude, userLatitude, maxDistance) {
+function buildCountQuery(userLatitude,userLongitude,  maxDistance) {
   return {
     location: {
       $geoWithin: {
-        $centerSphere: [[userLongitude, userLatitude], maxDistance / 6371] // Convert km to radians
+        $centerSphere: [[userLatitude,userLongitude], maxDistance / 6371] // Convert km to radians
       }
     },
     activity_status: 'Deactive',
@@ -79,24 +83,39 @@ function buildCountQuery(userLongitude, userLatitude, maxDistance) {
 
 // Add distance to entities and sort by distance
 function addDistanceAndSort(entities, userLatitude, userLongitude) {
-const entitiesWithDistance = entities.map(entity => {
-    const entityObj = entity.toObject();
-     entityObj.spacetypes = entityObj.spacetypes?.map(st => ({
-      ...st.spacetype?._doc ? st.spacetype._doc : st.spacetype,
-      _id: st._id,
-    })) || [];
-     entityObj.amenities = entityObj.amenities?.map(am => ({
-      ...am.amenity?._doc ? am.amenity._doc : am.amenity,
-      _id: am._id,
-    })) || [];
-    if (entityObj.location?.coordinates) {
-      const [long, lat] = entityObj.location.coordinates;
-      entityObj.distance = calculateDistance(userLatitude, userLongitude, lat, long).toFixed(1);
+  // First, add distance to each entity
+  const entitiesWithDistance = entities.map(entity => {
+    if (entity.location?.coordinates) {
+      const {lat, long} = entity?.location?.coordinates;
+      // Calculate distance in km
+      const distanceInKm = calculateDistance(
+        parseFloat(lat),
+        parseFloat(long),
+        parseFloat(userLatitude),
+        parseFloat(userLongitude),
+        true
+      );
+      // Round to 1 decimal place and convert to number
+      entity.distance = parseFloat(distanceInKm.toFixed(1));
+    } else {
+      entity.distance = null;
     }
-    return entityObj;
+    return entity;
   });
 
-  return entitiesWithDistance.sort((a, b) => a.distance - b.distance);
+  // Sort by distance (closest first)
+  entitiesWithDistance.sort((a, b) => {
+    if (a.distance === null) return 1;
+    if (b.distance === null) return -1;
+    return a.distance - b.distance;
+  });
+
+  // Format the distance with 'km' unit
+  return entitiesWithDistance.map(entity => ({
+    ...entity.toObject ? entity.toObject() : entity,
+    distance:`${entity.distance.toFixed(1).replace(/\.0$/, '')} km` // keep km
+  
+  }));
 }
 
 // Common entity query with population
@@ -105,8 +124,8 @@ function queryEntities(searchQuery, options = {}) {
   
   let query = Entity.find(searchQuery)
     .select(ENTITY_FIELDS)
-    .populate('spacetypes.spacetype') 
-    .populate('amenities.amenity'); 
+    .populate('spacetypes.spacetype')
+    .populate('amenities.amenity');
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
@@ -153,7 +172,8 @@ exports.getRecommendedEntity = asyncErrorHandler(async (req, res) => {
     ? 'No nearby entities found, showing defaults.'
     : `${entities.length} entities found within ${currentDistance - 5} km`, {
     data: sortedEntities,
-    searchRadius: entities.length ? currentDistance - 5 : null,
+    searchRadius: maxDistance,
+    count: entities.length
   });
 });
 
