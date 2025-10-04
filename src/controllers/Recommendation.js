@@ -10,7 +10,7 @@ const DEFAULT_LOCATION = {
 
 // Common field selection for entities
 const ENTITY_FIELDS =
-  "name address opening_time closing_time status images location distance spacetypes amenities email contact_no";
+  "name address opening_time closing_time status images location distance spacetypes amenities email contact_no tables";
 
 /**
  * Calculate the distance between two points on Earth using the Haversine formula
@@ -208,7 +208,12 @@ function queryEntities(searchQuery, options = {}) {
   let query = Entity.find(searchQuery)
     .select(ENTITY_FIELDS)
     .populate("spacetypes.spacetype")
-    .populate("amenities.amenity");
+    .populate("amenities.amenity")
+    .populate({
+      path: 'tables',
+      select: 'table_no occupancy available_seats isAvailable entity',
+      match: { isAvailable: true } // Only include available tables
+    });
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
