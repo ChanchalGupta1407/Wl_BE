@@ -22,7 +22,6 @@ const paymentRoutes = require("./src/routes/payment");
 const bookingRoutes = require("./src/routes/booking");
 const uploadRoutes = require("./src/routes/upload");
 const uploadDoc = require("./src/utils/uploadDocument");
-const recommendedRoutes = require("./src/routes/Recommended");
 const menuRoutes = require("./src/routes/menu");
 const masterDataRoutes = require("./src/routes/masterdata");
 const referralRoutes = require("./src/routes/referral"); const userNotificationsRoutes = require("./src/routes/usernotification");
@@ -81,7 +80,6 @@ if (!admin.apps.length) {
 }
 
 app.use("/api", commonRoutes);
-
 app.use("/api/webhooks", webhookRoutes);
 
 app.use(auth);
@@ -95,7 +93,6 @@ app.use("/api/user", userRoutes);
 app.use("/api", dashboardRoutes);
 
 app.use("/api", paymentRoutes);
-app.use('/api', recommendedRoutes);
 app.use("/api", uploadDoc);
 app.use("/api", uploadRoutes);
 app.use("/api", creditRoutes);
