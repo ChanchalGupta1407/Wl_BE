@@ -193,7 +193,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   if (location && location.lat !== undefined && location.lng !== undefined) {
     newEntity.location = {
       type: "Point",
-      coordinates: [{lat: location.lat, lng: location.lng}]
+      coordinates: [{lat: location.lat, long: location.lng}]
     };
   } else {
     try {
@@ -203,18 +203,18 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
       if (geo && geo.lat !== undefined && geo.lng !== undefined) {
         newEntity.location = {
           type: "Point",
-          coordinates: [{lat: geo.lat, lng: geo.lng}]
+          coordinates: [{lat: geo.lat, long: geo.lng}]
         };
       } else {
         newEntity.location = {
           type: "Point",
-          coordinates: [{lat: 26.9124, lng: 75.7873}]
+          coordinates: [{lat: 26.9124, long: 75.7873}]
         };
       }
     } catch (err) {
       newEntity.location = {
         type: "Point",
-        coordinates: [{lat: 26.9124, lng: 75.7873}]
+        coordinates: [{lat: 26.9124, long: 75.7873}]
       };
     }
   }
@@ -427,7 +427,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     bookingsPerPage: parseInt(limit)
   });
 });
-
 
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
   let entityId;
