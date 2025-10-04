@@ -1,9 +1,12 @@
-const MasterData = require('../models/masterData');
-const Entity = require('../models/entity');
-const mongoose = require('mongoose');
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const MasterData = require("../models/masterData");
+const Entity = require("../models/entity");
+const mongoose = require("mongoose");
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const {
+  validateRequiredFields,
+  isValidObjectId,
+} = require("../utils/validationHelpers");
 
 /**
  * @description Creates a new master data entry in the system. This can be used to add new amenities, space types, categories, cuisines, etc.
@@ -14,7 +17,7 @@ const { validateRequiredFields, isValidObjectId } = require('../utils/validation
 exports.createMasterData = asyncErrorHandler(async (req, res) => {
   const { type, value, description, isActive, icon } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['type', 'value']);
+  const validationError = validateRequiredFields(req.body, ["type", "value"]);
   if (validationError) {
     return error(res, 400, validationError);
   }
@@ -28,7 +31,7 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
   });
 
   await masterData.save();
-  success(res, 201, 'Master data created successfully', { data: masterData });
+  success(res, 201, "Master data created successfully", { data: masterData });
 });
 
 /**
@@ -44,7 +47,7 @@ exports.getMasterData = asyncErrorHandler(async (req, res) => {
     query.type = type;
   }
   const masterData = await MasterData.find(query);
-  success(res, 200, 'Master data fetched successfully', { masterData });
+  success(res, 200, "Master data fetched successfully", { masterData });
 });
 
 /**
@@ -57,14 +60,14 @@ exports.getMasterDataById = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
+    return error(res, 400, "Invalid Master Data ID");
   }
 
   const masterData = await MasterData.findById(id);
   if (!masterData) {
-    return error(res, 404, 'Master data entry not found');
+    return error(res, 404, "Master data entry not found");
   }
-  success(res, 200, 'Master data entry fetched successfully', { masterData });
+  success(res, 200, "Master data entry fetched successfully", { masterData });
 });
 
 /**
@@ -78,19 +81,19 @@ exports.updateMasterData = asyncErrorHandler(async (req, res) => {
   const { type, value, description, isActive, icon } = req.body;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
+    return error(res, 400, "Invalid Master Data ID");
   }
 
   const masterData = await MasterData.findByIdAndUpdate(
     id,
     { type, value, description, isActive, icon },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   if (!masterData) {
-    return error(res, 404, 'Master data entry not found');
+    return error(res, 404, "Master data entry not found");
   }
-  success(res, 200, 'Master data entry updated successfully', { masterData });
+  success(res, 200, "Master data entry updated successfully", { masterData });
 });
 
 /**
@@ -103,14 +106,14 @@ exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
+    return error(res, 400, "Invalid Master Data ID");
   }
 
   const masterData = await MasterData.findByIdAndDelete(id);
   if (!masterData) {
-    return error(res, 404, 'Master data entry not found');
+    return error(res, 404, "Master data entry not found");
   }
-  success(res, 200, 'Master data entry deleted successfully');
+  success(res, 200, "Master data entry deleted successfully");
 });
 
 /**
@@ -124,43 +127,52 @@ exports.chooseMasterDataForEntity = asyncErrorHandler(async (req, res) => {
   const { masterDataIds, type } = req.body; // array of master data IDs
   const entityId = req.user.entity_id;
 
-  if (!masterDataIds || !Array.isArray(masterDataIds) || masterDataIds.some(id => !isValidObjectId(id))) {
-    return error(res, 400, 'Please provide a valid list of master data IDs.');
+  if (
+    !masterDataIds ||
+    !Array.isArray(masterDataIds) ||
+    masterDataIds.some((id) => !isValidObjectId(id))
+  ) {
+    return error(res, 400, "Please provide a valid list of master data IDs.");
   }
 
   if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
+    return error(res, 400, "Invalid Entity ID.");
   }
 
   let masterDataWithStatus;
   let updateField;
-  if (type === 'Amenity') {
-    updateField = 'amenities';
-    masterDataWithStatus = masterDataIds.map(id => ({
+  if (type === "Amenity") {
+    updateField = "amenities";
+    masterDataWithStatus = masterDataIds.map((id) => ({
       amenity: new mongoose.Types.ObjectId(id),
-      status: 'Pending',
+      status: "Pending",
     }));
-  } else if (type === 'SpaceType') {
-    updateField = 'spacetypes';
-    masterDataWithStatus = masterDataIds.map(id => ({
+  } else if (type === "SpaceType") {
+    updateField = "spacetypes";
+    masterDataWithStatus = masterDataIds.map((id) => ({
       spacetype: new mongoose.Types.ObjectId(id),
-      status: 'Pending',
+      status: "Pending",
     }));
   } else {
-    return error(res, 400, 'Invalid master data type.');
+    return error(res, 400, "Invalid master data type.");
   }
 
   const updatedEntity = await Entity.findByIdAndUpdate(
     entityId,
     { [updateField]: masterDataWithStatus },
-    { new: true }
+    { new: true },
   );
 
   if (!updatedEntity) {
-    return error(res, 404, 'Entity not found or update failed.');
+    return error(res, 404, "Entity not found or update failed.");
   }
 
-  success(res, 200, 'Master data chosen successfully. Awaiting admin approval.', { data: updatedEntity });
+  success(
+    res,
+    200,
+    "Master data chosen successfully. Awaiting admin approval.",
+    { data: updatedEntity },
+  );
 });
 
 /**
@@ -174,26 +186,26 @@ exports.getMasterDataByEntityId = asyncErrorHandler(async (req, res) => {
   const { type } = req.query;
 
   if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
+    return error(res, 400, "Invalid Entity ID.");
   }
 
   let populateField;
-  if (type === 'Amenity') {
-    populateField = 'amenities.amenity';
-  } else if (type === 'SpaceType') {
-    populateField = 'spacetypes.spacetype';
+  if (type === "Amenity") {
+    populateField = "amenities.amenity";
+  } else if (type === "SpaceType") {
+    populateField = "spacetypes.spacetype";
   } else {
-    return error(res, 400, 'Invalid master data type.');
+    return error(res, 400, "Invalid master data type.");
   }
 
   const entity = await Entity.findById(entityId).populate(populateField);
 
   if (!entity) {
-    return error(res, 404, 'Entity was not found');
+    return error(res, 404, "Entity was not found");
   }
 
-  success(res, 200, 'Fetched all the master data for this Entity.', {
-    masterData: type === 'Amenity' ? entity.amenities : entity.spacetypes,
+  success(res, 200, "Fetched all the master data for this Entity.", {
+    masterData: type === "Amenity" ? entity.amenities : entity.spacetypes,
   });
 });
 
@@ -208,39 +220,42 @@ exports.updateEntityMasterDataStatus = asyncErrorHandler(async (req, res) => {
   const { status, type } = req.body; // 'Approved' or 'Rejected'
 
   if (!isValidObjectId(entityId) || !isValidObjectId(masterDataId)) {
-    return error(res, 400, 'Invalid ID format.');
+    return error(res, 400, "Invalid ID format.");
   }
 
-  if (!['Approved', 'Rejected'].includes(status)) {
+  if (!["Approved", "Rejected"].includes(status)) {
     return error(res, 400, "Status must be either 'Approved' or 'Rejected'");
   }
 
   let updateField;
   let populateField;
-  if (type === 'Amenity') {
-    updateField = 'amenities';
-    populateField = 'amenities.amenity';
-  } else if (type === 'SpaceType') {
-    updateField = 'spacetypes';
-    populateField = 'spacetypes.spacetype';
+  if (type === "Amenity") {
+    updateField = "amenities";
+    populateField = "amenities.amenity";
+  } else if (type === "SpaceType") {
+    updateField = "spacetypes";
+    populateField = "spacetypes.spacetype";
   } else {
-    return error(res, 400, 'Invalid master data type.');
+    return error(res, 400, "Invalid master data type.");
   }
 
   const updatedEntity = await Entity.findOneAndUpdate(
-    { _id: entityId, [`${updateField}.${type === 'Amenity' ? 'amenity' : 'spacetype'}`]: masterDataId },
+    {
+      _id: entityId,
+      [`${updateField}.${type === "Amenity" ? "amenity" : "spacetype"}`]:
+        masterDataId,
+    },
     { $set: { [`${updateField}.$.status`]: status } },
-    { new: true }
+    { new: true },
   ).populate(populateField);
 
   if (!updatedEntity) {
-    return error(res, 404, 'Entity or master data not found');
+    return error(res, 404, "Entity or master data not found");
   }
 
-  success(res, 200, `Master data status updated to ${status}`, { data: updatedEntity });
+  success(res, 200, `Master data status updated to ${status}`, {
+    data: updatedEntity,
+  });
 });
 
 // Exports are already defined using exports.functionName
-
-
-

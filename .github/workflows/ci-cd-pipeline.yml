@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v2
@@ -16,7 +16,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'
+          node-version: "18"
 
       - name: Install Dependencies
         run: npm install
@@ -27,13 +27,13 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: build
-    
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v2
 
       - name: List Files in Root Directory
-        run: ls -la  # Debugging step to verify that Dockerfile exists in the root
+        run: ls -la # Debugging step to verify that Dockerfile exists in the root
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v1

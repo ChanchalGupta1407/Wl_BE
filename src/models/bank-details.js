@@ -1,46 +1,46 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const bankDetailsSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
+    ref: "User",
+    required: true,
   },
   accountNumber: {
     type: String,
     required: true,
-    unique: true
+    unique: true,
   },
   accountHolderName: {
     type: String,
-    required: true
+    required: true,
   },
   ifscCode: {
     type: String,
-    required: true
+    required: true,
   },
   bankName: {
     type: String,
-    required: true
+    required: true,
   },
   branchName: {
     type: String,
-    required: false
+    required: false,
   },
   isDefault: {
     type: Boolean,
-    default: false
+    default: false,
   },
   isVerified: {
     type: Boolean,
-    default: false
+    default: false,
   },
   isDeleted: {
     type: Boolean,
-    default: false
-  }
+    default: false,
+  },
 });
 
-const BankDetails = mongoose.model('BankDetails', bankDetailsSchema);
+const BankDetails = mongoose.model("BankDetails", bankDetailsSchema);
 
 module.exports = BankDetails;

@@ -1,5 +1,8 @@
 // bedrockClient.js
-import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
+import {
+  BedrockRuntimeClient,
+  InvokeModelCommand,
+} from "@aws-sdk/client-bedrock-runtime";
 import fetch from "node-fetch";
 
 const client = new BedrockRuntimeClient({
@@ -25,7 +28,11 @@ const fetchImageAsBase64 = async (imageUrl) => {
   }
 };
 
-export const invokeBedrockImageAnalysis = async (imageUrl, modelId, verificationContext = {}) => {
+export const invokeBedrockImageAnalysis = async (
+  imageUrl,
+  modelId,
+  verificationContext = {},
+) => {
   const contextType = verificationContext.type || "item";
   const contextTitle = verificationContext.title || "this image";
   const extraInstructions = verificationContext.extraInstructions || "";
@@ -57,10 +64,10 @@ At the end, append a short reason why it was verified or rejected.`;
             { text: prompt },
             {
               image: {
-                format: mimeType.split('/')[1],
-                source: { bytes: base64 }
-              }
-            }
+                format: mimeType.split("/")[1],
+                source: { bytes: base64 },
+              },
+            },
           ],
         },
       ],
@@ -82,9 +89,7 @@ At the end, append a short reason why it was verified or rejected.`;
     const result = JSON.parse(raw);
 
     const modelOutput =
-      result?.output?.message?.content?.[0]?.text ||
-      result?.outputText ||
-      "";
+      result?.output?.message?.content?.[0]?.text || result?.outputText || "";
 
     let isVerified = false;
     let verificationResults = {
@@ -106,7 +111,6 @@ At the end, append a short reason why it was verified or rejected.`;
     }
 
     return { isVerified, verificationResults };
-
   } catch (error) {
     return {
       isVerified: false,
@@ -114,7 +118,7 @@ At the end, append a short reason why it was verified or rejected.`;
         error: error.message,
         status: "failed_bedrock_analysis",
         prompt: `Analysis of ${contextType} titled "${contextTitle}"`,
-        imageUrl: imageUrl
+        imageUrl: imageUrl,
       },
     };
   }

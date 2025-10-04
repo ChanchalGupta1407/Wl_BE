@@ -1,23 +1,31 @@
-const express = require('express');
-const { register, login, forgetPassword, verifyResetToken, verifyEmail } = require('../controllers/auth');
-const {getEntity} = require('../controllers/entity');
-const { sendOtp, verifyOtp } = require('../controllers/otpController');
-const { verifyIdTokenAndLogin } = require('./firebaseAuth');
-const { getRecommendedEntity,searchEntity } = require('../controllers/Recommendation');
-
+const express = require("express");
+const {
+  register,
+  login,
+  forgetPassword,
+  verifyResetToken,
+  verifyEmail,
+} = require("../controllers/auth");
+const { getEntity } = require("../controllers/entity");
+const { sendOtp, verifyOtp } = require("../controllers/otpController");
+const { verifyIdTokenAndLogin } = require("./firebaseAuth");
+const {
+  getRecommendedEntity,
+  searchEntity,
+} = require("../controllers/Recommendation");
 
 const router = express.Router();
 
-router.post('/register', register);
-router.post('/login', login);
-router.post('/forget_password', forgetPassword);
-router.post('/verify_token', verifyResetToken);
+router.post("/register", register);
+router.post("/login", login);
+router.post("/forget_password", forgetPassword);
+router.post("/verify_token", verifyResetToken);
 router.get("/verify-email/:token", verifyEmail);
 router.post("/send-otp", sendOtp);
 router.post("/verify-otp", verifyOtp);
-router.post('/verify_user_and_login', verifyIdTokenAndLogin);
+router.post("/verify_user_and_login", verifyIdTokenAndLogin);
 router.get("/entities", getEntity);
-router.get('/recommendedEntity', getRecommendedEntity);
-router.get('/search-spaces', searchEntity);
+router.get("/recommendedEntity", getRecommendedEntity);
+router.get("/search-spaces", searchEntity);
 
 module.exports = router;

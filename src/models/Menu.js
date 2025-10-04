@@ -1,4 +1,4 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 const menuSchema = new mongoose.Schema({
   name: {
@@ -17,14 +17,14 @@ const menuSchema = new mongoose.Schema({
   category: {
     type: String,
     required: true,
-    enum: ['Appetizer', 'Main Course', 'Dessert', 'Drink', 'Other'], // Example categories
+    enum: ["Appetizer", "Main Course", "Dessert", "Drink", "Other"], // Example categories
   },
   image: {
     type: String, // URL to the image
   },
   entity: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Entity',
+    ref: "Entity",
     required: true,
   },
   isAvailable: {
@@ -37,4 +37,4 @@ const menuSchema = new mongoose.Schema({
   },
 });
 
-module.exports = mongoose.model('Menu', menuSchema);
+module.exports = mongoose.model("Menu", menuSchema);

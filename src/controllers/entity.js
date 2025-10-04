@@ -30,7 +30,7 @@ const fileFilter = (req, file, cb) => {
   } else {
     cb(
       new Error("Invalid file format. Only jpeg, jpg, and png are allowed"),
-      false
+      false,
     );
   }
 };
@@ -181,7 +181,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     return error(
       res,
       400,
-      "Address data is required and must be an object with address components."
+      "Address data is required and must be an object with address components.",
     );
   }
 
@@ -244,7 +244,7 @@ exports.searchEntities = asyncErrorHandler(async function (req, res) {
     return error(
       res,
       403,
-      "Access denied. Only professional users can search entities."
+      "Access denied. Only professional users can search entities.",
     );
   }
 
@@ -464,7 +464,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       return error(
         res,
         403,
-        "Access denied. Entity Manager can only access their own entity."
+        "Access denied. Entity Manager can only access their own entity.",
       );
     }
   } else {
@@ -579,7 +579,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     const updatedUser = await User.findByIdAndUpdate(
       user_id,
       { $set: updateData },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     ).select("-password -otp -otpExpiry -refreshToken");
 
     if (!updatedUser) {
@@ -631,7 +631,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         addressDoc = await Address.findByIdAndUpdate(
           entityToUpdate.address,
           updateData.address,
-          { new: true, runValidators: true }
+          { new: true, runValidators: true },
         );
       } else {
         // If no address linked, create a new one
@@ -696,9 +696,8 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
                 });
 
                 if (!exists) {
-                  const adminHighlight = await KeyHighlight.findById(
-                    adminHighlightId
-                  );
+                  const adminHighlight =
+                    await KeyHighlight.findById(adminHighlightId);
                   if (adminHighlight) {
                     const newSelection = new KeyHighlight({
                       name: adminHighlight.name,
@@ -710,7 +709,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
                     await newSelection.save();
                   }
                 }
-              })()
+              })(),
             );
           }
 
@@ -731,7 +730,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     updatedProfile = await Entity.findByIdAndUpdate(
       id,
       { $set: updateData },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     )
       .populate("owner")
       .populate("amenities")
@@ -773,7 +772,7 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
       return error(
         res,
         403,
-        "Access denied. Admin privileges required to update other entities."
+        "Access denied. Admin privileges required to update other entities.",
       );
     }
     targetEntityId = req.params.id;
@@ -783,7 +782,7 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
       return error(
         res,
         403,
-        "Access denied. Only organisation or entity manager can update their entity timing."
+        "Access denied. Only organisation or entity manager can update their entity timing.",
       );
     }
     targetEntityId = userEntityId;
@@ -791,7 +790,7 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       400,
-      "Entity ID not provided or user not associated with an entity."
+      "Entity ID not provided or user not associated with an entity.",
     );
   }
 
@@ -802,7 +801,7 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   const updatedEntity = await Entity.findByIdAndUpdate(
     targetEntityId,
     { opening_time, closing_time, status },
-    { new: true, runValidators: true } // Add runValidators for schema validation
+    { new: true, runValidators: true }, // Add runValidators for schema validation
   );
 
   if (!updatedEntity) {
@@ -833,7 +832,7 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   }
 
   const amenityIndex = entity.amenities.findIndex(
-    (a) => a.amenity.toString() === amenityId
+    (a) => a.amenity.toString() === amenityId,
   );
   let message;
 
@@ -877,7 +876,7 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   }
 
   const spaceTypeIndex = entity.spacetypes.findIndex(
-    (s) => s.spacetype.toString() === spaceTypeId
+    (s) => s.spacetype.toString() === spaceTypeId,
   );
   let message;
 
@@ -924,7 +923,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   const entity = await Entity.findByIdAndUpdate(
     entityId,
     { status },
-    { new: true }
+    { new: true },
   );
 
   if (!entity) {
@@ -988,7 +987,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       400,
-      "Invalid request body. 'entityId' and 'verifications' array are required."
+      "Invalid request body. 'entityId' and 'verifications' array are required.",
     );
   }
 
@@ -1052,7 +1051,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
         case "spaceType": {
           if (!id)
             throw new Error(
-              "SpaceType ID is required for spaceType verification."
+              "SpaceType ID is required for spaceType verification.",
             );
           const spaceTypeDoc = masterDataMap.get(id);
           docTitle = spaceTypeDoc ? spaceTypeDoc.value : "space type image";
@@ -1072,7 +1071,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
       const bedrockResponse = await invokeBedrockImageAnalysis(
         imageUrl,
         process.env.BEDROCK_VISION_MODEL_ID,
-        verificationContext
+        verificationContext,
       );
 
       const isVerified = bedrockResponse?.isVerified === true;
@@ -1083,7 +1082,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
 
       if (type === "amenity") {
         const existingAmenityIndex = entity.amenities.findIndex(
-          (a) => a.amenity.toString() === id
+          (a) => a.amenity.toString() === id,
         );
         if (existingAmenityIndex > -1) {
           entity.amenities[existingAmenityIndex] = {
@@ -1105,7 +1104,7 @@ exports.entityVerification = asyncErrorHandler(async (req, res) => {
         }
       } else if (type === "spaceType") {
         const existingSpaceTypeIndex = entity.spacetypes.findIndex(
-          (s) => s.spacetype.toString() === id
+          (s) => s.spacetype.toString() === id,
         );
         if (existingSpaceTypeIndex > -1) {
           entity.spacetypes[existingSpaceTypeIndex] = {

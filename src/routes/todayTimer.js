@@ -1,7 +1,7 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const {getTodayBookingTimer} = require("../controllers/todayTimer");
+const { getTodayBookingTimer } = require("../controllers/todayTimer");
 
-router.get('/getTriggerTime', getTodayBookingTimer)
+router.get("/getTriggerTime", getTodayBookingTimer);
 
 module.exports = router;

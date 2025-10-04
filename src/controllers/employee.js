@@ -1,16 +1,16 @@
 const Employee = require("../models/employee");
 const Organisation = require("../models/organisation");
 const mongoose = require("mongoose");
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const {
+  validateRequiredFields,
+  isValidObjectId,
+} = require("../utils/validationHelpers");
 
 const findOrganisationByUser = async (userId) => {
   return await Organisation.findOne({
-    $or: [
-      { owner: userId },
-      { employees: userId }
-    ]
+    $or: [{ owner: userId }, { employees: userId }],
   });
 };
 /**
@@ -29,17 +29,33 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
     if (!isValidObjectId(userId)) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, 'Invalid User ID.');
+      return error(res, 400, "Invalid User ID.");
     }
     const organisation = await findOrganisationByUser(userId);
 
     const {
-      name, email, password, contact_no, employeeId,
-      designation, department, dob, gender, address,
-      workLocation, monthlyCreditPoints = 1000
+      name,
+      email,
+      password,
+      contact_no,
+      employeeId,
+      designation,
+      department,
+      dob,
+      gender,
+      address,
+      workLocation,
+      monthlyCreditPoints = 1000,
     } = req.body;
 
-    const validationError = validateRequiredFields(req.body, ['name', 'email', 'password', 'contact_no', 'employeeId', 'designation']);
+    const validationError = validateRequiredFields(req.body, [
+      "name",
+      "email",
+      "password",
+      "contact_no",
+      "employeeId",
+      "designation",
+    ]);
     if (validationError) {
       await session.abortTransaction();
       session.endSession();
@@ -59,7 +75,11 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
     if (await Employee.findOne({ contact_no })) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, "Employee with this contact number already exists");
+      return error(
+        res,
+        400,
+        "Employee with this contact number already exists",
+      );
     }
 
     const employee = new Employee({
@@ -77,7 +97,7 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
       organisationId: organisation._id,
       monthlyCreditPoints,
       status: "Active",
-      isVerified: true
+      isVerified: true,
     });
 
     const newEmployee = await employee.save({ session });
@@ -87,8 +107,9 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
-    success(res, 201, "Employee registered successfully", { body: newEmployee });
-
+    success(res, 201, "Employee registered successfully", {
+      body: newEmployee,
+    });
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
@@ -107,7 +128,7 @@ exports.registerEmployee = asyncErrorHandler(async (req, res) => {
 exports.getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
   if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
+    return error(res, 400, "Invalid User ID.");
   }
   const organisation = await findOrganisationByUser(userId);
 
@@ -115,22 +136,22 @@ exports.getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
 
   const filter = {
     organisationId: organisation._id,
-    status: { $ne: 'Terminated' }
+    status: { $ne: "Terminated" },
   };
 
-  if (status && status !== 'all') filter.status = status;
+  if (status && status !== "all") filter.status = status;
   if (department) filter.department = department;
   if (search) {
     filter.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { employeeId: { $regex: search, $options: 'i' } },
-      { designation: { $regex: search, $options: 'i' } }
+      { name: { $regex: search, $options: "i" } },
+      { email: { $regex: search, $options: "i" } },
+      { employeeId: { $regex: search, $options: "i" } },
+      { designation: { $regex: search, $options: "i" } },
     ];
   }
 
   const employees = await Employee.find(filter)
-    .populate('name designation employeeId')
+    .populate("name designation employeeId")
     .sort({ createdAt: -1 })
     .limit(limit * 1)
     .skip((page - 1) * limit);
@@ -144,8 +165,8 @@ exports.getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
       totalPages: Math.ceil(total / limit),
       totalEmployees: total,
       hasNext: page < Math.ceil(total / limit),
-      hasPrev: page > 1
-    }
+      hasPrev: page > 1,
+    },
   });
 });
 /**
@@ -159,23 +180,25 @@ exports.getEmployee = asyncErrorHandler(async (req, res) => {
   const { employeeId } = req.params;
 
   if (!isValidObjectId(userId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid User ID or Employee ID.');
+    return error(res, 400, "Invalid User ID or Employee ID.");
   }
 
   const organisation = await findOrganisationByUser(userId);
 
   const employee = await Employee.findOne({
     _id: employeeId,
-    organisationId: organisation._id
+    organisationId: organisation._id,
   })
-    .populate('name designation employeeId')
-    .populate('organisationId', 'companyName');
+    .populate("name designation employeeId")
+    .populate("organisationId", "companyName");
 
   if (!employee) {
     return error(res, 404, "Employee not found");
   }
 
-  success(res, 200, "Employee details fetched successfully", { body: employee });
+  success(res, 200, "Employee details fetched successfully", {
+    body: employee,
+  });
 });
 /**
  * @description Updates the details of an existing employee within the authenticated user's organization.
@@ -189,18 +212,22 @@ exports.updateEmployee = asyncErrorHandler(async (req, res) => {
   const { employeeId } = req.params;
 
   if (!isValidObjectId(userId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid User ID or Employee ID.');
+    return error(res, 400, "Invalid User ID or Employee ID.");
   }
 
   const organisation = await findOrganisationByUser(userId);
 
   const employee = await Employee.findOne({
     _id: employeeId,
-    organisationId: organisation._id
+    organisationId: organisation._id,
   });
 
   if (!employee) {
-    return error(res, 404, "Employee not found or doesn't belong to your organisation");
+    return error(
+      res,
+      404,
+      "Employee not found or doesn't belong to your organisation",
+    );
   }
 
   const updateData = { ...req.body };
@@ -211,7 +238,7 @@ exports.updateEmployee = asyncErrorHandler(async (req, res) => {
   const updatedEmployee = await Employee.findByIdAndUpdate(
     employeeId,
     updateData,
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   success(res, 200, "Employee updated successfully", { body: updatedEmployee });
@@ -228,11 +255,15 @@ exports.updateEmployeeStatus = asyncErrorHandler(async (req, res) => {
   const { status } = req.body;
 
   if (!isValidObjectId(userId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid User ID or Employee ID.');
+    return error(res, 400, "Invalid User ID or Employee ID.");
   }
 
   if (!["Active", "Inactive", "Suspended", "Terminated"].includes(status)) {
-    return error(res, 400, "Status must be Active, Inactive, Suspended, or Terminated");
+    return error(
+      res,
+      400,
+      "Status must be Active, Inactive, Suspended, or Terminated",
+    );
   }
 
   const organisation = await findOrganisationByUser(userId);
@@ -240,14 +271,20 @@ exports.updateEmployeeStatus = asyncErrorHandler(async (req, res) => {
   const employee = await Employee.findOneAndUpdate(
     { _id: employeeId, organisationId: organisation._id },
     { status },
-    { new: true }
+    { new: true },
   );
 
   if (!employee) {
-    return error(res, 404, "Employee not found or doesn't belong to your organisation");
+    return error(
+      res,
+      404,
+      "Employee not found or doesn't belong to your organisation",
+    );
   }
 
-  success(res, 200, `Employee status updated to ${status} successfully`, { body: employee });
+  success(res, 200, `Employee status updated to ${status} successfully`, {
+    body: employee,
+  });
 });
 /**
  * @description Marks an employee's status as 'Terminated' and removes them from the organization's active employee list.
@@ -267,22 +304,26 @@ exports.removeEmployee = asyncErrorHandler(async (req, res) => {
     if (!isValidObjectId(userId) || !isValidObjectId(employeeId)) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, 'Invalid User ID or Employee ID.');
+      return error(res, 400, "Invalid User ID or Employee ID.");
     }
 
     const organisation = await findOrganisationByUser(userId);
 
     const employee = await Employee.findOne({
       _id: employeeId,
-      organisationId: organisation._id
+      organisationId: organisation._id,
     });
 
     if (!employee) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 404, "Employee not found or doesn't belong to your organisation");
+      return error(
+        res,
+        404,
+        "Employee not found or doesn't belong to your organisation",
+      );
     }
-    employee.status = 'Terminated';
+    employee.status = "Terminated";
     await employee.save({ session });
     organisation.employees.pull(employeeId);
     await organisation.save({ session });
@@ -291,7 +332,6 @@ exports.removeEmployee = asyncErrorHandler(async (req, res) => {
     session.endSession();
 
     success(res, 200, "Employee removed successfully");
-
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();

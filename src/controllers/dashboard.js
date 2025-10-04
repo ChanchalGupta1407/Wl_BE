@@ -1,9 +1,9 @@
 const User = require("../models/user");
 const Booking = require("../models/booking");
 const Entity = require("../models/entity");
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId } = require('../utils/validationHelpers');
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const { isValidObjectId } = require("../utils/validationHelpers");
 
 /**
  * @description Retrieves dashboard-specific data based on the authenticated user's role.
@@ -16,7 +16,7 @@ exports.getDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id, entity_id } = req.user;
 
   if (!isValidObjectId(user_id)) {
-    return error(res, 400, 'Invalid User ID.');
+    return error(res, 400, "Invalid User ID.");
   }
 
   const user = await User.findById(user_id);
@@ -45,18 +45,17 @@ exports.getDashboardData = asyncErrorHandler(async (req, res) => {
         total_bookings: totalBookings,
       },
     });
-
   } else if (user.role == "referral_partner") {
     const totalEntity = await Entity.countDocuments({
-      referredBy: user_id
+      referredBy: user_id,
     });
     const totalApprovedEntity = await Entity.countDocuments({
       referredBy: user_id,
-      audit_status: 'approved'
+      audit_status: "approved",
     });
     const totalrejectedEntity = await Entity.countDocuments({
       referredBy: user_id,
-      audit_status: 'rejected'
+      audit_status: "rejected",
     });
 
     success(res, 200, "Fetched Dashboard Data for Referral Partner", {
@@ -66,15 +65,16 @@ exports.getDashboardData = asyncErrorHandler(async (req, res) => {
         total_rejected_entity: totalrejectedEntity,
       },
     });
-
   } else if (user.role == "entity_manager") {
     if (!isValidObjectId(entity_id)) {
-      return error(res, 400, 'Invalid Restaurant ID.');
+      return error(res, 400, "Invalid Restaurant ID.");
     }
-    const totalBookings = await Booking.countDocuments({ entity_id: entity_id });
+    const totalBookings = await Booking.countDocuments({
+      entity_id: entity_id,
+    });
     const cancelledBookings = await Booking.countDocuments({
       entity_id: entity_id,
-      booking_status: 'CANCELLED'
+      booking_status: "CANCELLED",
     });
 
     success(res, 200, "Fetched Dashboard Data for Entity Manager", {

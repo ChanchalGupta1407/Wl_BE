@@ -1,15 +1,22 @@
 const { Accepted } = require("../constants");
-const mongoose = require('mongoose');
-const { createBookingNotification, notifyBookingStatusChange } = require("../helper/notification-helper");
+const mongoose = require("mongoose");
+const {
+  createBookingNotification,
+  notifyBookingStatusChange,
+} = require("../helper/notification-helper");
 const Booking = require("../models/booking");
 const Entity = require("../models/entity");
 const User = require("../models/user");
 const CreditPoint = require("../models/creditpoint");
-const dotenv = require('dotenv');
+const dotenv = require("dotenv");
 dotenv.config();
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId, checkRole } = require('../utils/validationHelpers');
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const {
+  validateRequiredFields,
+  isValidObjectId,
+  checkRole,
+} = require("../utils/validationHelpers");
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -21,7 +28,7 @@ const { validateRequiredFields, isValidObjectId, checkRole } = require('../utils
 exports.addBooking = asyncErrorHandler(async function (req, res) {
   const user = req.user;
 
-  // PROFESSIONAL ROLE ONLY 
+  // PROFESSIONAL ROLE ONLY
   if (!checkRole(user.role, ["professional"])) {
     return error(res, 403, "Only professionals are allowed to create bookings");
   }
@@ -45,25 +52,25 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Basic required fields
   const validationError = validateRequiredFields(req.body, [
-    'user_id',
-    'entity_id',
-    'booking_type',
-    'booking_name',
-    'booking_start_date',
-    'booking_end_date',
-    'booking_start_time',
-    'booking_end_time',
-    'table_no',
-    'no_of_guests',
-    'booking_purpose',
-    'payment_id',
+    "user_id",
+    "entity_id",
+    "booking_type",
+    "booking_name",
+    "booking_start_date",
+    "booking_end_date",
+    "booking_start_time",
+    "booking_end_time",
+    "table_no",
+    "no_of_guests",
+    "booking_purpose",
+    "payment_id",
   ]);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
   if (!isValidObjectId(user_id) || !isValidObjectId(entity_id)) {
-    return error(res, 400, 'Invalid User ID or Entity ID.');
+    return error(res, 400, "Invalid User ID or Entity ID.");
   }
 
   // Validate booking_type
@@ -73,11 +80,14 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Find entity and enforce Individual booking policy
   const entity = await Entity.findById(entity_id);
-  if (!entity)
-    return error(res, 404, "Entity not found");
+  if (!entity) return error(res, 404, "Entity not found");
 
   if (booking_name === "Individual" && !entity.allowIndividualBooking) {
-    return error(res, 400, "This cafe/restaurant does not allow individual bookings");
+    return error(
+      res,
+      400,
+      "This cafe/restaurant does not allow individual bookings",
+    );
   }
 
   // Parse dates (accept YYYY-MM-DD)
@@ -93,7 +103,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const end = dateOnly(endDate);
 
   if (end < start) {
-    return error(res, 400, "booking_end_date must be on or after booking_start_date");
+    return error(
+      res,
+      400,
+      "booking_end_date must be on or after booking_start_date",
+    );
   }
 
   const diffDays = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
@@ -106,7 +120,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Validate times HH:MM
   const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
-  if (!timeRegex.test(booking_start_time) || !timeRegex.test(booking_end_time)) {
+  if (
+    !timeRegex.test(booking_start_time) ||
+    !timeRegex.test(booking_end_time)
+  ) {
     return error(res, 400, "Invalid time format. Use HH:MM (24h).");
   }
   const parseTime = (t) => {
@@ -130,7 +147,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   // Validate Razorpay payment ID format
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
   if (!razorpayPaymentIdRegex.test(payment_id)) {
-    return error(res, 400, "Invalid payment ID format. Please provide a valid Razorpay payment ID.");
+    return error(
+      res,
+      400,
+      "Invalid payment ID format. Please provide a valid Razorpay payment ID.",
+    );
   }
 
   const session = await mongoose.startSession();
@@ -168,7 +189,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         booking_id: newBooking._id,
         amount: totalPrice,
         points: pointsAmount,
-        status: 'ACTIVE'
+        status: "ACTIVE",
       });
       await creditPoint.save({ session });
     }
@@ -184,7 +205,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       await createBookingNotification(
         newBooking.user_id,
         entityOwner.owner._id,
-        newBooking._id
+        newBooking._id,
       );
     }
 
@@ -209,26 +230,25 @@ exports.getBookings = asyncErrorHandler(async function (req, res) {
   let filter = {};
 
   //entity_manager can see bookings for their entity
-  if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
+  if (checkRole(req.user.role, ["entity", "entity_manager"])) {
     filter.entity_id = req.user.entity_id;
   }
   // proffesional can see only their own bookings
-  else if (checkRole(req.user.role, ['professional'])) {
+  else if (checkRole(req.user.role, ["professional"])) {
     filter.user_id = req.user.user_id;
   }
   // For regular users, show only their own bookings
-  else if (checkRole(req.user.role, ['user'])) {
+  else if (checkRole(req.user.role, ["user"])) {
     filter.user_id = req.user.user_id;
-  }
-  else {
+  } else {
     return error(res, 403, "Access denied");
   }
 
   if (status) filter.booking_status = status;
 
   const bookings = await Booking.find(filter)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate("user_id", "name email contact_no")
+    .populate("entity_id", "name address")
     .limit(parseInt(limit))
     .skip((page - 1) * limit)
     .sort({ booking_start_date: -1, booking_start_time: -1 });
@@ -240,7 +260,7 @@ exports.getBookings = asyncErrorHandler(async function (req, res) {
     totalPages: Math.ceil(totalBookings / limit),
     currentPage: parseInt(page),
   });
-});/**
+}); /**
  * @description Retrieves a single booking by its unique ID.
  * @route GET /api/bookings/:bookingId
  * @param {object} req - The request object containing the booking ID in params.
@@ -253,8 +273,8 @@ exports.getBookingById = asyncErrorHandler(async function (req, res) {
   }
 
   const booking = await Booking.findById(bookingId)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address');
+    .populate("user_id", "name email contact_no")
+    .populate("entity_id", "name address");
 
   if (!booking) {
     return error(res, 404, "Booking not found");
@@ -269,18 +289,26 @@ exports.getBookingById = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.getAllBookings = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, userId, entityId, status, startDate, endDate } = req.query;
+  const {
+    page = 1,
+    limit = 10,
+    userId,
+    entityId,
+    status,
+    startDate,
+    endDate,
+  } = req.query;
 
   let query = {};
   if (userId) {
     if (!isValidObjectId(userId)) {
-      return error(res, 400, 'Invalid User ID.');
+      return error(res, 400, "Invalid User ID.");
     }
     query.user = userId;
   }
   if (entityId) {
     if (!isValidObjectId(entityId)) {
-      return error(res, 400, 'Invalid Entity ID.');
+      return error(res, 400, "Invalid Entity ID.");
     }
     query.entity = entityId;
   }
@@ -300,8 +328,8 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const bookings = await Booking.find(query)
-    .populate('user', 'name email')
-    .populate('entity', 'name')
+    .populate("user", "name email")
+    .populate("entity", "name")
     .sort({ bookingDate: -1 })
     .skip(skip)
     .limit(limit)
@@ -313,7 +341,7 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
     currentPage: page,
     totalPages: Math.ceil(totalBookings / limit),
     totalBookings,
-    data: bookings
+    data: bookings,
   });
 });
 /**
@@ -330,23 +358,28 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
     return error(res, 400, "Invalid booking ID format");
   }
 
-  if (!status || !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
+  if (
+    !status ||
+    !["Pending", "Confirmed", "Cancelled", "Completed"].includes(status)
+  ) {
     return error(res, 400, "Invalid status provided.");
   }
 
   const booking = await Booking.findByIdAndUpdate(
     bookingId,
     { status },
-    { new: true }
+    { new: true },
   )
-    .populate('user', 'name email')
-    .populate('entity', 'name');
+    .populate("user", "name email")
+    .populate("entity", "name");
 
   if (!booking) {
     return error(res, 404, "Booking not found");
   }
 
-  success(res, 200, `Booking status updated to ${status} successfully`, { data: booking });
+  success(res, 200, `Booking status updated to ${status} successfully`, {
+    data: booking,
+  });
 });
 /**
  * @description Deletes a booking by its ID. This is an administrative action.
@@ -380,12 +413,12 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
   let filter = {};
 
-  if (checkRole(req.user.role, ['user', 'professional'])) {
+  if (checkRole(req.user.role, ["user", "professional"])) {
     if (req.user.user_id !== userId) {
       return error(res, 403, "Access denied");
     }
     filter.user_id = userId;
-  } else if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
+  } else if (checkRole(req.user.role, ["entity", "entity_manager"])) {
     filter.entity_id = req.user.entity_id;
 
     if (userId) {
@@ -396,8 +429,8 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   }
 
   const userBookings = await Booking.find(filter)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate("user_id", "name email contact_no")
+    .populate("entity_id", "name address")
     .sort({ booking_start_date: 1, booking_start_time: 1 });
 
   success(res, 200, "User's bookings fetched", { data: userBookings });
@@ -413,11 +446,13 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
   const { type = "upcoming", limit = 10, page = 1 } = req.query;
 
   const currentDate = new Date();
-  const today = new Date(Date.UTC(
-    currentDate.getUTCFullYear(),
-    currentDate.getUTCMonth(),
-    currentDate.getUTCDate()
-  ));
+  const today = new Date(
+    Date.UTC(
+      currentDate.getUTCFullYear(),
+      currentDate.getUTCMonth(),
+      currentDate.getUTCDate(),
+    ),
+  );
 
   let filter = {};
 
@@ -431,35 +466,39 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
   }
 
   // Role-based access
-  if (checkRole(req.user.role, ['user', 'professional'])) {
+  if (checkRole(req.user.role, ["user", "professional"])) {
     if (String(userId) !== String(req.user.user_id)) {
       return error(res, 403, "Access denied");
     }
     filter.user_id = req.user.user_id;
-  } else if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
+  } else if (checkRole(req.user.role, ["entity", "entity_manager"])) {
     filter.entity_id = req.user.entity_id;
   }
 
-  const sortOption = type === "previous"
-    ? { booking_start_date: -1, booking_start_time: -1 }
-    : { booking_start_date: 1, booking_start_time: 1 };
+  const sortOption =
+    type === "previous"
+      ? { booking_start_date: -1, booking_start_time: -1 }
+      : { booking_start_date: 1, booking_start_time: 1 };
 
   const bookings = await Booking.find(filter)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate("user_id", "name email contact_no")
+    .populate("entity_id", "name address")
     .limit(parseInt(limit))
     .skip((page - 1) * limit)
     .sort(sortOption);
 
   const totalBookings = await Booking.countDocuments(filter);
 
-  success(res, 200, bookings.length
-    ? `Fetched ${type} bookings`
-    : "No record found", {
-    data: bookings,
-    totalPages: Math.ceil(totalBookings / limit),
-    currentPage: parseInt(page),
-  });
+  success(
+    res,
+    200,
+    bookings.length ? `Fetched ${type} bookings` : "No record found",
+    {
+      data: bookings,
+      totalPages: Math.ceil(totalBookings / limit),
+      currentPage: parseInt(page),
+    },
+  );
 });
 /**
  * @description Filters bookings for an entity based on a specified date range, time range, and status.
@@ -469,21 +508,18 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.filterBookings = asyncErrorHandler(async (req, res) => {
-  const {
-    booking_start_date,
-    booking_end_date,
-    fromTime,
-    toTime,
-    status
-  } = req.query;
+  const { booking_start_date, booking_end_date, fromTime, toTime, status } =
+    req.query;
   const user = req.user;
-  if (!checkRole(user?.role, ['entity', 'entity_manager'])) {
+  if (!checkRole(user?.role, ["entity", "entity_manager"])) {
     return error(res, 403, "Access denied");
   }
 
   let filter = { entity_id: user.entity_id };
   if (booking_start_date || booking_end_date) {
-    const filterStartDate = booking_start_date ? new Date(booking_start_date) : null;
+    const filterStartDate = booking_start_date
+      ? new Date(booking_start_date)
+      : null;
     const filterEndDate = booking_end_date ? new Date(booking_end_date) : null;
     if (filterStartDate && filterEndDate && filterStartDate > filterEndDate) {
       return error(res, 400, "Start date cannot be after end date");
@@ -495,10 +531,9 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
       filterEndOfDay.setHours(23, 59, 59, 999);
       dateFilter.$and = [
         { booking_start_date: { $lte: filterEndOfDay } },
-        { booking_end_date: { $gte: filterStartDate } }
+        { booking_end_date: { $gte: filterStartDate } },
       ];
     } else if (filterStartDate) {
-
       dateFilter.booking_end_date = { $gte: filterStartDate };
     } else if (filterEndDate) {
       const filterEndOfDay = new Date(filterEndDate);
@@ -509,17 +544,16 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
   }
   if (fromTime && toTime) {
     if (fromTime === toTime) {
-
       filter.$or = [
         { booking_start_time: fromTime },
-        { booking_end_time: toTime }
+        { booking_end_time: toTime },
       ];
     } else {
       // overlapping time slots
       if (!filter.$and) filter.$and = [];
       filter.$and.push(
         { booking_start_time: { $lt: toTime } },
-        { booking_end_time: { $gt: fromTime } }
+        { booking_end_time: { $gt: fromTime } },
       );
     }
   }
@@ -527,18 +561,22 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
     filter.booking_status = status;
   }
   const bookings = await Booking.find(filter)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate("user_id", "name email contact_no")
+    .populate("entity_id", "name address")
     .sort({ booking_start_date: -1, booking_start_time: -1 });
 
-
-  success(res, 200, bookings.length > 0
-    ? "Filtered bookings fetched successfully"
-    : "No bookings found", {
-    data: bookings,
-    count: bookings.length
-  });
-});/**
+  success(
+    res,
+    200,
+    bookings.length > 0
+      ? "Filtered bookings fetched successfully"
+      : "No bookings found",
+    {
+      data: bookings,
+      count: bookings.length,
+    },
+  );
+}); /**
  * @description Updates the status of a booking and can also handle extending booking hours and calculating extra charges.
  * This is typically used for real-time updates by entity managers.
  * @route PUT /api/bookings/:bookingId/update-status
@@ -592,8 +630,10 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
     return error(res, 400, "Invalid ID format.");
   }
 
-  const booking = await Booking.findOne({ _id: bookingId, user_id: req.user.user_id })
-    .populate('entity_id', 'owner');
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    user_id: req.user.user_id,
+  }).populate("entity_id", "owner");
   if (!booking) {
     return error(res, 404, "Booking not found or not owned by this user");
   }
@@ -602,7 +642,6 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
     return error(res, 400, "Booking is already canceled");
   }
 
-
   booking.booking_status = "CANCELLED";
   await booking.save();
 
@@ -610,7 +649,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   try {
     await CreditPoint.deleteMany({
       userId: req.user.user_id,
-      booking_id: bookingId
+      booking_id: bookingId,
     });
   } catch (creditError) {
     console.error("Error removing credit points:", creditError);
@@ -623,11 +662,14 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         req.user.user_id,
         booking.entity_id.owner,
         bookingId,
-        "CANCELLED"
+        "CANCELLED",
       );
     }
   } catch (notificationError) {
-    console.error("Error sending cancellation notification:", notificationError);
+    console.error(
+      "Error sending cancellation notification:",
+      notificationError,
+    );
   }
 
   success(res, 200, "Booking canceled successfully", { data: booking });
@@ -651,5 +693,7 @@ exports.deleteBooking = asyncErrorHandler(async function (req, res) {
     return error(res, 404, "Booking not found");
   }
 
-  success(res, 200, "Booking deleted successfully", { booking: deletedBooking });
+  success(res, 200, "Booking deleted successfully", {
+    booking: deletedBooking,
+  });
 });

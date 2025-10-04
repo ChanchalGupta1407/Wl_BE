@@ -21,7 +21,8 @@ const findUserOrganisation = async (userId) => {
 
 const sendVerification = async (email, token) => {
   try {
-    const frontendBaseUrl = process.env.FRONTEND_BASE_URL || "https://workleisure.in";
+    const frontendBaseUrl =
+      process.env.FRONTEND_BASE_URL || "https://workleisure.in";
     const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
     await sendEmailForVerification(email, verificationLink);
   } catch (err) {
@@ -94,7 +95,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     const token = jwt.sign(
       { user_id: user._id, email: user.email },
       process.env.JWT_SECRET,
-      { expiresIn: "2h" }
+      { expiresIn: "2h" },
     );
 
     const newUser = await user.save({ session });
@@ -115,7 +116,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
         return error(
           res,
           400,
-          "Entity Name and complete Address (street, city, state, pincode) are required."
+          "Entity Name and complete Address (street, city, state, pincode) are required.",
         );
       }
 
@@ -173,7 +174,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
         const token = jwt.sign(
           { user_id: newUser._id },
           process.env.JWT_SECRET,
-          { expiresIn: "2h" }
+          { expiresIn: "2h" },
         );
         await sendVerification(email, token);
       } catch (entityError) {
@@ -204,7 +205,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
           organisation_id: newOrg._id,
         },
         process.env.JWT_SECRET,
-        { expiresIn: "2h" }
+        { expiresIn: "2h" },
       );
       await sendVerification(email, orgToken);
     }
@@ -240,7 +241,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       userRole === "professional"
         ? "User created successfully. You can now log in."
         : "User created successfully. Please check your email for verification.",
-      { data: responseBody }
+      { data: responseBody },
     );
   } catch (err) {
     if (session.inTransaction()) {
@@ -289,7 +290,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
       return error(
         res,
         404,
-        "Associated entity not found. Please contact support."
+        "Associated entity not found. Please contact support.",
       );
     }
   }
@@ -306,7 +307,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     await sendNotification(
       user.fcmToken,
       "Login Successful",
-      `Welcome back, ${user.name || "User"}!`
+      `Welcome back, ${user.name || "User"}!`,
     );
   }
 
@@ -449,7 +450,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       401,
-      "User not found. Please provide a valid email address."
+      "User not found. Please provide a valid email address.",
     );
   }
 

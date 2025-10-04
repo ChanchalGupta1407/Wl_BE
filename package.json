@@ -1,12 +1,13 @@
 {
   "name": "restaurantbackend",
-  "version": "1.1.22",
+  "version": "1.1.23",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
     "dev": "nodemon --exec babel-node server.js",
     "build": "babel src -d dist",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "format": "prettier --write ."
   },
   "keywords": [],
   "author": "Yagyansh Sharma",
@@ -35,6 +36,7 @@
     "nodemon": "^3.1.4",
     "onnxruntime-node": "^1.19.2",
     "pdf-parse": "^1.1.1",
+    "prettier": "^3.6.2",
     "razorpay": "^2.9.6",
     "sharp": "^0.33.5"
   },

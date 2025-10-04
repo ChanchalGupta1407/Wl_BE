@@ -1,9 +1,12 @@
-require('dotenv').config();
+require("dotenv").config();
 const admin = require("firebase-admin");
 const jwt = require("../middlewares/auth");
 const User = require("../models/user");
 
-const { sendNotification, notifyProfessionals } = require("../helper/notificationHelper");
+const {
+  sendNotification,
+  notifyProfessionals,
+} = require("../helper/notificationHelper");
 
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {
@@ -20,13 +23,19 @@ const verifyIdTokenAndLogin = async (req, res) => {
 
     const user = await User.findOne({ contact_no: formattedContactNumber });
     if (!user) {
-      return res.status(401).json({ success: false, message: "User not found" });
+      return res
+        .status(401)
+        .json({ success: false, message: "User not found" });
     }
-        if (!user.isVerified) {
-      return res.status(401).json({ success: false, message: "Please verify your email." });
+    if (!user.isVerified) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Please verify your email." });
     }
     if (user.status === "Block") {
-      return res.status(401).json({ success: false, message: "User is blocked. Contact support." });
+      return res
+        .status(401)
+        .json({ success: false, message: "User is blocked. Contact support." });
     }
 
     // Save FCM token if available
@@ -43,18 +52,22 @@ const verifyIdTokenAndLogin = async (req, res) => {
       entity_id: user.entity_id,
     };
 
-    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: "1d" });
-    const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
+    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: "1d",
+    });
+    const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+      expiresIn: "7d",
+    });
 
     user.refreshToken = refreshToken;
     await user.save();
 
-    // 🔔 Send login success notification 
+    // 🔔 Send login success notification
     if (user.fcmToken) {
       await sendNotification(
         user.fcmToken,
         "Login Successful",
-        `Welcome back, ${user.name || "User"}!`
+        `Welcome back, ${user.name || "User"}!`,
       );
     }
 

@@ -1,9 +1,9 @@
-require('dotenv').config();
+require("dotenv").config();
 
 const cors = require("cors");
-const express = require('express');
-const connectDB = require('./src/database/db');
-const cookieParser = require('cookie-parser');
+const express = require("express");
+const connectDB = require("./src/database/db");
+const cookieParser = require("cookie-parser");
 const subscriptionRoutes = require("./src/routes/subscription");
 const planRoutes = require("./src/routes/plan");
 const feedbackRoutes = require("./src/routes/feedback");
@@ -24,7 +24,8 @@ const uploadRoutes = require("./src/routes/upload");
 const uploadDoc = require("./src/utils/uploadDocument");
 const menuRoutes = require("./src/routes/menu");
 const masterDataRoutes = require("./src/routes/masterdata");
-const referralRoutes = require("./src/routes/referral"); const userNotificationsRoutes = require("./src/routes/usernotification");
+const referralRoutes = require("./src/routes/referral");
+const userNotificationsRoutes = require("./src/routes/usernotification");
 const triggerTimeRoutes = require("./src/routes/todayTimer");
 const visitorRoutes = require("./src/routes/visitor");
 const auth = require("./src/middlewares/auth");
@@ -34,11 +35,11 @@ const app = express();
 app.use(cookieParser());
 
 const whitelist = [
-  'http://localhost:3000',
-  'http://localhost:5173',
-  'https://frontend.workleisure.in',
-  'https://www.workleisure.in',
-  'https://workleisure.in',
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "https://frontend.workleisure.in",
+  "https://www.workleisure.in",
+  "https://workleisure.in",
 ];
 const corsOptions = {
   origin: function (origin, callback) {
@@ -49,17 +50,13 @@ const corsOptions = {
     }
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'refresh-token'],
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "refresh-token"],
 };
 
-
-
-
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions)) //for preflight request 
+app.options("*", cors(corsOptions)); //for preflight request
 app.use(express.json());
-
 
 connectDB();
 if (!admin.apps.length) {
@@ -68,12 +65,13 @@ if (!admin.apps.length) {
       type: process.env.FIREBASE_TYPE,
       project_id: process.env.FIREBASE_PROJECT_ID,
       private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
-      private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
       client_email: process.env.FIREBASE_CLIENT_EMAIL,
       client_id: process.env.FIREBASE_CLIENT_ID,
       auth_uri: process.env.FIREBASE_AUTH_URI,
       token_uri: process.env.FIREBASE_TOKEN_URI,
-      auth_provider_x509_cert_url: process.env.FIREBASE_AUTH_PROVIDER_X509_CERT_URL,
+      auth_provider_x509_cert_url:
+        process.env.FIREBASE_AUTH_PROVIDER_X509_CERT_URL,
       client_x509_cert_url: process.env.FIREBASE_CLIENT_X509_CERT_URL,
     }),
   });
@@ -105,8 +103,7 @@ app.use("/api", visitorRoutes);
 
 app.use("/api", bookingRoutes);
 
-
-app.get('/', function (req, res) {
+app.get("/", function (req, res) {
   res.send("Entity Portal Backend is Up-n-Running !!!");
 });
 

@@ -1,12 +1,12 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { 
-  submitFeedback, 
-  getFeedbackForEntity, 
-  replyToFeedback, 
+const {
+  submitFeedback,
+  getFeedbackForEntity,
+  replyToFeedback,
   feedbackCountAndRating,
-  getFeedbackByBooking
-} = require('../controllers/feedback');
+  getFeedbackByBooking,
+} = require("../controllers/feedback");
 
 // Protected routes (require authentication)
 router.post("/feedback", submitFeedback);

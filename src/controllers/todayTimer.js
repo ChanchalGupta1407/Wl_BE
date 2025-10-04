@@ -1,7 +1,7 @@
 const Booking = require("../models/booking");
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
-const { checkRole, isValidObjectId } = require('../utils/validationHelpers');
+const asyncErrorHandler = require("../utils/asyncErrorHandler");
+const { success, error } = require("../utils/responseHandler");
+const { checkRole, isValidObjectId } = require("../utils/validationHelpers");
 
 exports.getTodayBookingTimer = asyncErrorHandler(async (req, res) => {
   const { userId, role } = req.user;
@@ -9,9 +9,9 @@ exports.getTodayBookingTimer = asyncErrorHandler(async (req, res) => {
   if (!checkRole(role, ["professional"])) {
     return error(res, 403, "Access denied. Only professionals allowed.");
   }
-  
+
   if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
+    return error(res, 400, "Invalid User ID.");
   }
 
   //combining date and time
@@ -35,26 +35,26 @@ exports.getTodayBookingTimer = asyncErrorHandler(async (req, res) => {
     .filter(
       (b) =>
         b.booking_start_time_full >= startOfDay &&
-        b.booking_start_time_full <= endOfDay
+        b.booking_start_time_full <= endOfDay,
     );
 
-    if(todaysBookings.length === 0){
-      return success(res, 200, "No Booking Today", {
-          startOfDay,
-          endOfDay,
-          bookings : []
-      });
-    }
+  if (todaysBookings.length === 0) {
+    return success(res, 200, "No Booking Today", {
+      startOfDay,
+      endOfDay,
+      bookings: [],
+    });
+  }
 
   const booking = todaysBookings[0];
 
   //start 30 min before actual booking time
   const triggerTime = new Date(
-    booking.booking_start_time_full.getTime() - 30 * 60000
+    booking.booking_start_time_full.getTime() - 30 * 60000,
   );
 
   success(res, 200, "Today's booking found", {
-    bookingId : booking._id,
+    bookingId: booking._id,
     bookingName: booking.booking_name,
     bookingStartTime: booking.booking_start_time_full,
     timerShouldStartAt: triggerTime,

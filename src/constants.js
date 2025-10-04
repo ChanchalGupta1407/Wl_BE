@@ -6,10 +6,10 @@ const Accepted = "ACCEPTED";
 const Rejected = "REJECTED";
 
 module.exports = {
-    Booking,
-    Profile,
-    General,
-    Pending,
-    Accepted,
-    Rejected
+  Booking,
+  Profile,
+  General,
+  Pending,
+  Accepted,
+  Rejected,
 };
