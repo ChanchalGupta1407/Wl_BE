@@ -1,5 +1,6 @@
 const express = require('express');
 const { register, login, forgetPassword, verifyResetToken, verifyEmail } = require('../controllers/auth');
+const {getEntity} = require('../controllers/entity');
 const { sendOtp, verifyOtp } = require('../controllers/otpController');
 const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 
@@ -13,5 +14,6 @@ router.get("/verify-email/:token", verifyEmail);
 router.post("/send-otp", sendOtp);
 router.post("/verify-otp", verifyOtp);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
+router.get("/entities", getEntity);
 
 module.exports = router;

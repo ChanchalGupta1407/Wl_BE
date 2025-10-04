@@ -81,7 +81,7 @@ if (!admin.apps.length) {
 }
 
 app.use("/api", commonRoutes);
-
+app.use('/api', recommendedRoutes);
 app.use("/api/webhooks", webhookRoutes);
 
 app.use(auth);
@@ -95,7 +95,6 @@ app.use("/api/user", userRoutes);
 app.use("/api", dashboardRoutes);
 
 app.use("/api", paymentRoutes);
-app.use('/api', recommendedRoutes);
 app.use("/api", uploadDoc);
 app.use("/api", uploadRoutes);
 app.use("/api", creditRoutes);
