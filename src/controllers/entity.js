@@ -193,7 +193,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   if (location && location.lat !== undefined && location.lng !== undefined) {
     newEntity.location = {
       type: "Point",
-      coordinates: [location.lng, location.lat]
+      coordinates: [{lat: location.lat, long: location.lng}]
     };
   } else {
     try {
@@ -203,18 +203,18 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
       if (geo && geo.lat !== undefined && geo.lng !== undefined) {
         newEntity.location = {
           type: "Point",
-          coordinates: [geo.lng, geo.lat]
+          coordinates: [{lat: geo.lat, long: geo.lng}]
         };
       } else {
         newEntity.location = {
           type: "Point",
-          coordinates: [75.7873, 26.9124]
+          coordinates: [{lat: 26.9124, long: 75.7873}]
         };
       }
     } catch (err) {
       newEntity.location = {
         type: "Point",
-        coordinates: [75.7873, 26.9124]
+        coordinates: [{lat: 26.9124, long: 75.7873}]
       };
     }
   }
@@ -253,97 +253,91 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status, opening_time, closing_time, search } = req.query;
+  const {
+    fromDate,
+    toDate,
+    entity_name,
+    status,
+    activity_status,
+    audit_status,
+    opening_time,
+    closing_time,
+    search
+  } = req.query;
   let { amenities, spacetypes } = req.query;
 
   // Parse amenities and spacetypes from comma-separated strings to arrays
-  if (amenities && typeof amenities === 'string') {
-    amenities = amenities.split(',');
+  if (amenities && typeof amenities === "string") {
+    amenities = amenities.split(",");
   }
-  if (spacetypes && typeof spacetypes === 'string') {
-    spacetypes = spacetypes.split(',');
+  if (spacetypes && typeof spacetypes === "string") {
+    spacetypes = spacetypes.split(",");
   }
-  const { role, user_id } = req.user;
 
   const query = {};
 
-  if (role === "referral_partner") {
-    if (!isValidObjectId(user_id)) {
-      return error(res, 400, 'Invalid User ID.');
-    }
-    query.referredBy = user_id;
-  }
-  else if (role === "entity_manager") {
-    if (!isValidObjectId(user_id)) {
-      return error(res, 400, 'Invalid User ID.');
-    }
-    query.owner = user_id;
-  }
+  // Date range filter
   if (fromDate && toDate) query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   else if (fromDate) query.createdAt = { $gte: new Date(fromDate) };
   else if (toDate) query.createdAt = { $lte: new Date(toDate) };
+
+  // Name search
   if (entity_name) query.name = { $regex: entity_name, $options: "i" };
 
-  if (role === "referral_partner" && status) {
-    query.audit_status = status;
-  }
-
-  if (role === "professional") {
-    query.activity_status = 'Deactive';
-    query.audit_status = 'Pending';
-
-    if (amenities?.length > 0) {
-      query.amenities = {
-        $exists: true,
-        $not: { $size: 0 },
-        $all: amenities.map(id => {
-          if (!isValidObjectId(id)) {
-            throw new Error('Invalid Amenity ID provided.');
-          }
-          return {
-            $elemMatch: {
-              amenity: new mongoose.Types.ObjectId(id),
-              status: 'Pending'
-            }
-          };
-        })
-      };
-    }
-
-    if (spacetypes?.length > 0) {
-      query.spacetypes = {
-        $exists: true,
-        $not: { $size: 0 },
-        $all: spacetypes.map(id => {
-          if (!isValidObjectId(id)) {
-            throw new Error('Invalid SpaceType ID provided.');
-          }
-          return {
-            $elemMatch: {
-              spacetype: new mongoose.Types.ObjectId(id),
-              status: 'Pending'
-            }
-          };
-        })
-      };
-    }
-
+  // Status filters
   if (status) query.status = status;
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
+  // Amenities filter
+  if (amenities?.length > 0) {
+    query.amenities = {
+      $exists: true,
+      $not: { $size: 0 },
+      $all: amenities.map(id => {
+        if (!isValidObjectId(id)) {
+          throw new Error("Invalid Amenity ID provided.");
+        }
+        return {
+          $elemMatch: {
+            amenity: new mongoose.Types.ObjectId(id)
+          }
+        };
+      })
+    };
+  }
+
+  // Space types filter
+  if (spacetypes?.length > 0) {
+    query.spacetypes = {
+      $exists: true,
+      $not: { $size: 0 },
+      $all: spacetypes.map(id => {
+        if (!isValidObjectId(id)) {
+          throw new Error("Invalid SpaceType ID provided.");
+        }
+        return {
+          $elemMatch: {
+            spacetype: new mongoose.Types.ObjectId(id)
+          }
+        };
+      })
+    };
+  }
+
+  // Search filter (name or email)
   if (search) {
     query.$or = [
       { name: { $regex: search, $options: "i" } },
-      // Assuming address is stored as a string or can be searched this way
       { email: { $regex: search, $options: "i" } }
     ];
   }
 
+  // Time-based filters
   if (opening_time) query.opening_time = { $lte: opening_time };
   if (closing_time) query.closing_time = { $gte: closing_time };
-  }
 
+  // Fetch data
   let entities = await Entity.find(query)
     .populate('amenities.amenity')
     .populate('spacetypes.spacetype')
@@ -393,15 +387,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       name: entity.name || null,
       email: entity.email || null,
       contact_no: entity.contact_no || null,
-      address: entity.address || null, // Assuming address is populated or just the ID
+      address: entity.address || null,
       images: entity.images || [],
       opening_time: entity.opening_time || null,
       closing_time: entity.closing_time || null,
       status: entity.status || null,
       activity_status: entity.activity_status || null,
       audit_status: entity.audit_status || null,
-      referredBy: entity.referredBy || null,
-      owner: entity.owner || null,
       createdAt: entity.createdAt || null,
       updatedAt: entity.updatedAt || null,
       weeklyAvailability: entity.weeklyAvailability || [],
@@ -409,13 +401,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       mockReview: entity.mockReview || { rating: 0, totalReviews: 0, reviews: [] },
       currentStatus: entity.currentStatus || getCurrentStatus(entity.opening_time, entity.closing_time),
       allowIndividualBooking: entity.allowIndividualBooking || false,
-      gst: entity.gst || { gstNumber: null, fileUrl: null, status: null, isVerified: false, verificationResult: null, uploadedAt: null },
+      gst: entity.gst || {
+        gstNumber: null,
+        fileUrl: null,
+        status: null,
+        isVerified: false,
+        verificationResult: null,
+        uploadedAt: null
+      },
       amenities: formattedAmenities,
       spacetypes: formattedSpacetypes,
-      tables: formattedTables,
+      tables: formattedTables
     };
   });
 
+  // Pagination info
   const totalDocuments = await Entity.countDocuments(query);
   const totalPages = Math.ceil(totalDocuments / parseInt(limit));
 

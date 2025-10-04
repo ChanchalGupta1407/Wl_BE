@@ -11,9 +11,6 @@ const { checkFeature } = require("../middlewares/subscriptionAuth");
 // Add new entity
 router.post("/entities", addEntity);
 
-// Get entities with filters
-router.get("/entities", getEntity);
-
 // Search entities
 router.get("/search-entities", searchEntities);
 

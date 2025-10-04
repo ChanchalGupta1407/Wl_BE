@@ -127,13 +127,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
       if (location && location.lat !== undefined && location.lng !== undefined) {
         entityData.location = {
           type: "Point",
-          coordinates: [parseFloat(location.lng), parseFloat(location.lat)] // Ensure numbers
+          coordinates: [{lat:parseFloat(location.lat), long:parseFloat(location.lng)}] // Ensure numbers
         };
       } else {
         // Fallback location (Jaipur coordinates)
         entityData.location = {
           type: "Point",
-          coordinates: [75.7873, 26.9124]
+          coordinates: [{lat: 26.9124, long: 75.7873}]
         };
 
       }

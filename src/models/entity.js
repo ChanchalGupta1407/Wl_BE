@@ -102,9 +102,15 @@ const entitySchema = new mongoose.Schema({
       default: "Point",
     },
     coordinates: {
-      type: [Number],
-      required: true,
-    },
+      lat: {
+        type:Number,
+        required: true,
+      },
+      long: {
+        type:Number,
+        required: true,
+      }
+    }
   },
   keyHighlights: [{
     _id: { type: mongoose.Schema.Types.ObjectId },
