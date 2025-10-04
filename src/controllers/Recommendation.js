@@ -11,21 +11,38 @@ const DEFAULT_LOCATION = {
 // Common field selection for entities
 const ENTITY_FIELDS = 'name address opening_time closing_time status images location distance spacetypes amenities email contact_no';
 
-// function to calculate the distance between two coordinates using the Haversine formula
+/**
+ * Calculate the distance between two points on Earth using the Haversine formula
+ * @param {number} lat1 - Latitude of point 1 in decimal degrees
+ * @param {number} lon1 - Longitude of point 1 in decimal degrees
+ * @param {number} lat2 - Latitude of point 2 in decimal degrees
+ * @param {number} lon2 - Longitude of point 2 in decimal degrees
+ * @param {boolean} inMeters - If true, return distance in meters; otherwise in kilometers
+ * @returns {number} Distance between the two points in kilometers or meters
+ */
 function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
-  const R = 6371; // Radius of the Earth in km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
+  // Convert latitude and longitude from degrees to radians
+  const lat1Rad = lat1 * (Math.PI / 180);
+  const lon1Rad = lon1 * (Math.PI / 180);
+  const lat2Rad = lat2 * (Math.PI / 180);
+  const lon2Rad = lon2 * (Math.PI / 180);
 
+  // Haversine formula
+  const dLat = lat2Rad - lat1Rad;
+  const dLon = lon2Rad - lon1Rad;
+  
   const a = 
-    Math.sin(dLat/2) * Math.sin(dLat/2) +
-    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * 
-    Math.sin(dLon/2) * Math.sin(dLon/2);
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  const distanceKm = R * c; // Distance in km
-
-  return inMeters ? distanceKm * 1000 : distanceKm;
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1Rad) * Math.cos(lat2Rad) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  
+  // Earth's radius in kilometers
+  const R = 6371;
+  const distanceKm = R * c;
+  
+  return inMeters ? Math.round(distanceKm * 1000) : parseFloat(distanceKm.toFixed(2));
 }
 
 // Validate coordinates
@@ -44,22 +61,33 @@ function getCoordinates(req, useDefaults = true) {
   const lng = parseFloat(req.query.lng);
 
   if (validateCoordinates(lat, lng)) {
-    return { lat, lng };
+    return { 
+      lat, 
+      lng,
+      // Return coordinates in both formats for backward compatibility
+      coordinates: [lng, lat] // [longitude, latitude] as per GeoJSON spec
+    };
   }
 
   if (useDefaults) {
-    return DEFAULT_LOCATION;
+    return {
+      ...DEFAULT_LOCATION,
+      coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat] // [longitude, latitude]
+    };
   }
 
   return null;
 }
 
 // Build base query for active and approved entities
-function buildBaseQuery(userLatitude,userLongitude, maxDistance) {
+function buildBaseQuery(userLongitude,userLatitude, maxDistance) {
   return {
     location: {
       $near: {
-        $geometry: { type: "Point", coordinates: [userLatitude,userLongitude ] },
+        $geometry: { 
+          type: "Point", 
+          coordinates: [parseFloat(userLongitude), parseFloat(userLatitude)] 
+        },
         $maxDistance: maxDistance * 1000 // meters
       }
     },
@@ -69,11 +97,14 @@ function buildBaseQuery(userLatitude,userLongitude, maxDistance) {
 }
 
 // Build count query using $geoWithin instead of $near
-function buildCountQuery(userLatitude,userLongitude,  maxDistance) {
+function buildCountQuery(userLongitude,userLatitude, maxDistance) {
   return {
     location: {
       $geoWithin: {
-        $centerSphere: [[userLatitude,userLongitude], maxDistance / 6371] // Convert km to radians
+        $centerSphere: [
+          [parseFloat(userLongitude), parseFloat(userLatitude)], 
+          maxDistance / 6371 // Convert km to radians
+        ]
       }
     },
     activity_status: 'Deactive',
@@ -81,23 +112,48 @@ function buildCountQuery(userLatitude,userLongitude,  maxDistance) {
   };
 }
 
-// Add distance to entities and sort by distance
+/**
+ * Add distance to entities and sort them by distance from user's location
+ * @param {Array} entities - Array of entity objects
+ * @param {number} userLatitude - User's latitude in decimal degrees
+ * @param {number} userLongitude - User's longitude in decimal degrees
+ * @returns {Array} Sorted array of entities with distance information
+ */
 function addDistanceAndSort(entities, userLatitude, userLongitude) {
   // First, add distance to each entity
   const entitiesWithDistance = entities.map(entity => {
-    if (entity.location?.coordinates) {
-      const {lat, long} = entity?.location?.coordinates;
-      // Calculate distance in km
-      const distanceInKm = calculateDistance(
+    if (!entity.location?.coordinates) {
+      entity.distance = null;
+      return entity;
+    }
+
+    let lat, lng;
+    
+    // Handle both array [lng, lat] and object {lat, lng} formats
+    if (Array.isArray(entity.location.coordinates) && entity.location.coordinates.length === 2) {
+      // GeoJSON format: [longitude, latitude]
+      [lng, lat] = entity.location.coordinates;
+    } else if (entity.location.coordinates.lat !== undefined && entity.location.coordinates.lng !== undefined) {
+      // Object format: {lat, lng}
+      ({ lat, lng } = entity.location.coordinates);
+    } else {
+      entity.distance = null;
+      return entity;
+    }
+    
+    try {
+      // Calculate distance in meters (more precise for sorting)
+      const distanceInMeters = calculateDistance(
         parseFloat(lat),
-        parseFloat(long),
+        parseFloat(lng),
         parseFloat(userLatitude),
         parseFloat(userLongitude),
-        true
+        true // return in meters
       );
-      // Round to 1 decimal place and convert to number
-      entity.distance = parseFloat(distanceInKm.toFixed(1));
-    } else {
+      // Store distance in meters for sorting, we'll format it later
+      entity.distance = distanceInMeters;
+    } catch (error) {
+      console.error('Error calculating distance:', error);
       entity.distance = null;
     }
     return entity;
@@ -110,12 +166,23 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
     return a.distance - b.distance;
   });
 
-  // Format the distance with 'km' unit
-  return entitiesWithDistance.map(entity => ({
-    ...entity.toObject ? entity.toObject() : entity,
-    distance:`${entity.distance.toFixed(1).replace(/\.0$/, '')} km` // keep km
-  
-  }));
+  // Format the distance with appropriate unit (meters or kilometers)
+  return entitiesWithDistance.map(entity => {
+    const entityObj = entity.toObject ? entity.toObject() : { ...entity };
+    
+    if (entity.distance === null) {
+      entityObj.distance = 'N/A';
+    } else if (entity.distance < 1000) {
+      // Less than 1km, show in meters
+      entityObj.distance = `${Math.round(entity.distance)} m`;
+    } else {
+      // 1km or more, show in kilometers with 1 decimal place
+      const km = (entity.distance / 1000).toFixed(1);
+      entityObj.distance = `${km.replace(/\.0$/, '')} km`;
+    }
+    
+    return entityObj;
+  });
 }
 
 // Common entity query with population
