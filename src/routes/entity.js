@@ -25,9 +25,6 @@ const { checkFeature } = require("../middlewares/subscriptionAuth");
 // Add new entity
 router.post("/entities", addEntity);
 
-// Search entities
-router.get("/search-entities", searchEntities);
-
 // Admin: get all entities
 router.get("/admin/entities", auth, getAllEntitiesForAdmin);
 
@@ -36,9 +33,6 @@ router.put("/admin/entity/status/:entityId", auth, approveRejectEntity);
 
 // Admin: delete entity
 router.delete("/admin/entity/:entityId", auth, deleteEntity);
-
-// Get single entity by ID
-router.get("/entity/:id", getEntityById);
 
 // Update entity profile (excluding amenities and spacetypes)
 router.put("/entities/:id/profile", updateProfile);

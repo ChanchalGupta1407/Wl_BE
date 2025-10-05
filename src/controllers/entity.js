@@ -236,239 +236,220 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   success(res, 201, "Entity added successfully", { data: newEntity });
 });
 
-exports.searchEntities = asyncErrorHandler(async function (req, res) {
-  const { search } = req.query;
-  const { role, user_id } = req.user;
-
-  if (!checkRole(role, ["professional"])) {
-    return error(
-      res,
-      403,
-      "Access denied. Only professional users can search entities.",
-    );
-  }
-
-  if (!search || search.trim().length === 0) {
-    return error(res, 400, "Search query is required");
-  }
-
-  const query = {
-    activity_status: "Deactive",
-    audit_status: "Pending",
-    name: { $regex: search.trim(), $options: "i" },
-  };
-  let entities = await Entity.find(query).limit(10).lean();
-
-  success(res, 200, "Search results fetched successfully", { data: entities });
-});
-
 exports.getEntity = asyncErrorHandler(async function (req, res) {
-  const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 10;
-  const skip = (page - 1) * limit;
+  try {
+    const page = parseInt(req.body.page) || 1;
+    const limit = parseInt(req.body.limit) || 10;
+    const skip = (page - 1) * limit;
 
-  const {
-    fromDate,
-    toDate,
-    entity_name,
-    status,
-    activity_status,
-    audit_status,
-    opening_time,
-    closing_time,
-    search,
-  } = req.query;
-  let { amenities, spacetypes } = req.query;
+    // Extract all possible filter parameters
+    const {
+      fromDate,
+      toDate,
+      entity_name,
+      status,
+      activity_status,
+      audit_status,
+      opening_time,
+      closing_time,
+      search,
+      amenities: amenitiesParam,
+      spacetypes: spacetypesParam
+    } = req.body;
 
-  // Parse amenities and spacetypes from comma-separated strings to arrays
-  if (amenities && typeof amenities === "string") {
-    amenities = amenities.split(",");
-  }
-  if (spacetypes && typeof spacetypes === "string") {
-    spacetypes = spacetypes.split(",");
-  }
+    // Parse amenities and spacetypes from comma-separated strings to arrays if needed
+    const amenities = Array.isArray(amenitiesParam) 
+      ? amenitiesParam 
+      : (amenitiesParam && typeof amenitiesParam === 'string' ? amenitiesParam.split(",").filter(Boolean) : []);
+      
+    const spacetypes = Array.isArray(spacetypesParam) 
+      ? spacetypesParam 
+      : (spacetypesParam && typeof spacetypesParam === 'string' ? spacetypesParam.split(",").filter(Boolean) : []);
 
-  const query = {};
+    // Base query with only AND conditions
+    const query = { status: { $ne: 'deleted' } }; // Exclude deleted entities by default
 
-  // Date range filter
-  if (fromDate && toDate)
-    query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
-  else if (fromDate) query.createdAt = { $gte: new Date(fromDate) };
-  else if (toDate) query.createdAt = { $lte: new Date(toDate) };
+    // Date range filter (always AND with other conditions)
+    if (fromDate || toDate) {
+      query.createdAt = {};
+      if (fromDate) query.createdAt.$gte = new Date(fromDate);
+      if (toDate) query.createdAt.$lte = new Date(toDate);
+    }
 
-  // Name search
-  if (entity_name) query.name = { $regex: entity_name, $options: "i" };
+    // Time-based filters (always AND with other conditions)
+    if (opening_time) query.opening_time = { $lte: opening_time };
+    if (closing_time) query.closing_time = { $gte: closing_time };
 
-  // Status filters
-  if (status) query.status = status;
-  if (activity_status) query.activity_status = activity_status;
-  if (audit_status) query.audit_status = audit_status;
+    // Build OR conditions for searchable fields
+    const orConditions = [];
 
-  // Amenities filter
-  if (amenities?.length > 0) {
-    query.amenities = {
-      $exists: true,
-      $not: { $size: 0 },
-      $all: amenities.map((id) => {
+    // Add text search to OR conditions if provided
+    if (search) {
+      orConditions.push(
+        { name: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+        { 'address.formattedAddress': { $regex: search, $options: 'i' } }
+      );
+    }
+
+    // Add entity_name to OR conditions if provided
+    if (entity_name) {
+      orConditions.push({ name: { $regex: entity_name, $options: "i" } });
+    }
+
+    // Add status filters to OR conditions if provided
+    if (status) orConditions.push({ status: status });
+    if (activity_status) orConditions.push({ activity_status: activity_status });
+    if (audit_status) orConditions.push({ audit_status: audit_status });
+    
+    // Add amenities to OR conditions if provided
+    if (amenities.length > 0) {
+      const amenityIds = [];
+      for (const id of amenities) {
         if (!isValidObjectId(id)) {
-          throw new Error("Invalid Amenity ID provided.");
+          return error(res, 400, `Invalid Amenity ID: ${id}`);
         }
-        return {
-          $elemMatch: {
-            amenity: new mongoose.Types.ObjectId(id),
-          },
-        };
-      }),
-    };
-  }
+        amenityIds.push(new mongoose.Types.ObjectId(id));
+      }
+      
+      orConditions.push({
+        'amenities.amenity': { $in: amenityIds }
+      });
+    }
 
-  // Space types filter
-  if (spacetypes?.length > 0) {
-    query.spacetypes = {
-      $exists: true,
-      $not: { $size: 0 },
-      $all: spacetypes.map((id) => {
+    // Add spacetypes to OR conditions if provided
+    if (spacetypes.length > 0) {
+      const spacetypeIds = [];
+      for (const id of spacetypes) {
         if (!isValidObjectId(id)) {
-          throw new Error("Invalid SpaceType ID provided.");
+          return error(res, 400, `Invalid SpaceType ID: ${id}`);
         }
-        return {
-          $elemMatch: {
-            spacetype: new mongoose.Types.ObjectId(id),
-          },
-        };
-      }),
-    };
-  }
+        spacetypeIds.push(new mongoose.Types.ObjectId(id));
+      }
+      
+      orConditions.push({
+        'spacetypes.spacetype': { $in: spacetypeIds }
+      });
+    }
 
-  // Search filter (name or email)
-  if (search) {
-    query.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } },
-    ];
-  }
+    // Add OR conditions to the query if any exist
+    if (orConditions.length > 0) {
+      query.$or = orConditions;
+    }
 
-  // Time-based filters
-  if (opening_time) query.opening_time = { $lte: opening_time };
-  if (closing_time) query.closing_time = { $gte: closing_time };
+    // Fetch data with pagination
+    const [entities, total] = await Promise.all([
+      Entity.find(query)
+        .populate({
+          path: 'amenities.amenity',
+          select: '_id value description icon',
+        })
+        .populate({
+          path: 'spacetypes.spacetype',
+          select: '_id value description icon',
+        })
+        .populate({
+          path: 'tables',
+          select: 'table_no occupancy available_seats isAvailable',
+          match: { isActive: true },
+        })
+        .populate({
+          path: 'address',
+          select: 'formattedAddress location',
+        })
+        .select('-__v -createdAt -updatedAt -isDeleted')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Entity.countDocuments(query),
+    ]);
 
-  // Fetch data
-  let entities = await Entity.find(query)
-    .populate("amenities.amenity")
-    .populate("spacetypes.spacetype")
-    .populate({
-      path: "tables",
-      model: "Table",
-      select: "table_no occupancy available_seats isAvailable",
-    })
-    .skip(skip)
-    .limit(parseInt(limit))
-    .lean();
-
-  // Removed the inefficient post-query filtering and mapping for amenities and spacetypes
-  // The query itself should handle the filtering.
-  // The mapping for tables can remain if it's just reformatting.
-  entities = entities.map((entity) => {
-    const formattedAmenities = entity.amenities
-      ? entity.amenities.map((a) => ({
-          _id: a.amenity?._id || null,
-          value: a.amenity?.value || null,
-          description: a.amenity?.description || null,
-          icon: a.amenity?.icon || null,
-          status: a.status || null,
+    // Format the response
+    const formattedEntities = entities.map((entity) => {
+      const currentStatus = getCurrentStatus(entity.opening_time, entity.closing_time);
+      
+      return {
+        _id: entity._id,
+        name: entity.name,
+        email: entity.email,
+        contact_no: entity.contact_no,
+        address: entity.address || null,
+        images: entity.images || [],
+        opening_time: entity.opening_time,
+        closing_time: entity.closing_time,
+        status: entity.status,
+        activity_status: entity.activity_status,
+        audit_status: entity.audit_status,
+        currentStatus: currentStatus,
+        amenities: (entity.amenities || []).map(a => ({
+          _id: a.amenity?._id,
+          value: a.amenity?.value,
+          description: a.amenity?.description,
+          icon: a.amenity?.icon,
+          status: a.status,
           isVerified: a.isVerified || false,
-          imageUrl: a.imageUrl || null,
-        }))
-      : [];
-
-    const formattedSpacetypes = entity.spacetypes
-      ? entity.spacetypes.map((s) => ({
-          _id: s.spacetype?._id || null,
-          value: s.spacetype?.value || null,
-          description: s.spacetype?.description || null,
-          icon: s.spacetype?.icon || null,
-          status: s.status || null,
+          imageUrl: a.imageUrl
+        })),
+        spacetypes: (entity.spacetypes || []).map(s => ({
+          _id: s.spacetype?._id,
+          value: s.spacetype?.value,
+          description: s.spacetype?.description,
+          icon: s.spacetype?.icon,
+          status: s.status,
           isVerified: s.isVerified || false,
-          imageUrl: s.imageUrl || null,
-        }))
-      : [];
+          imageUrl: s.imageUrl
+        })),
+        tables: (entity.tables || []).map(t => ({
+          _id: t._id,
+          table_no: t.table_no,
+          occupancy: t.occupancy,
+          available_seats: t.available_seats,
+          isAvailable: t.isAvailable
+        })),
+        weeklyAvailability: entity.weeklyAvailability || [],
+        keyHighlights: entity.keyHighlights || [],
+        mockReview: entity.mockReview || {
+          rating: 0,
+          totalReviews: 0,
+          reviews: []
+        },
+        verification: entity.verification || {
+          isVerified: false,
+          verificationResult: null,
+          uploadedAt: null
+        },
+        createdAt: entity.createdAt,
+        updatedAt: entity.updatedAt
+      };
+    });
 
-    const formattedTables = entity.tables
-      ? entity.tables.map((t) => ({
-          _id: t._id || null,
-          table_no: t.table_no || null,
-          occupancy: t.occupancy || 0,
-          available_seats: t.available_seats || 0,
-          isAvailable: t.isAvailable || false,
-        }))
-      : [];
+    // Calculate pagination info
+    const totalPages = Math.ceil(total / limit);
 
-    return {
-      _id: entity._id || null,
-      name: entity.name || null,
-      email: entity.email || null,
-      contact_no: entity.contact_no || null,
-      address: entity.address || null,
-      images: entity.images || [],
-      opening_time: entity.opening_time || null,
-      closing_time: entity.closing_time || null,
-      status: entity.status || null,
-      activity_status: entity.activity_status || null,
-      audit_status: entity.audit_status || null,
-      createdAt: entity.createdAt || null,
-      updatedAt: entity.updatedAt || null,
-      weeklyAvailability: entity.weeklyAvailability || [],
-      keyHighlights: entity.keyHighlights || [],
-      mockReview: entity.mockReview || {
-        rating: 0,
-        totalReviews: 0,
-        reviews: [],
-      },
-      currentStatus:
-        entity.currentStatus ||
-        getCurrentStatus(entity.opening_time, entity.closing_time),
-      allowIndividualBooking: entity.allowIndividualBooking || false,
-      gst: entity.gst || {
-        gstNumber: null,
-        fileUrl: null,
-        status: null,
-        isVerified: false,
-        verificationResult: null,
-        uploadedAt: null,
-      },
-      amenities: formattedAmenities,
-      spacetypes: formattedSpacetypes,
-      tables: formattedTables,
-    };
-  });
-
-  // Pagination info
-  const totalDocuments = await Entity.countDocuments(query);
-  const totalPages = Math.ceil(totalDocuments / parseInt(limit));
-
-  success(res, 200, "Entities fetched successfully", {
-    data: entities,
-    totalDocuments,
-    totalPages,
-    currentPage: parseInt(page),
-    bookingsPerPage: parseInt(limit),
-  });
+    // Return the response
+    return success(res, 200, 'Entities fetched successfully', {
+      data: formattedEntities,
+      pagination: {
+        total,
+        totalPages,
+        currentPage: page,
+        itemsPerPage: limit,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1
+      }
+    });
+  } catch (err) {
+    console.error('Error in getEntity:', err);
+    return error(res, 500, 'Failed to fetch entities. Please try again later.');
+  }
 });
 
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
-  let entityId;
-
-  if (req.user.role === "entity_manager") {
-    entityId = req.user.entity_id;
-    if (req.params.id && req.params.id !== req.user.entity_id.toString()) {
-      return error(
-        res,
-        403,
-        "Access denied. Entity Manager can only access their own entity.",
-      );
-    }
-  } else {
-    entityId = req.params.id || req.user.entity_id;
+  const entityId = req.params.id;
+  
+  if (!entityId) {
+    return error(res, 400, "Entity ID is required.");
   }
 
   if (!isValidObjectId(entityId)) {
@@ -478,8 +459,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const entity = await Entity.findById(entityId)
     .populate("amenities.amenity", "_id title description logo")
     .populate("spacetypes.spacetype", "_id title description logo")
-    .populate("bookings")
-    .populate("owner");
+    .populate("owner", "name email"); // Only get necessary owner fields
 
   if (!entity) {
     return error(res, 404, "Entity not found");
@@ -494,7 +474,6 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     ...(entity.keyHighlights || [])
       .filter((h) => h.isCustom)
       .map((h) => formatHighlight(h, true)),
-
     ...adminHighlights
       .filter((sel) => sel.referenceId)
       .map((sel) => ({
@@ -508,10 +487,10 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       })),
   ];
 
-  const baseResponse = {
+  // Public response object - only include non-sensitive data
+  const response = {
     entity_id: entity._id,
     name: entity.name,
-    email: entity.email,
     contact_no: entity.contact_no,
     address: entity.address,
     images: entity.images,
@@ -538,35 +517,25 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       isVerified: s.isVerified,
       imageUrl: s.imageUrl,
     })),
-    Submitted_at: entity.submitted_at?.createdAt || null,
-    referredBy: entity.referredBy,
-    referredOn: entity.createdAt,
-    owner: entity.owner,
-    gst_number: entity.gst?.gstNumber,
-    gst_certificate_url: entity.gst?.fileUrl,
+    openingHours: `${entity.opening_time} - ${entity.closing_time}`,
+    // Add mock review data for public access
+    mockReview: {
+      rating: entity.mockReview?.rating || 0,
+      totalReviews: entity.mockReview?.totalReviews || 0,
+      reviews: entity.mockReview?.reviews || [],
+    }
   };
 
-  if (req.user.role === "referral_partner") {
-    baseResponse.activity_status = entity.activity_status;
-    baseResponse.audit_status = entity.audit_status;
-  }
-  if (req.user.role === "professional") {
-    baseResponse.currentStatus =
-      entity.currentStatus ||
-      getCurrentStatus(entity.opening_time, entity.closing_time);
-
-    baseResponse.mockReview = entity.mockReview || {
-      rating: 0,
-      totalReviews: 0,
-      reviews: [],
+  // Only include owner info if it's public or if the user is authenticated
+  if (entity.isOwnerPublic && entity.owner) {
+    response.owner = {
+      name: entity.owner.name,
+      // Don't include sensitive owner details
     };
-
-    baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
   }
 
-  success(res, 200, "Entity fetched", { data: baseResponse });
+  success(res, 200, "Entity fetched successfully", { data: response });
 });
-
 exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const { role, user_id, entity_id } = req.user;
   let updateData = { ...req.body };

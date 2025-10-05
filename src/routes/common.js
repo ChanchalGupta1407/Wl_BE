@@ -6,7 +6,7 @@ const {
   verifyResetToken,
   verifyEmail,
 } = require("../controllers/auth");
-const { getEntity } = require("../controllers/entity");
+const { getEntity,getEntityById } = require("../controllers/entity");
 const { sendOtp, verifyOtp } = require("../controllers/otpController");
 const { verifyIdTokenAndLogin } = require("./firebaseAuth");
 const {
@@ -24,7 +24,8 @@ router.get("/verify-email/:token", verifyEmail);
 router.post("/send-otp", sendOtp);
 router.post("/verify-otp", verifyOtp);
 router.post("/verify_user_and_login", verifyIdTokenAndLogin);
-router.get("/entities", getEntity);
+router.post("/entities", getEntity);
+router.get("/entity/:id", getEntityById);
 router.get("/recommendedEntity", getRecommendedEntity);
 router.get("/search-spaces", searchEntity);
 
