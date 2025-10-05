@@ -488,7 +488,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   ];
 
   // Public response object - only include non-sensitive data
-  const publicResponse = {
+  const response = {
     entity_id: entity._id,
     name: entity.name,
     contact_no: entity.contact_no,
@@ -528,13 +528,13 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
   // Only include owner info if it's public or if the user is authenticated
   if (entity.isOwnerPublic && entity.owner) {
-    publicResponse.owner = {
+    response.owner = {
       name: entity.owner.name,
       // Don't include sensitive owner details
     };
   }
 
-  success(res, 200, "Entity fetched successfully", { data: publicResponse });
+  success(res, 200, "Entity fetched successfully", { data: response });
 });
 exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const { role, user_id, entity_id } = req.user;
