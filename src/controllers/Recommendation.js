@@ -1,6 +1,7 @@
 const Entity = require("../models/entity");
 const asyncErrorHandler = require("../utils/asyncErrorHandler");
 const { success, error } = require("../utils/responseHandler");
+const {getEntityTimeStatus, calculateDistance, buildBaseQuery} = require("../utils/currentStatus");
 
 // Default fallback location
 const DEFAULT_LOCATION = {
@@ -10,7 +11,7 @@ const DEFAULT_LOCATION = {
 
 // Common field selection for entities
 const ENTITY_FIELDS =
-  "name address opening_time closing_time status images location distance spacetypes amenities email contact_no tables";
+  "name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification";
 
 /**
  * Calculate the distance between two points on Earth using the Haversine formula
@@ -21,34 +22,6 @@ const ENTITY_FIELDS =
  * @param {boolean} inMeters - If true, return distance in meters; otherwise in kilometers
  * @returns {number} Distance between the two points in kilometers or meters
  */
-function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
-  // Convert latitude and longitude from degrees to radians
-  const lat1Rad = lat1 * (Math.PI / 180);
-  const lon1Rad = lon1 * (Math.PI / 180);
-  const lat2Rad = lat2 * (Math.PI / 180);
-  const lon2Rad = lon2 * (Math.PI / 180);
-
-  // Haversine formula
-  const dLat = lat2Rad - lat1Rad;
-  const dLon = lon2Rad - lon1Rad;
-
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1Rad) *
-      Math.cos(lat2Rad) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  // Earth's radius in kilometers
-  const R = 6371;
-  const distanceKm = R * c;
-
-  return inMeters
-    ? Math.round(distanceKm * 1000)
-    : parseFloat(distanceKm.toFixed(2));
-}
 
 // Validate coordinates
 function validateCoordinates(lat, lng) {
@@ -89,38 +62,9 @@ function getCoordinates(req, useDefaults = true) {
   return null;
 }
 
-// Build base query for active and approved entities
-function buildBaseQuery(userLongitude, userLatitude, maxDistance) {
-  return {
-    location: {
-      $near: {
-        $geometry: {
-          type: "Point",
-          coordinates: [parseFloat(userLongitude), parseFloat(userLatitude)],
-        },
-        $maxDistance: maxDistance * 1000, // meters
-      },
-    },
-    activity_status: "Deactive",
-    audit_status: "Pending",
-  };
-}
 
-// Build count query using $geoWithin instead of $near
-function buildCountQuery(userLongitude, userLatitude, maxDistance) {
-  return {
-    location: {
-      $geoWithin: {
-        $centerSphere: [
-          [parseFloat(userLongitude), parseFloat(userLatitude)],
-          maxDistance / 6371, // Convert km to radians
-        ],
-      },
-    },
-    activity_status: "Deactive",
-    audit_status: "Pending",
-  };
-}
+
+
 
 /**
  * Add distance to entities and sort them by distance from user's location
@@ -136,7 +80,11 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
       entity.distance = null;
       return entity;
     }
-
+    entity.mockReview = entity.mockReview || {
+      rating: 0,
+      totalReviews: 0,
+      reviews: []
+    };
     let lat, lng;
 
     // Handle both array [lng, lat] and object {lat, lng} formats
@@ -196,7 +144,7 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
       const km = (entity.distance / 1000).toFixed(1);
       entityObj.distance = `${km.replace(/\.0$/, "")} km`;
     }
-
+    entityObj.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
     return entityObj;
   });
 }
@@ -204,11 +152,16 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
 // Common entity query with population
 function queryEntities(searchQuery, options = {}) {
   const { skip = 0, limit } = options;
-
   let query = Entity.find(searchQuery)
     .select(ENTITY_FIELDS)
-    .populate("spacetypes.spacetype")
-    .populate("amenities.amenity")
+    .populate({
+      path: 'amenities.amenity',
+      select: '_id type value description icon isActive'
+    })
+    .populate({
+      path: 'spacetypes.spacetype',
+      select: '_id type value description icon isActive'
+    })
     .populate({
       path: 'tables',
       select: 'table_no occupancy available_seats isAvailable entity',
@@ -216,8 +169,13 @@ function queryEntities(searchQuery, options = {}) {
     })
     .populate({
       path: 'address',
-      select: 'formattedAddress location street city state country postalCode'
-    });
+      select: 'formattedAddress street city state country postalCode'
+    })
+    .populate({
+      path: 'location',
+      select: 'type coordinates'
+    })
+    .lean()
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
@@ -260,6 +218,7 @@ exports.getRecommendedEntity = asyncErrorHandler(async (req, res) => {
       { limit: 10 },
     );
   }
+
 
   // Add distance and sort
   const sortedEntities = addDistanceAndSort(
@@ -305,25 +264,21 @@ exports.searchEntity = asyncErrorHandler(async (req, res) => {
   const skip = (pageNum - 1) * limitNum;
 
   // Build search queries
-  const findQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance);
-  const countQuery = buildCountQuery(
-    userLongitude,
-    userLatitude,
-    searchDistance,
-  );
+  const findQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance, true);
 
-  // Add text search if query provided
+  // If you want all results within a radius (not sorted)
+  const countQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance, false);
+  
+  // Optional: text search
   if (query && query.trim() !== "") {
     findQuery.$text = { $search: query };
-    countQuery.$text = { $search: query };
   }
-
-  // Fetch entities and total count
+  
+  // Fetch entities + total count
   const [entities, total] = await Promise.all([
     queryEntities(findQuery, { skip, limit: limitNum }),
     Entity.countDocuments(countQuery),
   ]);
-
   // Add distance and sort
   const sortedEntities = addDistanceAndSort(
     entities,

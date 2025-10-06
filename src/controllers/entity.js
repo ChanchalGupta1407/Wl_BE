@@ -9,6 +9,7 @@ const Address = require("../models/address"); // Import Address model
 const Feedback = require("../models/feedback"); // Import Feedback model
 const mongoose = require("mongoose");
 const multer = require("multer");
+const {getEntityTimeStatus, calculateDistance, buildBaseQuery} = require("../utils/currentStatus");
 const { invokeBedrockImageAnalysis } = require("../services/bedrockService");
 require("dotenv").config();
 const asyncErrorHandler = require("../utils/asyncErrorHandler");
@@ -20,6 +21,11 @@ const {
   geocodeAddress,
 } = require("../utils/validationHelpers");
 
+// Default fallback location
+const DEFAULT_LOCATION = {
+  lat: 26.9124,
+  lng: 75.7873,
+};
 //multer Config
 const storage = multer.memoryStorage();
 const fileFilter = (req, file, cb) => {
@@ -112,24 +118,6 @@ const formatHighlight = (highlight, isCustom = true) => ({
   isCustom,
 });
 
-// Check current status
-const getCurrentStatus = (opening_time, closing_time) => {
-  if (!opening_time || !closing_time) return "Closed";
-
-  const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  // If stored as Date objects, extract time parts
-  const openDate = new Date(opening_time);
-  const closeDate = new Date(closing_time);
-
-  const openMinutes = openDate.getHours() * 60 + openDate.getMinutes();
-  const closeMinutes = closeDate.getHours() * 60 + closeDate.getMinutes();
-
-  return currentMinutes >= openMinutes && currentMinutes <= closeMinutes
-    ? "Open"
-    : "Closed";
-};
 
 // Admin Entity Management
 exports.addEntity = asyncErrorHandler(async function (req, res) {
@@ -241,8 +229,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const page = parseInt(req.body.page) || 1;
     const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
+    
+    const { lat = DEFAULT_LOCATION.lat, lng = DEFAULT_LOCATION.lng, maxDistance = 5 } = req.query;
+    let searchQuery = {};
 
-    // Extract all possible filter parameters
+    if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
+      searchQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), parseFloat(maxDistance), true);
+    }
+
     const {
       fromDate,
       toDate,
@@ -257,7 +251,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       spacetypes: spacetypesParam
     } = req.body;
 
-    // Parse amenities and spacetypes from comma-separated strings to arrays if needed
+    const countQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), parseFloat(maxDistance), false);
+
     const amenities = Array.isArray(amenitiesParam) 
       ? amenitiesParam 
       : (amenitiesParam && typeof amenitiesParam === 'string' ? amenitiesParam.split(",").filter(Boolean) : []);
@@ -266,24 +261,19 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       ? spacetypesParam 
       : (spacetypesParam && typeof spacetypesParam === 'string' ? spacetypesParam.split(",").filter(Boolean) : []);
 
-    // Base query with only AND conditions
-    const query = { status: { $ne: 'deleted' } }; // Exclude deleted entities by default
+    const query = { status: { $ne: 'deleted' } };
 
-    // Date range filter (always AND with other conditions)
     if (fromDate || toDate) {
       query.createdAt = {};
       if (fromDate) query.createdAt.$gte = new Date(fromDate);
       if (toDate) query.createdAt.$lte = new Date(toDate);
     }
 
-    // Time-based filters (always AND with other conditions)
     if (opening_time) query.opening_time = { $lte: opening_time };
     if (closing_time) query.closing_time = { $gte: closing_time };
 
-    // Build OR conditions for searchable fields
     const orConditions = [];
 
-    // Add text search to OR conditions if provided
     if (search) {
       orConditions.push(
         { name: { $regex: search, $options: "i" } },
@@ -292,34 +282,28 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       );
     }
 
-    // Add entity_name to OR conditions if provided
     if (entity_name) {
       orConditions.push({ name: { $regex: entity_name, $options: "i" } });
     }
 
-    // Add status filters to OR conditions if provided
     if (status) orConditions.push({ status: status });
     if (activity_status) orConditions.push({ activity_status: activity_status });
     if (audit_status) orConditions.push({ audit_status: audit_status });
     
-    // Add amenities to OR conditions if provided
     if (amenities.length > 0) {
       const amenityIds = amenities.map(id => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'amenities.amenity': { $in: amenityIds } });
     }
 
-    // Add spacetypes to OR conditions if provided
     if (spacetypes.length > 0) {
       const spacetypeIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'spacetypes.spacetype': { $in: spacetypeIds } });
     }
 
-    // Add OR conditions to the query if any exist
     if (orConditions.length > 0) {
       query.$or = orConditions;
     }
 
-    // Fetch data with pagination
     const [entities, total] = await Promise.all([
       Entity.find(query)
         .populate({
@@ -333,13 +317,17 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         .populate({
           path: 'tables',
           select: '_id table_no occupancy available_seats isAvailable entity',
-          match: { isActive: true }
+          match: { isAvailable: true }
         })
         .populate({
           path: 'address',
-          select: 'formattedAddress location street city state country postalCode'
+          select: 'formattedAddress street city state country postalCode'
         })
-        .select('name email contact_no address images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification')
+        .populate({
+          path: 'location',
+          select: 'type coordinates'
+        })
+        .select('name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -347,14 +335,27 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Entity.countDocuments(query),
     ]);
 
-    // Format the response
     const formattedEntities = entities.map((entity) => {
-      const currentStatus = getCurrentStatus(entity.opening_time, entity.closing_time);
-      
-      // Format location
-      const location = entity.address?.location
-      
-      // Format tables
+      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
+
+      // ✅ Distance Calculation Added
+      let distance = null;
+      if (
+        entity.location &&
+        entity.location.coordinates &&
+        entity.location.coordinates.length === 2 &&
+        lat && lng
+      ) {
+        const [entityLng, entityLat] = entity.location.coordinates;
+        distance = calculateDistance(
+          parseFloat(entityLng),
+          parseFloat(entityLat),
+          parseFloat(lat),
+          parseFloat(lng),
+          true // return in meters
+        );
+      }
+
       const tables = (entity.tables || []).map(table => ({
         _id: table._id,
         table_no: table.table_no,
@@ -363,7 +364,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         entity: table.entity
       }));
 
-      // Format amenities
       const formattedAmenities = (entity.amenities || []).map(a => ({
         amenity: a.amenity ? {
           _id: a.amenity._id,
@@ -380,7 +380,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         _id: a._id
       }));
 
-      // Format space types
       const formattedSpacetypes = (entity.spacetypes || []).map(s => ({
         spacetype: s.spacetype ? {
           _id: s.spacetype._id,
@@ -397,9 +396,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         _id: s._id
       }));
 
-      // Format the response to match getRecommendedEntity structure
       const response = {
-        location: entity.address?.location,
+        location: entity.location,
         _id: entity._id,
         name: entity.name,
         address: entity.address ? {
@@ -445,15 +443,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         activity_status: entity.activity_status || 'Inactive',
         audit_status: entity.audit_status || 'Pending',
         currentStatus: currentStatus,
+        // ✅ Include computed distance in meters
+        distance: distance,
       };
 
       return response;
     });
 
-    // Calculate pagination info
     const totalPages = Math.ceil(total / limit);
 
-    // Return the response
     return success(res, 200, 'Entities fetched successfully', {
       data: formattedEntities,
       pagination: {
@@ -470,6 +468,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     return error(res, 500, 'Failed to fetch entities. Please try again later.');
   }
 });
+
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const entityId = req.params.id;
   
