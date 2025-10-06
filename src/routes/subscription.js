@@ -4,7 +4,6 @@ const {getAvailablePlans, createSubscription, getSubscriptionStatus, cancelSubsc
 const { isAdmin } = require("../middlewares/adminAuth");
 
 
-
 // @route   POST /api/v1/subscriptions/subscribe
 // @desc    Initiate a new subscription
 // @access  Private
