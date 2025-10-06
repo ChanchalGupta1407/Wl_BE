@@ -13,6 +13,7 @@ const {
   getRecommendedEntity,
   searchEntity,
 } = require("../controllers/Recommendation");
+const { getAvailablePlans } = require("../controllers/subscriptionController");
 
 const router = express.Router();
 
@@ -28,5 +29,6 @@ router.post("/entities", getEntity);
 router.get("/entity/:id", getEntityById);
 router.get("/recommendedEntity", getRecommendedEntity);
 router.get("/search-spaces", searchEntity);
+router.get("/plans", getAvailablePlans);
 
 module.exports = router;

@@ -1,0 +1,49 @@
+const mongoose = require('mongoose');
+
+const paymentTransactionSchema = new mongoose.Schema({
+  bookingId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Booking',
+    required: true
+  },
+  orderId: {
+    type: String,
+    required: true
+  },
+  paymentId: {
+    type: String,
+    required: true
+  },
+  amount: {
+    type: Number,
+    required: true
+  },
+  currency: {
+    type: String,
+    default: 'INR'
+  },
+  status: {
+    type: String,
+    enum: ['pending', 'completed', 'failed', 'refunded'],
+    default: 'pending'
+  },
+  timestamp: {
+    type: Date,
+    default: Date.now
+  },
+  workspace: String,
+  bookingType: String,
+  durationType: String,
+  user: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    required: true
+  },
+  razorpaySignature: String,
+  refundId: String,
+  refundAmount: Number
+}, { timestamps: true });
+
+const PaymentTransaction = mongoose.model('PaymentTransaction', paymentTransactionSchema);
+
+module.exports = PaymentTransaction;

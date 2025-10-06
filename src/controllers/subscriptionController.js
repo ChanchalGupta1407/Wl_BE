@@ -19,7 +19,7 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
   if (userType) {
     filter.userType = userType;
   }
-
+  
   const plans = await Plan.find(filter);
   success(res, 200, "Available subscription plans fetched successfully", {
     data: plans,

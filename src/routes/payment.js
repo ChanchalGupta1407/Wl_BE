@@ -1,13 +1,18 @@
-const express = require("express");
-const {
-  checkout,
-  getKey,
-  paymentVerification,
-} = require("../controllers/wallets_and_payments/payment.js");
-const paymentRouter = express.Router();
+const express = require('express');
+const paymentController = require('../controllers/paymentController');
 
-paymentRouter.post("/checkout", checkout);
-paymentRouter.get("/getkey", getKey);
-paymentRouter.post("/paymentverification", paymentVerification);
+const router = express.Router();
 
-module.exports = paymentRouter;
+// Get transaction history for authenticated user
+router.get('/transactions', paymentController.getTransactionHistory);
+
+// Create a new payment order
+router.post('/create-order', paymentController.createPaymentBooking);
+
+// Verify payment and update transaction status
+router.post('/verify-payment', paymentController.verifyPayment);
+
+// Process refund
+router.post('/refund', paymentController.processRefund);
+
+module.exports = router;
