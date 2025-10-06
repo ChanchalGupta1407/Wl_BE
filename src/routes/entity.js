@@ -4,18 +4,14 @@ const upload = require('../middlewares/multerConfig');
 
 const {
   addEntity,
-  searchEntities,
   getEntity,
   getEntityById,
   updateProfile,
   updateEntityTiming,
-  addRemoveAmenity,
-  addRemoveSpaceType,
   approveRejectEntity,
   deleteEntity,
   entityVerification,
   getAllEntitiesForAdmin,
-  createEvent,
 } = require('../controllers/entity');
 const { checkFeature } = require('../middlewares/subscriptionAuth');
 
@@ -40,13 +36,13 @@ router.put('/entities/:id/profile', updateProfile);
 router.put('/entities/:id/timing', updateEntityTiming);
 
 // Create a new event for an entity (Pro/Enterprise feature)
-router.post('/entities/:entityId/events', checkFeature('event_listings'), createEvent);
+// router.post('/entities/:entityId/events', checkFeature('event_listings'), createEvent);
 
 // Add or remove amenity
-router.put('/entities/:id/amenities/:amenityId', addRemoveAmenity);
+// router.put('/entities/:id/amenities/:amenityId', addRemoveAmenity);
 
 // Add or remove space type
-router.put('/entities/:id/spacetypes/:spaceTypeId', addRemoveSpaceType);
+// router.put('/entities/:id/spacetypes/:spaceTypeId', addRemoveSpaceType);
 
 // Upload & verify amenities, spaceTypes, GST
 router.post(
