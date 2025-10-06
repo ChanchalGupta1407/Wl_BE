@@ -1,8 +1,8 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 const replySchema = new mongoose.Schema({
   feedbackId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Feedback",
+    ref: 'Feedback',
     required: true,
   },
   replyText: {
@@ -15,5 +15,5 @@ const replySchema = new mongoose.Schema({
   },
 });
 
-const Reply = mongoose.model("Reply", replySchema);
+const Reply = mongoose.model('Reply', replySchema);
 module.exports = Reply;

@@ -1,9 +1,6 @@
 // bedrockClient.js
-import {
-  BedrockRuntimeClient,
-  InvokeModelCommand,
-} from "@aws-sdk/client-bedrock-runtime";
-import fetch from "node-fetch";
+import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
+import fetch from 'node-fetch';
 
 const client = new BedrockRuntimeClient({
   region: process.env.AWS_REGION,
@@ -20,22 +17,18 @@ const fetchImageAsBase64 = async (imageUrl) => {
       throw new Error(`Failed to fetch image: ${response.statusText}`);
     }
     const arrayBuffer = await response.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString("base64");
-    const contentType = response.headers.get("content-type") || "image/jpeg";
+    const base64 = Buffer.from(arrayBuffer).toString('base64');
+    const contentType = response.headers.get('content-type') || 'image/jpeg';
     return { base64, mimeType: contentType };
   } catch (err) {
     throw new Error(`Error fetching image: ${err.message}`);
   }
 };
 
-export const invokeBedrockImageAnalysis = async (
-  imageUrl,
-  modelId,
-  verificationContext = {},
-) => {
-  const contextType = verificationContext.type || "item";
-  const contextTitle = verificationContext.title || "this image";
-  const extraInstructions = verificationContext.extraInstructions || "";
+export const invokeBedrockImageAnalysis = async (imageUrl, modelId, verificationContext = {}) => {
+  const contextType = verificationContext.type || 'item';
+  const contextTitle = verificationContext.title || 'this image';
+  const extraInstructions = verificationContext.extraInstructions || '';
 
   try {
     const { base64, mimeType } = await fetchImageAsBase64(imageUrl);
@@ -56,15 +49,15 @@ Respond strictly with either:
 At the end, append a short reason why it was verified or rejected.`;
 
     const payload = {
-      schemaVersion: "messages-v1",
+      schemaVersion: 'messages-v1',
       messages: [
         {
-          role: "user",
+          role: 'user',
           content: [
             { text: prompt },
             {
               image: {
-                format: mimeType.split("/")[1],
+                format: mimeType.split('/')[1],
                 source: { bytes: base64 },
               },
             },
@@ -80,34 +73,33 @@ At the end, append a short reason why it was verified or rejected.`;
     const command = new InvokeModelCommand({
       modelId,
       body: JSON.stringify(payload),
-      contentType: "application/json",
-      accept: "application/json",
+      contentType: 'application/json',
+      accept: 'application/json',
     });
 
     const response = await client.send(command);
     const raw = new TextDecoder().decode(response.body);
     const result = JSON.parse(raw);
 
-    const modelOutput =
-      result?.output?.message?.content?.[0]?.text || result?.outputText || "";
+    const modelOutput = result?.output?.message?.content?.[0]?.text || result?.outputText || '';
 
     let isVerified = false;
     let verificationResults = {
       rawResponse: result,
       prompt: prompt,
       imageUrl: imageUrl,
-      reason: "", // Initialize reason
+      reason: '', // Initialize reason
     };
 
-    if (modelOutput.toUpperCase().includes("VERIFIED")) {
+    if (modelOutput.toUpperCase().includes('VERIFIED')) {
       isVerified = true;
       verificationResults.reason = modelOutput; // Store full model output as reason
-    } else if (modelOutput.toUpperCase().includes("REJECTED")) {
+    } else if (modelOutput.toUpperCase().includes('REJECTED')) {
       isVerified = false;
       verificationResults.reason = modelOutput; // Store full model output as reason
     } else {
       isVerified = false;
-      verificationResults.reason = "Ambiguous model response: " + modelOutput;
+      verificationResults.reason = 'Ambiguous model response: ' + modelOutput;
     }
 
     return { isVerified, verificationResults };
@@ -116,7 +108,7 @@ At the end, append a short reason why it was verified or rejected.`;
       isVerified: false,
       verificationResults: {
         error: error.message,
-        status: "failed_bedrock_analysis",
+        status: 'failed_bedrock_analysis',
         prompt: `Analysis of ${contextType} titled "${contextTitle}"`,
         imageUrl: imageUrl,
       },

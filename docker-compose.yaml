@@ -1,19 +1,19 @@
-version: "3.8"
+version: '3.8'
 
 services:
   workleisure-restaurant-be:
     image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/workleisure-restaurant-be:0.0.1
     ports:
-      - "3000:3000"
+      - '3000:3000'
     environment:
-      NODE_ENV: "production"
-      DB_URL: "mongodb+srv://yagyansh9999:BVfpsdYXMhU8upCp@cluster0.0ya1y.mongodb.net/restaurant-portal"
-      PORT: "3000"
-      JWT_SECRET: "bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4="
-      REFRESH_TOKEN_SECRET: "qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY="
+      NODE_ENV: 'production'
+      DB_URL: 'mongodb+srv://yagyansh9999:BVfpsdYXMhU8upCp@cluster0.0ya1y.mongodb.net/restaurant-portal'
+      PORT: '3000'
+      JWT_SECRET: 'bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4='
+      REFRESH_TOKEN_SECRET: 'qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY='
     restart: always
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000']
       interval: 30s
       timeout: 10s
       retries: 3

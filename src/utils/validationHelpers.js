@@ -1,9 +1,9 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 exports.validateRequiredFields = (body, fields) => {
   const missing = fields.filter((field) => !body[field]);
   if (missing.length > 0) {
-    return `Missing required fields: ${missing.join(", ")}`;
+    return `Missing required fields: ${missing.join(', ')}`;
   }
   return null;
 };

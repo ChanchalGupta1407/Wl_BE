@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 /**
  * Defines the available subscription plans that can be purchased.
@@ -21,7 +21,7 @@ const planSchema = new mongoose.Schema(
     userType: {
       type: String,
       required: true,
-      enum: ["individual", "entity", "corporate"],
+      enum: ['individual', 'entity', 'corporate'],
       index: true,
     },
     minPrice: {
@@ -43,8 +43,8 @@ const planSchema = new mongoose.Schema(
     // Billing cycle for this plan
     period: {
       type: String,
-      enum: ["day", "week", "month", "year"],
-      default: "month",
+      enum: ['day', 'week', 'month', 'year'],
+      default: 'month',
     },
     // User-friendly description of the plan
     description: {
@@ -63,7 +63,7 @@ const planSchema = new mongoose.Schema(
     },
     displayColor: {
       type: String,
-      default: "#FFFFFF",
+      default: '#FFFFFF',
     },
     isActive: {
       type: Boolean,
@@ -74,5 +74,5 @@ const planSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-const Plan = mongoose.model("Plan", planSchema);
+const Plan = mongoose.model('Plan', planSchema);
 module.exports = Plan;

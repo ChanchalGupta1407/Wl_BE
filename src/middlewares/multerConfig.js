@@ -1,24 +1,14 @@
 // middlewares/multerConfig.js
-const multer = require("multer");
+const multer = require('multer');
 
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
-  const allowedMimeTypes = [
-    "image/jpeg",
-    "image/jpg",
-    "image/png",
-    "application/pdf",
-  ];
+  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
   if (allowedMimeTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(
-      new Error(
-        "Invalid file format. Only jpeg, jpg, png, and pdf are allowed",
-      ),
-      false,
-    );
+    cb(new Error('Invalid file format. Only jpeg, jpg, png, and pdf are allowed'), false);
   }
 };
 

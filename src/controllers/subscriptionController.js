@@ -1,11 +1,11 @@
-const Plan = require("../models/plan");
-const ActiveSubscription = require("../models/activeSubscription");
-const User = require("../models/user");
-const Entity = require("../models/entity");
-const Organisation = require("../models/organisation");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
-const { isValidObjectId } = require("../utils/validationHelpers");
+const Plan = require('../models/plan');
+const ActiveSubscription = require('../models/activeSubscription');
+const User = require('../models/user');
+const Entity = require('../models/entity');
+const Organisation = require('../models/organisation');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { isValidObjectId } = require('../utils/validationHelpers');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -19,9 +19,9 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
   if (userType) {
     filter.userType = userType;
   }
-  
+
   const plans = await Plan.find(filter);
-  success(res, 200, "Available subscription plans fetched successfully", {
+  success(res, 200, 'Available subscription plans fetched successfully', {
     data: plans,
   });
 });
@@ -37,39 +37,35 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
   const { _id: userId, role, entity_id, organisation_id } = req.user; // Assuming user object is populated from auth middleware
 
   if (!isValidObjectId(planId)) {
-    return error(res, 400, "Invalid Plan ID.");
+    return error(res, 400, 'Invalid Plan ID.');
   }
 
   const plan = await Plan.findById(planId);
   if (!plan || !plan.isActive) {
-    return error(res, 404, "Plan not found or is not active.");
+    return error(res, 404, 'Plan not found or is not active.');
   }
 
   let subscriberId, subscriberType, subscriberModel;
 
   // Determine the subscriber based on the user's role and plan type
-  if (plan.userType === "individual" && role === "professional") {
+  if (plan.userType === 'individual' && role === 'professional') {
     subscriberId = userId;
-    subscriberType = "User";
+    subscriberType = 'User';
     subscriberModel = await User.findById(userId);
-  } else if (plan.userType === "entity" && role === "entity_manager") {
+  } else if (plan.userType === 'entity' && role === 'entity_manager') {
     subscriberId = entity_id;
-    subscriberType = "Entity";
+    subscriberType = 'Entity';
     subscriberModel = await Entity.findById(entity_id);
-  } else if (plan.userType === "corporate" && role === "organisation") {
+  } else if (plan.userType === 'corporate' && role === 'organisation') {
     subscriberId = organisation_id;
-    subscriberType = "Organisation";
+    subscriberType = 'Organisation';
     subscriberModel = await Organisation.findById(organisation_id);
   } else {
-    return error(
-      res,
-      400,
-      `This plan is not available for your user role ('${role}').`,
-    );
+    return error(res, 400, `This plan is not available for your user role ('${role}').`);
   }
 
   if (!subscriberModel) {
-    return error(res, 404, "Subscriber profile not found.");
+    return error(res, 404, 'Subscriber profile not found.');
   }
 
   // --- Payment Gateway Integration (Simulated) ---
@@ -92,7 +88,7 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
     plan: planId,
     subscriber: subscriberId,
     subscriberType: subscriberType,
-    status: "pending_payment",
+    status: 'pending_payment',
     paymentGatewaySubscriptionId: simulatedGatewaySubscriptionId,
   });
 
@@ -102,19 +98,14 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
   subscriberModel.activeSubscription = newActiveSubscription._id;
   await subscriberModel.save();
 
-  success(
-    res,
-    201,
-    "Subscription initiated successfully. Please complete payment.",
-    {
-      data: {
-        subscriptionId: newActiveSubscription._id,
-        paymentGatewaySubscriptionId: simulatedGatewaySubscriptionId,
-        paymentLink: simulatedPaymentLink,
-        plan: plan,
-      },
+  success(res, 201, 'Subscription initiated successfully. Please complete payment.', {
+    data: {
+      subscriptionId: newActiveSubscription._id,
+      paymentGatewaySubscriptionId: simulatedGatewaySubscriptionId,
+      paymentLink: simulatedPaymentLink,
+      plan: plan,
     },
-  );
+  });
 });
 
 /**
@@ -127,22 +118,22 @@ exports.cancelSubscription = asyncErrorHandler(async (req, res) => {
   // TODO: Add logic to verify ownership of the subscription
 
   if (!isValidObjectId(subscriptionId)) {
-    return error(res, 400, "Invalid Subscription ID.");
+    return error(res, 400, 'Invalid Subscription ID.');
   }
 
   // TODO: Integrate with Razorpay to cancel the subscription on their end.
 
   const updatedSubscription = await ActiveSubscription.findByIdAndUpdate(
     subscriptionId,
-    { status: "cancelled", endDate: new Date() },
+    { status: 'cancelled', endDate: new Date() },
     { new: true },
   );
 
   if (!updatedSubscription) {
-    return error(res, 404, "Active subscription not found.");
+    return error(res, 404, 'Active subscription not found.');
   }
 
-  success(res, 200, "Subscription cancelled successfully", {
+  success(res, 200, 'Subscription cancelled successfully', {
     data: updatedSubscription,
   });
 });
@@ -159,33 +150,29 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
   let subscriberType;
 
   // Determine the subscriber based on the user's role
-  if (role === "professional") {
+  if (role === 'professional') {
     subscriberId = user_id;
-    subscriberType = "User";
-  } else if (role === "entity_manager") {
+    subscriberType = 'User';
+  } else if (role === 'entity_manager') {
     subscriberId = entity_id;
-    subscriberType = "Entity";
-  } else if (role === "organisation") {
+    subscriberType = 'Entity';
+  } else if (role === 'organisation') {
     subscriberId = organisation_id;
-    subscriberType = "Organisation";
+    subscriberType = 'Organisation';
   } else {
-    return error(
-      res,
-      400,
-      "Cannot determine subscription status for your role.",
-    );
+    return error(res, 400, 'Cannot determine subscription status for your role.');
   }
 
   const subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
-  }).populate("plan");
+  }).populate('plan');
 
   if (!subscription) {
-    return success(res, 200, "No active subscription found.", { data: null });
+    return success(res, 200, 'No active subscription found.', { data: null });
   }
 
-  success(res, 200, "Subscription status fetched successfully", {
+  success(res, 200, 'Subscription status fetched successfully', {
     data: subscription,
   });
 });
@@ -197,22 +184,22 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
  * @access Admin
  */
 exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
-  if (process.env.NODE_ENV === "production") {
-    return error(res, 403, "This feature is disabled in production.");
+  if (process.env.NODE_ENV === 'production') {
+    return error(res, 403, 'This feature is disabled in production.');
   }
 
   const { planId, subscriberId, subscriberType } = req.body;
 
   if (!isValidObjectId(planId) || !isValidObjectId(subscriberId)) {
-    return error(res, 400, "Invalid Plan ID or Subscriber ID.");
+    return error(res, 400, 'Invalid Plan ID or Subscriber ID.');
   }
-  if (!["User", "Entity", "Organisation"].includes(subscriberType)) {
-    return error(res, 400, "Invalid subscriber type.");
+  if (!['User', 'Entity', 'Organisation'].includes(subscriberType)) {
+    return error(res, 400, 'Invalid subscriber type.');
   }
 
   const plan = await Plan.findById(planId);
   if (!plan) {
-    return error(res, 404, "Plan not found.");
+    return error(res, 404, 'Plan not found.');
   }
 
   const subscriberModel = mongoose.model(subscriberType);
@@ -224,14 +211,14 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
   // Deactivate any existing subscription for the subscriber
   await ActiveSubscription.updateMany(
     { subscriber: subscriberId, subscriberType: subscriberType },
-    { status: "cancelled" },
+    { status: 'cancelled' },
   );
 
   const now = new Date();
   const endDate = new Date(now);
-  if (plan.period === "month") {
+  if (plan.period === 'month') {
     endDate.setMonth(now.getMonth() + 1);
-  } else if (plan.period === "year") {
+  } else if (plan.period === 'year') {
     endDate.setFullYear(now.getFullYear() + 1);
   } else {
     endDate.setDate(now.getDate() + 30); // Default to 30 days
@@ -241,7 +228,7 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
     plan: planId,
     subscriber: subscriberId,
     subscriberType: subscriberType,
-    status: "active",
+    status: 'active',
     startDate: now,
     endDate: endDate,
     nextBillingDate: endDate,
@@ -253,7 +240,7 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
   subscriber.activeSubscription = newActiveSubscription._id;
   await subscriber.save();
 
-  success(res, 200, "Subscription manually activated successfully", {
+  success(res, 200, 'Subscription manually activated successfully', {
     data: newActiveSubscription,
   });
 });

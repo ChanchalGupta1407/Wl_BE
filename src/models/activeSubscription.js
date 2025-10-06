@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 /**
  * Tracks the active subscription for a specific subscriber.
@@ -8,7 +8,7 @@ const activeSubscriptionSchema = new mongoose.Schema(
   {
     plan: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Plan",
+      ref: 'Plan',
       required: true,
     },
     // The entity that is subscribed
@@ -16,19 +16,19 @@ const activeSubscriptionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       required: true,
       // This will refer to one of the models below based on subscriberType
-      refPath: "subscriberType",
+      refPath: 'subscriberType',
     },
     subscriberType: {
       type: String,
       required: true,
-      enum: ["User", "Entity", "Organisation"],
+      enum: ['User', 'Entity', 'Organisation'],
     },
     // Subscription status
     status: {
       type: String,
       required: true,
-      enum: ["active", "past_due", "cancelled", "pending_payment"],
-      default: "pending_payment",
+      enum: ['active', 'past_due', 'cancelled', 'pending_payment'],
+      default: 'pending_payment',
       index: true,
     },
     // Dates for the current billing cycle
@@ -61,8 +61,5 @@ const activeSubscriptionSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-const ActiveSubscription = mongoose.model(
-  "ActiveSubscription",
-  activeSubscriptionSchema,
-);
+const ActiveSubscription = mongoose.model('ActiveSubscription', activeSubscriptionSchema);
 module.exports = ActiveSubscription;

@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const organisationSchema = new mongoose.Schema(
   {
@@ -40,18 +40,18 @@ const organisationSchema = new mongoose.Schema(
     },
     address: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Address",
+      ref: 'Address',
       default: null,
     },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: 'User',
       required: true,
       index: true,
     },
     activeSubscription: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ActiveSubscription",
+      ref: 'ActiveSubscription',
     },
     sharedWalletBalance: {
       type: Number,
@@ -61,17 +61,17 @@ const organisationSchema = new mongoose.Schema(
     employees: [
       {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
+        ref: 'User',
       },
     ],
     status: {
       type: String,
-      enum: ["Pending", "Verified", "Rejected"],
-      default: "Pending",
+      enum: ['Pending', 'Verified', 'Rejected'],
+      default: 'Pending',
       index: true,
     },
   },
   { timestamps: true },
 );
 
-module.exports = mongoose.model("Organisation", organisationSchema);
+module.exports = mongoose.model('Organisation', organisationSchema);

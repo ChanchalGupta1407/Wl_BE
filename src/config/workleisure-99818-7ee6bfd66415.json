@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "workleisure-99818",
+  "private_key_id": "7ee6bfd6641556c2e8c91d848255019d835372a1",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC680t0LVZ05Kdi\n8rdIk+JQAjVxkUBomk54sBQ9VENQCXnbDbOo1zPKBo7fLLTCis7pL3VNt/guqws0\nDWsxEFD6N1yqYSIfYsJQAxuUojmM7+4+E9pJjX2H/1MsSvQWugjeRX9VjxjzTgR0\niFg1tqJcvJtkOYoZQNOgqCh9FSc/scwEFgTqma/hhtO4LSRhPt0GqEsnrlLPAG5V\njZfhNn7saI76soYoyKBKzCDPNWmQ7senW7YIqbxJ1T+uLM6qg055OI/ftZhQLSVj\napfZFsTRccQNHEPdjzhpJvy06EOCaDfCDi05YHYvm6Ne4TeO+WFaB3MHgwUj+A79\nvhNK0eUXAgMBAAECggEAUwQip25SjAnVQp0hQntY7cptTQcBIPIUkocuFaXLVkk+\n8UT+WKVne/i5jOTfR9w30VifsGlXLfIKQY0L4neqXdIjtgz4CBPk0X7vymrXP3xz\nwOEz96F68t8wYeTOyyDFO16FEss+exxT4iOBeCinpKKkJjde2aPt1dOWVyUDjsZy\n2J2UAiLH6FA5S7py8+g1iPTQlCBUOA+UDy61QK1y5a67hENFF1XTn9FpdjlQM0JU\nAxY2gKU7SCktmLCBmgc28u/6/u50JbCKM9+N8hoKl8jbRg4nvDk2ILONESM4Ynvv\nSJdYnV+j+gMXy5HQ7RK1JOgPnVzrJZ22gqp1XLq+YQKBgQD8XfZQ+XPDfZns7jX8\nSB7GCuYmQE3eieZyoDVzpQJrMb5HUi8/vD4ZLa5fydSrf2fKbyWVPZ3bL9XCV3F4\n1CeVRHjOFeWHsLR+mHxRCvWwj37Vi87gs2r7+7df+cbD63WOOc6xHg19SHIzQXHJ\npz/jf0GAb/USEm0DUS5k/dMOGQKBgQC9pEFV9gy6u4DvVvXZRu2Vl5Q/Uhb2xgbk\nuY9YcJuQhqmi0WSHF3Ou6bMTGM/Jn0oWaxbZ0HMrj8x0Hv7NkpTtofpF2mh3VNEh\nD/yQXaNH7j6yWHkpTASVJra58oeUMakW0S8qSqXXp5sBHPIyJokts/OrAo1dSsi+\nga2JU6mSrwKBgQC2b/LN7NdMHnN0/WvXegeNIXnpcxkX5FbMzJZ3iHUsKuSkSHxR\ntfKqXwSsyIpOhCbzB9CCh+2i83yzJmWodK480SgHy3qH0i1ZS0CrkaG1RrbpB03B\n0NJpYTnaTwXqwj/UVmPeVJxp0kKEXS42GgssmeUvRUBEFT/rYveIGJpHmQKBgBsX\n42m3jFwFO8d14gvXsUvE6x4cyUEaS5PT2uHkvKTqSEQFrFoMhK+Bnd7llZIVms0X\nIZ2exUV89tXEM90EyxgkIxBlwrUBvhr+ILQzXIeDRxvNvgmjXag9bq+kMbB/Y8vp\nuNZO8eCchm2jSArYLJMF+ZL9+1pPu9xTxIoxFLHrAoGAbwrSs2iqEHH6Dw68jDcN\nLb1L4sWv3wXDrQwEqZ/8LPqkbpkjbrCtL888P8U/IMecPNVky3nly4RXTDPqeWBz\nUSi0Et+5noHHZ5kOLZcMTgin0d8WwNjH6ZCetz90iZX31yyi+WTwJloWsgp3OULN\ne8GLfH/9tIQ8b9gZjid8qQw=\n-----END PRIVATE KEY-----\n",
+  "client_email": "workleisure-web@workleisure-99818.iam.gserviceaccount.com",
+  "client_id": "110862349703459099567",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/workleisure-web%40workleisure-99818.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

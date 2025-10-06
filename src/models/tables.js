@@ -1,5 +1,5 @@
-const { string } = require("@tensorflow/tfjs");
-const mongoose = require("mongoose");
+const { string } = require('@tensorflow/tfjs');
+const mongoose = require('mongoose');
 
 const tableSchema = new mongoose.Schema(
   {
@@ -17,12 +17,12 @@ const tableSchema = new mongoose.Schema(
     },
     entity: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Entity",
+      ref: 'Entity',
       required: true,
     },
   },
   { timestamps: true },
 );
 
-const Table = mongoose.model("Table", tableSchema);
+const Table = mongoose.model('Table', tableSchema);
 module.exports = Table;

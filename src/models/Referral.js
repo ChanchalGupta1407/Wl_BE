@@ -1,14 +1,14 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const referralSchema = new mongoose.Schema({
   referrer: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
+    ref: 'User',
     required: true,
   },
   referredEntity: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Entity",
+    ref: 'Entity',
     required: true,
   },
   referralCodeUsed: {
@@ -18,8 +18,8 @@ const referralSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ["Pending", "Approved", "Rejected", "Paid"],
-    default: "Pending",
+    enum: ['Pending', 'Approved', 'Rejected', 'Paid'],
+    default: 'Pending',
   },
   earnings: {
     type: Number,
@@ -27,8 +27,8 @@ const referralSchema = new mongoose.Schema({
   },
   payoutStatus: {
     type: String,
-    enum: ["Pending", "Paid"],
-    default: "Pending",
+    enum: ['Pending', 'Paid'],
+    default: 'Pending',
   },
   referredAt: {
     type: Date,
@@ -36,4 +36,4 @@ const referralSchema = new mongoose.Schema({
   },
 });
 
-module.exports = mongoose.model("Referral", referralSchema);
+module.exports = mongoose.model('Referral', referralSchema);

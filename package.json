@@ -17,6 +17,7 @@
     "@aws-sdk/client-bedrock-runtime": "^3.893.0",
     "@aws-sdk/client-s3": "^3.864.0",
     "@firebase/auth": "^1.9.1",
+    "@google-analytics/data": "^5.2.0",
     "@google-cloud/vision": "^4.3.2",
     "@tensorflow/tfjs": "^4.21.0",
     "axios": "^1.7.7",

@@ -1,5 +1,5 @@
-const { unique } = require("@tensorflow/tfjs");
-const mongoose = require("mongoose");
+const { unique } = require('@tensorflow/tfjs');
+const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema(
   {
@@ -25,7 +25,7 @@ const UserSchema = new mongoose.Schema(
     },
     address: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Address",
+      ref: 'Address',
       default: null,
     },
     profile_img: {
@@ -34,19 +34,19 @@ const UserSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: [
-        "entity_manager",
-        "admin",
-        "referral_partner",
-        "professional",
-        "organisation",
-        "employee",
+        'entity_manager',
+        'admin',
+        'referral_partner',
+        'professional',
+        'organisation',
+        'employee',
       ],
       required: true,
       index: true,
     },
     entity_id: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Entity",
+      ref: 'Entity',
       default: null,
       index: true,
     },
@@ -55,7 +55,7 @@ const UserSchema = new mongoose.Schema(
     },
     referredBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: 'User',
       index: true,
     },
     isNewUser: {
@@ -67,7 +67,7 @@ const UserSchema = new mongoose.Schema(
     },
     activeSubscription: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ActiveSubscription",
+      ref: 'ActiveSubscription',
     },
     // For individual professionals to redeem against F&B
     creditsBalance: {
@@ -77,7 +77,7 @@ const UserSchema = new mongoose.Schema(
     // Link to the organisation if the user is an employee
     organisation: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Organisation",
+      ref: 'Organisation',
       default: null,
     },
     isBlocked: {
@@ -108,4 +108,4 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-module.exports = mongoose.model("User", UserSchema);
+module.exports = mongoose.model('User', UserSchema);

@@ -1,6 +1,6 @@
-require("dotenv").config();
-const admin = require("firebase-admin");
-const User = require("../models/user");
+require('dotenv').config();
+const admin = require('firebase-admin');
+const User = require('../models/user');
 
 // notification function
 const sendNotification = async (fcmToken, title, body, data = {}) => {
@@ -12,10 +12,10 @@ const sendNotification = async (fcmToken, title, body, data = {}) => {
     };
 
     const response = await admin.messaging().send(message);
-    console.log("Notification sent successfully:", response);
+    console.log('Notification sent successfully:', response);
     return response;
   } catch (error) {
-    console.error("Error sending notification:", error);
+    console.error('Error sending notification:', error);
     throw error;
   }
 };

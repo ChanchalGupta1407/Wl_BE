@@ -1,18 +1,18 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const notificationSchema = new mongoose.Schema(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: 'User',
     },
     bookingId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Booking",
+      ref: 'Booking',
     },
     type: {
       type: String,
-      enum: ["BOOKING", "PROFILE", "GENERAL"],
+      enum: ['BOOKING', 'PROFILE', 'GENERAL'],
       required: true,
     },
     read: {
@@ -27,5 +27,5 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-const Notification = mongoose.model("Notification", notificationSchema);
+const Notification = mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

@@ -1,9 +1,9 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const bankDetailsSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
+    ref: 'User',
     required: true,
   },
   accountNumber: {
@@ -41,6 +41,6 @@ const bankDetailsSchema = new mongoose.Schema({
   },
 });
 
-const BankDetails = mongoose.model("BankDetails", bankDetailsSchema);
+const BankDetails = mongoose.model('BankDetails', bankDetailsSchema);
 
 module.exports = BankDetails;
