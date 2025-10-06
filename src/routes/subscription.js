@@ -3,10 +3,7 @@ const router = express.Router();
 const {getAvailablePlans, createSubscription, getSubscriptionStatus, cancelSubscription, manuallyActivateSubscription} = require("../controllers/subscriptionController");
 const { isAdmin } = require("../middlewares/adminAuth");
 
-// @route   GET /api/v1/subscriptions/plans
-// @desc    Get all available subscription plans
-// @access  Public
-router.get("/plans", getAvailablePlans);
+
 
 // @route   POST /api/v1/subscriptions/subscribe
 // @desc    Initiate a new subscription
