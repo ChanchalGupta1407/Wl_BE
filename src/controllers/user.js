@@ -64,7 +64,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         },
       },
     };
-  } else if (role === "referral_partner") {
+  } else if (role === "referral_partner" || "professional") {
     response = {
       success: true,
       user: {

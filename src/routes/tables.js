@@ -9,18 +9,17 @@ const {
   getTableByNumber,
   updateTableForRestaurant,
 } = require("../controllers/tables");
-const auth = require("../middlewares/auth");
 
 // All Tables
 router.get("/tables", getTables);
 
 // Entity Tables
-router.post("/entity/tables", auth, addTables);
-router.get("/entity/tables", auth, getTablesByEntity);
-router.put("/entity/tables/:tableId", auth, updateTableForRestaurant);
+router.post("/tables", addTables);
+router.get("/tables", getTablesByEntity);
+router.put("/tables/:tableId", updateTableForRestaurant);
 
-router.get("/tables/search", auth, getTableByNumber);
+router.get("/tables/search", getTableByNumber);
 // router.put("/tables/:id", auth, editTableById);
-router.delete("/entity/tables/:tableId", deleteTableById);
+router.delete("/tables/:tableId", deleteTableById);
 
 module.exports = router;

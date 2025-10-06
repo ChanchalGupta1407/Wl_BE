@@ -213,6 +213,10 @@ function queryEntities(searchQuery, options = {}) {
       path: 'tables',
       select: 'table_no occupancy available_seats isAvailable entity',
       match: { isAvailable: true } // Only include available tables
+    })
+    .populate({
+      path: 'address',
+      select: 'formattedAddress location street city state country postalCode'
     });
 
   if (skip > 0) query = query.skip(skip);

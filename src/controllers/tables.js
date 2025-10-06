@@ -53,7 +53,7 @@ exports.getTables = asyncErrorHandler(async function (req, res) {
   success(res, 200, "Fetched all the tables", { data: tables });
 });
 exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
-  const entityId = req.user.entity_id;
+  const entityId = req.params.entity_id;
   if (!isValidObjectId(entityId)) {
     return error(res, 400, "Invalid Entity ID.");
   }

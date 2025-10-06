@@ -304,32 +304,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     
     // Add amenities to OR conditions if provided
     if (amenities.length > 0) {
-      const amenityIds = [];
-      for (const id of amenities) {
-        if (!isValidObjectId(id)) {
-          return error(res, 400, `Invalid Amenity ID: ${id}`);
-        }
-        amenityIds.push(new mongoose.Types.ObjectId(id));
-      }
-      
-      orConditions.push({
-        'amenities.amenity': { $in: amenityIds }
-      });
+      const amenityIds = amenities.map(id => new mongoose.Types.ObjectId(id));
+      orConditions.push({ 'amenities.amenity': { $in: amenityIds } });
     }
 
     // Add spacetypes to OR conditions if provided
     if (spacetypes.length > 0) {
-      const spacetypeIds = [];
-      for (const id of spacetypes) {
-        if (!isValidObjectId(id)) {
-          return error(res, 400, `Invalid SpaceType ID: ${id}`);
-        }
-        spacetypeIds.push(new mongoose.Types.ObjectId(id));
-      }
-      
-      orConditions.push({
-        'spacetypes.spacetype': { $in: spacetypeIds }
-      });
+      const spacetypeIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
+      orConditions.push({ 'spacetypes.spacetype': { $in: spacetypeIds } });
     }
 
     // Add OR conditions to the query if any exist
@@ -342,22 +324,22 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Entity.find(query)
         .populate({
           path: 'amenities.amenity',
-          select: '_id value description icon',
+          select: '_id type value description icon isActive'
         })
         .populate({
           path: 'spacetypes.spacetype',
-          select: '_id value description icon',
+          select: '_id type value description icon isActive'
         })
         .populate({
           path: 'tables',
-          select: 'table_no occupancy available_seats isAvailable',
-          match: { isActive: true },
+          select: '_id table_no occupancy available_seats isAvailable entity',
+          match: { isActive: true }
         })
         .populate({
           path: 'address',
-          select: 'formattedAddress location',
+          select: 'formattedAddress location street city state country postalCode'
         })
-        .select('-__v -createdAt -updatedAt -isDeleted')
+        .select('name email contact_no address images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -369,45 +351,86 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const formattedEntities = entities.map((entity) => {
       const currentStatus = getCurrentStatus(entity.opening_time, entity.closing_time);
       
-      return {
+      // Format location
+      const location = entity.address?.location
+      
+      // Format tables
+      const tables = (entity.tables || []).map(table => ({
+        _id: table._id,
+        table_no: table.table_no,
+        occupancy: table.occupancy,
+        isAvailable: table.isAvailable,
+        entity: table.entity
+      }));
+
+      // Format amenities
+      const formattedAmenities = (entity.amenities || []).map(a => ({
+        amenity: a.amenity ? {
+          _id: a.amenity._id,
+          type: a.amenity.type,
+          value: a.amenity.value,
+          description: a.amenity.description,
+          icon: a.amenity.icon,
+          isActive: a.amenity.isActive
+        } : null,
+        status: a.status || 'Pending',
+        isVerified: a.isVerified || false,
+        imageUrl: a.imageUrl || null,
+        verificationResult: a.verificationResult || null,
+        _id: a._id
+      }));
+
+      // Format space types
+      const formattedSpacetypes = (entity.spacetypes || []).map(s => ({
+        spacetype: s.spacetype ? {
+          _id: s.spacetype._id,
+          type: s.spacetype.type,
+          value: s.spacetype.value,
+          description: s.spacetype.description,
+          icon: s.spacetype.icon,
+          isActive: s.spacetype.isActive
+        } : null,
+        status: s.status || 'Pending',
+        imageUrl: s.imageUrl || null,
+        isVerified: s.isVerified || false,
+        verificationResult: s.verificationResult || null,
+        _id: s._id
+      }));
+
+      // Format the response to match getRecommendedEntity structure
+      const response = {
+        location: entity.address?.location,
         _id: entity._id,
         name: entity.name,
+        address: entity.address ? {
+          _id: entity.address._id,
+          street: entity.address.street || '',
+          city: entity.address.city || '',
+          state: entity.address.state || '',
+          country: entity.address.country || ''
+        } : {
+          _id: null,
+          street: '',
+          city: '',
+          state: '',
+          country: ''
+        },
         email: entity.email,
         contact_no: entity.contact_no,
-        address: entity.address || null,
+        status: entity.status || 'Closed',
+        tables: tables,
         images: entity.images || [],
-        opening_time: entity.opening_time,
-        closing_time: entity.closing_time,
-        status: entity.status,
-        activity_status: entity.activity_status,
-        audit_status: entity.audit_status,
-        currentStatus: currentStatus,
-        amenities: (entity.amenities || []).map(a => ({
-          _id: a.amenity?._id,
-          value: a.amenity?.value,
-          description: a.amenity?.description,
-          icon: a.amenity?.icon,
-          status: a.status,
-          isVerified: a.isVerified || false,
-          imageUrl: a.imageUrl
-        })),
-        spacetypes: (entity.spacetypes || []).map(s => ({
-          _id: s.spacetype?._id,
-          value: s.spacetype?.value,
-          description: s.spacetype?.description,
-          icon: s.spacetype?.icon,
-          status: s.status,
-          isVerified: s.isVerified || false,
-          imageUrl: s.imageUrl
-        })),
-        tables: (entity.tables || []).map(t => ({
-          _id: t._id,
-          table_no: t.table_no,
-          occupancy: t.occupancy,
-          available_seats: t.available_seats,
-          isAvailable: t.isAvailable
-        })),
-        weeklyAvailability: entity.weeklyAvailability || [],
+        amenities: formattedAmenities,
+        spacetypes: formattedSpacetypes,
+        weeklyAvailability: entity.weeklyAvailability || {
+          Monday: { open: "09:00", close: "18:00", status: "Open" },
+          Tuesday: { open: "09:00", close: "18:00", status: "Open" },
+          Wednesday: { open: "09:00", close: "18:00", status: "Open" },
+          Thursday: { open: "09:00", close: "18:00", status: "Open" },
+          Friday: { open: "09:00", close: "18:00", status: "Open" },
+          Saturday: { open: "09:00", close: "18:00", status: "Closed" },
+          Sunday: { open: "09:00", close: "18:00", status: "Closed" }
+        },
         keyHighlights: entity.keyHighlights || [],
         mockReview: entity.mockReview || {
           rating: 0,
@@ -419,9 +442,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           verificationResult: null,
           uploadedAt: null
         },
-        createdAt: entity.createdAt,
-        updatedAt: entity.updatedAt
+        activity_status: entity.activity_status || 'Inactive',
+        audit_status: entity.audit_status || 'Pending',
+        currentStatus: currentStatus,
       };
+
+      return response;
     });
 
     // Calculate pagination info
@@ -444,7 +470,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     return error(res, 500, 'Failed to fetch entities. Please try again later.');
   }
 });
-
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const entityId = req.params.id;
   
