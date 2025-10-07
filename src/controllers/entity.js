@@ -483,15 +483,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 });
 
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
-  let entityId;
-
-  if (req.user.role === 'entity_manager') {
-    entityId = req.user.entity_id;
-    if (req.params.id && req.params.id !== req.user.entity_id.toString()) {
-      return error(res, 403, 'Access denied. Entity Manager can only access their own entity.');
-    }
-  } else {
-    entityId = req.params.id || req.user.entity_id;
+  const entityId = req.params.id;
+  if (!entityId) {
+    return error(res, 400, 'Entity ID is required');
   }
 
   if (!isValidObjectId(entityId)) {
@@ -561,22 +555,18 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     owner: entity.owner,
   };
 
-  if (req.user.role === 'referral_partner') {
-    baseResponse.activity_status = entity.activity_status;
-    baseResponse.audit_status = entity.audit_status;
-  }
-  if (req.user.role === 'professional') {
-    baseResponse.currentStatus =
-      entity.currentStatus || getCurrentStatus(entity.opening_time, entity.closing_time);
-
-    baseResponse.mockReview = entity.mockReview || {
-      rating: 0,
-      totalReviews: 0,
-      reviews: [],
-    };
-
-    baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
-  }
+  // Add opening hours to response
+  baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
+  
+  // Add current status based on opening/closing time
+  baseResponse.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
+  
+  // Add default mock review data
+  baseResponse.mockReview = entity.mockReview || {
+    rating: 0,
+    totalReviews: 0,
+    reviews: [],
+  };
 
   success(res, 200, 'Entity fetched', { data: baseResponse });
 });

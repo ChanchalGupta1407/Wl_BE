@@ -1,18 +1,15 @@
 const express = require('express');
-const paymentController = require('../controllers/paymentController');
+const {createPaymentOrder,verifyPaymentAndCreateBooking,getTransactionHistory}= require('../controllers/paymentController');
 
 const router = express.Router();
 
-// Get transaction history for authenticated user
-router.get('/transactions', paymentController.getTransactionHistory);
+// Create payment order (first step)
+router.post('/create-payment-order',createPaymentOrder);
 
-// Create a new payment order
-router.post('/create-order', paymentController.createPaymentBooking);
+// Verify payment and create booking (second step)
+router.post('/verify-and-create-booking',verifyPaymentAndCreateBooking);
 
-// Verify payment and update transaction status
-router.post('/verify-payment', paymentController.verifyPayment);
-
-// Process refund
-router.post('/refund', paymentController.processRefund);
+// Get transaction history
+router.get('/transactions',getTransactionHistory);
 
 module.exports = router;
