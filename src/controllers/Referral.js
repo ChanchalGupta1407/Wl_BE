@@ -1,13 +1,10 @@
-const Referral = require("../models/Referral");
-const User = require("../models/user"); // Assuming a User model exists
-const Entity = require("../models/entity"); // Assuming an Entity model exists
-const mongoose = require("mongoose");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
-const {
-  validateRequiredFields,
-  isValidObjectId,
-} = require("../utils/validationHelpers");
+const Referral = require('../models/Referral');
+const User = require('../models/user'); // Assuming a User model exists
+const Entity = require('../models/entity'); // Assuming an Entity model exists
+const mongoose = require('mongoose');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
 
 /**
  * @description Creates a new referral entry in the system, typically when an entity registers using a referral code.
@@ -19,26 +16,26 @@ exports.createReferral = asyncErrorHandler(async (req, res) => {
   const { referrerId, referredEntityId, referralCodeUsed } = req.body;
 
   const validationError = validateRequiredFields(req.body, [
-    "referrerId",
-    "referredEntityId",
-    "referralCodeUsed",
+    'referrerId',
+    'referredEntityId',
+    'referralCodeUsed',
   ]);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
   if (!isValidObjectId(referrerId) || !isValidObjectId(referredEntityId)) {
-    return error(res, 400, "Invalid Referrer ID or Referred Entity ID.");
+    return error(res, 400, 'Invalid Referrer ID or Referred Entity ID.');
   }
 
   const referrer = await User.findById(referrerId);
   if (!referrer) {
-    return error(res, 404, "Referrer not found.");
+    return error(res, 404, 'Referrer not found.');
   }
 
   const referredEntity = await Entity.findById(referredEntityId);
   if (!referredEntity) {
-    return error(res, 404, "Referred entity not found.");
+    return error(res, 404, 'Referred entity not found.');
   }
 
   const referral = new Referral({
@@ -48,7 +45,7 @@ exports.createReferral = asyncErrorHandler(async (req, res) => {
   });
 
   await referral.save();
-  success(res, 201, "Referral created successfully", { referral });
+  success(res, 201, 'Referral created successfully', { referral });
 });
 
 /**
@@ -63,14 +60,14 @@ exports.getReferrals = asyncErrorHandler(async (req, res) => {
   let query = {};
   if (referrerId) {
     if (!isValidObjectId(referrerId)) {
-      return error(res, 400, "Invalid Referrer ID.");
+      return error(res, 400, 'Invalid Referrer ID.');
     }
     query.referrer = referrerId;
   }
   const referrals = await Referral.find(query)
-    .populate("referrer", "name email")
-    .populate("referredEntity", "name");
-  success(res, 200, "Referrals fetched successfully", { referrals });
+    .populate('referrer', 'name email')
+    .populate('referredEntity', 'name');
+  success(res, 200, 'Referrals fetched successfully', { referrals });
 });
 
 /**
@@ -83,16 +80,16 @@ exports.getReferralById = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, "Invalid Referral ID.");
+    return error(res, 400, 'Invalid Referral ID.');
   }
 
   const referral = await Referral.findById(id)
-    .populate("referrer", "name email")
-    .populate("referredEntity", "name");
+    .populate('referrer', 'name email')
+    .populate('referredEntity', 'name');
   if (!referral) {
-    return error(res, 404, "Referral not found");
+    return error(res, 404, 'Referral not found');
   }
-  success(res, 200, "Referral fetched successfully", { referral });
+  success(res, 200, 'Referral fetched successfully', { referral });
 });
 
 /**
@@ -107,7 +104,7 @@ exports.updateReferralStatus = asyncErrorHandler(async (req, res) => {
   const { status, earnings, payoutStatus } = req.body;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, "Invalid Referral ID.");
+    return error(res, 400, 'Invalid Referral ID.');
   }
 
   const referral = await Referral.findByIdAndUpdate(
@@ -115,13 +112,13 @@ exports.updateReferralStatus = asyncErrorHandler(async (req, res) => {
     { status, earnings, payoutStatus },
     { new: true, runValidators: true },
   )
-    .populate("referrer", "name email")
-    .populate("referredEntity", "name");
+    .populate('referrer', 'name email')
+    .populate('referredEntity', 'name');
 
   if (!referral) {
-    return error(res, 404, "Referral not found");
+    return error(res, 404, 'Referral not found');
   }
-  success(res, 200, "Referral updated successfully", { referral });
+  success(res, 200, 'Referral updated successfully', { referral });
 });
 
 /**
@@ -134,20 +131,20 @@ exports.getReferrerEarnings = asyncErrorHandler(async (req, res) => {
   const { referrerId } = req.params;
 
   if (!isValidObjectId(referrerId)) {
-    return error(res, 400, "Invalid Referrer ID.");
+    return error(res, 400, 'Invalid Referrer ID.');
   }
 
   const totalEarnings = await Referral.aggregate([
     {
       $match: {
         referrer: mongoose.Types.ObjectId(referrerId),
-        status: "Approved",
+        status: 'Approved',
       },
     },
-    { $group: { _id: "$referrer", total: { $sum: "$earnings" } } },
+    { $group: { _id: '$referrer', total: { $sum: '$earnings' } } },
   ]);
 
-  success(res, 200, "Referrer earnings fetched successfully", {
+  success(res, 200, 'Referrer earnings fetched successfully', {
     totalEarnings: totalEarnings[0] ? totalEarnings[0].total : 0,
   });
 });
@@ -163,13 +160,13 @@ exports.requestPayout = asyncErrorHandler(async (req, res) => {
   const { referrerId } = req.body;
 
   if (!isValidObjectId(referrerId)) {
-    return error(res, 400, "Invalid Referrer ID.");
+    return error(res, 400, 'Invalid Referrer ID.');
   }
 
   // In a real application, this would trigger a notification to an admin
   // or add an entry to a payout request queue.
   console.log(`Payout requested by referrer: ${referrerId}`);
-  success(res, 200, "Payout request submitted successfully.");
+  success(res, 200, 'Payout request submitted successfully.');
 });
 
 /**
@@ -182,12 +179,12 @@ exports.deleteReferral = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
   if (!isValidObjectId(id)) {
-    return error(res, 400, "Invalid Referral ID.");
+    return error(res, 400, 'Invalid Referral ID.');
   }
 
   const referral = await Referral.findByIdAndDelete(id);
   if (!referral) {
-    return error(res, 404, "Referral not found");
+    return error(res, 404, 'Referral not found');
   }
-  success(res, 200, "Referral deleted successfully");
+  success(res, 200, 'Referral deleted successfully');
 });

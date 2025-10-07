@@ -1,7 +1,7 @@
-const crypto = require("crypto");
-const ActiveSubscription = require("../models/activeSubscription");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
+const crypto = require('crypto');
+const ActiveSubscription = require('../models/activeSubscription');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
 
 /**
  * @description Handles incoming webhooks from Razorpay to manage subscription lifecycle.
@@ -10,19 +10,19 @@ const { success, error } = require("../utils/responseHandler");
  */
 exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
-  const signature = req.headers["x-razorpay-signature"];
+  const signature = req.headers['x-razorpay-signature'];
 
   // 1. Validate the webhook signature
   try {
-    const shasum = crypto.createHmac("sha256", secret);
+    const shasum = crypto.createHmac('sha256', secret);
     shasum.update(JSON.stringify(req.body));
-    const digest = shasum.digest("hex");
+    const digest = shasum.digest('hex');
 
     if (digest !== signature) {
-      return error(res, 400, "Invalid signature.");
+      return error(res, 400, 'Invalid signature.');
     }
   } catch (err) {
-    return error(res, 500, "Error validating webhook signature.", {
+    return error(res, 500, 'Error validating webhook signature.', {
       error: err.message,
     });
   }
@@ -34,7 +34,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   console.log(`Received Razorpay webhook event: ${event}`);
 
   switch (event) {
-    case "subscription.charged":
+    case 'subscription.charged':
       // This event occurs when a recurring payment is successfully charged.
       const subscriptionId = payload.subscription.id;
       const paymentDetails = payload.payment.entity;
@@ -49,7 +49,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         // Example for a monthly plan:
         newEndDate.setMonth(newEndDate.getMonth() + 1);
 
-        subscription.status = "active";
+        subscription.status = 'active';
         subscription.endDate = newEndDate;
         subscription.nextBillingDate = newEndDate; // Or as provided by Razorpay
         subscription.lastPayment = {
@@ -66,16 +66,14 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       }
       break;
 
-    case "subscription.cancelled":
+    case 'subscription.cancelled':
       // This event occurs when a subscription is cancelled from Razorpay's dashboard or via API.
       const cancelledSubscriptionId = payload.subscription.id;
       await ActiveSubscription.findOneAndUpdate(
         { paymentGatewaySubscriptionId: cancelledSubscriptionId },
-        { status: "cancelled" },
+        { status: 'cancelled' },
       );
-      console.log(
-        `Subscription with gateway ID ${cancelledSubscriptionId} marked as cancelled.`,
-      );
+      console.log(`Subscription with gateway ID ${cancelledSubscriptionId} marked as cancelled.`);
       break;
 
     // Add other cases as needed, e.g., 'payment.failed', 'subscription.halted'
@@ -84,5 +82,5 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   }
 
   // Acknowledge receipt of the webhook
-  success(res, 200, "Webhook received successfully", { status: "received" });
+  success(res, 200, 'Webhook received successfully', { status: 'received' });
 });

@@ -1,34 +1,31 @@
-const User = require("../models/user");
-const Entity = require("../models/entity");
-const bcrypt = require("bcryptjs");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
-const {
-  isValidObjectId,
-  validateRequiredFields,
-} = require("../utils/validationHelpers");
+const User = require('../models/user');
+const Entity = require('../models/entity');
+const bcrypt = require('bcryptjs');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { isValidObjectId, validateRequiredFields } = require('../utils/validationHelpers');
 
 // get Logged In User
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
 
   if (!isValidObjectId(user_id)) {
-    return error(res, 400, "Invalid User ID.");
+    return error(res, 400, 'Invalid User ID.');
   }
 
-  let userQuery = await User.findById(user_id).select("-password");
+  let userQuery = await User.findById(user_id).select('-password');
 
-  if (role === "referral_partner") {
-    userQuery = userQuery.populate("subscription");
+  if (role === 'referral_partner') {
+    userQuery = userQuery.populate('subscription');
   }
 
   const user = await userQuery;
 
   if (!user) {
-    return error(res, 404, "User not found.");
+    return error(res, 404, 'User not found.');
   }
   let response = {};
-  if (role === "admin") {
+  if (role === 'admin') {
     response = {
       success: true,
       user: {
@@ -39,13 +36,13 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         profile_img: user.profile_img,
       },
     };
-  } else if (role === "entity_manager") {
+  } else if (role === 'entity_manager') {
     if (!isValidObjectId(entity_id)) {
-      return error(res, 400, "Invalid Entity ID.");
+      return error(res, 400, 'Invalid Entity ID.');
     }
     const entity = await Entity.findById(entity_id);
     if (!entity) {
-      return error(res, 404, "Entity not found.");
+      return error(res, 404, 'Entity not found.');
     }
     response = {
       success: true,
@@ -64,7 +61,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         },
       },
     };
-  } else if (role === "referral_partner" || "professional") {
+  } else if (role === 'referral_partner' || 'professional') {
     response = {
       success: true,
       user: {
@@ -77,31 +74,39 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
       },
     };
   } else {
-    return error(res, 403, "Access denied for this role.");
+    return error(res, 403, 'Access denied for this role.');
   }
   success(res, 200, `Fetched logged in User Details `, { data: response });
+});
+
+exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params;
+
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
+
+  const user = await User.findById(userId).select('-password');
+
+  if (!user) {
+    return error(res, 404, 'User not found.');
+  }
+
+  success(res, 200, 'User details fetched successfully', { data: { user } });
 });
 
 exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   const userId = req.body.userId || req.user.user_id;
   if (!userId) {
-    return error(res, 400, "User ID is missing");
+    return error(res, 400, 'User ID is missing');
   }
 
   if (!isValidObjectId(userId)) {
-    return error(res, 400, "Invalid User ID.");
+    return error(res, 400, 'Invalid User ID.');
   }
 
-  const {
-    name,
-    email,
-    password,
-    contact_no,
-    profile_img,
-    role,
-    referral_code,
-    isNewUser,
-  } = req.body;
+  const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser } =
+    req.body;
   const updateData = {
     name,
     email,
@@ -117,23 +122,20 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     updateData.password = await bcrypt.hash(password, saltRounds);
   }
 
-  const updatedUser = await User.findByIdAndUpdate(
-    userId,
-    { $set: updateData },
-    { new: true },
-  )
-    .select("-password")
+  const updatedUser = await User.findByIdAndUpdate(userId, { $set: updateData }, { new: true })
+    .select('-password')
     .lean();
 
   if (!updatedUser) {
-    return error(res, 404, "User not found");
+    return error(res, 404, 'User not found');
   }
 
-  success(res, 200, "Userdetails updated successfully", { data: updatedUser });
+  success(res, 200, 'Userdetails updated successfully', { data: updatedUser });
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, role, search } = req.query;
+  console.log('Backend: Reached getAllUsers controller');
+  const { page = 1, limit = 10, role, search, status } = req.query; // Added status
 
   let query = {};
   if (role) {
@@ -141,16 +143,24 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   }
   if (search) {
     query.$or = [
-      { name: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } },
+      { name: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
     ];
   }
+  // if (status) {
+  //   // Handle status filter
+  //   if (status === 'active') {
+  //     query.isBlocked = false;
+  //   } else if (status === 'blocked') {
+  //     query.isBlocked = true;
+  //   }
+  // }
 
   const skip = (page - 1) * limit;
 
   const users = await User.find(query)
-    .populate("entity_id", "name address contact_no owner")
-    .populate("referredBy", "name email")
+    .populate('entity_id', 'name address contact_no owner')
+    .populate('referredBy', 'name email')
     .skip(skip)
     .limit(limit)
     .exec();
@@ -160,11 +170,11 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     id: user._id,
     name: user.name,
     email: user.email,
-    contact_no: user.contact_no || "",
+    contact_no: user.contact_no || '',
     role: user.role,
     isBlocked: user.isBlocked,
-    entity_name: user.entity_id?.name || "",
-    entity_address: user.entity_id?.address || "",
+    entity_name: user.entity_id?.name || '',
+    entity_address: user.entity_id?.address || '',
     referredBy: user.referredBy
       ? {
           id: user.referredBy._id,
@@ -174,7 +184,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
       : null,
     createdAt: user.createdAt,
   }));
-  success(res, 200, "Successfully fetched users", {
+  success(res, 200, 'Successfully fetched users', {
     currentPage: page,
     totalPages: Math.ceil(totalUsers / limit),
     totalUsers,
@@ -186,47 +196,36 @@ exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { isBlocked } = req.body;
 
   if (!isValidObjectId(userId)) {
-    return error(res, 400, "Invalid User ID.");
+    return error(res, 400, 'Invalid User ID.');
   }
 
-  const user = await User.findByIdAndUpdate(
-    userId,
-    { isBlocked },
-    { new: true },
-  ).select("-password");
+  const user = await User.findByIdAndUpdate(userId, { isBlocked }, { new: true }).select(
+    '-password',
+  );
 
   if (!user) {
-    return error(res, 404, "User not found");
+    return error(res, 404, 'User not found');
   }
 
-  success(
-    res,
-    200,
-    `User ${isBlocked ? "blocked" : "unblocked"} successfully`,
-    { data: user },
-  );
+  success(res, 200, `User ${isBlocked ? 'blocked' : 'unblocked'} successfully`, { data: user });
 });
 exports.changeUserRole = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { role } = req.body;
 
   if (!isValidObjectId(userId)) {
-    return error(res, 400, "Invalid User ID.");
+    return error(res, 400, 'Invalid User ID.');
   }
 
-  const validationError = validateRequiredFields(req.body, ["role"]);
+  const validationError = validateRequiredFields(req.body, ['role']);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
-  const user = await User.findByIdAndUpdate(
-    userId,
-    { role },
-    { new: true },
-  ).select("-password");
+  const user = await User.findByIdAndUpdate(userId, { role }, { new: true }).select('-password');
 
   if (!user) {
-    return error(res, 404, "User not found");
+    return error(res, 404, 'User not found');
   }
 
   success(res, 200, `User role changed to ${role} successfully`, {
@@ -237,14 +236,14 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
   if (!isValidObjectId(userId)) {
-    return error(res, 400, "Invalid User ID.");
+    return error(res, 400, 'Invalid User ID.');
   }
 
   const user = await User.findByIdAndDelete(userId);
 
   if (!user) {
-    return error(res, 404, "User not found");
+    return error(res, 404, 'User not found');
   }
 
-  success(res, 200, "User deleted successfully");
+  success(res, 200, 'User deleted successfully');
 });

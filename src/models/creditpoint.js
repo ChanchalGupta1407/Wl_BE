@@ -1,10 +1,10 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const creditPointSchema = new mongoose.Schema({
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   booking_id: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Booking",
+    ref: 'Booking',
     required: true,
   },
   amount: { type: Number, required: true },
@@ -12,4 +12,4 @@ const creditPointSchema = new mongoose.Schema({
   date: { type: Date, default: Date.now },
 });
 
-module.exports = mongoose.model("creditpoint", creditPointSchema);
+module.exports = mongoose.model('creditpoint', creditPointSchema);

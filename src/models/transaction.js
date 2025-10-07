@@ -1,10 +1,10 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const transactionSchema = new mongoose.Schema(
   {
     referral_partner_id: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ReferralPartner",
+      ref: 'ReferralPartner',
       required: true,
     },
 
@@ -14,7 +14,7 @@ const transactionSchema = new mongoose.Schema(
     },
     transactionType: {
       type: String,
-      enum: ["Credit", "Debit"],
+      enum: ['Credit', 'Debit'],
       required: true,
     },
     description: {
@@ -23,8 +23,8 @@ const transactionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["Pending", "Completed", "Failed"],
-      default: "pending",
+      enum: ['Pending', 'Completed', 'Failed'],
+      default: 'pending',
     },
     reference_id: {
       type: String,
@@ -34,6 +34,6 @@ const transactionSchema = new mongoose.Schema(
   { timestamp: true },
 );
 
-const Transaction = mongoose.model("Transaction", transactionSchema);
+const Transaction = mongoose.model('Transaction', transactionSchema);
 
 module.exports = Transaction;

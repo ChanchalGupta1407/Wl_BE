@@ -1,4 +1,4 @@
-const express = require("express");
+const express = require('express');
 const router = express.Router();
 const {
   addTables,
@@ -8,18 +8,18 @@ const {
   deleteTableById,
   getTableByNumber,
   updateTableForRestaurant,
-} = require("../controllers/tables");
+} = require('../controllers/tables');
 
 // All Tables
-router.get("/tables", getTables);
+router.get('/tables', getTables);
 
 // Entity Tables
-router.post("/tables", addTables);
-router.get("/tables", getTablesByEntity);
-router.put("/tables/:tableId", updateTableForRestaurant);
+router.post('/tables', addTables);
+router.get('/tables', getTablesByEntity);
+router.put('/tables/:tableId', updateTableForRestaurant);
 
-router.get("/tables/search", getTableByNumber);
+router.get('/tables/search', getTableByNumber);
 // router.put("/tables/:id", auth, editTableById);
-router.delete("/tables/:tableId", deleteTableById);
+router.delete('/tables/:tableId', deleteTableById);
 
 module.exports = router;

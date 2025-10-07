@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const addressSchema = new mongoose.Schema(
   {
@@ -20,11 +20,11 @@ const addressSchema = new mongoose.Schema(
     },
     country: {
       type: String,
-      default: "India",
+      default: 'India',
       trim: true,
     },
   },
   { timestamps: true },
 );
 
-module.exports = mongoose.model("Address", addressSchema);
+module.exports = mongoose.model('Address', addressSchema);

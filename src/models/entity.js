@@ -1,11 +1,11 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const entitySchema = new mongoose.Schema(
   {
     name: { type: String, trim: true, index: true },
     address: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Address",
+      ref: 'Address',
       default: null,
     },
     email: { type: String, trim: true },
@@ -17,37 +17,37 @@ const entitySchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Open", "Closed"],
-      default: "Closed",
+      enum: ['Open', 'Closed'],
+      default: 'Closed',
       index: true,
     },
     weeklyAvailability: {
       type: Map,
       of: new mongoose.Schema({
-        open: { type: String, default: "09:00" },
-        close: { type: String, default: "18:00" },
-        status: { type: String, default: "Open" },
+        open: { type: String, default: '09:00' },
+        close: { type: String, default: '18:00' },
+        status: { type: String, default: 'Open' },
       }),
       default: {
-        Monday: { open: "09:00", close: "18:00", status: "Open" },
-        Tuesday: { open: "09:00", close: "18:00", status: "Open" },
-        Wednesday: { open: "09:00", close: "18:00", status: "Open" },
-        Thursday: { open: "09:00", close: "18:00", status: "Open" },
-        Friday: { open: "09:00", close: "18:00", status: "Open" },
-        Saturday: { open: "09:00", close: "18:00", status: "Closed" },
-        Sunday: { open: "09:00", close: "18:00", status: "Closed" },
+        Monday: { open: '09:00', close: '18:00', status: 'Open' },
+        Tuesday: { open: '09:00', close: '18:00', status: 'Open' },
+        Wednesday: { open: '09:00', close: '18:00', status: 'Open' },
+        Thursday: { open: '09:00', close: '18:00', status: 'Open' },
+        Friday: { open: '09:00', close: '18:00', status: 'Open' },
+        Saturday: { open: '09:00', close: '18:00', status: 'Closed' },
+        Sunday: { open: '09:00', close: '18:00', status: 'Closed' },
       },
     },
     activity_status: {
       type: String,
-      enum: ["Active", "Deactive"],
-      default: "Deactive",
+      enum: ['Active', 'Deactive'],
+      default: 'Deactive',
       index: true,
     },
     audit_status: {
       type: String,
-      enum: ["Pending", "Approved", "Rejected"],
-      default: "Pending",
+      enum: ['Pending', 'Approved', 'Rejected'],
+      default: 'Pending',
       index: true,
     },
     allowIndividualBooking: {
@@ -58,7 +58,7 @@ const entitySchema = new mongoose.Schema(
     feedback: [
       {
         type: mongoose.Schema.Types.ObjectId,
-        ref: "Feedback",
+        ref: 'Feedback',
         required: false,
       },
     ],
@@ -67,17 +67,17 @@ const entitySchema = new mongoose.Schema(
       {
         amenity: {
           type: mongoose.Schema.Types.ObjectId,
-          ref: "MasterData",
+          ref: 'MasterData',
           required: true,
         },
         status: {
           type: String,
-          enum: ["Pending", "Approved", "Rejected"],
-          default: "Pending",
+          enum: ['Pending', 'Approved', 'Rejected'],
+          default: 'Pending',
         },
         isVerified: { type: Boolean, default: false },
         imageUrl: { type: String },
-        verificationResult: { type: String, default: "" },
+        verificationResult: { type: String, default: '' },
       },
     ],
 
@@ -85,17 +85,17 @@ const entitySchema = new mongoose.Schema(
       {
         spacetype: {
           type: mongoose.Schema.Types.ObjectId,
-          ref: "MasterData",
+          ref: 'MasterData',
           required: true,
         },
         status: {
           type: String,
-          enum: ["Pending", "Approved", "Rejected"],
-          default: "Pending",
+          enum: ['Pending', 'Approved', 'Rejected'],
+          default: 'Pending',
         },
         imageUrl: { type: String },
         isVerified: { type: Boolean, default: false },
-        verificationResult: { type: String, default: "" },
+        verificationResult: { type: String, default: '' },
       },
     ],
 
@@ -105,29 +105,29 @@ const entitySchema = new mongoose.Schema(
       fileUrl: { type: String },
       status: {
         type: String,
-        enum: ["Pending", "Approved", "Rejected"],
-        default: "Pending",
+        enum: ['Pending', 'Approved', 'Rejected'],
+        default: 'Pending',
       },
       isVerified: { type: Boolean, default: false },
-      verificationResult: { type: String, default: "" },
+      verificationResult: { type: String, default: '' },
       uploadedAt: { type: Date, default: Date.now },
     },
 
-    tables: [{ type: mongoose.Schema.Types.ObjectId, ref: "Table" }],
-    bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: "Booking" }],
-    customers: [{ type: mongoose.Schema.Types.ObjectId, ref: "Customer" }],
+    tables: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Table' }],
+    bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Booking' }],
+    customers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Customer' }],
     images: [{ type: String }],
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     activeSubscription: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "ActiveSubscription",
+      ref: 'ActiveSubscription',
     },
 
     location: {
       type: {
         type: String,
-        enum: ["Point"],
-        default: "Point",
+        enum: ['Point'],
+        default: 'Point',
       },
       coordinates: {
         type: [Number],
@@ -143,15 +143,15 @@ const entitySchema = new mongoose.Schema(
         color: { type: String },
 
         isCustom: { type: Boolean, required: true },
-        createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-        entityId: { type: mongoose.Schema.Types.ObjectId, ref: "Entity" },
+        createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        entityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Entity' },
         createdAt: { type: Date },
         updatedAt: { type: Date },
       },
     ],
 
-    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-    submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: "Audit" },
+    referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
     totalRating: { type: Number, default: 0 },
     feedbackCount: { type: Number, default: 0 },
     averageRating: { type: Number, default: 0 },
@@ -159,7 +159,7 @@ const entitySchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-entitySchema.index({ location: "2dsphere" });
+entitySchema.index({ location: '2dsphere' });
 
 entitySchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;
@@ -168,5 +168,5 @@ entitySchema.methods.updateRating = function (newRating) {
   return this.save();
 };
 
-const Entity = mongoose.model("Entity", entitySchema);
+const Entity = mongoose.model('Entity', entitySchema);
 module.exports = Entity;

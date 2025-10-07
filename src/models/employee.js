@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const employeeSchema = new mongoose.Schema({
   name: {
@@ -43,17 +43,17 @@ const employeeSchema = new mongoose.Schema({
   },
   gender: {
     type: String,
-    enum: ["Male", "Female", "Other"],
+    enum: ['Male', 'Female', 'Other'],
     default: null,
   },
   role: {
     type: String,
     required: true,
-    default: "Employee",
+    default: 'Employee',
   },
   address: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Address",
+    ref: 'Address',
     default: null,
   },
   workLocation: {
@@ -62,7 +62,7 @@ const employeeSchema = new mongoose.Schema({
   },
   myOrganisation: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Organisation",
+    ref: 'Organisation',
     required: true,
     index: true,
   },
@@ -73,8 +73,8 @@ const employeeSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ["Active", "Inactive", "Suspended", "Terminated"],
-    default: "Active",
+    enum: ['Active', 'Inactive', 'Suspended', 'Terminated'],
+    default: 'Active',
     index: true,
   },
   isVerified: {
@@ -85,11 +85,11 @@ const employeeSchema = new mongoose.Schema({
 employeeSchema.statics.findByOrganisation = function (organisationId) {
   return this.find({
     organisation: organisationId,
-    status: { $ne: "Terminated" },
+    status: { $ne: 'Terminated' },
   });
 };
 employeeSchema.statics.findActive = function () {
-  return this.find({ status: "Active" });
+  return this.find({ status: 'Active' });
 };
 
-module.exports = mongoose.model("Employee", employeeSchema);
+module.exports = mongoose.model('Employee', employeeSchema);

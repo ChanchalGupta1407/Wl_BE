@@ -1,6 +1,6 @@
-const dotenv = require("dotenv");
+const dotenv = require('dotenv');
 dotenv.config();
-const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
 
 const s3 = new S3Client({
   region: process.env.AWS_REGION,
@@ -12,7 +12,7 @@ const s3 = new S3Client({
 
 const uploadFileToS3 = async (file) => {
   if (!file) {
-    throw new Error("No file provided for upload.");
+    throw new Error('No file provided for upload.');
   }
 
   const fileName = `${Date.now()}-${file.originalname}`;

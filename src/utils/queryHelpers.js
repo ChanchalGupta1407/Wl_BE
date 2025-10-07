@@ -23,7 +23,7 @@ exports.applyPopulations = (query, populations) => {
   return query;
 };
 
-exports.applySort = (query, sortBy = "createdAt", sortOrder = "desc") => {
-  const sort = { [sortBy]: sortOrder === "desc" ? -1 : 1 };
+exports.applySort = (query, sortBy = 'createdAt', sortOrder = 'desc') => {
+  const sort = { [sortBy]: sortOrder === 'desc' ? -1 : 1 };
   return query.sort(sort);
 };

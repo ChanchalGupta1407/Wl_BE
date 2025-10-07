@@ -1,5 +1,5 @@
-const cloudinary = require("cloudinary").v2;
-require("dotenv").config();
+const cloudinary = require('cloudinary').v2;
+require('dotenv').config();
 
 const cloudinaryconnection = () => {
   try {
@@ -9,7 +9,7 @@ const cloudinaryconnection = () => {
       api_secret: process.env.CLOUDINARY_API_SECRET,
     });
   } catch (error) {
-    console.log("Error connecting to cloudinary", error);
+    console.log('Error connecting to cloudinary', error);
   }
 };
 

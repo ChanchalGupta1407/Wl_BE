@@ -1,9 +1,8 @@
-const express = require("express");
+const express = require('express');
 const router = express.Router();
-const auth = require("../middlewares/auth");
-const { getVisitorAnalytics } = require("../controllers/visitor");
+const { getVisitorAnalytics } = require('../controllers/visitor');
 
 // Get visitor analytics data
-router.get("/visitors/analytics", auth, getVisitorAnalytics);
+router.get('/visitors/analytics', getVisitorAnalytics);
 
 module.exports = router;

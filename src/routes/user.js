@@ -1,5 +1,4 @@
-const express = require("express");
-const auth = require("../middlewares/auth");
+const express = require('express');
 const {
   getUserDetails,
   updateUserDetails,
@@ -7,14 +6,16 @@ const {
   blockUser,
   changeUserRole,
   deleteUser,
-} = require("../controllers/user");
-const { updateEntityTiming } = require("../controllers/entity");
+  getUserDetailsById,
+} = require('../controllers/user');
+const { updateEntityTiming } = require('../controllers/entity');
+const authMiddleware = require('../middlewares/auth');
 const userRouter = express.Router();
-userRouter.get("/profile", auth, getUserDetails);
-userRouter.put("/profile", auth, updateUserDetails);
-userRouter.get("/all", auth, getAllUsers); // Admin only
-userRouter.put("/user/block/:userId", auth, blockUser); // Admin only
-userRouter.put("/user/role/:userId", auth, changeUserRole); // Admin only
-userRouter.delete("/user/:userId", auth, deleteUser); // Admin only
-userRouter.put("/user/entity/timing", auth, updateEntityTiming);
+userRouter.get('/profile', getUserDetails);
+userRouter.get('/all', authMiddleware.authorize('admin'), getAllUsers); // Admin only
+userRouter.get('/:userId', getUserDetailsById); // Admin only
+userRouter.put('/block/:userId', blockUser); // Admin only
+userRouter.put('/role/:userId', changeUserRole); // Admin only
+userRouter.delete('/:userId', deleteUser); // Admin only
+userRouter.put('/entity/timing', updateEntityTiming);
 module.exports = userRouter;

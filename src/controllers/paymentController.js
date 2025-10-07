@@ -15,9 +15,9 @@ const createOrder = async (amount, currency = 'INR') => {
     amount: amount * 100, // Razorpay expects amount in paise
     currency,
     receipt: `order_${Date.now()}`,
-    payment_capture: 1 // Auto capture payment
+    payment_capture: 1, // Auto capture payment
   };
-  
+
   try {
     const response = await razorpay.orders.create(options);
     return response;
@@ -52,7 +52,7 @@ exports.getTransactionHistory = async (req, res) => {
   try {
     const { userId } = req.user;
     const { page = 1, limit = 10 } = req.query;
-    
+
     const transactions = await PaymentTransaction.find({ user: userId })
       .sort({ createdAt: -1 })
       .limit(limit * 1)
@@ -66,7 +66,7 @@ exports.getTransactionHistory = async (req, res) => {
       success: true,
       data: transactions,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
     });
   } catch (error) {
     console.error('Error fetching transaction history:', error);
@@ -78,25 +78,25 @@ exports.getTransactionHistory = async (req, res) => {
 exports.verifyPayment = async (req, res) => {
   try {
     const { orderId, paymentId, signature, bookingId } = req.body;
-    
+
     // Verify payment signature
     const isValidSignature = verifyPayment(orderId, paymentId, signature);
-    
+
     if (!isValidSignature) {
       return res.status(400).json({ success: false, message: 'Invalid payment signature' });
     }
 
     // Get payment details from Razorpay
     const payment = await razorpay.payments.fetch(paymentId);
-    
+
     // Update transaction status
     const transaction = await PaymentTransaction.findOneAndUpdate(
       { orderId, paymentId },
       {
         status: payment.status === 'captured' ? 'completed' : 'failed',
-        razorpaySignature: signature
+        razorpaySignature: signature,
       },
-      { new: true }
+      { new: true },
     );
 
     if (!transaction) {
@@ -105,17 +105,17 @@ exports.verifyPayment = async (req, res) => {
 
     // Update booking status if payment is successful
     if (payment.status === 'captured' && bookingId) {
-      await Booking.findByIdAndUpdate(bookingId, { 
+      await Booking.findByIdAndUpdate(bookingId, {
         paymentStatus: 'paid',
         paymentId: paymentId,
-        status: 'confirmed'
+        status: 'confirmed',
       });
     }
 
-    res.json({ 
-      success: true, 
+    res.json({
+      success: true,
       message: 'Payment verified successfully',
-      transaction
+      transaction,
     });
   } catch (error) {
     console.error('Error verifying payment:', error);
@@ -127,14 +127,16 @@ exports.verifyPayment = async (req, res) => {
 exports.createPaymentBooking = async (req, res) => {
   try {
     const { amount, currency = 'INR', bookingId, workspace, bookingType, durationType } = req.body;
-    
+
     if (!amount || !bookingId) {
-      return res.status(400).json({ success: false, message: 'Amount and booking ID are required' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Amount and booking ID are required' });
     }
 
     // Create Razorpay order
     const order = await createOrder(amount, currency);
-    
+
     // Create transaction record
     const transaction = await createTransaction({
       bookingId,
@@ -146,13 +148,13 @@ exports.createPaymentBooking = async (req, res) => {
       workspace,
       bookingType,
       durationType,
-      user: req.user.userId
+      user: req.user.userId,
     });
 
     res.json({
       success: true,
       order,
-      transactionId: transaction._id
+      transactionId: transaction._id,
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
@@ -164,9 +166,11 @@ exports.createPaymentBooking = async (req, res) => {
 exports.processRefund = async (req, res) => {
   try {
     const { paymentId, amount, reason = 'Refund' } = req.body;
-    
+
     if (!paymentId || !amount) {
-      return res.status(400).json({ success: false, message: 'Payment ID and amount are required' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Payment ID and amount are required' });
     }
 
     // Process refund with Razorpay
@@ -175,8 +179,8 @@ exports.processRefund = async (req, res) => {
       speed: 'normal',
       notes: {
         reason: reason,
-        requested_by: req.user.userId
-      }
+        requested_by: req.user.userId,
+      },
     });
 
     // Update transaction status
@@ -186,14 +190,14 @@ exports.processRefund = async (req, res) => {
         status: 'refunded',
         refundId: refund.id,
         refundAmount: amount,
-        refundAt: new Date()
-      }
+        refundAt: new Date(),
+      },
     );
 
     res.json({
       success: true,
       message: 'Refund processed successfully',
-      refund
+      refund,
     });
   } catch (error) {
     console.error('Error processing refund:', error);

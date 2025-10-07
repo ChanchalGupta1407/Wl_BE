@@ -1,13 +1,13 @@
-const User = require("../models/user");
-const jwt = require("jsonwebtoken");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
-const { validateRequiredFields } = require("../utils/validationHelpers");
+const User = require('../models/user');
+const jwt = require('jsonwebtoken');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 exports.sendOtp = asyncErrorHandler(async (req, res) => {
   const { contact_no } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ["contact_no"]);
+  const validationError = validateRequiredFields(req.body, ['contact_no']);
   if (validationError) {
     return error(res, 400, validationError);
   }
@@ -16,25 +16,20 @@ exports.sendOtp = asyncErrorHandler(async (req, res) => {
 
   const user = await User.findOne({
     contact_no: contactNoStr,
-    role: "professional",
+    role: 'professional',
   });
 
   if (!user) {
-    return error(res, 404, "Professional not found with this contact number");
+    return error(res, 404, 'Professional not found with this contact number');
   }
 
   if (user.isVerified !== true) {
-    return error(
-      res,
-      401,
-      "Account not verified. Please verify your email first.",
-      {
-        debug: {
-          isVerified: user.isVerified,
-          isVerifiedType: typeof user.isVerified,
-        },
+    return error(res, 401, 'Account not verified. Please verify your email first.', {
+      debug: {
+        isVerified: user.isVerified,
+        isVerifiedType: typeof user.isVerified,
       },
-    );
+    });
   }
 
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -44,15 +39,12 @@ exports.sendOtp = asyncErrorHandler(async (req, res) => {
   user.otpExpiry = otpExpiry;
   await user.save();
 
-  success(res, 200, "OTP sent successfully");
+  success(res, 200, 'OTP sent successfully');
 });
 exports.verifyOtp = asyncErrorHandler(async (req, res) => {
   const { contact_no, otp } = req.body;
 
-  const validationError = validateRequiredFields(req.body, [
-    "contact_no",
-    "otp",
-  ]);
+  const validationError = validateRequiredFields(req.body, ['contact_no', 'otp']);
   if (validationError) {
     return error(res, 400, validationError);
   }
@@ -61,16 +53,16 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
 
   const user = await User.findOne({
     contact_no: contactNoStr,
-    role: "professional",
+    role: 'professional',
     otpExpiry: { $gt: Date.now() },
   });
 
   if (!user) {
-    return error(res, 401, "Invalid OTP or OTP expired");
+    return error(res, 401, 'Invalid OTP or OTP expired');
   }
 
   if (user.otp !== otp.toString().trim()) {
-    return error(res, 401, "Invalid OTP");
+    return error(res, 401, 'Invalid OTP');
   }
 
   user.otp = null;
@@ -85,13 +77,13 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
   };
 
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
-    expiresIn: "15m",
-    algorithm: "HS256",
+    expiresIn: '15m',
+    algorithm: 'HS256',
   });
 
   const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
-    expiresIn: "7d",
-    algorithm: "HS256",
+    expiresIn: '7d',
+    algorithm: 'HS256',
   });
 
   user.refreshToken = refreshToken;
@@ -106,7 +98,7 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
     isNewUser: user.isNewUser,
   };
 
-  success(res, 200, "Login successful", {
+  success(res, 200, 'Login successful', {
     accessToken: accessToken,
     refreshToken: refreshToken,
     user: responseData,

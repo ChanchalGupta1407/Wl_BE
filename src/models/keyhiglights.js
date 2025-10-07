@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+const mongoose = require('mongoose');
 
 const KeyHighlightSchema = new mongoose.Schema(
   {
@@ -15,23 +15,23 @@ const KeyHighlightSchema = new mongoose.Schema(
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: 'User',
       required: true,
     },
 
     entityId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Entity",
+      ref: 'Entity',
       default: null,
     },
 
     referenceId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "KeyHighlight",
+      ref: 'KeyHighlight',
       default: null,
     },
   },
   { timestamps: true },
 );
 
-module.exports = mongoose.model("KeyHighlight", KeyHighlightSchema);
+module.exports = mongoose.model('KeyHighlight', KeyHighlightSchema);

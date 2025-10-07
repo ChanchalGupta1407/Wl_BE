@@ -1,4 +1,4 @@
-const express = require("express");
+const express = require('express');
 const router = express.Router();
 const {getAvailablePlans, createSubscription, getSubscriptionStatus, cancelSubscription, manuallyActivateSubscription} = require("../controllers/subscriptionController");
 const { isAdmin } = require("../middlewares/adminAuth");

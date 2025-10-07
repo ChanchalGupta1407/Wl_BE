@@ -1,10 +1,10 @@
-const nodemailer = require("nodemailer");
-require("dotenv").config();
+const nodemailer = require('nodemailer');
+require('dotenv').config();
 
 exports.sendEmail = async (recieverEmail, resetLink) => {
   const transporter = nodemailer.createTransport({
-    service: "gmail",
-    host: "smtp.gmail.com",
+    service: 'gmail',
+    host: 'smtp.gmail.com',
     port: 587,
     secure: false,
     auth: {
@@ -15,11 +15,11 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
 
   const mailOptions = {
     from: {
-      name: "Workleisure Accounts Management",
+      name: 'Workleisure Accounts Management',
       address: process.env.EMAIL_USER,
     },
     to: recieverEmail,
-    subject: "Reset Account Password",
+    subject: 'Reset Account Password',
     text: `Hi,
     
     We received a request to reset your password for your WorkLeisure account. Click the link below to reset your password:
@@ -51,7 +51,7 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
   const sendMail = async (transporter, mailOptions) => {
     try {
       await transporter.sendMail(mailOptions);
-      console.log("Email has been sent");
+      console.log('Email has been sent');
     } catch (error) {
       console.error(error);
     }
@@ -62,8 +62,8 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
 
 exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
   const transporter = nodemailer.createTransport({
-    service: "gmail",
-    host: "smtp.gmail.com",
+    service: 'gmail',
+    host: 'smtp.gmail.com',
     port: 587,
     secure: false,
     auth: {
@@ -74,11 +74,11 @@ exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
 
   const mailOptions = {
     from: {
-      name: "Workleisure Accounts Management",
+      name: 'Workleisure Accounts Management',
       address: process.env.EMAIL_USER,
     },
     to: recieverEmail,
-    subject: "Verify Your Email Address",
+    subject: 'Verify Your Email Address',
     text: `Hi,
     
     Welcome to WorkLeisure! Click the link below to verify your email address:
@@ -107,7 +107,7 @@ exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
   const sendMail = async (transporter, mailOptions) => {
     try {
       await transporter.sendMail(mailOptions);
-      console.log("Email has been sent");
+      console.log('Email has been sent');
     } catch (error) {
       console.error(error);
     }
