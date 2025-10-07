@@ -5,7 +5,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     bookingId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Booking',
-      required: true,
+      required: false,
     },
     orderId: {
       type: String,
@@ -13,7 +13,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     paymentId: {
       type: String,
-      required: true,
+      required: false,
     },
     amount: {
       type: Number,

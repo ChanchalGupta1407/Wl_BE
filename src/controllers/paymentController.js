@@ -1,53 +1,181 @@
 const crypto = require('crypto');
 const PaymentTransaction = require('../models/paymentTransaction');
 const Booking = require('../models/booking');
-const Razorpay = require('razorpay');
+const razorpay = require('../../src/controllers/wallets_and_payments/app');
 
-// Initialize Razorpay
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
-
-// Create a Razorpay order
+// Create Razorpay order
 const createOrder = async (amount, currency = 'INR') => {
-  const options = {
-    amount: amount * 100, // Razorpay expects amount in paise
-    currency,
-    receipt: `order_${Date.now()}`,
-    payment_capture: 1, // Auto capture payment
-  };
-
   try {
-    const response = await razorpay.orders.create(options);
-    return response;
+    const options = {
+      amount: amount * 100, // Convert to paise
+      currency: currency,
+      receipt: `receipt_${Date.now()}`,
+    };
+    
+    const order = await razorpay.orders.create(options);
+    return order;
   } catch (error) {
     console.error('Error creating Razorpay order:', error);
     throw error;
   }
 };
 
-// Verify payment signature
-const verifyPayment = (razorpayOrderId, razorpayPaymentId, razorpaySignature) => {
-  const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
-  hmac.update(razorpayOrderId + '|' + razorpayPaymentId);
-  const generatedSignature = hmac.digest('hex');
-  return generatedSignature === razorpaySignature;
-};
-
-// Create a payment transaction
-const createTransaction = async (transactionData) => {
+// Create payment order (first step)
+exports.createPaymentOrder = async (req, res) => {
   try {
-    const transaction = new PaymentTransaction(transactionData);
-    await transaction.save();
-    return transaction;
+    const { 
+      amount, 
+      currency = 'INR', 
+      workspace, 
+      bookingType, 
+      durationType,
+      bookingData // Include all booking details
+    } = req.body;
+
+    if (!amount) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Amount is required' 
+      });
+    }
+
+    // Get user ID from the authenticated request
+    const userId = req.user?.user_id;
+
+    if (!userId) {
+      console.error('Authentication error - User ID not found in request:', req.user);
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated. Please log in again.'
+      });
+    }
+
+    // Create Razorpay order
+    const order = await createOrder(amount, currency);
+
+    // Create pending transaction record with booking data
+    const transaction = await PaymentTransaction.create({
+      orderId: order.id,
+      amount,
+      currency,
+      status: 'pending',
+      workspace,
+      bookingType,
+      durationType,
+      bookingData, // Store all booking details
+      user: userId,
+    });
+
+    res.json({
+      success: true,
+      order,
+      transactionId: transaction._id,
+    });
   } catch (error) {
-    console.error('Error creating payment transaction:', error);
-    throw error;
+    console.error('Error creating payment order:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Error creating payment order' 
+    });
   }
 };
 
-// Get transaction history for a user
+// Verify payment and create booking (second step)
+exports.verifyPaymentAndCreateBooking = async (req, res) => {
+  try {
+    const { orderId, paymentId, signature, transactionId } = req.body;
+
+    if (!orderId || !paymentId || !signature || !transactionId) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Missing required payment verification fields' 
+      });
+    }
+
+    // Verify payment signature
+    const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
+    hmac.update(orderId + '|' + paymentId);
+    const generatedSignature = hmac.digest('hex');
+    
+    const isValidSignature = generatedSignature === signature;
+
+    if (!isValidSignature) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Invalid payment signature' 
+      });
+    }
+
+    // Get payment details from Razorpay
+    const payment = await razorpay.payments.fetch(paymentId);
+
+    // Find the pending transaction
+    const transaction = await PaymentTransaction.findById(transactionId);
+    
+    if (!transaction) {
+      return res.status(404).json({ 
+        success: false, 
+        message: 'Transaction not found' 
+      });
+    }
+
+    // Update transaction with payment details
+    transaction.paymentId = paymentId;
+    transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
+    transaction.razorpaySignature = signature;
+    await transaction.save();
+
+    if (payment.status === 'captured') {
+      // Payment successful - Now create the booking
+      const bookingData = {
+        ...transaction.bookingData,
+        paymentStatus: 'paid',
+        paymentId: paymentId,
+        status: 'confirmed',
+        transactionId: transaction._id
+      };
+
+      // Create the booking
+      const booking = await Booking.create(bookingData);
+
+      // Update transaction with booking reference
+      transaction.bookingId = booking._id;
+      await transaction.save();
+
+      res.json({
+        success: true,
+        message: 'Payment successful and booking created!',
+        booking: booking,
+        transaction: {
+          paymentId: paymentId,
+          amount: transaction.amount,
+          status: transaction.status,
+          timestamp: transaction.createdAt
+        }
+      });
+    } else {
+      // Payment failed
+      res.status(400).json({
+        success: false,
+        message: 'Payment failed',
+        transaction: {
+          paymentId: paymentId,
+          amount: transaction.amount,
+          status: transaction.status,
+          timestamp: transaction.createdAt
+        }
+      });
+    }
+  } catch (error) {
+    console.error('Error verifying payment and creating booking:', error);
+    res.status(500).json({ 
+      success: false, 
+      message: 'Error processing payment and booking' 
+    });
+  }
+};
+
+// Get transaction history
 exports.getTransactionHistory = async (req, res) => {
   try {
     const { userId } = req.user;
@@ -57,7 +185,7 @@ exports.getTransactionHistory = async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit)
-      .populate('bookingId', 'bookingNumber')
+      .populate('bookingId')
       .populate('user', 'name email');
 
     const count = await PaymentTransaction.countDocuments({ user: userId });
@@ -70,137 +198,9 @@ exports.getTransactionHistory = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching transaction history:', error);
-    res.status(500).json({ success: false, message: 'Error fetching transaction history' });
-  }
-};
-
-// Verify payment and update transaction status
-exports.verifyPayment = async (req, res) => {
-  try {
-    const { orderId, paymentId, signature, bookingId } = req.body;
-
-    // Verify payment signature
-    const isValidSignature = verifyPayment(orderId, paymentId, signature);
-
-    if (!isValidSignature) {
-      return res.status(400).json({ success: false, message: 'Invalid payment signature' });
-    }
-
-    // Get payment details from Razorpay
-    const payment = await razorpay.payments.fetch(paymentId);
-
-    // Update transaction status
-    const transaction = await PaymentTransaction.findOneAndUpdate(
-      { orderId, paymentId },
-      {
-        status: payment.status === 'captured' ? 'completed' : 'failed',
-        razorpaySignature: signature,
-      },
-      { new: true },
-    );
-
-    if (!transaction) {
-      return res.status(404).json({ success: false, message: 'Transaction not found' });
-    }
-
-    // Update booking status if payment is successful
-    if (payment.status === 'captured' && bookingId) {
-      await Booking.findByIdAndUpdate(bookingId, {
-        paymentStatus: 'paid',
-        paymentId: paymentId,
-        status: 'confirmed',
-      });
-    }
-
-    res.json({
-      success: true,
-      message: 'Payment verified successfully',
-      transaction,
+    res.status(500).json({ 
+      success: false, 
+      message: 'Error fetching transaction history' 
     });
-  } catch (error) {
-    console.error('Error verifying payment:', error);
-    res.status(500).json({ success: false, message: 'Error verifying payment' });
-  }
-};
-
-// Create a payment order
-exports.createPaymentBooking = async (req, res) => {
-  try {
-    const { amount, currency = 'INR', bookingId, workspace, bookingType, durationType } = req.body;
-
-    if (!amount || !bookingId) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Amount and booking ID are required' });
-    }
-
-    // Create Razorpay order
-    const order = await createOrder(amount, currency);
-
-    // Create transaction record
-    const transaction = await createTransaction({
-      bookingId,
-      orderId: order.id,
-      paymentId: '', // Will be updated after payment
-      amount,
-      currency,
-      status: 'pending',
-      workspace,
-      bookingType,
-      durationType,
-      user: req.user.userId,
-    });
-
-    res.json({
-      success: true,
-      order,
-      transactionId: transaction._id,
-    });
-  } catch (error) {
-    console.error('Error creating payment order:', error);
-    res.status(500).json({ success: false, message: 'Error creating payment order' });
-  }
-};
-
-// Refund a payment
-exports.processRefund = async (req, res) => {
-  try {
-    const { paymentId, amount, reason = 'Refund' } = req.body;
-
-    if (!paymentId || !amount) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Payment ID and amount are required' });
-    }
-
-    // Process refund with Razorpay
-    const refund = await razorpay.payments.refund(paymentId, {
-      amount: amount * 100, // Convert to paise
-      speed: 'normal',
-      notes: {
-        reason: reason,
-        requested_by: req.user.userId,
-      },
-    });
-
-    // Update transaction status
-    await PaymentTransaction.findOneAndUpdate(
-      { paymentId },
-      {
-        status: 'refunded',
-        refundId: refund.id,
-        refundAmount: amount,
-        refundAt: new Date(),
-      },
-    );
-
-    res.json({
-      success: true,
-      message: 'Refund processed successfully',
-      refund,
-    });
-  } catch (error) {
-    console.error('Error processing refund:', error);
-    res.status(500).json({ success: false, message: 'Error processing refund' });
   }
 };

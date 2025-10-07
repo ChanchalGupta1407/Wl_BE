@@ -77,7 +77,7 @@ const bookingSchema = new mongoose.Schema(
     },
     payment_id: {
       type: String,
-      required: false,
+      required: true,
     },
   },
   { timestamps: true },

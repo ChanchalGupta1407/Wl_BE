@@ -11,7 +11,7 @@ const { sendOtp, verifyOtp } = require('../controllers/otpController');
 const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 const { getRecommendedEntity, searchEntity } = require('../controllers/Recommendation');
 const { getAvailablePlans } = require('../controllers/subscriptionController');
-
+const { getMasterData } = require('../controllers/masterData');
 const router = express.Router();
 
 router.post('/register', register);
@@ -27,5 +27,6 @@ router.get('/entity/:id', getEntityById);
 router.get('/recommendedEntity', getRecommendedEntity);
 router.get('/search-spaces', searchEntity);
 router.get('/plans', getAvailablePlans);
+router.get('/masterdata', getMasterData);
 
 module.exports = router;
