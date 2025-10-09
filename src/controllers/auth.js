@@ -280,10 +280,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
     return error(res, 401, 'Incorrect password');
   }
 
-  // Update lastLogin timestamp
-  user.lastLogin = new Date();
-  await user.save();
-
   if (fcmToken) {
     user.fcmToken = fcmToken;
     await user.save();
