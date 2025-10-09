@@ -23,19 +23,19 @@ const createOrder = async (amount, currency = 'INR') => {
 // Create payment order (first step)
 exports.createPaymentOrder = async (req, res) => {
   try {
-    const { 
-      amount, 
-      currency = 'INR', 
-      workspace, 
-      bookingType, 
+    const {
+      amount,
+      currency = 'INR',
+      workspace,
+      bookingType,
       durationType,
       bookingData // Include all booking details
     } = req.body;
 
     if (!amount) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Amount is required' 
+      return res.status(400).json({
+        success: false,
+        message: 'Amount is required',
       });
     }
 
@@ -46,7 +46,7 @@ exports.createPaymentOrder = async (req, res) => {
       console.error('Authentication error - User ID not found in request:', req.user);
       return res.status(401).json({
         success: false,
-        message: 'User not authenticated. Please log in again.'
+        message: 'User not authenticated. Please log in again.',
       });
     }
 
@@ -62,8 +62,7 @@ exports.createPaymentOrder = async (req, res) => {
       workspace,
       bookingType,
       durationType,
-      bookingData, // Store all booking details
-      user: userId,
+      user: userId
     });
 
     res.json({
@@ -73,9 +72,9 @@ exports.createPaymentOrder = async (req, res) => {
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Error creating payment order' 
+    res.status(500).json({
+      success: false,
+      message: 'Error creating payment order',
     });
   }
 };
@@ -83,12 +82,16 @@ exports.createPaymentOrder = async (req, res) => {
 // Verify payment and create booking (second step)
 exports.verifyPaymentAndCreateBooking = async (req, res) => {
   try {
-    const { orderId, paymentId, signature, transactionId } = req.body;
+    const { orderId, paymentId, signature, transactionId,bookingData: bookingDataRaw } = req.body;
+    // Parse bookingData if it's a string
+    const bookingData = typeof bookingDataRaw === 'string' 
+    ? JSON.parse(bookingDataRaw) 
+    : bookingDataRaw;
 
-    if (!orderId || !paymentId || !signature || !transactionId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Missing required payment verification fields' 
+    if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required payment verification fields',
       });
     }
 
@@ -96,26 +99,25 @@ exports.verifyPaymentAndCreateBooking = async (req, res) => {
     const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
     hmac.update(orderId + '|' + paymentId);
     const generatedSignature = hmac.digest('hex');
-    
     const isValidSignature = generatedSignature === signature;
 
     if (!isValidSignature) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Invalid payment signature' 
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid payment signature',
       });
     }
 
-    // Get payment details from Razorpay
+    // Get payment details from RazorpaySS
     const payment = await razorpay.payments.fetch(paymentId);
 
     // Find the pending transaction
     const transaction = await PaymentTransaction.findById(transactionId);
-    
+
     if (!transaction) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Transaction not found' 
+      return res.status(404).json({
+        success: false,
+        message: 'Transaction not found',
       });
     }
 
@@ -126,33 +128,46 @@ exports.verifyPaymentAndCreateBooking = async (req, res) => {
     await transaction.save();
 
     if (payment.status === 'captured') {
-      // Payment successful - Now create the booking
-      const bookingData = {
-        ...transaction.bookingData,
-        paymentStatus: 'paid',
-        paymentId: paymentId,
-        status: 'confirmed',
-        transactionId: transaction._id
-      };
+      // Payment successful - Create booking record with all required fields
+      try {
+        const bookingsData = {
+          ...bookingData,
+          user_id: transaction.user,
+          payment_id: transaction._id,
+          total_price: transaction.amount,
+          status: 'confirmed',
+          transactionId: transaction._id,
+        };
 
-      // Create the booking
-      const booking = await Booking.create(bookingData);
+        const booking = await Booking.create(bookingsData);
 
-      // Update transaction with booking reference
-      transaction.bookingId = booking._id;
-      await transaction.save();
+        // Update transaction with booking reference
+        transaction.bookingId = booking._id;
+        await transaction.save({
+          $set: {
+            bookingId: booking._id,
+          },
+        });
 
-      res.json({
-        success: true,
-        message: 'Payment successful and booking created!',
-        booking: booking,
-        transaction: {
-          paymentId: paymentId,
-          amount: transaction.amount,
-          status: transaction.status,
-          timestamp: transaction.createdAt
-        }
-      });
+
+        return res.json({
+          success: true,
+          message: 'Payment successful and booking created!',
+          booking: booking,
+          transaction: {
+            paymentId: paymentId,
+            amount: transaction.amount,
+            status: transaction.status,
+            timestamp: transaction.createdAt,
+          },
+        });
+      } catch (error) {
+        console.error('Error verifying payment and creating booking:', error);
+        res.status(500).json({
+          success: false,
+          message: 'Error processing payment and booking',
+        });
+      }
     } else {
       // Payment failed
       res.status(400).json({
@@ -162,15 +177,15 @@ exports.verifyPaymentAndCreateBooking = async (req, res) => {
           paymentId: paymentId,
           amount: transaction.amount,
           status: transaction.status,
-          timestamp: transaction.createdAt
-        }
+          timestamp: transaction.createdAt,
+        },
       });
     }
   } catch (error) {
     console.error('Error verifying payment and creating booking:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Error processing payment and booking' 
+    res.status(500).json({
+      success: false,
+      message: 'Error processing payment and booking',
     });
   }
 };
@@ -198,9 +213,9 @@ exports.getTransactionHistory = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching transaction history:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Error fetching transaction history' 
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching transaction history',
     });
   }
 };
