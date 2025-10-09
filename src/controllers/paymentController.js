@@ -108,7 +108,7 @@ exports.verifyPaymentAndCreateBooking = async (req, res) => {
       });
     }
 
-    // Get payment details from RazorpaySS
+    // Get payment details from Razorpay
     const payment = await razorpay.payments.fetch(paymentId);
 
     // Find the pending transaction
@@ -148,8 +148,6 @@ exports.verifyPaymentAndCreateBooking = async (req, res) => {
             bookingId: booking._id,
           },
         });
-
-
         return res.json({
           success: true,
           message: 'Payment successful and booking created!',
