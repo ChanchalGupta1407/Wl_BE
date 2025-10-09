@@ -56,7 +56,7 @@ const bookingSchema = new mongoose.Schema(
     },
     booking_purpose: {
       type: String,
-      required: true,
+      required: false,
     },
     extended_hours: {
       type: Number,
