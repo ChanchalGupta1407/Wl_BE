@@ -101,7 +101,7 @@ app.use('/api', masterDataRoutes);
 app.use('/api', referralRoutes);
 app.use('/api', userNotificationsRoutes);
 app.use('/api', visitorRoutes);
-app.use('/api', organisationRoutes);
+app.use('/api/organisations', organisationRoutes);
 
 
 app.use('/api', bookingRoutes);

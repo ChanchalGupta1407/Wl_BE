@@ -113,7 +113,6 @@ exports.sendCredentialsEmail = async (recieverEmail, username, password) => {
   const sendMail = async (transporter, mailOptions) => {
     try {
       await transporter.sendMail(mailOptions);
-      console.log('Credentials email has been sent');
     } catch (error) {
       console.error(error);
     }
