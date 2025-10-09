@@ -152,11 +152,10 @@ router.post(
           entityType: entityType,
           documentType: type || 'image',
           ...(updateResult && { updatedRecord: updateResult }),
+          fileName: file.originalname,
+          fileType: file.mimetype,
+          fileSize: file.size,
         },
-        fileUrl: fileUrl,
-        fileName: file.originalname,
-        fileType: file.mimetype,
-        fileSize: file.size,
       });
     } catch (error) {
       console.error('Upload error:', error);

@@ -1,9 +1,13 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user');
 const Organisation = require('../models/organisation');
-const { sendEmailForVerification } = require('../helper/emailSend');
+const Invitation = require('../models/invitation'); // Added for employee functions
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto'); // Added for employee functions
+const { sendEmailForVerification, sendCredentialsEmail } = require('../helper/emailSend');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const Booking = require('../models/booking');
 const { isValidObjectId } = require('../utils/validationHelpers');
 
 const findUserOrganisation = async (userId) => {
@@ -12,11 +16,55 @@ const findUserOrganisation = async (userId) => {
   });
 };
 
-exports.updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
+/**
+ * @description Creates a new organisation.
+ * @route POST /api/organisations
+ * @param {object} req - The request object containing organisation details.
+ * @param {object} res - The response object.
+ */
+const createOrganisation = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
+  const { companyName, email, contact_no } = req.body;
 
   if (!isValidObjectId(userId)) {
     return error(res, 400, 'Invalid User ID.');
+  }
+
+  const existingOrganisation = await findUserOrganisation(userId);
+  if (existingOrganisation) {
+    return error(res, 400, 'User is already associated with an organisation.');
+  }
+
+  const newOrganisation = new Organisation({
+    companyName,
+    email,
+    contact_no,
+    owner: userId,
+  });
+
+  await newOrganisation.save();
+
+  success(res, 201, 'Organisation created successfully.', {
+    body: newOrganisation,
+  });
+});
+
+/**
+ * @description Updates the profile of an existing organisation.
+ * @route PUT /api/organisations/:organisationId/profile
+ * @param {object} req - The request object containing organisation ID in params and updated data in body.
+ * @param {object} res - The response object.
+ */
+const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { organisationId } = req.params;
+
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
+
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
   }
 
   const user = await User.findById(userId);
@@ -25,11 +73,12 @@ exports.updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  const userOrganisation = await findUserOrganisation(userId);
+  const userOrganisation = await Organisation.findById(organisationId);
 
   if (!userOrganisation) {
-    return error(res, 400, 'No organisation found for this user');
+    return error(res, 404, 'Organisation not found');
   }
+
   if (userOrganisation.owner.toString() !== userId.toString()) {
     return error(res, 403, 'Only organisation owner can update profile');
   }
@@ -47,7 +96,7 @@ exports.updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
     status: 'Pending',
   };
 
-  const organisation = await Organisation.findByIdAndUpdate(userOrganisation._id, updateData, {
+  const organisation = await Organisation.findByIdAndUpdate(organisationId, updateData, {
     new: true,
   });
 
@@ -68,17 +117,40 @@ exports.updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   });
 });
 
-//SuperAdmin Routes for managing the orgainisation
-exports.getPendingOrganisations = asyncErrorHandler(async (req, res) => {
-  const pendingOrganisations = await Organisation.find({ status: 'Pending' })
-    .populate('owner', 'name email contact_no')
+/**
+ * @description Retrieves a list of pending organisations (for admin).
+ * @route GET /api/admin/organisations/pending
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
+  const { search } = req.query; // Only search for this endpoint
+  const filter = { status: 'Pending' };
+
+  if (search) {
+    filter.$or = [
+      { companyName: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
+      { contact_no: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const pendingOrganisations = await Organisation.find(filter)
+    .populate('owner', 'name email')
     .sort({ createdAt: -1 });
 
   success(res, 200, 'Pending organisations fetched successfully', {
     body: pendingOrganisations,
   });
 });
-exports.verifyOrganisation = asyncErrorHandler(async (req, res) => {
+
+/**
+ * @description Verifies or rejects an organisation (for admin).
+ * @route PUT /api/admin/organisations/:organisationId/verify
+ * @param {object} req - The request object containing organisation ID in params and status/remarks in body.
+ * @param {object} res - The response object.
+ */
+const verifyOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const { status, remarks } = req.body;
 
@@ -104,9 +176,510 @@ exports.verifyOrganisation = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Organisation not found');
   }
 
-  // in future we can send Send email notification to organisation owner about verification status
-
   success(res, 200, `Organisation ${status.toLowerCase()} successfully`, {
     body: organisation,
   });
 });
+
+/**
+ * @description Retrieves a paginated list of all organisations (for admin).
+ * @route GET /api/admin/organisations
+ * @param {object} req - The request object containing query parameters for pagination.
+ * @param {object} res - The response object.
+ */
+const getAllOrganisations = asyncErrorHandler(async (req, res) => {
+  const { page = 1, limit = 10, search, status } = req.query;
+  const filter = {};
+
+  if (search) {
+    filter.$or = [
+      { companyName: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
+      { contact_no: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  if (status) {
+    filter.status = status;
+  }
+
+  const organisations = await Organisation.find(filter)
+    .populate('owner', 'name email')
+    .limit(limit * 1)
+    .skip((page - 1) * limit)
+    .exec();
+
+  const count = await Organisation.countDocuments(filter); // Use filter for count
+  success(res, 200, 'Organisations fetched successfully', {
+    body: { organisations, totalPages: Math.ceil(count / limit), currentPage: page },
+  });
+});
+
+/**
+ * @description Retrieves a single organisation by ID.
+ * @route GET /api/organisations/:organisationId (or /api/admin/organisations/:organisationId for admin)
+ * @param {object} req - The request object containing organisation ID in params.
+ * @param {object} res - The response object.
+ */
+const getOrganisationById = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+  const organisation = await Organisation.findById(organisationId).populate('owner', 'name email');
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found');
+  }
+  success(res, 200, 'Organisation fetched successfully', { body: organisation });
+});
+
+/**
+ * @description Soft deletes an organisation by setting its status to 'Deleted'.
+ * @route DELETE /api/admin/organisations/:organisationId
+ * @param {object} req - The request object containing organisation ID in params.
+ * @param {object} res - The response object.
+ */
+const deleteOrganisation = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const organisation = await Organisation.findByIdAndUpdate(
+    organisationId,
+    { status: 'Deleted' },
+    { new: true },
+  );
+
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found');
+  }
+
+  success(res, 200, 'Organisation deleted successfully', { body: organisation });
+});
+
+/**
+ * @description Creates a new organisation by an admin, optionally creating a new owner user.
+ * @route POST /api/admin/organisations
+ * @param {object} req - The request object containing organisation details and optional owner user details.
+ * @param {object} res - The response object.
+ */
+const adminCreateOrganisation = asyncErrorHandler(async (req, res) => {
+  const { companyName, email, contact_no, ownerId, ownerName, ownerEmail, ownerPassword } = req.body;
+
+  let owner = ownerId;
+
+  if (!owner && ownerName && ownerEmail && ownerPassword) {
+    // Create new user if ownerId is not provided but user details are
+    const saltRounds = 10;
+    const hashedPassword = await bcrypt.hash(ownerPassword, saltRounds);
+
+    const newUser = new User({
+      name: ownerName,
+      email: ownerEmail,
+      password: hashedPassword,
+      role: 'organisation', // Assign 'organisation' role to the owner
+      isVerified: true, // Admin-created users are verified by default
+    });
+    await newUser.save();
+    owner = newUser._id;
+
+    // Send credentials email to the new owner
+    await sendCredentialsEmail(ownerEmail, ownerName, ownerPassword);
+  } else if (!isValidObjectId(owner)) {
+    return error(res, 400, 'Invalid or missing User ID for owner. Provide ownerId or ownerName, ownerEmail, and ownerPassword.');
+  }
+
+  const user = await User.findById(owner);
+  if (!user) {
+    return error(res, 404, 'Owner user not found.');
+  }
+
+  const newOrganisation = new Organisation({
+    companyName,
+    email,
+    contact_no,
+    owner,
+    status: 'Verified',
+  });
+
+  await newOrganisation.save();
+
+  // Update the newly created user to link to this organisation
+  user.organisation = newOrganisation._id;
+  await user.save();
+
+  success(res, 201, 'Organisation created successfully by admin.', {
+    body: newOrganisation,
+  });
+});
+
+/**
+ * @description Invites an employee to an organisation.
+ * @route POST /api/organisations/:organisationId/employees/invite
+ * @param {object} req - The request object containing organisation ID in params and employee details in body.
+ * @param {object} res - The response object.
+ */
+const inviteEmployee = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+  const { email, role } = req.body;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found');
+  }
+
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the organisation owner can invite employees.');
+  }
+
+  const existingEmployee = await User.findOne({ email, organisation: organisationId });
+  if (existingEmployee) {
+    return error(res, 400, 'User with this email is already in the organisation.');
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const invitation = new Invitation({
+    organisation: organisationId,
+    email,
+    role,
+    token,
+  });
+  await invitation.save();
+
+  const invitationLink = `${process.env.FRONTEND_URL}/invitations/${token}`;
+  // Implement email sending logic here
+
+  success(res, 200, 'Invitation sent successfully.', { body: { invitationLink } });
+});
+
+/**
+ * @description Responds to an employee invitation (accept or reject).
+ * @route POST /api/employees/invitations/:token/respond
+ * @param {object} req - The request object containing invitation token in params and response in body.
+ * @param {object} res - The response object.
+ */
+const respondToInvitation = asyncErrorHandler(async (req, res) => {
+  const { token } = req.params;
+  const { response } = req.body; // 'accept' or 'reject'
+
+  if (!['accept', 'reject'].includes(response)) {
+    return error(res, 400, 'Invalid response.');
+  }
+
+  const invitation = await Invitation.findOne({ token });
+
+  if (!invitation || invitation.status !== 'pending') {
+    return error(res, 404, 'Invitation not found or already used.');
+  }
+
+  if (response === 'reject') {
+    invitation.status = 'rejected';
+    await invitation.save();
+    return success(res, 200, 'Invitation rejected.');
+  }
+
+  // Handle 'accept' response
+  const user = await User.findOne({ email: invitation.email });
+  if (!user) {
+    return error(res, 400, 'User not found. Please register first.');
+  }
+
+  user.organisation = invitation.organisation;
+  user.role = invitation.role;
+  await user.save();
+
+  invitation.status = 'accepted';
+  await invitation.save();
+
+  const organisation = await Organisation.findById(invitation.organisation);
+  organisation.employees.push(user._id);
+  await organisation.save();
+
+  success(res, 200, 'Invitation accepted successfully.');
+});
+
+/**
+ * @description Retrieves a paginated list of employees for a specific organisation.
+ * @route GET /api/organisations/:organisationId/employees
+ * @param {object} req - The request object containing organisation ID in params and query parameters for pagination/search.
+ * @param {object} res - The response object.
+ */
+const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+  const { page = 1, limit = 10, search } = req.query;
+
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const filter = { organisation: organisationId };
+  if (search) {
+    filter.$or = [
+      { name: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  const employees = await User.find(filter)
+    .select('-password')
+    .limit(limit * 1)
+    .skip((page - 1) * limit)
+    .exec();
+
+  const total = await User.countDocuments(filter);
+
+  success(res, 200, 'Employees fetched successfully', {
+    employees,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      totalEmployees: total,
+    },
+  });
+});
+
+/**
+ * @description Updates an employee's role within an organisation.
+ * @route PUT /api/organisations/:organisationId/employees/:employeeId
+ * @param {object} req - The request object containing organisation ID, employee ID in params and new role in body.
+ * @param {object} res - The response object.
+ */
+const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
+  const { organisationId, employeeId } = req.params;
+  const { role } = req.body;
+
+  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
+    return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  const employee = await User.findOneAndUpdate(
+    { _id: employeeId, organisation: organisationId },
+    { role },
+    { new: true },
+  ).select('-password');
+
+  if (!employee) {
+    return error(res, 404, 'Employee not found in this organisation.');
+  }
+
+  success(res, 200, 'Employee updated successfully', { body: employee });
+});
+
+/**
+ * @description Removes an employee from an organisation.
+ * @route DELETE /api/organisations/:organisationId/employees/:employeeId
+ * @param {object} req - The request object containing organisation ID and employee ID in params.
+ * @param {object} res - The response object.
+ */
+const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
+  const { organisationId, employeeId } = req.params;
+
+  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
+    return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  const employee = await User.findOne({ _id: employeeId, organisation: organisationId });
+
+  if (!employee) {
+    return error(res, 404, 'Employee not found in this organisation.');
+  }
+
+  employee.organisation = undefined;
+  employee.role = 'User'; // or some default role
+  await employee.save();
+
+  const organisation = await Organisation.findById(organisationId);
+  organisation.employees.pull(employeeId);
+  await organisation.save();
+
+  success(res, 200, 'Employee removed successfully');
+});
+
+/**
+ * @description Adds an existing user as an employee to an organisation (for admin), or creates a new employee user.
+ * @route POST /api/admin/organisations/employees
+ * @param {object} req - The request object containing organisation ID, and either existing user's email/role or new user's name/email/password/role.
+ * @param {object} res - The response object.
+ */
+const adminAddEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
+  const { organisationId, email, role, employeeName, employeePassword } = req.body;
+
+  let user = null;
+
+  if (employeeName && email && employeePassword) {
+    // Create new user if employee details are provided
+    const saltRounds = 10;
+    const hashedPassword = await bcrypt.hash(employeePassword, saltRounds);
+
+    const newEmployeeUser = new User({
+      name: employeeName,
+      email: email,
+      password: hashedPassword,
+      role: role || 'employee', // Assign provided role or default to 'employee'
+      isVerified: true, // Admin-created users are verified by default
+    });
+    await newEmployeeUser.save();
+    user = newEmployeeUser;
+
+    // Send credentials email to the new employee
+    await sendCredentialsEmail(email, employeeName, employeePassword);
+  } else if (email) {
+    // Find existing user by email
+    user = await User.findOne({ email });
+  }
+
+  if (!user) {
+    return error(res, 404, 'User not found. Please provide details to create a new employee or a valid email for an existing one.');
+  }
+
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  if (user.organisation && user.organisation.toString() === organisationId) {
+    return error(res, 400, 'User is already part of this organisation.');
+  }
+
+  if (user.organisation) {
+    return error(res, 400, 'User is already part of another organisation.');
+  }
+
+  user.organisation = organisationId;
+  user.role = role || 'Employee';
+  await user.save();
+
+  organisation.employees.push(user._id);
+  await organisation.save();
+
+  success(res, 200, 'Employee added to organisation successfully.', { body: user });
+});
+
+const clockIn = asyncErrorHandler(async (req, res) => {
+    const { bookingId } = req.params;
+    const userId = req.user.user_id;
+
+    if (!isValidObjectId(bookingId)) {
+        return error(res, 400, 'Invalid Booking ID.');
+    }
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+        return error(res, 404, 'Booking not found');
+    }
+
+    if (booking.user_id.toString() !== userId.toString()) {
+        return error(res, 403, 'You are not authorized to clock in for this booking.');
+    }
+
+    if (booking.clockInTime) {
+        return error(res, 400, 'You have already clocked in for this booking.');
+    }
+
+    booking.clockInTime = new Date();
+    await booking.save();
+
+    success(res, 200, 'Clocked in successfully.', { body: booking });
+});
+
+const clockOut = asyncErrorHandler(async (req, res) => {
+    const { bookingId } = req.params;
+    const userId = req.user.user_id;
+
+    if (!isValidObjectId(bookingId)) {
+        return error(res, 400, 'Invalid Booking ID.');
+    }
+
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking) {
+        return error(res, 404, 'Booking not found');
+    }
+
+    if (booking.user_id.toString() !== userId.toString()) {
+        return error(res, 403, 'You are not authorized to clock out for this booking.');
+    }
+
+    if (!booking.clockInTime) {
+        return error(res, 400, 'You have not clocked in for this booking.');
+    }
+
+    if (booking.clockOutTime) {
+        return error(res, 400, 'You have already clocked out for this booking.');
+    }
+
+    booking.clockOutTime = new Date();
+    await booking.save();
+
+    success(res, 200, 'Clocked out successfully.', { body: booking });
+});
+
+const getOrganisationAttendance = asyncErrorHandler(async (req, res) => {
+    const { organisationId } = req.params;
+    const { page = 1, limit = 10, search } = req.query;
+
+    if (!isValidObjectId(organisationId)) {
+        return error(res, 400, 'Invalid Organisation ID.');
+    }
+
+    const organisation = await Organisation.findById(organisationId);
+    if (!organisation) {
+        return error(res, 404, 'Organisation not found');
+    }
+
+    // Find all employees of the organisation
+    const employees = organisation.employees;
+
+    const filter = { user_id: { $in: employees } };
+    if (search) {
+        // Add search functionality if needed
+    }
+
+    const attendance = await Booking.find(filter)
+        .populate('user_id', 'name email')
+        .limit(limit * 1)
+        .skip((page - 1) * limit)
+        .exec();
+
+    const total = await Booking.countDocuments(filter);
+
+    success(res, 200, 'Attendance fetched successfully', {
+        attendance,
+        pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(total / limit),
+            totalRecords: total,
+        },
+    });
+});
+
+module.exports = {
+  createOrganisation,
+  updateOrganisationProfile,
+  getPendingOrganisations,
+  verifyOrganisation,
+  getAllOrganisations,
+  getOrganisationById,
+  deleteOrganisation,
+  adminCreateOrganisation,
+  inviteEmployee,
+  respondToInvitation,
+  getOrganisationEmployees,
+  updateOrganisationEmployee,
+  removeOrganisationEmployee,
+  adminAddEmployeeToOrganisation,
+  clockIn,
+  clockOut,
+  getOrganisationAttendance,
+};

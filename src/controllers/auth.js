@@ -279,6 +279,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   if (!isMatch) {
     return error(res, 401, 'Incorrect password');
   }
+
   if (fcmToken) {
     user.fcmToken = fcmToken;
     await user.save();
@@ -373,6 +374,13 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
 
   if (!refreshToken) {
     return error(res, 401, 'No refresh token provided.');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
+  } catch (err) {
+    return error(res, 403, 'Invalid refresh token');
   }
 
   const user = await User.findById(decoded.id);
@@ -487,8 +495,11 @@ exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
 exports.verifyEmail = asyncErrorHandler(async (req, res) => {
   const { token } = req.params;
 
-  if (!token) {
-    return error(res, 400, 'Token is required.');
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return error(res, 400, 'Invalid or expired token.');
   }
 
   const user = await User.findById(decoded.id);

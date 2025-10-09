@@ -1,6 +1,7 @@
 const User = require('../models/user');
 const Entity = require('../models/entity');
 const bcrypt = require('bcryptjs');
+const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { isValidObjectId, validateRequiredFields } = require('../utils/validationHelpers');
@@ -246,4 +247,32 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
   }
 
   success(res, 200, 'User deleted successfully');
+});
+
+exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
+    const { userId } = req.params;
+    const { page = 1, limit = 10 } = req.query;
+
+    if (!isValidObjectId(userId)) {
+        return error(res, 400, 'Invalid User ID.');
+    }
+
+    const filter = { user_id: userId };
+
+    const attendance = await Booking.find(filter)
+        .populate('entity_id', 'name')
+        .limit(limit * 1)
+        .skip((page - 1) * limit)
+        .exec();
+
+    const total = await Booking.countDocuments(filter);
+
+    success(res, 200, 'Attendance fetched successfully', {
+        attendance,
+        pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(total / limit),
+            totalRecords: total,
+        },
+    });
 });

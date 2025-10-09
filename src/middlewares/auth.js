@@ -18,7 +18,6 @@ const auth = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-  console.log('Auth Middleware: Decoded User ID from token:', decoded.user_id);
     let entityId = null;
     let organisationId = null;
     let organisationData = null;
@@ -80,7 +79,6 @@ const auth = async (req, res, next) => {
 
     next();
   } catch (err) {
-    console.error('Auth Middleware Error:', err);
     res.status(401).json({ msg: 'Token is not valid', error: err.message });
   }
 };

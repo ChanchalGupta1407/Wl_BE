@@ -4,8 +4,10 @@ const upload = require('../middlewares/multerConfig');
 
 const {
   addEntity,
-  getEntity,
+  // getEntity,
   getEntityById,
+  addRemoveAmenity,
+  addRemoveSpaceType,
   updateProfile,
   updateEntityTiming,
   approveRejectEntity,
@@ -23,6 +25,9 @@ router.post('/entities', addEntity);
 // Admin: get all entities
 router.get('/admin/entities', getAllEntitiesForAdmin);
 
+// Admin: get entity by ID
+router.get('/admin/entities/:id', getEntityById);
+
 // Admin: approve or reject entity
 router.put('/admin/entity/status/:entityId', approveRejectEntity);
 
@@ -39,10 +44,10 @@ router.put('/entities/:id/timing', updateEntityTiming);
 // router.post('/entities/:entityId/events', checkFeature('event_listings'), createEvent);
 
 // Add or remove amenity
-// router.put('/entities/:id/amenities/:amenityId', addRemoveAmenity);
+router.put('/entities/:id/amenities/:amenityId', addRemoveAmenity);
 
 // Add or remove space type
-// router.put('/entities/:id/spacetypes/:spaceTypeId', addRemoveSpaceType);
+router.put('/entities/:id/spacetypes/:spaceTypeId', addRemoveSpaceType);
 
 // Upload & verify amenities, spaceTypes, GST
 router.post(

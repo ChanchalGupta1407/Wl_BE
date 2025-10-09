@@ -10,6 +10,7 @@ const updateNestedAuditStatus = async (
   itemId,
   newStatus,
   rejectionReason = '',
+  refFieldName, // New argument
 ) => {
   const updateQuery = {};
   updateQuery[`${arrayName}.$.status`] = newStatus;
@@ -17,7 +18,7 @@ const updateNestedAuditStatus = async (
   updateQuery[`${arrayName}.$.verificationResult`] = rejectionReason;
 
   const entity = await Entity.findOneAndUpdate(
-    { _id: entityId, [`${arrayName}._id`]: itemId },
+    { _id: entityId, [`${arrayName}.${refFieldName}`]: itemId }, // Use refFieldName here
     { $set: updateQuery },
     { new: true },
   );
@@ -224,7 +225,7 @@ exports.getAuditById = asyncErrorHandler(async (req, res) => {
 exports.approveAmenityAudit = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
 
-  const entity = await updateNestedAuditStatus(entityId, 'amenities', amenityId, 'Approved');
+  const entity = await updateNestedAuditStatus(entityId, 'amenities', amenityId, 'Approved', '', 'amenity');
 
   if (!entity) {
     return error(res, 404, 'Entity or Amenity not found');
@@ -250,6 +251,7 @@ exports.rejectAmenityAudit = asyncErrorHandler(async (req, res) => {
     amenityId,
     'Rejected',
     rejectionReason,
+    'amenity',
   );
 
   if (!entity) {
@@ -265,7 +267,7 @@ exports.rejectAmenityAudit = asyncErrorHandler(async (req, res) => {
 exports.approveSpaceTypeAudit = asyncErrorHandler(async (req, res) => {
   const { entityId, spacetypeId } = req.params;
 
-  const entity = await updateNestedAuditStatus(entityId, 'spacetypes', spacetypeId, 'Approved');
+  const entity = await updateNestedAuditStatus(entityId, 'spacetypes', spacetypeId, 'Approved', '', 'spacetype');
 
   if (!entity) {
     return error(res, 404, 'Entity or SpaceType not found');
@@ -291,6 +293,7 @@ exports.rejectSpaceTypeAudit = asyncErrorHandler(async (req, res) => {
     spacetypeId,
     'Rejected',
     rejectionReason,
+    'spacetype',
   );
 
   if (!entity) {
