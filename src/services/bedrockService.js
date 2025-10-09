@@ -84,25 +84,25 @@ At the end, append a short reason why it was verified or rejected.`;
     const modelOutput = result?.output?.message?.content?.[0]?.text || result?.outputText || '';
 
     let isVerified = false;
-    let verificationResults = {
-      rawResponse: result,
-      prompt: prompt,
-      imageUrl: imageUrl,
-      reason: '', // Initialize reason
-    };
+    const upperCaseOutput = modelOutput.toUpperCase();
 
-    if (modelOutput.toUpperCase().includes('VERIFIED')) {
+    if (upperCaseOutput.includes('VERIFIED')) {
       isVerified = true;
-      verificationResults.reason = modelOutput; // Store full model output as reason
-    } else if (modelOutput.toUpperCase().includes('REJECTED')) {
+    } else if (upperCaseOutput.includes('REJECTED')) {
       isVerified = false;
-      verificationResults.reason = modelOutput; // Store full model output as reason
     } else {
       isVerified = false;
-      verificationResults.reason = 'Ambiguous model response: ' + modelOutput;
     }
 
-    return { isVerified, verificationResults };
+    return {
+      isVerified,
+      verificationResults: {
+        rawResponse: result,
+        prompt: prompt,
+        imageUrl: imageUrl,
+        reason: JSON.stringify(result), // Store the entire rawResponse as text
+      },
+    };
   } catch (error) {
     return {
       isVerified: false,

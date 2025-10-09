@@ -40,6 +40,8 @@ const UserSchema = new mongoose.Schema(
         'professional',
         'organisation',
         'employee',
+        'org_admin',
+        'archived_employee',
       ],
       required: true,
       index: true,
@@ -99,6 +101,10 @@ const UserSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    lastLogin: {
+      type: Date,
+      default: null,
     },
     creditPoints: {
       type: Number,

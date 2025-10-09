@@ -14,7 +14,6 @@ const entityRoutes = require('./src/routes/entity');
 const userRoutes = require('./src/routes/user');
 const creditRoutes = require('./src/routes/creditpoint');
 const organisationRoutes = require('./src/routes/organisation');
-const employeeRoutes = require('./src/routes/employee');
 const webhookRoutes = require('./src/routes/webhook');
 const dashboardRoutes = require('./src/routes/dashboard');
 
@@ -28,7 +27,7 @@ const referralRoutes = require('./src/routes/referral');
 const userNotificationsRoutes = require('./src/routes/usernotification');
 const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
-const adminAuditRoutes = require('./src/routes/adminAuditRoutes'); // Import admin audit routes
+const adminRoutes = require('./src/routes/admin');
 const { auth } = require('./src/middlewares/auth');
 const errorHandler = require('./src/middlewares/errorHandler'); // Import the error handler
 const admin = require('firebase-admin');
@@ -82,7 +81,7 @@ app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
 app.use(auth);
-app.use('/api/admin', adminAuditRoutes); // Mount admin audit routes
+app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
@@ -102,6 +101,8 @@ app.use('/api', masterDataRoutes);
 app.use('/api', referralRoutes);
 app.use('/api', userNotificationsRoutes);
 app.use('/api', visitorRoutes);
+app.use('/api', organisationRoutes);
+
 
 app.use('/api', bookingRoutes);
 

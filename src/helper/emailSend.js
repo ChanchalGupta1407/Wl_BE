@@ -60,6 +60,68 @@ exports.sendEmail = async (recieverEmail, resetLink) => {
   await sendMail(transporter, mailOptions);
 };
 
+exports.sendCredentialsEmail = async (recieverEmail, username, password) => {
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 587,
+    secure: false,
+    auth: {
+      user: process.env.EMAIL_USER, // sender gmail address
+      pass: process.env.EMAIL_PW, //app password from gmail account
+    },
+  });
+
+  const mailOptions = {
+    from: {
+      name: 'Workleisure Accounts Management',
+      address: process.env.EMAIL_USER,
+    },
+    to: recieverEmail,
+    subject: 'Your WorkLeisure Account Credentials',
+    text: `Hi ${username},
+    
+    Your WorkLeisure account has been created.
+    
+    Here are your login details:
+    Email: ${recieverEmail}
+    Password: ${password}
+    
+    Please log in and change your password immediately.
+    
+    Thanks,
+    The WorkLeisure Team`,
+    html: `
+        <div style="font-family: Arial, sans-serif; color: #333;">
+            <div style="text-align: center; padding: 10px 0;">
+                <img src="https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/latestLogo.png" alt="WorkLeisure Logo" style="max-width: 150px;">
+            </div>
+            <h2>Your WorkLeisure Account Credentials</h2>
+            <p>Hi ${username},</p>
+            <p>Your WorkLeisure account has been created.</p>
+            <p>Here are your login details:</p>
+            <ul>
+                <li><strong>Email:</strong> ${recieverEmail}</li>
+                <li><strong>Password:</strong> ${password}</li>
+            </ul>
+            <p>Please log in and change your password immediately for security reasons.</p>
+            <p>Thanks,<br>The WorkLeisure Team</p>
+        </div>
+        `,
+  };
+
+  const sendMail = async (transporter, mailOptions) => {
+    try {
+      await transporter.sendMail(mailOptions);
+      console.log('Credentials email has been sent');
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
+  await sendMail(transporter, mailOptions);
+};
+
 exports.sendEmailForVerification = async (recieverEmail, verificationLink) => {
   const transporter = nodemailer.createTransport({
     service: 'gmail',

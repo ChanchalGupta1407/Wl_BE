@@ -79,6 +79,28 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    shiftType: {
+        type: String,
+        enum: ['Morning', 'Afternoon', 'Evening', 'Night'],
+    },
+    breakDuration: {
+        type: Number, // in minutes
+        default: 0,
+    },
+    clockInTime: {
+        type: Date,
+    },
+    clockOutTime: {
+        type: Date,
+    },
+    attendanceStatus: {
+        type: String,
+        enum: ['On Time', 'Late', 'Absent', 'Present'],
+        default: 'Present',
+    },
+    notes: {
+        type: String,
+    },
   },
   { timestamps: true },
 );

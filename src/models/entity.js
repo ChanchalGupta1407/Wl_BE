@@ -12,8 +12,8 @@ const entitySchema = new mongoose.Schema(
     contact_no: { type: String, trim: true },
     date: { type: Date },
 
-    opening_time: { type: String },
-    closing_time: { type: String },
+    opening_time: { type: String, default: '09:00' },
+    closing_time: { type: String, default: '18:00' },
 
     status: {
       type: String,
