@@ -20,8 +20,9 @@ const router = express.Router();
 const validateUserAccess = async (req, res, next) => {
   const { userId } = req.params;
 
-  if (req.user.role === 'user' || req.user.role === 'professional') {
-    if (String(userId) !== String(req.user.user_id)) {
+  const reqUserId = String(req.user.user_id);
+  if (['user', 'professional'].includes(req.user.role)) {
+    if (userId && reqUserId !== String(userId)) {
       return res.status(403).json({
         success: false,
         message: "Access denied to other user's data",
