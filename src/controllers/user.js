@@ -148,14 +148,14 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
       { email: { $regex: search, $options: 'i' } },
     ];
   }
-  // if (status) {
-  //   // Handle status filter
-  //   if (status === 'active') {
-  //     query.isBlocked = false;
-  //   } else if (status === 'blocked') {
-  //     query.isBlocked = true;
-  //   }
-  // }
+  if (status) {
+    // Handle status filter
+    if (status === 'active') {
+      query.isBlocked = false;
+    } else if (status === 'blocked') {
+      query.isBlocked = true;
+    }
+  }
 
   const skip = (page - 1) * limit;
 
