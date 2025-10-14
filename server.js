@@ -41,6 +41,8 @@ const whitelist = [
   'https://frontend.workleisure.in',
   'https://www.workleisure.in',
   'https://workleisure.in',
+  'https://dev.workleisure.in/',
+  'https://stage.workleisure.in/',
 ];
 const corsOptions = {
   origin: function (origin, callback) {
@@ -102,7 +104,6 @@ app.use('/api', referralRoutes);
 app.use('/api', userNotificationsRoutes);
 app.use('/api', visitorRoutes);
 app.use('/api/organisations', organisationRoutes);
-
 
 app.use('/api', bookingRoutes);
 
