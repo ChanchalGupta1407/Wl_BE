@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const User = require('../models/user');
 const { sendNotification, notifyProfessionals } = require('../helper/notificationHelper');
+const { auth } = require('../middlewares/auth'); // Import auth middleware
+const { markNotificationAsOpened, getUserNotifications } = require('../controllers/notificationController'); // Import new controller
 
 //Send notification to a single user
 router.post('/send-to-user', async (req, res) => {
@@ -72,5 +74,11 @@ router.post('/send-to-all-professionals', async (req, res) => {
     res.status(500).json({ success: false, message: 'Internal Server Error' });
   }
 });
+
+// Route to mark a notification as opened
+router.put('/notifications/:notificationId/open', auth, markNotificationAsOpened);
+
+// Route to get user-specific notifications
+router.get('/notifications', getUserNotifications);
 
 module.exports = router;

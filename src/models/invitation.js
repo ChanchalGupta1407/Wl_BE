@@ -16,7 +16,7 @@ const invitationSchema = new mongoose.Schema(
     role: {
       type: String,
       required: true,
-      default: 'Employee',
+      default: 'employee',
     },
     status: {
       type: String,

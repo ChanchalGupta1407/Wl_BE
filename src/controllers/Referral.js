@@ -165,7 +165,7 @@ exports.requestPayout = asyncErrorHandler(async (req, res) => {
 
   // In a real application, this would trigger a notification to an admin
   // or add an entry to a payout request queue.
-  console.log(`Payout requested by referrer: ${referrerId}`);
+
   success(res, 200, 'Payout request submitted successfully.');
 });
 

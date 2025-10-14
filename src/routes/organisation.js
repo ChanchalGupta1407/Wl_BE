@@ -4,6 +4,8 @@ const organisationController = require('../controllers/organisation');
 const router = express.Router();
 
 router.post('/', organisationController.createOrganisation);
+router.get('/my-organisation', organisationController.getMyOrganisation);
+router.put('/:organisationId/profile', organisationController.updateOrganisationProfile);
 
 // Employee management routes
 router.post('/:organisationId/employees/invite', organisationController.inviteEmployee);
@@ -21,5 +23,10 @@ router.delete(
 router.post('/:organisationId/bookings/:bookingId/clock-in', organisationController.clockIn);
 router.post('/:organisationId/bookings/:bookingId/clock-out', organisationController.clockOut);
 router.get('/:organisationId/attendance', organisationController.getOrganisationAttendance);
+
+router.get(
+  '/:organisationId/dashboard-stats',
+  organisationController.getOrganisationDashboardStats,
+);
 
 module.exports = router;

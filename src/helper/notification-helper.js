@@ -1,63 +1,56 @@
 const { Booking, Accepted, Rejected } = require('../constants');
-const Notification = require('../models/notification');
-const dotenv = require('dotenv');
-dotenv.config();
+const { createAndQueueNotification } = require('../services/notificationService'); // Import the new service
+const logger = require('../utils/logger'); // Import the logger
 
 async function createBookingNotification(customerId, entityOwnerId, bookingId) {
-  let notification = new Notification({
-    userId: customerId,
-    bookingId: bookingId,
-    type: Booking,
-    message: 'Congratulations! Your booking has been created successfully.',
-  });
-  await notification.save();
+  await createAndQueueNotification(
+    customerId,
+    Booking,
+    'booking_created_customer',
+    {},
+    'Booking Confirmation',
+    'Your booking has been created.',
+    { bookingId: bookingId.toString() },
+    bookingId,
+  );
 
-  notification = new Notification({
-    userId: entityOwnerId,
-    bookingId: bookingId,
-    type: Booking,
-    message: 'You have a new booking.',
-    customerId: customerId,
-  });
-
-  return await notification.save();
+  return await createAndQueueNotification(
+    entityOwnerId,
+    Booking,
+    'booking_created_owner',
+    {},
+    'New Booking',
+    'You have a new booking.',
+    { bookingId: bookingId.toString(), customerId: customerId.toString() },
+    bookingId
+  );
 }
 
 async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, newStatus) {
-  let statusMessageCustomer = '';
-  let statusMessageOwner = '';
+  let fcmTitleCustomer = 'Booking Status Update';
+  let fcmTitleOwner = 'Booking Status Update';
 
-  if (newStatus === Accepted) {
-    statusMessageCustomer = 'Your booking has been accepted.';
-    statusMessageOwner = 'You have accepted a booking.';
-  } else if (newStatus === Rejected) {
-    statusMessageCustomer = 'Your booking has been rejected.';
-    statusMessageOwner = 'You have rejected a booking.';
-  } else if (newStatus === 'CANCELLED') {
-    statusMessageCustomer = 'Your booking has been cancelled.';
-    statusMessageOwner = 'A booking has been cancelled by the customer.';
-  } else {
-    statusMessageCustomer = 'Your booking status has been updated.';
-    statusMessageOwner = 'A booking status has been updated.';
-  }
+  await createAndQueueNotification(
+    customerId,
+    Booking,
+    'booking_status_customer',
+    { newStatus: newStatus.toLowerCase() },
+    fcmTitleCustomer,
+    `Your booking has been ${newStatus.toLowerCase()}.`,
+    { bookingId: bookingId.toString(), newStatus: newStatus },
+    bookingId
+  );
 
-  let notification = new Notification({
-    userId: customerId,
-    bookingId: bookingId,
-    type: Booking,
-    message: statusMessageCustomer,
-  });
-  await notification.save();
-
-  notification = new Notification({
-    userId: entityOwnerId,
-    bookingId: bookingId,
-    type: Booking,
-    message: statusMessageOwner,
-    customerId: customerId,
-  });
-
-  return await notification.save();
+  return await createAndQueueNotification(
+    entityOwnerId,
+    Booking,
+    'booking_status_owner',
+    { newStatus: newStatus.toLowerCase() },
+    fcmTitleOwner,
+    `A booking has been ${newStatus.toLowerCase()} by the customer.`,
+    { bookingId: bookingId.toString(), newStatus: newStatus, customerId: customerId.toString() },
+    bookingId
+  );
 }
 
 module.exports = {

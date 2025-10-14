@@ -38,6 +38,10 @@ const organisationSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    profileImage: {
+      type: String,
+      default: '',
+    },
     address: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Address',

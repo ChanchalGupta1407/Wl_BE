@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 
 const notificationSchema = new mongoose.Schema(
   {
@@ -12,7 +13,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['BOOKING', 'PROFILE', 'GENERAL'],
+      enum: Object.values(NOTIFICATION_TYPES),
       required: true,
     },
     read: {
@@ -22,6 +23,24 @@ const notificationSchema = new mongoose.Schema(
     message: {
       type: String,
       required: true,
+    },
+    deliveryStatus: {
+      fcm: {
+        status: { type: String, enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        response: Object, // Store FCM response or error
+      },
+      email: {
+        status: { type: String, enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        response: Object, // Store email service response or error
+      },
+      socket: {
+        status: { type: String, enum: ['PENDING', 'EMITTED', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        response: Object, // Store socket.io emit status or error
+      },
+    },
+    opened: {
+      type: Boolean,
+      default: false,
     },
   },
   { timestamps: true },
