@@ -20,7 +20,9 @@ const verifyIdTokenAndLogin = async (req, res) => {
 
     const user = await User.findOne({ contact_no: formattedContactNumber });
     if (!user) {
-      return res.status(404).json({ success: false, message: 'User not found with that contact number' });
+      return res
+        .status(404)
+        .json({ success: false, message: 'User not found with that contact number' });
     }
     if (!user.isVerified) {
       return res.status(401).json({ success: false, message: 'Please verify your email.' });

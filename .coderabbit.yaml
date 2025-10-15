@@ -1,6 +1,22 @@
 # .coderabbit.free.yaml
 # Comprehensive free configuration for CodeRabbit AI
 
+
+language: "en-US"
+
+tone_instructions: >
+  Review Node.js/Express.js code for security, performance, and structure.
+  Flag critical risks clearly with impact and fixes. Focus on authentication safety,
+  Mongoose/MongoDB efficiency, and clean dependency design.
+
+reviews:
+  profile: "assertive"
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+
+
 # Branches to ignore for code reviews.
 ignored_branches:
   - 'dependabot/**'

@@ -49,8 +49,8 @@ const messageController = require('./src/controllers/messageController'); // Con
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
-const { setupNotificationWorker } = require('./src/utils/queue'); // Utility for setting up BullMQ worker
 const { setIoInstance } = require('./src/utils/socketService'); // Utility to manage Socket.io instance globally
+// const { setupNotificationWorker } = require('./src/utils/queue'); // Commented out: BullMQ worker is no longer used
 const app = express();
 app.use(cookieParser());
 
@@ -63,6 +63,8 @@ const whitelist = [
   'https://workleisure.in',
   'https://dev.workleisure.in',
   'https://stage.workleisure.in',
+  'https://www.dev.workleisure.in',
+  'https://www.stage.workleisure.in',
 ];
 const corsOptions = {
   origin: function (origin, callback) {
@@ -127,8 +129,8 @@ app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
 app.use('/api', masterDataRoutes);
 app.use('/api', referralRoutes);
-app.use('/api', visitorRoutes);
 app.use('/api/organisations', organisationRoutes);
+app.use('/api', visitorRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 
@@ -149,7 +151,8 @@ const io = new Server(httpServer, {
 setIoInstance(io);
 
 // Initialize the BullMQ worker for processing notifications
-setupNotificationWorker();
+// Commented out: BullMQ worker initialization is no longer needed
+// setupNotificationWorker();
 
 // Apply socket authentication middleware to all incoming Socket.io connections
 io.use(socketAuth);
@@ -168,6 +171,10 @@ io.on('connection', (socket) => {
     messageController.getConversationHistory(socket, conversationId),
   );
   socket.on('getUserConversations', () => messageController.getUserConversations(socket));
+  socket.on('typing', (data) => messageController.handleTyping(socket, data));
+  socket.on('markMessagesAsRead', (conversationId) =>
+    messageController.markMessagesAsRead(socket, conversationId),
+  );
 
   // Handle socket disconnection
   socket.on('disconnect', () => {
@@ -179,4 +186,3 @@ io.on('connection', (socket) => {
 httpServer.listen(process.env.PORT, () => {
   console.log(`Server running on port ${process.env.PORT}`); // Log server start for confirmation
 });
-

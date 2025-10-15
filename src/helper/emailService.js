@@ -15,25 +15,43 @@ const transporter = nodemailer.createTransport({
 });
 
 const sendEmail = async (to, subject, templateName, templateData = {}) => {
-  try {
-    const htmlContent = await renderTemplate(templateName, templateData);
+  const MAX_RETRIES = 3;
+  let attempts = 0;
 
-    const mailOptions = {
-      from: {
-        name: 'Workleisure Accounts Management',
-        address: process.env.EMAIL_USER,
-      },
-      to: to,
-      subject: subject,
-      html: htmlContent,
-    };
+  while (attempts < MAX_RETRIES) {
+    try {
+      const htmlContent = await renderTemplate(templateName, templateData);
 
-    await transporter.sendMail(mailOptions);
-    logger.info(`Email sent successfully to ${to} with template ${templateName}`);
-  } catch (error) {
-    logger.error(`Error sending email to ${to} with template ${templateName}:`, error);
-    throw error;
+      const mailOptions = {
+        from: {
+          name: 'Workleisure Accounts Management',
+          address: process.env.EMAIL_USER,
+        },
+        to: to,
+        subject: subject,
+        html: htmlContent,
+      };
+
+      await transporter.sendMail(mailOptions);
+      logger.info(
+        `Email sent successfully to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+      );
+      return; // Email sent successfully, exit function
+    } catch (error) {
+      attempts++;
+      logger.error(
+        `Error sending email to ${to} with template ${templateName} (attempt ${attempts}/${MAX_RETRIES}):`,
+        error,
+      );
+      if (attempts < MAX_RETRIES) {
+        const delay = 1000 * Math.pow(2, attempts - 1); // Exponential backoff: 1s, 2s, 4s
+        logger.info(`Retrying email to ${to} in ${delay / 1000} seconds...`);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
   }
+  // If all retries fail, re-throw the last error
+  throw new Error(`Failed to send email to ${to} after ${MAX_RETRIES} attempts.`);
 };
 
 module.exports = {

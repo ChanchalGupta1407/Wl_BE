@@ -1,7 +1,7 @@
 const express = require('express');
 const {
   getNotificationPreferences,
-  updateNotificationPreferences
+  updateNotificationPreferences,
 } = require('../controllers/notificationPreferencesController');
 
 const router = express.Router();

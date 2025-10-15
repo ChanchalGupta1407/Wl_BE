@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const {
   createBookingNotification,
   notifyBookingStatusChange,
-} = require('../helper/notification-helper');
+} = require('../helper/notificationHelper');
 const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const User = require('../models/user');

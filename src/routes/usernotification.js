@@ -4,7 +4,7 @@ const User = require('../models/user');
 const { sendNotification, notifyProfessionals } = require('../helper/notificationHelper');
 const {
   markNotificationAsOpened,
-  getUserNotifications
+  getUserNotifications,
 } = require('../controllers/notificationController');
 
 //Send notification to a single user

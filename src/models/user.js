@@ -139,7 +139,7 @@ const UserSchema = new mongoose.Schema(
       quietHours: {
         enabled: { type: Boolean, default: false },
         startTime: { type: String, default: '22:00' }, // e.g., "22:00"
-        endTime: { type: String, default: '08:00' },   // e.g., "08:00"
+        endTime: { type: String, default: '08:00' }, // e.g., "08:00"
       },
     },
   },

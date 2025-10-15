@@ -21,7 +21,7 @@ const createConversation = asyncErrorHandler(async (req, res) => {
   }
 
   // Ensure all participant IDs are valid ObjectIds
-  if (!participantIds.every(id => isValidObjectId(id))) {
+  if (!participantIds.every((id) => isValidObjectId(id))) {
     return error(res, 400, 'Invalid participant ID(s) provided.');
   }
 
@@ -132,7 +132,7 @@ const addParticipants = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'New participant IDs are required.');
   }
 
-  if (!newParticipantIds.every(id => isValidObjectId(id))) {
+  if (!newParticipantIds.every((id) => isValidObjectId(id))) {
     return error(res, 400, 'Invalid new participant ID(s) provided.');
   }
 
@@ -143,7 +143,11 @@ const addParticipants = asyncErrorHandler(async (req, res) => {
   }
 
   // Only admin or owner of the conversation can add participants (or implement other logic)
-  if (conversation.type === 'group' && conversation.admin && conversation.admin.toString() !== userId.toString()) {
+  if (
+    conversation.type === 'group' &&
+    conversation.admin &&
+    conversation.admin.toString() !== userId.toString()
+  ) {
     return error(res, 403, 'Only the conversation admin can add participants.');
   }
 
@@ -152,11 +156,13 @@ const addParticipants = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'User is not a participant of this conversation.');
   }
 
-  const existingParticipants = conversation.participants.map(p => p.toString());
-  const participantsToAdd = newParticipantIds.filter(id => !existingParticipants.includes(id));
+  const existingParticipants = conversation.participants.map((p) => p.toString());
+  const participantsToAdd = newParticipantIds.filter((id) => !existingParticipants.includes(id));
 
   if (participantsToAdd.length === 0) {
-    return success(res, 200, 'All provided users are already participants.', { body: conversation });
+    return success(res, 200, 'All provided users are already participants.', {
+      body: conversation,
+    });
   }
 
   // Check if new participants exist
@@ -195,10 +201,192 @@ const markMessagesAsRead = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Messages marked as read.');
 });
 
+/**
+ * @description Removes a participant from an existing conversation (for group chats).
+ * @route DELETE /api/conversations/:conversationId/participants/:participantId
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+const removeParticipant = asyncErrorHandler(async (req, res) => {
+  const { conversationId, participantId } = req.params;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(conversationId) || !isValidObjectId(participantId)) {
+    return error(res, 400, 'Invalid Conversation ID or Participant ID.');
+  }
+
+  const conversation = await Conversation.findById(conversationId);
+
+  if (!conversation) {
+    return error(res, 404, 'Conversation not found.');
+  }
+
+  // Only admin or owner of the conversation can remove participants (or implement other logic)
+  if (
+    conversation.type === 'group' &&
+    conversation.admin &&
+    conversation.admin.toString() !== userId.toString()
+  ) {
+    return error(res, 403, 'Only the conversation admin can remove participants.');
+  }
+
+  // Ensure the participant to be removed is actually in the conversation
+  if (!conversation.participants.includes(participantId)) {
+    return error(res, 400, 'Participant not found in this conversation.');
+  }
+
+  // Prevent removing the last participant or the admin if it's a group chat
+  if (conversation.type === 'group' && conversation.participants.length === 1) {
+    return error(res, 400, 'Cannot remove the last participant from a group chat.');
+  }
+  if (conversation.type === 'group' && conversation.admin.toString() === participantId.toString()) {
+    return error(res, 400, 'Cannot remove the admin of a group chat.');
+  }
+
+  conversation.participants = conversation.participants.filter(
+    (p) => p.toString() !== participantId.toString(),
+  );
+  await conversation.save();
+  await conversation.populate('participants', 'name profile_img');
+
+  success(res, 200, 'Participant removed successfully.', { body: conversation });
+});
+
+/**
+ * @description Renames a group conversation.
+ * @route PUT /api/conversations/:conversationId/rename
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+const renameConversation = asyncErrorHandler(async (req, res) => {
+  const { conversationId } = req.params;
+  const { name } = req.body;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(conversationId)) {
+    return error(res, 400, 'Invalid Conversation ID.');
+  }
+
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return error(res, 400, 'New conversation name is required.');
+  }
+
+  const conversation = await Conversation.findById(conversationId);
+
+  if (!conversation) {
+    return error(res, 404, 'Conversation not found.');
+  }
+
+  // Only admin of the group chat can rename it
+  if (
+    conversation.type !== 'group' ||
+    !conversation.admin ||
+    conversation.admin.toString() !== userId.toString()
+  ) {
+    return error(res, 403, 'Only the group admin can rename the conversation.');
+  }
+
+  conversation.name = name.trim();
+  await conversation.save();
+
+  success(res, 200, 'Conversation renamed successfully.', { body: conversation });
+});
+
+/**
+ * @description Allows a user to leave a group conversation.
+ * @route POST /api/conversations/:conversationId/leave
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+const leaveConversation = asyncErrorHandler(async (req, res) => {
+  const { conversationId } = req.params;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(conversationId)) {
+    return error(res, 400, 'Invalid Conversation ID.');
+  }
+
+  const conversation = await Conversation.findById(conversationId);
+
+  if (!conversation) {
+    return error(res, 404, 'Conversation not found.');
+  }
+
+  if (conversation.type !== 'group') {
+    return error(res, 400, 'Only group conversations can be left.');
+  }
+
+  // Ensure the user is a participant
+  if (!conversation.participants.includes(userId)) {
+    return error(res, 400, 'User is not a participant of this conversation.');
+  }
+
+  // Prevent the admin from leaving if they are the only admin
+  if (
+    conversation.admin &&
+    conversation.admin.toString() === userId.toString() &&
+    conversation.participants.length > 1
+  ) {
+    // If there are other participants, admin should transfer ownership or delete group first
+    return error(
+      res,
+      403,
+      'Admin cannot leave a group with other participants. Transfer admin rights or delete the group first.',
+    );
+  }
+
+  conversation.participants = conversation.participants.filter(
+    (p) => p.toString() !== userId.toString(),
+  );
+
+  // If the admin leaves and there are no other participants, delete the conversation
+  if (conversation.participants.length === 0) {
+    await conversation.deleteOne();
+    return success(res, 200, 'Conversation deleted as last participant (admin) left.');
+  }
+
+  await conversation.save();
+
+  success(res, 200, 'Successfully left the conversation.', { body: conversation });
+});
+
+/**
+ * @description Gets messages for a specific conversation.
+ * @route GET /api/conversations/:conversationId/messages
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+const getConversationMessages = asyncErrorHandler(async (req, res) => {
+  const { conversationId } = req.params;
+  const userId = req.user.user_id;
+  const { limit = 50, skip = 0 } = req.query; // For pagination
+
+  if (!isValidObjectId(conversationId)) {
+    return error(res, 400, 'Invalid Conversation ID.');
+  }
+
+  // Verify user is a participant of the conversation
+  const conversation = await Conversation.findOne({ _id: conversationId, participants: userId });
+  if (!conversation) {
+    return error(res, 404, 'Conversation not found or user not a participant.');
+  }
+
+  const messages = await Message.find({ conversation: conversationId })
+    .populate('sender', 'name profile_img')
+    .sort({ createdAt: -1 }) // Sort by latest first
+    .limit(parseInt(limit)); // Use the limit from query, default 50
+
+  success(res, 200, 'Conversation messages fetched successfully.', { body: messages });
+});
+
 module.exports = {
   createConversation,
   getUserConversationsRest,
   getConversationById,
   addParticipants,
   markMessagesAsRead,
+  removeParticipant,
+  renameConversation,
+  leaveConversation,
+  getConversationMessages, // Export the new function
 };

@@ -22,7 +22,7 @@ const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
   const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, userId: userId, opened: false },
     { opened: true },
-    { new: true }
+    { new: true },
   );
 
   if (!notification) {
@@ -48,7 +48,6 @@ const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
  */
 const getUserNotifications = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id; // userId is already a Mongoose ObjectId instance from auth middleware
-
 
   if (!userId) {
     return error(res, 400, 'User ID not found in request.');

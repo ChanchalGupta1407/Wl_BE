@@ -100,14 +100,13 @@ exports.searchUsers = asyncErrorHandler(async (req, res) => {
   const { q } = req.query;
 
   if (!q || q.length < 2) {
-    return success(res, 200, 'Please provide a search query of at least 2 characters.', { body: [] });
+    return success(res, 200, 'Please provide a search query of at least 2 characters.', {
+      body: [],
+    });
   }
 
   const users = await User.find({
-    $or: [
-      { name: { $regex: q, $options: 'i' } },
-      { email: { $regex: q, $options: 'i' } },
-    ],
+    $or: [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }],
   })
     .select('_id name email profile_img')
     .limit(10);
@@ -154,7 +153,6 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-
   const { page = 1, limit = 10, role, search, status } = req.query; // Added status
 
   let query = {};

@@ -5,7 +5,11 @@ const User = require('../models/user');
 const Invitation = require('../models/invitation'); // Added for employee functions
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
-const { NOTIFICATION_TYPES, NOTIFICATION_MESSAGES, NOTIFICATION_TITLES } = require('../config/notificationTypes');
+const {
+  NOTIFICATION_TYPES,
+  NOTIFICATION_MESSAGES,
+  NOTIFICATION_TITLES,
+} = require('../config/notificationTypes');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const Booking = require('../models/booking');
@@ -122,7 +126,9 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
 
   //It is for reference only we can change in future according to our use case
   const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
-  await sendEmail(organisation.email, 'Account Verification', 'email_verification', { verificationLink });
+  await sendEmail(organisation.email, 'Account Verification', 'email_verification', {
+    verificationLink,
+  });
 
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
     body: organisation,
@@ -298,7 +304,11 @@ const adminCreateOrganisation = asyncErrorHandler(async (req, res) => {
     owner = newUser._id;
 
     // Send credentials email to the new owner
-    await sendEmail(ownerEmail, 'Your Account Credentials', 'email_account_credentials', { name: ownerName, email: ownerEmail, password: ownerPassword });
+    await sendEmail(ownerEmail, 'Your Account Credentials', 'email_account_credentials', {
+      name: ownerName,
+      email: ownerEmail,
+      password: ownerPassword,
+    });
   } else if (!isValidObjectId(owner)) {
     return error(
       res,
@@ -370,7 +380,11 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
   await invitation.save();
 
   const invitationLink = `${process.env.FRONTEND_URL}/invitations/${token}`;
-  await sendEmail(email, `Invitation to Join ${organisation.companyName}`, 'email_invitation', { invitationLink, companyName: organisation.companyName, role });
+  await sendEmail(email, `Invitation to Join ${organisation.companyName}`, 'email_invitation', {
+    invitationLink,
+    companyName: organisation.companyName,
+    role,
+  });
 
   success(res, 200, 'Invitation sent successfully.', { body: { invitationLink } });
 });
@@ -428,7 +442,6 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
 
   if (organisationOwner) {
     const notificationMessage = `${user.name} has accepted the invitation to join ${organisation.companyName}.`;
-  
 
     await sendGeneralNotification(
       organisationOwner._id,
@@ -437,8 +450,13 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
       { userName: user.name, organisationName: organisation.companyName }, // Correct templateData
       NOTIFICATION_TITLES.INVITATION_ACCEPTED,
       `User ${user.name} has accepted the invitation to join ${organisation.companyName}.`,
-      { type: NOTIFICATION_TYPES.INVITATION, invitedUserId: user._id.toString(), userName: user.name, companyName: organisation.companyName },
-      organisationOwner // Pass the user object
+      {
+        type: NOTIFICATION_TYPES.INVITATION,
+        invitedUserId: user._id.toString(),
+        userName: user.name,
+        companyName: organisation.companyName,
+      },
+      organisationOwner, // Pass the user object
     );
 
     // Send email notification
@@ -480,7 +498,7 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   }
 
   const employees = await User.find(filter)
-    .select('-password')
+    .select('name email role contact_no profile_img isVerified lastLogin')
     .limit(limit * 1)
     .skip((page - 1) * limit)
     .exec();
@@ -581,7 +599,11 @@ const adminAddEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     user = newEmployeeUser;
 
     // Send credentials email to the new employee
-    await sendEmail(email, 'Your Account Credentials', 'email_account_credentials', { name: employeeName, email: email, password: employeePassword });
+    await sendEmail(email, 'Your Account Credentials', 'email_account_credentials', {
+      name: employeeName,
+      email: email,
+      password: employeePassword,
+    });
   } else if (email) {
     // Find existing user by email
     user = await User.findOne({ email });
@@ -802,6 +824,55 @@ const getMyOrganisation = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Organisation fetched successfully', { body: organisation });
 });
 
+/**
+ * @description Resends a verification email to an employee.
+ * @route POST /api/organisations/:organisationId/employees/:employeeId/resend-verification
+ * @param {object} req - The request object containing organisation ID and employee ID in params.
+ * @param {object} res - The response object.
+ */
+const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
+  const { organisationId, employeeId } = req.params;
+  const userId = req.user.user_id; // The user making the request (organisation owner)
+
+  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
+    return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  // 1. Verify if the requesting user is the owner of the organisation
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the organisation owner can resend verification emails.');
+  }
+
+  // 2. Find the employee
+  const employee = await User.findOne({ _id: employeeId, organisation: organisationId });
+  if (!employee) {
+    return error(res, 404, 'Employee not found in this organisation.');
+  }
+
+  // 3. Generate a new verification token
+  const token = jwt.sign({ id: employee._id, email: employee.email }, process.env.JWT_SECRET, {
+    expiresIn: '2h', // Token valid for 2 hours
+  });
+
+  // 4. Send a new verification email
+  const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
+  const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
+  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink });
+
+  // 5. Optionally, update employee's isVerified status to false if it was true
+  // This ensures they have to re-verify if their status was somehow set to true without actual verification
+  if (employee.isVerified) {
+    employee.isVerified = false;
+    await employee.save();
+  }
+
+  success(res, 200, 'Verification email resent successfully.', { email: employee.email });
+});
+
 module.exports = {
   createOrganisation,
   updateOrganisationProfile,
@@ -822,4 +893,5 @@ module.exports = {
   getOrganisationAttendance,
   getMyOrganisation,
   getOrganisationDashboardStats,
+  resendEmployeeVerification,
 };
