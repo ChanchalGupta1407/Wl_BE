@@ -7,7 +7,7 @@ const {
   changeUserRole,
   deleteUser,
   getUserDetailsById,
-  searchUsers
+  searchUsers,
 } = require('../controllers/user');
 const { updateEntityTiming } = require('../controllers/entity');
 const authMiddleware = require('../middlewares/auth');

@@ -3,4 +3,5 @@ node_modules/
 
 GEMINI.md
 .gemini/
+.serena/
 .env

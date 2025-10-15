@@ -11,7 +11,7 @@ const createOrder = async (amount, currency = 'INR') => {
       currency: currency,
       receipt: `receipt_${Date.now()}`,
     };
-    
+
     const order = await razorpay.orders.create(options);
     return order;
   } catch (error) {
@@ -29,7 +29,7 @@ exports.createPaymentOrder = async (req, res) => {
       workspace,
       bookingType,
       durationType,
-      bookingData // Include all booking details
+      bookingData, // Include all booking details
     } = req.body;
 
     if (!amount) {
@@ -62,7 +62,7 @@ exports.createPaymentOrder = async (req, res) => {
       workspace,
       bookingType,
       durationType,
-      user: userId
+      user: userId,
     });
 
     res.json({
@@ -82,11 +82,10 @@ exports.createPaymentOrder = async (req, res) => {
 // Verify payment and create booking (second step)
 exports.verifyPaymentAndCreateBooking = async (req, res) => {
   try {
-    const { orderId, paymentId, signature, transactionId,bookingData: bookingDataRaw } = req.body;
+    const { orderId, paymentId, signature, transactionId, bookingData: bookingDataRaw } = req.body;
     // Parse bookingData if it's a string
-    const bookingData = typeof bookingDataRaw === 'string' 
-    ? JSON.parse(bookingDataRaw) 
-    : bookingDataRaw;
+    const bookingData =
+      typeof bookingDataRaw === 'string' ? JSON.parse(bookingDataRaw) : bookingDataRaw;
 
     if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
       return res.status(400).json({

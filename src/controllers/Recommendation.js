@@ -1,7 +1,11 @@
-const Entity = require("../models/entity");
-const asyncErrorHandler = require("../utils/asyncErrorHandler");
-const { success, error } = require("../utils/responseHandler");
-const {getEntityTimeStatus, calculateDistance, buildBaseQuery} = require("../utils/currentStatus");
+const Entity = require('../models/entity');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const {
+  getEntityTimeStatus,
+  calculateDistance,
+  buildBaseQuery,
+} = require('../utils/currentStatus');
 
 // Default fallback location
 const DEFAULT_LOCATION = {
@@ -11,7 +15,7 @@ const DEFAULT_LOCATION = {
 
 // Common field selection for entities
 const ENTITY_FIELDS =
-  "name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification";
+  'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification';
 
 /**
  * Calculate the distance between two points on Earth using the Haversine formula
@@ -62,10 +66,6 @@ function getCoordinates(req, useDefaults = true) {
   return null;
 }
 
-
-
-
-
 /**
  * Add distance to entities and sort them by distance from user's location
  * @param {Array} entities - Array of entity objects
@@ -83,15 +83,12 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
     entity.mockReview = entity.mockReview || {
       rating: 0,
       totalReviews: 0,
-      reviews: []
+      reviews: [],
     };
     let lat, lng;
 
     // Handle both array [lng, lat] and object {lat, lng} formats
-    if (
-      Array.isArray(entity.location.coordinates) &&
-      entity.location.coordinates.length === 2
-    ) {
+    if (Array.isArray(entity.location.coordinates) && entity.location.coordinates.length === 2) {
       // GeoJSON format: [longitude, latitude]
       [lng, lat] = entity.location.coordinates;
     } else if (
@@ -117,7 +114,7 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
       // Store distance in meters for sorting, we'll format it later
       entity.distance = distanceInMeters;
     } catch (error) {
-      console.error("Error calculating distance:", error);
+      console.error('Error calculating distance:', error);
       entity.distance = null;
     }
     return entity;
@@ -135,14 +132,14 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
     const entityObj = entity.toObject ? entity.toObject() : { ...entity };
 
     if (entity.distance === null) {
-      entityObj.distance = "N/A";
+      entityObj.distance = 'N/A';
     } else if (entity.distance < 1000) {
       // Less than 1km, show in meters
       entityObj.distance = `${Math.round(entity.distance)} m`;
     } else {
       // 1km or more, show in kilometers with 1 decimal place
       const km = (entity.distance / 1000).toFixed(1);
-      entityObj.distance = `${km.replace(/\.0$/, "")} km`;
+      entityObj.distance = `${km.replace(/\.0$/, '')} km`;
     }
     entityObj.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
     return entityObj;
@@ -156,26 +153,26 @@ function queryEntities(searchQuery, options = {}) {
     .select(ENTITY_FIELDS)
     .populate({
       path: 'amenities.amenity',
-      select: '_id type value description icon isActive'
+      select: '_id type value description icon isActive',
     })
     .populate({
       path: 'spacetypes.spacetype',
-      select: '_id type value description icon isActive'
+      select: '_id type value description icon isActive',
     })
     .populate({
       path: 'tables',
       select: 'table_no occupancy available_seats isAvailable entity',
-      match: { isAvailable: true } // Only include available tables
+      match: { isAvailable: true }, // Only include available tables
     })
     .populate({
       path: 'address',
-      select: 'formattedAddress street city state country postalCode'
+      select: 'formattedAddress street city state country postalCode',
     })
     .populate({
       path: 'location',
-      select: 'type coordinates'
+      select: 'type coordinates',
     })
-    .lean()
+    .lean();
 
   if (skip > 0) query = query.skip(skip);
   if (limit) query = query.limit(limit);
@@ -202,11 +199,7 @@ exports.getRecommendedEntity = asyncErrorHandler(async (req, res) => {
 
   // Keep increasing the search radius until entities are found or max distance reached
   while (entities.length === 0 && currentDistance <= maxAllowedDistance) {
-    const searchQuery = buildBaseQuery(
-      userLongitude,
-      userLatitude,
-      currentDistance,
-    );
+    const searchQuery = buildBaseQuery(userLongitude, userLatitude, currentDistance);
     entities = await queryEntities(searchQuery, { limit: 20 });
     currentDistance += 5;
   }
@@ -214,24 +207,19 @@ exports.getRecommendedEntity = asyncErrorHandler(async (req, res) => {
   // If still no entities found, return default active & approved entities
   if (entities.length === 0) {
     entities = await queryEntities(
-      { activity_status: "Deactive", audit_status: "Pending" },
+      { activity_status: 'Deactive', audit_status: 'Pending' },
       { limit: 10 },
     );
   }
 
-
   // Add distance and sort
-  const sortedEntities = addDistanceAndSort(
-    entities,
-    userLatitude,
-    userLongitude,
-  );
+  const sortedEntities = addDistanceAndSort(entities, userLatitude, userLongitude);
 
   success(
     res,
     200,
     entities.length === 0
-      ? "No nearby entities found, showing defaults."
+      ? 'No nearby entities found, showing defaults.'
       : `${entities.length} entities found within ${currentDistance - 5} km`,
     {
       data: sortedEntities,
@@ -254,7 +242,7 @@ exports.searchEntity = asyncErrorHandler(async (req, res) => {
   // Get coordinates without defaults (required for search)
   const coordinates = getCoordinates(req, false);
   if (!coordinates) {
-    return error(res, 400, "Valid latitude and longitude are required");
+    return error(res, 400, 'Valid latitude and longitude are required');
   }
 
   const { lat: userLatitude, lng: userLongitude } = coordinates;
@@ -268,25 +256,21 @@ exports.searchEntity = asyncErrorHandler(async (req, res) => {
 
   // If you want all results within a radius (not sorted)
   const countQuery = buildBaseQuery(userLongitude, userLatitude, searchDistance, false);
-  
+
   // Optional: text search
-  if (query && query.trim() !== "") {
+  if (query && query.trim() !== '') {
     findQuery.$text = { $search: query };
   }
-  
+
   // Fetch entities + total count
   const [entities, total] = await Promise.all([
     queryEntities(findQuery, { skip, limit: limitNum }),
     Entity.countDocuments(countQuery),
   ]);
   // Add distance and sort
-  const sortedEntities = addDistanceAndSort(
-    entities,
-    userLatitude,
-    userLongitude,
-  );
+  const sortedEntities = addDistanceAndSort(entities, userLatitude, userLongitude);
 
-  success(res, 200, "Search results fetched successfully", {
+  success(res, 200, 'Search results fetched successfully', {
     data: sortedEntities,
     pagination: {
       page: pageNum,

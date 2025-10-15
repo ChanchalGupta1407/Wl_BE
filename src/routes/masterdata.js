@@ -1,5 +1,10 @@
 const express = require('express');
-const { createMasterData, getMasterDataById, updateMasterData, deleteMasterData } = require('../controllers/masterData');
+const {
+  createMasterData,
+  getMasterDataById,
+  updateMasterData,
+  deleteMasterData,
+} = require('../controllers/masterData');
 
 const router = express.Router();
 

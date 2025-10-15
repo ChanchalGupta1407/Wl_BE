@@ -26,15 +26,27 @@ const notificationSchema = new mongoose.Schema(
     },
     deliveryStatus: {
       fcm: {
-        status: { type: String, enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        status: {
+          type: String,
+          enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],
+          default: 'PENDING',
+        },
         response: Object, // Store FCM response or error
       },
       email: {
-        status: { type: String, enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        status: {
+          type: String,
+          enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],
+          default: 'PENDING',
+        },
         response: Object, // Store email service response or error
       },
       socket: {
-        status: { type: String, enum: ['PENDING', 'EMITTED', 'FAILED', 'SKIPPED'], default: 'PENDING' },
+        status: {
+          type: String,
+          enum: ['PENDING', 'EMITTED', 'FAILED', 'SKIPPED'],
+          default: 'PENDING',
+        },
         response: Object, // Store socket.io emit status or error
       },
     },
