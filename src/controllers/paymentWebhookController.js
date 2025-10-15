@@ -31,10 +31,8 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   const event = req.body.event;
   const payload = req.body.payload;
 
-  console.log(`Received Razorpay webhook event: ${event}`);
-
   switch (event) {
-    case 'subscription.charged':
+    case 'subscription.charged': {
       // This event occurs when a recurring payment is successfully charged.
       const subscriptionId = payload.subscription.id;
       const paymentDetails = payload.payment.entity;
@@ -58,27 +56,27 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           date: new Date(paymentDetails.created_at * 1000),
         };
         await subscription.save();
-        console.log(`Subscription ${subscription._id} renewed successfully.`);
       } else {
         console.warn(
           `Webhook Warning: Received 'subscription.charged' for unknown subscription ID: ${subscriptionId}`,
         );
       }
       break;
+    }
 
-    case 'subscription.cancelled':
+    case 'subscription.cancelled': {
       // This event occurs when a subscription is cancelled from Razorpay's dashboard or via API.
       const cancelledSubscriptionId = payload.subscription.id;
       await ActiveSubscription.findOneAndUpdate(
         { paymentGatewaySubscriptionId: cancelledSubscriptionId },
         { status: 'cancelled' },
       );
-      console.log(`Subscription with gateway ID ${cancelledSubscriptionId} marked as cancelled.`);
+
       break;
+    }
 
     // Add other cases as needed, e.g., 'payment.failed', 'subscription.halted'
     default:
-      console.log(`Unhandled Razorpay event type: ${event}`);
   }
 
   // Acknowledge receipt of the webhook

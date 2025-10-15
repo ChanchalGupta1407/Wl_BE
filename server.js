@@ -1,9 +1,24 @@
 require('dotenv').config();
 
+// Core Node.js and Express.js imports
 const cors = require('cors');
 const express = require('express');
-const connectDB = require('./src/database/db');
 const cookieParser = require('cookie-parser');
+const http = require('http'); // For creating HTTP server for Socket.io
+const { Server } = require('socket.io'); // Socket.io server
+
+// Database connection utility
+const connectDB = require('./src/database/db');
+
+// Middleware imports
+const { auth } = require('./src/middlewares/auth'); // Authentication middleware for HTTP routes
+const errorHandler = require('./src/middlewares/errorHandler'); // Global error handling middleware
+const socketAuth = require('./src/middlewares/socketAuth'); // Authentication middleware for Socket.io
+
+// Firebase Admin SDK for authentication and other services
+const admin = require('firebase-admin');
+
+// Route imports
 const subscriptionRoutes = require('./src/routes/subscription');
 const planRoutes = require('./src/routes/plan');
 const feedbackRoutes = require('./src/routes/feedback');
@@ -16,25 +31,30 @@ const creditRoutes = require('./src/routes/creditpoint');
 const organisationRoutes = require('./src/routes/organisation');
 const webhookRoutes = require('./src/routes/webhook');
 const dashboardRoutes = require('./src/routes/dashboard');
-
+const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
 const uploadRoutes = require('./src/routes/upload');
-const uploadDoc = require('./src/utils/uploadDocument');
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
 const referralRoutes = require('./src/routes/referral');
 const userNotificationsRoutes = require('./src/routes/usernotification');
+const notificationPreferencesRoutes = require('./src/routes/notificationPreferences');
 const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
 const adminRoutes = require('./src/routes/admin');
-const { auth } = require('./src/middlewares/auth');
-const errorHandler = require('./src/middlewares/errorHandler'); // Import the error handler
-const admin = require('firebase-admin');
 
+// Controller imports
+const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
+
+// Utility imports
+const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
+const { setupNotificationWorker } = require('./src/utils/queue'); // Utility for setting up BullMQ worker
+const { setIoInstance } = require('./src/utils/socketService'); // Utility to manage Socket.io instance globally
 const app = express();
 app.use(cookieParser());
 
+// CORS configuration for allowing specific origins to access the API
 const whitelist = [
   'http://localhost:3000',
   'http://localhost:5173',
@@ -58,17 +78,20 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions)); //for preflight request
-app.use(express.json());
+app.options('*', cors(corsOptions)); // Handle preflight requests for all routes
+app.use(express.json()); // Enable Express to parse JSON formatted request bodies
 
+// Connect to MongoDB database
 connectDB();
+
+// Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
   admin.initializeApp({
     credential: admin.credential.cert({
       type: process.env.FIREBASE_TYPE,
       project_id: process.env.FIREBASE_PROJECT_ID,
       private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
-      private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      private_key: process.env.FIREBASE_PRIVATE_KEY.replace(/\n/g, '\n'),
       client_email: process.env.FIREBASE_CLIENT_EMAIL,
       client_id: process.env.FIREBASE_CLIENT_ID,
       auth_uri: process.env.FIREBASE_AUTH_URI,
@@ -79,9 +102,11 @@ if (!admin.apps.length) {
   });
 }
 
+// Define API routes
 app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
+// Apply authentication middleware to routes that require it
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);
@@ -90,9 +115,10 @@ app.use('/api', planRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);
+app.use('/api/user', userNotificationsRoutes);
 app.use('/api/user', userRoutes);
+app.use('/api', notificationPreferencesRoutes);
 app.use('/api', dashboardRoutes);
-
 app.use('/api', paymentRoutes);
 app.use('/api', uploadDoc);
 app.use('/api', uploadRoutes);
@@ -101,19 +127,56 @@ app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
 app.use('/api', masterDataRoutes);
 app.use('/api', referralRoutes);
-app.use('/api', userNotificationsRoutes);
 app.use('/api', visitorRoutes);
 app.use('/api/organisations', organisationRoutes);
-
+app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 
-// Global Error Handling Middleware
+// Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);
 
-app.get('/', function (req, res) {
-  res.send('Entity Portal Backend is Up-n-Running !!!');
+// Create HTTP server and integrate Socket.io
+const httpServer = http.createServer(app);
+const io = new Server(httpServer, {
+  cors: {
+    origin: whitelist, // Use the same whitelist as CORS for HTTP requests
+    methods: ['GET', 'POST'],
+    credentials: true,
+  },
 });
 
-app.listen(process.env.PORT, () => {
-  console.log(`Server listening on ${process.env.PORT}`);
+// Make the Socket.io instance accessible globally
+setIoInstance(io);
+
+// Initialize the BullMQ worker for processing notifications
+setupNotificationWorker();
+
+// Apply socket authentication middleware to all incoming Socket.io connections
+io.use(socketAuth);
+
+// Handle Socket.io connections and events
+io.on('connection', (socket) => {
+  // Join a room specific to the user's ID for direct messaging and user-specific notifications
+  socket.join(socket.user.user_id.toString());
+
+  // Define Socket.io event listeners and delegate to messageController
+  socket.on('sendMessage', (data) => messageController.sendMessage(socket, data));
+  socket.on('joinConversation', (conversationId) =>
+    messageController.joinConversation(socket, conversationId),
+  );
+  socket.on('getConversationHistory', (conversationId) =>
+    messageController.getConversationHistory(socket, conversationId),
+  );
+  socket.on('getUserConversations', () => messageController.getUserConversations(socket));
+
+  // Handle socket disconnection
+  socket.on('disconnect', () => {
+    // Logic for when a user disconnects, e.g., removing them from rooms
+  });
 });
+
+// Start the HTTP server to listen for incoming requests
+httpServer.listen(process.env.PORT, () => {
+  console.log(`Server running on port ${process.env.PORT}`); // Log server start for confirmation
+});
+

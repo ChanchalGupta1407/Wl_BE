@@ -1,6 +1,8 @@
 require('dotenv').config();
 const admin = require('firebase-admin');
 const User = require('../models/user');
+const { createAndQueueNotification } = require('../services/notificationService'); // Import the new service
+const logger = require('../utils/logger'); // Import the logger
 
 // notification function
 const sendNotification = async (fcmToken, title, body, data = {}) => {
@@ -12,7 +14,7 @@ const sendNotification = async (fcmToken, title, body, data = {}) => {
     };
 
     const response = await admin.messaging().send(message);
-    console.log('Notification sent successfully:', response);
+
     return response;
   } catch (error) {
     console.error('Error sending notification:', error);
@@ -33,7 +35,33 @@ const notifyProfessionals = async (professionals, title, body) => {
   }
 };
 
+async function sendGeneralNotification(
+  userId,
+  type,
+  templateName,
+  templateData = {},
+  fcmTitle,
+  fcmBody,
+  fcmData = {},
+  userObject = null,
+) {
+  try {
+    await createAndQueueNotification(
+      userId,
+      type,
+      templateName,
+      templateData,
+      fcmTitle,
+      fcmBody,
+      fcmData,
+    );
+  } catch (error) {
+    logger.error('Error in sendGeneralNotification:', error);
+  }
+}
+
 module.exports = {
   sendNotification,
   notifyProfessionals,
+  sendGeneralNotification,
 };

@@ -1,0 +1,53 @@
+# .coderabbit.free.yaml
+# Comprehensive free configuration for CodeRabbit AI
+
+# Branches to ignore for code reviews.
+ignored_branches:
+  - 'dependabot/**'
+  - 'renovate/**'
+  - 'feature/experimental-*'
+
+# Titles of pull requests to ignore.
+ignored_titles:
+  - 'WIP:*'
+  - 'Draft:*'
+  - 'chore(deps):*'
+
+# Path filters to include or exclude specific files or directories from reviews.
+path_filters:
+  - '**/*.js'
+  - '!**/node_modules/**'
+  - '!**/dist/**'
+  - '!**/*.test.js'
+  - '!**/*.spec.js'
+  - '!**/__tests__/**'
+  - '!package-lock.json'
+
+# Specific instructions for CodeRabbit based on file paths.
+file_path_instructions:
+  - path: 'src/controllers/**/*.js'
+    instructions: |
+      Ensure all controller logic includes proper error handling and input validation.
+      Verify that API responses adhere to the project's standard format.
+      Check for authentication and authorization middleware usage.
+  - path: 'src/utils/**/*.js'
+    instructions: |
+      Utility functions should be pure and well-tested. Avoid side effects where possible.
+      Ensure comprehensive JSDoc comments for all public functions.
+  - path: 'src/models/**/*.js'
+    instructions: |
+      Review Mongoose schemas for correct data types, validations, and indexing.
+      Ensure virtuals and methods are efficiently implemented.
+  - path: 'src/routes/**/*.js'
+    instructions: |
+      Ensure all routes are properly defined and linked to a controller.
+      Verify that routes are protected with authentication middleware where necessary.
+
+# Enables or disables the generation of release notes in the review summary.
+release_notes: true
+
+# Specifies whether to ignore draft pull requests.
+ignore_draft_pr: true
+
+# Enables or disables the generation of poems in the review comments.
+disable_poem: false

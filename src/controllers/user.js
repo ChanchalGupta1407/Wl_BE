@@ -96,6 +96,25 @@ exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'User details fetched successfully', { data: { user } });
 });
 
+exports.searchUsers = asyncErrorHandler(async (req, res) => {
+  const { q } = req.query;
+
+  if (!q || q.length < 2) {
+    return success(res, 200, 'Please provide a search query of at least 2 characters.', { body: [] });
+  }
+
+  const users = await User.find({
+    $or: [
+      { name: { $regex: q, $options: 'i' } },
+      { email: { $regex: q, $options: 'i' } },
+    ],
+  })
+    .select('_id name email profile_img')
+    .limit(10);
+
+  success(res, 200, 'Users fetched successfully', { body: users });
+});
+
 exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   const userId = req.body.userId || req.user.user_id;
   if (!userId) {
@@ -135,7 +154,7 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  console.log('Backend: Reached getAllUsers controller');
+
   const { page = 1, limit = 10, role, search, status } = req.query; // Added status
 
   let query = {};
@@ -250,29 +269,29 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
-    const { userId } = req.params;
-    const { page = 1, limit = 10 } = req.query;
+  const { userId } = req.params;
+  const { page = 1, limit = 10 } = req.query;
 
-    if (!isValidObjectId(userId)) {
-        return error(res, 400, 'Invalid User ID.');
-    }
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
 
-    const filter = { user_id: userId };
+  const filter = { user_id: userId };
 
-    const attendance = await Booking.find(filter)
-        .populate('entity_id', 'name')
-        .limit(limit * 1)
-        .skip((page - 1) * limit)
-        .exec();
+  const attendance = await Booking.find(filter)
+    .populate('entity_id', 'name')
+    .limit(limit * 1)
+    .skip((page - 1) * limit)
+    .exec();
 
-    const total = await Booking.countDocuments(filter);
+  const total = await Booking.countDocuments(filter);
 
-    success(res, 200, 'Attendance fetched successfully', {
-        attendance,
-        pagination: {
-            currentPage: page,
-            totalPages: Math.ceil(total / limit),
-            totalRecords: total,
-        },
-    });
+  success(res, 200, 'Attendance fetched successfully', {
+    attendance,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      totalRecords: total,
+    },
+  });
 });

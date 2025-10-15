@@ -1,19 +1,17 @@
 const getEntityTimeStatus = (opening_time, closing_time) => {
-    if (!opening_time || !closing_time) return "Closed";
-  
-    const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  
-    // If stored as Date objects, extract time parts
-    const openDate = new Date(opening_time);
-    const closeDate = new Date(closing_time);
-  
-    const openMinutes = openDate.getHours() * 60 + openDate.getMinutes();
-    const closeMinutes = closeDate.getHours() * 60 + closeDate.getMinutes();
-  
-    return currentMinutes >= openMinutes && currentMinutes <= closeMinutes
-      ? "Open"
-      : "Closed";
+  if (!opening_time || !closing_time) return 'Closed';
+
+  const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  // If stored as Date objects, extract time parts
+  const openDate = new Date(opening_time);
+  const closeDate = new Date(closing_time);
+
+  const openMinutes = openDate.getHours() * 60 + openDate.getMinutes();
+  const closeMinutes = closeDate.getHours() * 60 + closeDate.getMinutes();
+
+  return currentMinutes >= openMinutes && currentMinutes <= closeMinutes ? 'Open' : 'Closed';
 };
 
 function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
@@ -29,10 +27,7 @@ function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
 
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1Rad) *
-      Math.cos(lat2Rad) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
+    Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
@@ -40,9 +35,7 @@ function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
   const R = 6371;
   const distanceKm = R * c;
 
-  return inMeters
-    ? Math.round(distanceKm * 1000)
-    : parseFloat(distanceKm.toFixed(2));
+  return inMeters ? Math.round(distanceKm * 1000) : parseFloat(distanceKm.toFixed(2));
 }
 
 function buildBaseQuery(userLongitude, userLatitude, maxDistance, useNear = true) {
@@ -52,7 +45,7 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance, useNear = true
   if (useNear) {
     locationQuery.$near = {
       $geometry: {
-        type: "Point",
+        type: 'Point',
         coordinates: [parseFloat(userLongitude), parseFloat(userLatitude)],
       },
       $maxDistance: maxDistance * 1000, // convert km → meters
@@ -69,11 +62,9 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance, useNear = true
   // Build and return the base query
   return {
     location: locationQuery,
-    activity_status: "Deactive",
-    audit_status: "Pending",
+    activity_status: 'Deactive',
+    audit_status: 'Pending',
   };
 }
 
-
-
-export {getEntityTimeStatus, calculateDistance, buildBaseQuery};
+export { getEntityTimeStatus, calculateDistance, buildBaseQuery };
