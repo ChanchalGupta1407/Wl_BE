@@ -51,8 +51,6 @@ const messageController = require('./src/controllers/messageController'); // Con
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
 const { setupNotificationWorker } = require('./src/utils/queue'); // Utility for setting up BullMQ worker
 const { setIoInstance } = require('./src/utils/socketService'); // Utility to manage Socket.io instance globally
-
-
 const app = express();
 app.use(cookieParser());
 

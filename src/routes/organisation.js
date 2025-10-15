@@ -1,32 +1,44 @@
 const express = require('express');
-const organisationController = require('../controllers/organisation');
+const {
+  createOrganisation,
+  getMyOrganisation,
+  updateOrganisationProfile,
+  inviteEmployee,
+  getOrganisationEmployees,
+  updateOrganisationEmployee,
+  removeEmployee,
+  clockIn,
+  clockOut,
+  getOrganisationAttendance,
+  getOrganisationDashboardStats
+} = require('../controllers/organisation');
 
 const router = express.Router();
 
-router.post('/', organisationController.createOrganisation);
-router.get('/my-organisation', organisationController.getMyOrganisation);
-router.put('/:organisationId/profile', organisationController.updateOrganisationProfile);
+router.post('/', createOrganisation);
+router.galsoet('/my-organisation', getMyOrganisation);
+router.put('/:organisationId/profile', updateOrganisationProfile);
 
 // Employee management routes
-router.post('/:organisationId/employees/invite', organisationController.inviteEmployee);
-router.get('/:organisationId/employees', organisationController.getOrganisationEmployees);
+router.post('/:organisationId/employees/invite', inviteEmployee);
+router.get('/:organisationId/employees', getOrganisationEmployees);
 router.put(
   '/:organisationId/employees/:employeeId',
-  organisationController.updateOrganisationEmployee,
+  updateOrganisationEmployee,
 );
 router.delete(
   '/:organisationId/employees/:employeeId',
-  organisationController.removeOrganisationEmployee,
+  removeEmployee,
 );
 
 // Attendance routes
-router.post('/:organisationId/bookings/:bookingId/clock-in', organisationController.clockIn);
-router.post('/:organisationId/bookings/:bookingId/clock-out', organisationController.clockOut);
-router.get('/:organisationId/attendance', organisationController.getOrganisationAttendance);
+router.post('/:organisationId/bookings/:bookingId/clock-in', clockIn);
+router.post('/:organisationId/bookings/:bookingId/clock-out', clockOut);
+router.get('/:organisationId/attendance', getOrganisationAttendance);
 
 router.get(
   '/:organisationId/dashboard-stats',
-  organisationController.getOrganisationDashboardStats,
+  getOrganisationDashboardStats,
 );
 
 module.exports = router;
