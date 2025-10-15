@@ -6,7 +6,7 @@ const {
   inviteEmployee,
   getOrganisationEmployees,
   updateOrganisationEmployee,
-  removeEmployee,
+  removeOrganisationEmployee,
   clockIn,
   clockOut,
   getOrganisationAttendance,
@@ -16,7 +16,7 @@ const {
 const router = express.Router();
 
 router.post('/', createOrganisation);
-router.galsoet('/my-organisation', getMyOrganisation);
+router.get('/my-organisation', getMyOrganisation);
 router.put('/:organisationId/profile', updateOrganisationProfile);
 
 // Employee management routes
@@ -28,7 +28,7 @@ router.put(
 );
 router.delete(
   '/:organisationId/employees/:employeeId',
-  removeEmployee,
+  removeOrganisationEmployee,
 );
 
 // Attendance routes

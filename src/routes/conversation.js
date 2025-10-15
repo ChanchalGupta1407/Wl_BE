@@ -1,24 +1,26 @@
 const express = require('express');
 const router = express.Router();
-const conversationController = require('../controllers/conversationController');
-const { auth } = require('../middlewares/auth');
-
-// Middleware to protect all conversation routes
-router.use(auth);
+const {
+  createConversation,
+  getUserConversationsRest,
+  getConversationById,
+  addParticipants,
+  markMessagesAsRead
+} = require('../controllers/conversationController');
 
 // Create a new conversation
-router.post('/', conversationController.createConversation);
+router.post('/', createConversation);
 
 // Get all conversations for the authenticated user
-router.get('/', conversationController.getUserConversationsRest);
+router.get('/', getUserConversationsRest);
 
 // Get a single conversation by ID
-router.get('/:conversationId', conversationController.getConversationById);
+router.get('/:conversationId', getConversationById);
 
 // Add participants to a conversation (for group chats)
-router.put('/:conversationId/participants', conversationController.addParticipants);
+router.put('/:conversationId/participants', addParticipants);
 
 // Mark messages in a conversation as read
-router.put('/:conversationId/read', conversationController.markMessagesAsRead);
+router.put('/:conversationId/read', markMessagesAsRead);
 
 module.exports = router;

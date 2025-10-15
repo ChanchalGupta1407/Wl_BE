@@ -19,6 +19,6 @@ userRouter.put('/block/:userId', blockUser); // Admin only
 userRouter.put('/role/:userId', changeUserRole); // Admin only
 userRouter.delete('/:userId', deleteUser); // Admin only
 userRouter.put('/entity/timing', updateEntityTiming);
-userRouter.get('/search', userController);
+userRouter.get('/search', searchUsers);
 
 module.exports = userRouter;
