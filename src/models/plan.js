@@ -24,21 +24,10 @@ const planSchema = new mongoose.Schema(
       enum: ['individual', 'entity', 'corporate'],
       index: true,
     },
-    minPrice: {
+    planPrice: {
       type: Number,
       required: true,
       min: 0,
-    },
-    maxPrice: {
-      type: Number,
-      required: true,
-      validate: {
-        validator: function (v) {
-          return v >= this.minPrice;
-        },
-        message: (props) =>
-          `Max price (${props.value}) must be greater than or equal to min price (${this.minPrice})`,
-      },
     },
     // Billing cycle for this plan
     period: {
