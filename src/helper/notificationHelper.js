@@ -4,7 +4,8 @@ const User = require('../models/user');
 const { Booking, Accepted, Rejected } = require('../constants');
 const { createAndQueueNotification } = require('../services/notificationService');
 const logger = require('../utils/logger'); // Import the logger
-
+const { sendNotificationDirectly } = require('../utils/queue'); // Import sendNotificationDirectly
+const Notification = require('../models/notification'); // Import Notification model
 // notification function
 const sendNotification = async (fcmToken, title, body, data = {}) => {
   const MAX_RETRIES = 3;
@@ -102,9 +103,8 @@ const notifyProfessionals = async (professionals, title, body) => {
   }
 };
 
-// The createAndQueueNotification is no longer used directly here as the queueing system was removed.
-// The direct sending logic is now handled by sendNotificationDirectly in utils/queue.js
-/*
+
+
 async function sendGeneralNotification(
   userId,
   type,
@@ -116,25 +116,41 @@ async function sendGeneralNotification(
   userObject = null,
 ) {
   try {
-    await createAndQueueNotification(
-      userId,
-      type,
-      templateName,
-      templateData,
-      fcmTitle,
-      fcmBody,
-      fcmData,
-    );
+    // Create a notification document first
+    const newNotification = new Notification({
+      recipient: userId,
+      type: type,
+      message: fcmBody, // Using fcmBody as a general message for now
+      templateName: templateName,
+      templateData: templateData,
+      fcm: {
+        title: fcmTitle,
+        body: fcmBody,
+        data: fcmData,
+      },
+      // email fields can be added here if needed
+    });
+    await newNotification.save();
+
+    await sendNotificationDirectly({
+      notificationId: newNotification._id,
+      userId: userId,
+      type: type,
+      message: fcmBody, // This will be the message for socket.io
+      fcmTitle: fcmTitle,
+      fcmBody: fcmBody,
+      fcmData: fcmData,
+      // emailSubject, emailTemplateName, emailTemplateData can be passed if needed
+    });
   } catch (error) {
     logger.error('Error in sendGeneralNotification:', error);
   }
 }
-*/
 
 module.exports = {
   sendNotification,
   notifyProfessionals,
   createBookingNotification,
   notifyBookingStatusChange,
-  // sendGeneralNotification, // Commented out as it relied on the removed queueing system
+  sendGeneralNotification,
 };
