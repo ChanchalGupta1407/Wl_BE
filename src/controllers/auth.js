@@ -18,6 +18,7 @@ const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields } = require('../utils/validationHelpers');
+const {sendNotification} = require ('../helper/notificationHelper');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
