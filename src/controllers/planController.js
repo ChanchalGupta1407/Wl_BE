@@ -18,6 +18,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isRecommended,
     displayColor,
     isActive,
+    isCustomPricing, // New field
   } = req.body;
 
   const existingPlan = await Plan.findOne({ planId });
@@ -37,6 +38,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isRecommended,
     displayColor,
     isActive,
+    isCustomPricing, // New field
   });
 
   success(res, 201, 'Plan created successfully', plan);
@@ -78,6 +80,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     isRecommended,
     displayColor,
     isActive,
+    isCustomPricing, // New field
   } = req.body;
 
   let plan = await Plan.findById(req.params.id);
@@ -96,6 +99,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   plan.isRecommended = isRecommended !== undefined ? isRecommended : plan.isRecommended;
   plan.displayColor = displayColor || plan.displayColor;
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
+  plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing; // New field
 
   await plan.save();
 

@@ -70,6 +70,10 @@ const planSchema = new mongoose.Schema(
       default: true,
       index: true,
     },
+    isCustomPricing: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
