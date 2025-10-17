@@ -4,14 +4,20 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/user');
 const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
+const Invitation = require('../models/invitation'); // Added for invitation handling
 const Address = require('../models/address'); // Moved from inside the register function
-const { sendNotification } = require('../helper/notificationHelper');
+const { sendEmail } = require('../helper/emailService');
+const { sendGeneralNotification } = require('../helper/notificationHelper');
+const {
+  NOTIFICATION_TYPES,
+  NOTIFICATION_MESSAGES,
+  NOTIFICATION_TITLES,
+} = require('../config/notificationTypes');
 const Table = require('../models/tables');
 const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields } = require('../utils/validationHelpers');
-const { sendEmail, sendEmailForVerification } = require('../helper/emailSend');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -20,12 +26,13 @@ const findUserOrganisation = async (userId) => {
 };
 
 const sendVerification = async (email, token) => {
+  // eslint-disable-next-line no-useless-catch
   try {
     const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-    await sendEmailForVerification(email, verificationLink);
+    await sendEmail(email, 'Email Verification', 'email_verification', { verificationLink });
   } catch (err) {
-    console.error('Error sending verification email:', err);
+    throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 };
 
@@ -52,6 +59,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       address: addressObject, // Renamed to avoid conflict with string 'address'
       companyName,
       location,
+      invitedCompanyName, // Extract invitedCompanyName from req.body
     } = req.body;
 
     if ((!name || name.trim() === '') && userRole === 'organisation' && companyName) {
@@ -94,6 +102,62 @@ exports.register = asyncErrorHandler(async (req, res) => {
     const newUser = await user.save({ session });
     // Send verification email to all users including professionals
     await sendVerification(email, token);
+
+    // Handle invitation if user registered via an invitation link
+    if (invitedCompanyName) {
+      // Use invitedCompanyName as an indicator
+      const invitation = await Invitation.findOne({ email: email, status: 'pending' }).session(
+        session,
+      );
+
+      if (invitation) {
+        // Update the newly created user with organisation and role from invitation
+        newUser.organisation = invitation.organisation;
+        newUser.role = invitation.role.toLowerCase(); // Convert invitation role to lowercase
+        await newUser.save({ session });
+
+        // Update the organisation's employees array
+        const organisation = await Organisation.findById(invitation.organisation).session(session);
+        if (organisation) {
+          organisation.employees.push(newUser._id);
+          await organisation.save({ session });
+        }
+
+        // Mark invitation as accepted
+        invitation.status = 'accepted';
+        await invitation.save({ session });
+
+        // Notify organisation owner
+        const organisationOwner = await User.findById(organisation.owner);
+        if (organisationOwner) {
+          const notificationMessage = `${newUser.name} has accepted the invitation to join ${organisation.companyName}.`;
+
+          await sendGeneralNotification(
+            organisationOwner._id,
+            NOTIFICATION_TYPES.INVITATION,
+            NOTIFICATION_TYPES.INVITATION_ACCEPTED, // Correct templateName
+            { userName: newUser.name, organisationName: organisation.companyName }, // Correct templateData
+            NOTIFICATION_TITLES.INVITATION_ACCEPTED,
+            `User ${newUser.name} has accepted the invitation to join ${organisation.companyName}.`,
+            {
+              type: NOTIFICATION_TYPES.INVITATION,
+              invitedUserId: newUser._id.toString(),
+              userName: newUser.name,
+              companyName: organisation.companyName,
+            },
+            organisationOwner, // Pass the user object
+          );
+
+          // Send email notification
+          await sendEmail(
+            organisationOwner.email,
+            'Invitation Accepted',
+            'email_invitation_accepted',
+            { userName: newUser.name, companyName: organisation.companyName },
+          );
+        }
+      }
+    }
 
     if (userRole === 'entity_manager') {
       if (
@@ -142,7 +206,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       }
 
       const entity = new Entity(entityData);
-
+      // eslint-disable-next-line no-useless-catch
       try {
         const newEntity = await entity.save({ session });
         newUser.entity_id = newEntity._id;
@@ -165,7 +229,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
         });
         await sendVerification(email, token);
       } catch (entityError) {
-        console.error('Entity save error:', entityError);
         throw entityError; // Re-throw to be caught by outer catch block
       }
     }
@@ -256,7 +319,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
   email = email.toLowerCase();
   const user = await User.findOne({ email });
   if (!user) {
-    console.log(`User not found with email: ${email}`);
     return error(res, 401, 'User not found');
   }
 
@@ -284,13 +346,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     user.fcmToken = fcmToken;
     await user.save();
   }
-  if (user.fcmToken) {
-    await sendNotification(
-      user.fcmToken,
-      'Login Successful',
-      `Welcome back, ${user.name || 'User'}!`,
-    );
-  }
+  // TODO: In the future, send a login successful email to the user.
 
   const userOrganisation = await findUserOrganisation(user._id);
 

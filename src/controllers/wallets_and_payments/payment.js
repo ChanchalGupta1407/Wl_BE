@@ -18,7 +18,6 @@ exports.checkout = asyncErrorHandler(async (req, res) => {
   };
 
   const order = await instance.orders.create(options);
-  console.log(order);
 
   success(res, 200, 'Order created successfully', { order });
 });

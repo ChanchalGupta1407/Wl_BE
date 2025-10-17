@@ -136,7 +136,9 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       (item) => item._id.year === year && item._id.month === month && item._id.day === day,
     );
 
-    salesOverTimeLabels.push(`${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`);
+    salesOverTimeLabels.push(
+      `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`,
+    );
     salesOverTimeData.push(foundDay ? foundDay.dailySales : 0);
   }
 

@@ -225,7 +225,14 @@ exports.getAuditById = asyncErrorHandler(async (req, res) => {
 exports.approveAmenityAudit = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
 
-  const entity = await updateNestedAuditStatus(entityId, 'amenities', amenityId, 'Approved', '', 'amenity');
+  const entity = await updateNestedAuditStatus(
+    entityId,
+    'amenities',
+    amenityId,
+    'Approved',
+    '',
+    'amenity',
+  );
 
   if (!entity) {
     return error(res, 404, 'Entity or Amenity not found');
@@ -267,7 +274,14 @@ exports.rejectAmenityAudit = asyncErrorHandler(async (req, res) => {
 exports.approveSpaceTypeAudit = asyncErrorHandler(async (req, res) => {
   const { entityId, spacetypeId } = req.params;
 
-  const entity = await updateNestedAuditStatus(entityId, 'spacetypes', spacetypeId, 'Approved', '', 'spacetype');
+  const entity = await updateNestedAuditStatus(
+    entityId,
+    'spacetypes',
+    spacetypeId,
+    'Approved',
+    '',
+    'spacetype',
+  );
 
   if (!entity) {
     return error(res, 404, 'Entity or SpaceType not found');

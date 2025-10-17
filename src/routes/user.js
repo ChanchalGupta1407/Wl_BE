@@ -7,6 +7,7 @@ const {
   changeUserRole,
   deleteUser,
   getUserDetailsById,
+  searchUsers,
 } = require('../controllers/user');
 const { updateEntityTiming } = require('../controllers/entity');
 const authMiddleware = require('../middlewares/auth');
@@ -18,4 +19,6 @@ userRouter.put('/block/:userId', blockUser); // Admin only
 userRouter.put('/role/:userId', changeUserRole); // Admin only
 userRouter.delete('/:userId', deleteUser); // Admin only
 userRouter.put('/entity/timing', updateEntityTiming);
+userRouter.get('/search', searchUsers);
+
 module.exports = userRouter;

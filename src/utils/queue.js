@@ -1,0 +1,265 @@
+// This file was originally used to set up a BullMQ queue for asynchronous notification processing.
+// For a new startup with low user volume, the overhead of maintaining a separate Redis instance
+// for the queue was deemed unnecessary. The notification logic has been refactored to
+// send notifications directly.
+//
+// The original BullMQ/IORedis setup is commented out below for future reference.
+// If the application scales and requires robust asynchronous processing,
+// consider re-enabling this or migrating to a managed queuing service (e.g., AWS SQS, ElastiCache).
+
+// const { Queue, Worker } = require('bullmq');
+// const IORedis = require('ioredis');
+const dotenv = require('dotenv');
+
+const { emitNotification } = require('../utils/socketService'); // Import Socket.io emitter
+const { sendEmail } = require('../helper/emailService'); // Import Email sender
+const logger = require('./logger'); // Import the logger
+const User = require('../models/user'); // Import User model
+const Notification = require('../models/notification'); // Import Notification model
+const { sendNotification: sendFCMNotification } = require('../helper/notificationHelper'); // Import FCM sender
+
+dotenv.config();
+
+// Commented out: Original Redis connection and BullMQ setup
+/*
+const connection = new IORedis(process.env.REDIS_URL, {
+  maxRetriesPerRequest: null,
+  enableReadyCheck: false,
+});
+
+const notificationQueue = new Queue('notificationQueue', { connection });
+
+const setupNotificationWorker = () => {
+  const worker = new Worker(
+    'notificationQueue',
+    async (job) => {
+      // ... original worker logic ...
+    },
+    { connection }
+  );
+
+  worker.on('completed', (job) => {
+    logger.info(`Job ${job.id} completed successfully`);
+  });
+
+  worker.on('failed', (job, err) => {
+    logger.error(`Job ${job.id} failed with error ${err.message}`);
+  });
+
+  logger.info('Notification worker started');
+};
+*/
+
+/**
+ * Directly sends various types of notifications (FCM, Email, Socket.io) based on user preferences.
+ * This function replaces the BullMQ worker logic for direct, synchronous (or pseudo-synchronous) delivery.
+ *
+ * @param {object} notificationData - The data for the notification.
+ * @param {string} notificationData.notificationId - The ID of the notification document in the database.
+ * @param {string} notificationData.userId - The ID of the target user.
+ * @param {string} notificationData.type - The type of notification (e.g., 'BOOKING_CONFIRMED').
+ * @param {string} notificationData.message - The rendered message content.
+ * @param {string} [notificationData.fcmTitle] - Title for FCM push notification.
+ * @param {string} [notificationData.fcmBody] - Body for FCM push notification.
+ * @param {object} [notificationData.fcmData] - Additional data for FCM.
+ * @param {string} [notificationData.emailSubject] - Subject for email notification.
+ * @param {string} [notificationData.emailTemplateName] - Template name for email.
+ * @param {object} [notificationData.emailTemplateData] - Data for email template.
+ */
+const sendNotificationDirectly = async ({
+  notificationId,
+  userId,
+  type,
+  message,
+  fcmTitle,
+  fcmBody,
+  fcmData,
+  emailSubject,
+  emailTemplateName,
+  emailTemplateData,
+}) => {
+  const jobId = `direct-${notificationId}`; // Create a pseudo job ID for logging consistency
+  logger.info(`Processing direct notification: ${jobId} for notification ID: ${notificationId}`);
+
+  const targetUser = await User.findById(userId).select('notificationPreferences fcmToken email');
+  const notificationDoc = await Notification.findById(notificationId);
+
+  if (!notificationDoc) {
+    logger.warn(`Notification document ${notificationId} not found for job ${jobId}. Skipping.`);
+    return;
+  }
+
+  if (!targetUser) {
+    logger.warn(`User ${userId} not found for notification job ${jobId}. Skipping.`);
+    // Update notification status to failed for all channels if user not found
+    notificationDoc.deliveryStatus.fcm = {
+      status: 'FAILED',
+      response: { message: 'User not found' },
+    };
+    notificationDoc.deliveryStatus.email = {
+      status: 'FAILED',
+      response: { message: 'User not found' },
+    };
+    notificationDoc.deliveryStatus.socket = {
+      status: 'FAILED',
+      response: { message: 'User not found' },
+    };
+    await notificationDoc.save();
+    return;
+  }
+
+  const userPreferences = targetUser.notificationPreferences;
+
+  // Check if user wants to receive this type of notification
+  if (
+    userPreferences &&
+    userPreferences.notificationTypes &&
+    !userPreferences.notificationTypes[type.toLowerCase()]
+  ) {
+    logger.info(
+      `User ${userId} has opted out of notification type '${type}'. Skipping job ${jobId}.`,
+    );
+    notificationDoc.deliveryStatus.fcm = {
+      status: 'SKIPPED',
+      response: { message: 'User opted out' },
+    };
+    notificationDoc.deliveryStatus.email = {
+      status: 'SKIPPED',
+      response: { message: 'User opted out' },
+    };
+    notificationDoc.deliveryStatus.socket = {
+      status: 'SKIPPED',
+      response: { message: 'User opted out' },
+    };
+    await notificationDoc.save();
+    return;
+  }
+
+  // Check quiet hours (simplified for now, can be enhanced)
+  if (userPreferences && userPreferences.quietHours && userPreferences.quietHours.enabled) {
+    const now = new Date();
+    const currentHour = now.getHours();
+    const startHour = parseInt(userPreferences.quietHours.startTime.split(':')[0]);
+    const endHour = parseInt(userPreferences.quietHours.endTime.split(':')[0]);
+
+    let inQuietHours = false;
+    if (startHour < endHour) {
+      // Quiet hours within the same day
+      inQuietHours = currentHour >= startHour && currentHour < endHour;
+    } else {
+      // Quiet hours span across midnight
+      inQuietHours = currentHour >= startHour || currentHour < endHour;
+    }
+
+    if (inQuietHours) {
+      logger.info(
+        `User ${userId} is in quiet hours. Skipping immediate notification for job ${jobId}.`,
+      );
+      notificationDoc.deliveryStatus.fcm = {
+        status: 'SKIPPED',
+        response: { message: 'Quiet hours' },
+      };
+      notificationDoc.deliveryStatus.email = {
+        status: 'SKIPPED',
+        response: { message: 'Quiet hours' },
+      };
+      notificationDoc.deliveryStatus.socket = {
+        status: 'SKIPPED',
+        response: { message: 'Quiet hours' },
+      };
+      await notificationDoc.save();
+      return;
+    }
+  }
+
+  // Send push notification (if FCM token exists and details are provided)
+  if (
+    userPreferences &&
+    userPreferences.receivePushNotifications &&
+    targetUser.fcmToken &&
+    fcmTitle &&
+    fcmBody
+  ) {
+    try {
+      const fcmResponse = await sendFCMNotification(
+        targetUser.fcmToken,
+        fcmTitle,
+        fcmBody,
+        fcmData,
+      );
+      notificationDoc.deliveryStatus.fcm = { status: 'SENT', response: fcmResponse };
+      logger.info(`FCM sent for job ${jobId} to user ${userId}`);
+    } catch (fcmError) {
+      notificationDoc.deliveryStatus.fcm = {
+        status: 'FAILED',
+        response: { message: fcmError.message, stack: fcmError.stack },
+      };
+      logger.error(`Failed to send FCM for job ${jobId} to user ${userId}:`, fcmError);
+      // Do not re-throw here, allow other channels to attempt sending
+    }
+  } else {
+    notificationDoc.deliveryStatus.fcm = {
+      status: 'SKIPPED',
+      response: { message: 'Conditions not met for FCM' },
+    };
+  }
+
+  // Send email notification
+  if (
+    userPreferences &&
+    userPreferences.receiveEmailNotifications &&
+    targetUser.email &&
+    emailSubject &&
+    emailTemplateName
+  ) {
+    try {
+      const emailResponse = await sendEmail(
+        targetUser.email,
+        emailSubject,
+        emailTemplateName,
+        emailTemplateData,
+      );
+      notificationDoc.deliveryStatus.email = { status: 'SENT', response: emailResponse };
+      logger.info(`Email sent for job ${jobId} to user ${userId}`);
+    } catch (emailError) {
+      notificationDoc.deliveryStatus.email = {
+        status: 'FAILED',
+        response: { message: emailError.message, stack: emailError.stack },
+      };
+      logger.error(`Failed to send email for job ${jobId} to user ${userId}:`, emailError);
+    }
+  } else {
+    notificationDoc.deliveryStatus.email = {
+      status: 'SKIPPED',
+      response: { message: 'Conditions not met for Email' },
+    };
+  }
+
+  // Emit socket.io notification
+  try {
+    emitNotification(userId, type, message, fcmData);
+    notificationDoc.deliveryStatus.socket = {
+      status: 'EMITTED',
+      response: { message: 'Socket.io notification emitted' },
+    };
+    logger.info(`Socket.io notification emitted for job ${jobId} to user ${userId}`);
+  } catch (socketError) {
+    notificationDoc.deliveryStatus.socket = {
+      status: 'FAILED',
+      response: { message: socketError.message, stack: socketError.stack },
+    };
+    logger.error(
+      `Failed to emit Socket.io notification for job ${jobId} to user ${userId}:`,
+      socketError,
+    );
+  }
+
+  await notificationDoc.save(); // Save the updated notification document
+};
+
+module.exports = {
+  // Commented out: Original BullMQ queue and worker setup
+  // notificationQueue,
+  // setupNotificationWorker,
+  sendNotificationDirectly,
+};

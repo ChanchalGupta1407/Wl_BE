@@ -12,6 +12,7 @@ const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 const { getRecommendedEntity, searchEntity } = require('../controllers/Recommendation');
 const { getAvailablePlans } = require('../controllers/subscriptionController');
 const { getMasterData } = require('../controllers/masterData');
+const { respondToInvitation } = require('../controllers/organisation');
 const router = express.Router();
 
 router.post('/register', register);
@@ -28,5 +29,6 @@ router.get('/recommendedEntity', getRecommendedEntity);
 router.get('/search-spaces', searchEntity);
 router.get('/plans', getAvailablePlans);
 router.get('/masterdata', getMasterData);
+router.post('/employees/invitations/:token/respond', respondToInvitation);
 
 module.exports = router;

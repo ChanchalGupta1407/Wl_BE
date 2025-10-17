@@ -110,6 +110,38 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    notificationPreferences: {
+      receivePushNotifications: {
+        type: Boolean,
+        default: true,
+      },
+      receiveEmailNotifications: {
+        type: Boolean,
+        default: true,
+      },
+      receiveSmsNotifications: {
+        type: Boolean,
+        default: true,
+      },
+      preferredChannels: {
+        type: [String],
+        enum: ['push', 'email', 'sms'],
+        default: ['push'], // Default to push notifications
+      },
+      // Granular control over notification types
+      notificationTypes: {
+        booking: { type: Boolean, default: true },
+        promotional: { type: Boolean, default: true },
+        general: { type: Boolean, default: true },
+        invitation: { type: Boolean, default: true },
+        // Add other notification types from NOTIFICATION_TYPES as needed
+      },
+      quietHours: {
+        enabled: { type: Boolean, default: false },
+        startTime: { type: String, default: '22:00' }, // e.g., "22:00"
+        endTime: { type: String, default: '08:00' }, // e.g., "08:00"
+      },
+    },
   },
   { timestamps: true },
 );
