@@ -67,7 +67,6 @@ router.post(
   multerErrorHandler,
   async (req, res) => {
     try {
-      const { amenityId, spaceTypeId, id, type } = req.body;
       const file = req.file;
 
       if (!file) {
@@ -78,80 +77,12 @@ router.post(
       }
       const fileUrl = await uploadFileToS3(file);
 
-      let entityType = 'document';
-      let entityId = id;
-      let updateResult = null;
-      if (amenityId) {
-        entityType = 'amenity';
-        entityId = amenityId;
-        const existingAmenity = await MasterData.findOne({
-          _id: amenityId,
-          type: 'Amenity',
-        });
-        if (!existingAmenity) {
-          return res.status(404).json({
-            success: false,
-            message: 'Amenity not found with the provided ID',
-          });
-        }
-
-        updateResult = await MasterData.findByIdAndUpdate(
-          amenityId,
-          { icon: fileUrl },
-          { new: true },
-        );
-      } else if (spaceTypeId) {
-        entityType = 'spaceType';
-        entityId = spaceTypeId;
-        const existingSpace = await MasterData.findOne({
-          _id: spaceTypeId,
-          type: 'SpaceType',
-        });
-        if (!existingSpace) {
-          return res.status(404).json({
-            success: false,
-            message: 'Space type not found with the provided ID',
-          });
-        }
-
-        updateResult = await MasterData.findByIdAndUpdate(
-          spaceTypeId,
-          { icon: fileUrl },
-          { new: true },
-        );
-      } else if (id && type === 'gst_certificate') {
-        entityType = 'gst';
-        entityId = id;
-        const existingEntity = await Entity.findById(id);
-        if (!existingEntity) {
-          return res.status(404).json({
-            success: false,
-            message: 'Entity not found with the provided ID',
-          });
-        }
-
-        updateResult = await Entity.findByIdAndUpdate(
-          id,
-          { gst_certificate_url: fileUrl },
-          { new: true },
-        );
-      } else {
-        return res.status(400).json({
-          success: false,
-          message:
-            'Invalid upload parameters. Provide amenityId, spaceTypeId, or id with type=gst_certificate',
-        });
-      }
       res.status(200).json({
         success: true,
-        message: `${entityType === 'gst' ? 'GST certificate' : entityType + ' image'} uploaded successfully`,
+        message: 'File uploaded successfully',
         data: {
           fileUrl: fileUrl,
           imageUrl: fileUrl,
-          entityId: entityId,
-          entityType: entityType,
-          documentType: type || 'image',
-          ...(updateResult && { updatedRecord: updateResult }),
           fileName: file.originalname,
           fileType: file.mimetype,
           fileSize: file.size,
