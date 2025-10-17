@@ -347,13 +347,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     user.fcmToken = fcmToken;
     await user.save();
   }
-  if (user.fcmToken) {
-    await sendNotification(
-      user.fcmToken,
-      'Login Successful',
-      `Welcome back, ${user.name || 'User'}!`,
-    );
-  }
+  // TODO: In the future, send a login successful email to the user.
 
   const userOrganisation = await findUserOrganisation(user._id);
 
