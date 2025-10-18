@@ -36,11 +36,12 @@ export const invokeBedrockImageAnalysis = async (imageUrl, modelId, verification
     const prompt = `Analyze this image of a ${contextType} titled "${contextTitle}".
 ${extraInstructions}
 You must treat legitimate representations of the ${contextType} (including common equipment used to deliver it — e.g. routers, modems, Wi-Fi access points for Free Wi-Fi) as VERIFIED if they clearly relate to this amenity.
-
+Assume your role as Workleisure support staff tasked with verifying images submitted by users for compliance with our platform standards. Your response should be formal with clear steps to follow.
 Check for:
 1. Content appropriateness (no unsafe or unrelated content)
-2. Image quality and clarity
+2. Image quality and clarity, but also not overly staged or artificial
 3. Relevance to the specified ${contextType} or its typical equipment
+4. If the contextType is "spaceType", ensure the image clearly represents a physical space (e.g., office, co-working area, meeting room, outdoor area). If its an "spaceType" like parking it should not be illegal or unsafe.
 
 Respond strictly with either:
 - "VERIFIED" if it clearly shows the ${contextType} or its typical equipment, or
@@ -66,7 +67,7 @@ At the end, append a short reason why it was verified or rejected.`;
       ],
       inferenceConfig: {
         maxTokens: 500,
-        temperature: 0.1,
+        temperature: 0.4,
       },
     };
 

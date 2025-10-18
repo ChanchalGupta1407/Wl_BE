@@ -332,7 +332,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           select: 'type coordinates',
         })
         .select(
-          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification',
+          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst',
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -495,11 +495,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const entity = await Entity.findById(entityId)
     .populate(
       'amenities.amenity',
-      '_id type value description icon isActive createdAt verificationResult',
+      '_id type value description icon isActive createdAt',
     )
     .populate(
       'spacetypes.spacetype',
-      '_id type value description icon isActive createdAt verificationResult',
+      '_id type value description icon isActive createdAt',
     )
     .populate('bookings')
     .populate('owner');
@@ -549,9 +549,9 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       icon: a.amenity?.icon,
       isActive: a.amenity?.isActive,
       createdAt: a.amenity?.createdAt,
-      status: a.status,
+      status: a.status || 'Pending',
       verificationResult: a.verificationResult,
-      imageUrl: a.imageUrl || a.amenity?.icon, // Add imageUrl here
+      imageUrl: a.imageUrl, // Only include actual image URL, no fallback to icon
     })),
     spacetypes: entity.spacetypes.map((s) => ({
       _id: s.spacetype?._id,
@@ -561,10 +561,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       icon: s.spacetype?.icon,
       isActive: s.spacetype?.isActive,
       createdAt: s.spacetype?.createdAt,
-      status: s.status,
+      status: s.status || 'Pending',
       verificationResult: s.verificationResult,
-      imageUrl: s.imageUrl || s.spacetype?.icon, // Add imageUrl here
+      imageUrl: s.imageUrl, // Only include actual image URL, no fallback to icon
     })),
+    gst: entity.gst, // Include the entire GST object
     Submitted_at: entity.submitted_at?.createdAt || null,
     referredBy: entity.referredBy,
     referredOn: entity.createdAt,
@@ -809,7 +810,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid status provided.');
   }
 
-  const entity = await Entity.findByIdAndUpdate(entityId, { status }, { new: true });
+  const entity = await Entity.findByIdAndUpdate(entityId, { audit_status: status }, { new: true });
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
@@ -1029,6 +1030,9 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         }
       }
 
+      // Ensure verificationReason is always a string
+      verificationReason = verificationReason || '';
+
       // Update entity document based on verification type
       if (type === 'amenity' && itemToUpdate) {
         itemToUpdate.status = isRejected ? 'Rejected' : 'Approved';
@@ -1041,10 +1045,12 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         itemToUpdate.imageUrl = imageUrl;
         itemToUpdate.verificationResult = verificationReason;
       } else if (type === 'gst') {
-        entity.gst_number = gstNumber;
-        entity.gst_certificate_url = imageUrl;
-        entity.gst_verification_status = isRejected ? 'Rejected' : 'Approved';
-        entity.gst_verification_result = verificationReason;
+        entity.gst.gstNumber = gstNumber;
+        entity.gst.fileUrl = imageUrl; // Use fileUrl as per model, but still receive imageUrl from frontend
+        entity.gst.status = isRejected ? 'Rejected' : 'Approved';
+        entity.gst.verificationResult = verificationReason;
+        entity.gst.isVerified = isVerified;
+        entity.gst.uploadedAt = new Date();
       }
 
       results.push({
