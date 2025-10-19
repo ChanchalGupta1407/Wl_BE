@@ -47,7 +47,6 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  // Get all bookings of this user
   const bookings = await Booking.find({ user_id: userId })
     .select('_id booking_start_date booking_end_date booking_name booking_type total_price')
     .lean();
@@ -56,13 +55,10 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'No bookings found');
   }
 
-  // For each booking, find matching credit points
   const results = await Promise.all(
     bookings.map(async (booking) => {
-      const credits = await CreditPoint.findOne({
-        userId: userId,
-        booking_id: booking._id,
-      }).select('points amount date');
+      const credits = await CreditPoint.findOne({ userId, booking_id: booking._id })
+        .select('points amount date');
 
       return {
         bookingId: booking._id,
@@ -83,3 +79,46 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
     bookings: results,
   });
 });
+
+/**
+ * @description Redeems user's credit points for a booking, possibly combined with cash payment.
+ * @route POST /api/creditpoints/redeem
+ * @param {object} req - The request object containing userId, pointsToUse, and totalAmount.
+ * @param {object} res - The response object.
+ */
+exports.redeemPoints = async(req, res) => {
+  const { userId, pointsToUse, totalAmount } = req.body;
+
+  const validationError = validateRequiredFields(req.body, ['userId', 'bookingId', 'pointsToUse', 'totalAmount']);
+  if (validationError) return error(res, 400, validationError);
+
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
+
+  if (pointsToUse < 0 || totalAmount <= 0) {
+    return error(res, 400, 'Points or total amount is invalid.');
+  }
+
+  const credit = await CreditPoint.findOne({ userId, booking_id: bookingId });
+
+  if (!credit || credit.points < pointsToUse) {
+    return error(res, 400, 'Insufficient credit points.');
+  }
+
+  const pointsValueRate = 1; 
+  const pointsValue = pointsToUse * pointsValueRate;
+  const remainingCash = totalAmount - pointsValue;
+
+  if (remainingCash < 0) return error(res, 400, 'Points exceed total amount.');
+
+  // Deduct points
+  credit.points -= pointsToUse;
+  await credit.save();
+
+  success(res, 200, 'Redemption successful', {
+    redeemedPoints: pointsToUse,
+    remainingCreditPoints: credit.points,
+    cashToPay: remainingCash,
+  });
+};

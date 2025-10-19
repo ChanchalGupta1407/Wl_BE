@@ -54,6 +54,12 @@ const entitySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    pricePerHour: {
+      type: Number,
+      default: 0,
+      min: 0,
+      set: v => Math.round(v * 100) / 100
+    },
 
     feedback: [
       {
@@ -152,9 +158,7 @@ const entitySchema = new mongoose.Schema(
 
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
-    totalRating: { type: Number, default: 0 },
-    feedbackCount: { type: Number, default: 0 },
-    averageRating: { type: Number, default: 0 },
+    feedback: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Feedback' }],
   },
   { timestamps: true },
 );

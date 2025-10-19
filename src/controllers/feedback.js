@@ -28,15 +28,20 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
   if (!isValidObjectId(bookingId) || (userId && !isValidObjectId(userId))) {
     return error(res, 400, 'Invalid Booking ID or User ID.');
   }
-  // Check if booking exists and is completed
-  const booking = await Booking.findOne({
-    _id: bookingId,
-    booking_status: 'COMPLETED',
-  });
-  // Verify the booking belongs to the authenticated user
-  if (booking.user_id.toString() !== userId.toString()) {
-    return error(res, 403, 'Only the user who made this booking can submit feedback.');
-  }
+ // Check if booking exists and is completed
+const booking = await Booking.findOne({
+  _id: bookingId,
+  booking_status: 'COMPLETED',
+});
+
+if (!booking) {
+  return error(res, 404, 'Booking not found or not completed.');
+}
+
+// Verify the booking belongs to the authenticated user
+if (booking.user_id.toString() !== userId.toString()) {
+  return error(res, 403, 'Only the user who made this booking can submit feedback.');
+}
 
   // Set default ratings if not provided
   const defaultRating = 5;
