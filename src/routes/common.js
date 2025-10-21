@@ -13,6 +13,7 @@ const { getRecommendedEntity, searchEntity } = require('../controllers/Recommend
 const { getAvailablePlans } = require('../controllers/subscriptionController');
 const { getMasterData } = require('../controllers/masterData');
 const { respondToInvitation } = require('../controllers/organisation');
+const { addEnquiry } = require('../controllers/commonController');
 const router = express.Router();
 
 router.post('/register', register);
@@ -30,5 +31,5 @@ router.get('/search-spaces', searchEntity);
 router.get('/plans', getAvailablePlans);
 router.get('/masterdata', getMasterData);
 router.post('/employees/invitations/:token/respond', respondToInvitation);
-
+router.post('/add-enquiry', addEnquiry);
 module.exports = router;
