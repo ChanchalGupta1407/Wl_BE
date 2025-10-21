@@ -380,10 +380,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
   let filter = {};
 
-  if (checkRole(req.user.role, ['user', 'professional'])) {
-    if (req.user.user_id !== userId) {
-      return error(res, 403, 'Access denied');
-    }
+  if (['user', 'professional'].includes(req.user.role)) {
     filter.user_id = userId;
   } else if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
     filter.entity_id = req.user.entity_id;
