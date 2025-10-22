@@ -43,8 +43,29 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   success(res, 201, 'Tables added successfully!', { data: savedTables });
 });
 exports.getTables = asyncErrorHandler(async function (req, res) {
+  const { entity_id } = req.query;
+  if (entity_id) {
+    if (!isValidObjectId(entity_id)) {
+      return error(res, 400, 'Invalid Entity ID.');
+    }
+
+    const tables = await Table.find({ entity: entity_id }).populate('entity', 'name').exec();
+
+    if (!tables || tables.length === 0) {
+      return success(res, 200, 'No tables found for the specified entity.', {
+        count: 0,
+        data: [],
+      });
+    }
+
+    return success(res, 200, 'Tables fetched successfully', {
+      count: tables.length,
+      data: tables,
+    });
+  }
+
   const tables = await Table.find();
-  success(res, 200, 'Fetched all the tables', { data: tables });
+  return success(res, 200, 'Fetched all the tables', { data: tables });
 });
 exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
   const entityId = req.params.entity_id;
