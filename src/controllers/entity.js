@@ -83,6 +83,15 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
         path: 'tables',
         select: 'table_no occupancy available_seats isAvailable',
       })
+      .populate({
+        path: 'feedback',
+        select: 'feedbackText ratings createdAt',
+        populate: {
+          path: 'userId',
+          select: 'name email',
+        },
+        options: { sort: { createdAt: -1 } },
+      })
       .skip(skip)
       .limit(parseInt(limit))
       .lean(),
@@ -331,8 +340,17 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           path: 'location',
           select: 'type coordinates',
         })
+        .populate({
+          path: 'feedback',
+          select: 'feedbackText ratings createdAt',
+          populate: {
+            path: 'userId',
+            select: 'name email profileImage',
+          },
+          options: { sort: { createdAt: -1 } },
+        })
         .select(
-          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst',
+          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst pricePerHour',
         )
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -458,6 +476,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         currentStatus: currentStatus,
         // ✅ Include computed distance in meters
         distance: distance,
+        // Include price per hour
+        pricePerHour: entity.pricePerHour || 0,
+        feedback: entity.feedback || [],
       };
 
       return response;
@@ -487,11 +508,17 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   if (!entityId) {
     return error(res, 400, 'Entity ID is required');
   }
+  
+  // Pagination for feedback
+  const feedbackPage = parseInt(req.query.feedbackPage) || 1;
+  const feedbackLimit = parseInt(req.query.feedbackLimit) || 5;
+  const feedbackSkip = (feedbackPage - 1) * feedbackLimit;
 
   if (!isValidObjectId(entityId)) {
     return error(res, 400, 'Invalid Entity ID.');
   }
 
+  // First get the entity with basic info
   const entity = await Entity.findById(entityId)
     .populate(
       'amenities.amenity',
@@ -501,8 +528,50 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       'spacetypes.spacetype',
       '_id type value description icon isActive createdAt',
     )
+    .populate({
+      path: 'feedback',
+      populate: [
+        {
+          path: 'userId',
+          select: 'name email profileImage',
+        },
+        {
+          path: 'replies',
+          populate: {
+            path: 'userId',
+            select: 'name email profileImage role',
+          },
+        },
+      ],
+      select: 'feedbackText ratings userId bookingId createdAt replies',
+      options: { sort: { createdAt: -1 } },
+    })
+    .populate('address')
     .populate('bookings')
-    .populate('owner');
+    .populate('owner')
+    .populate({
+      path: 'tables',
+      select: 'table_no occupancy isAvailable',
+    })
+    .select('+pricePerHour');
+    
+  // Calculate total available seats and prepare tables data
+  let totalAvailableSeats = 0;
+  const tables = [];
+  
+  if (entity.tables && entity.tables.length > 0) {
+    entity.tables.forEach(table => {
+      if (table.isAvailable) {
+        totalAvailableSeats += table.occupancy || 0;
+      }
+      tables.push({
+        _id: table._id,
+        table_no: table.table_no,
+        occupancy: table.occupancy,
+        isAvailable: table.isAvailable
+      });
+    });
+  }
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
@@ -539,6 +608,9 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     opening_time: entity.opening_time,
     closing_time: entity.closing_time,
     status: entity.status,
+    totalAvailableSeats: totalAvailableSeats,
+    tables: tables,
+    pricePerHour: entity.pricePerHour || 0,
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
     amenities: entity.amenities.map((a) => ({
@@ -713,9 +785,10 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       { new: true, runValidators: true },
     )
       .populate('owner')
-      .populate('amenities')
-      .populate('spacetypes')
-      .populate('tables');
+      .populate('amenities.amenity')
+      .populate('spacetypes.spacetype')
+      .populate('tables')
+      .select('+pricePerHour');
 
     if (!updatedProfile) {
       return error(res, 404, 'Entity not found.');
@@ -724,6 +797,11 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     const entityObj = updatedProfile.toObject();
     delete entityObj.bookings;
     delete entityObj.customers;
+    
+    // Ensure pricePerHour is included in the response
+    if (updateData.pricePerHour !== undefined) {
+      entityObj.pricePerHour = parseFloat(updateData.pricePerHour);
+    }
 
     return success(res, 200, 'Entity Updated Successfully', { data: entityObj });
   } else {
