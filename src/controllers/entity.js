@@ -304,12 +304,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (audit_status) orConditions.push({ audit_status: audit_status });
 
     if (amenities.length > 0) {
-      const amenityIds = amenities.map((id) => new mongoose.Types.ObjectId(id));
+      const amenityIds = amenities.map(id => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'amenities.amenity': { $in: amenityIds } });
     }
 
     if (spacetypes.length > 0) {
-      const spacetypeIds = spacetypes.map((id) => new mongoose.Types.ObjectId(id));
+      const spacetypeIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'spacetypes.spacetype': { $in: spacetypeIds } });
     }
 
@@ -359,7 +359,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Entity.countDocuments(query),
     ]);
 
-    const formattedEntities = entities.map((entity) => {
+    const formattedEntities = entities.map(entity => {
       const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
 
       // ✅ Distance Calculation Added
@@ -377,108 +377,102 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           parseFloat(entityLat),
           parseFloat(lat),
           parseFloat(lng),
-          true, // return in meters
+          true
         );
       }
+      //Prepare feedback & mockReview calculation
+      const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
+      
+      // Calculate rating from feedback
+      let totalRating = 0;
+      let ratingCount = 0;
+      
+      feedbacks.forEach(feedback => {
+        if (feedback.ratings && typeof feedback.ratings === 'object') {
+          const ratingValues = Object.values(feedback.ratings).filter(v => typeof v === 'number' && v > 0);
+          if (ratingValues.length > 0) {
+            const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
+            totalRating += avgRating;
+            ratingCount++;
+          }
+        }
+      });
 
-      const tables = (entity.tables || []).map((table) => ({
-        _id: table._id,
-        table_no: table.table_no,
-        occupancy: table.occupancy,
-        isAvailable: table.isAvailable,
-        entity: table.entity,
-      }));
+      const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
 
-      const formattedAmenities = (entity.amenities || []).map((a) => ({
-        amenity: a.amenity
-          ? {
-              _id: a.amenity._id,
-              type: a.amenity.type,
-              value: a.amenity.value,
-              description: a.amenity.description,
-              icon: a.amenity.icon,
-              isActive: a.amenity.isActive,
-            }
-          : null,
-        status: a.status || 'Pending',
-        isVerified: a.isVerified || false,
-        imageUrl: a.imageUrl || null,
-        verificationResult: a.verificationResult || null,
-        _id: a._id,
-      }));
+      const mockReview = {
+        totalReviews: feedbacks.length,
+        rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
+        reviews: feedbacks.map(f => ({
+          user: f.userId
+            ? { _id: f.userId._id, name: f.userId.name, profileImage: f.userId.profileImage }
+            : null,
+          feedbackText: f.feedbackText,
+          ratings: f.ratings,
+          createdAt: f.createdAt,
+        })),
+      };
 
-      const formattedSpacetypes = (entity.spacetypes || []).map((s) => ({
-        spacetype: s.spacetype
-          ? {
-              _id: s.spacetype._id,
-              type: s.spacetype.type,
-              value: s.spacetype.value,
-              description: s.spacetype.description,
-              icon: s.spacetype.icon,
-              isActive: s.spacetype.isActive,
-            }
-          : null,
-        status: s.status || 'Pending',
-        imageUrl: s.imageUrl || null,
-        isVerified: s.isVerified || false,
-        verificationResult: s.verificationResult || null,
-        _id: s._id,
-      }));
-
-      const response = {
+      return {
         location: entity.location,
         _id: entity._id,
         name: entity.name,
-        address: entity.address
-          ? {
-              _id: entity.address._id,
-              street: entity.address.street || '',
-              city: entity.address.city || '',
-              state: entity.address.state || '',
-              country: entity.address.country || '',
-            }
-          : {
-              _id: null,
-              street: '',
-              city: '',
-              state: '',
-              country: '',
-            },
+        address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
         email: entity.email,
         contact_no: entity.contact_no,
         status: entity.status || 'Closed',
-        tables: tables,
+        tables: (entity.tables || []).map(t => ({
+          _id: t._id,
+          table_no: t.table_no,
+          occupancy: t.occupancy,
+          isAvailable: t.isAvailable,
+          entity: t.entity,
+        })),
         images: entity.images || [],
-        amenities: formattedAmenities,
-        spacetypes: formattedSpacetypes,
-        weeklyAvailability: entity.weeklyAvailability || {
-          Monday: { open: '09:00', close: '18:00', status: 'Open' },
-          Tuesday: { open: '09:00', close: '18:00', status: 'Open' },
-          Wednesday: { open: '09:00', close: '18:00', status: 'Open' },
-          Thursday: { open: '09:00', close: '18:00', status: 'Open' },
-          Friday: { open: '09:00', close: '18:00', status: 'Open' },
-          Saturday: { open: '09:00', close: '18:00', status: 'Closed' },
-          Sunday: { open: '09:00', close: '18:00', status: 'Closed' },
-        },
+        amenities: (entity.amenities || []).map(a => ({
+          amenity: a.amenity
+            ? {
+                _id: a.amenity._id,
+                type: a.amenity.type,
+                value: a.amenity.value,
+                description: a.amenity.description,
+                icon: a.amenity.icon,
+                isActive: a.amenity.isActive,
+              }
+            : null,
+          status: a.status || 'Pending',
+          isVerified: a.isVerified || false,
+          imageUrl: a.imageUrl || null,
+          verificationResult: a.verificationResult || null,
+          _id: a._id,
+        })),
+        spacetypes: (entity.spacetypes || []).map(s => ({
+          spacetype: s.spacetype
+            ? {
+                _id: s.spacetype._id,
+                type: s.spacetype.type,
+                value: s.spacetype.value,
+                description: s.spacetype.description,
+                icon: s.spacetype.icon,
+                isActive: s.spacetype.isActive,
+              }
+            : null,
+          status: s.status || 'Pending',
+          imageUrl: s.imageUrl || null,
+          isVerified: s.isVerified || false,
+          verificationResult: s.verificationResult || null,
+          _id: s._id,
+        })),
+        weeklyAvailability: entity.weeklyAvailability || {},
         keyHighlights: entity.keyHighlights || [],
-        mockReview: entity.mockReview || {
-          rating: 0,
-          totalReviews: 0,
-          reviews: [],
-        },
-        verification: entity.verification || {
-          isVerified: false,
-          verificationResult: null,
-          uploadedAt: null,
-        },
+        mockReview: mockReview, // Now contains correct calculated rating
+        verification: entity.verification || { isVerified: false, verificationResult: null, uploadedAt: null },
         activity_status: entity.activity_status || 'Inactive',
         audit_status: entity.audit_status || 'Pending',
         currentStatus: currentStatus,
-        // ✅ Include computed distance in meters
         distance: distance,
-        // Include price per hour
         pricePerHour: entity.pricePerHour || 0,
-        feedback: entity.feedback || [],
+        feedback: feedbacks,
       };
 
       return response;
@@ -556,22 +550,25 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     .select('+pricePerHour');
     
   // Calculate total available seats and prepare tables data
-  let totalAvailableSeats = 0;
-  const tables = [];
-  
-  if (entity.tables && entity.tables.length > 0) {
-    entity.tables.forEach(table => {
-      if (table.isAvailable) {
-        totalAvailableSeats += table.occupancy || 0;
-      }
-      tables.push({
-        _id: table._id,
-        table_no: table.table_no,
-        occupancy: table.occupancy,
-        isAvailable: table.isAvailable
-      });
+ let totalAvailableSeats = 0;
+let totalSeats = 0;
+const tables = [];
+
+if (entity.tables && entity.tables.length > 0) {
+  entity.tables.forEach(table => {
+    const occupancy = table.occupancy || 0;
+    totalSeats += occupancy; // sum of all seats
+    if (table.isAvailable) {
+      totalAvailableSeats += occupancy; // only available ones
+    }
+    tables.push({
+      _id: table._id,
+      table_no: table.table_no,
+      occupancy: occupancy,
+      isAvailable: table.isAvailable
     });
-  }
+  });
+}
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
@@ -597,6 +594,36 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
         isCustom: false,
       })),
   ];
+  // Calculate rating from feedback
+  const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
+  let totalRating = 0;
+  let ratingCount = 0;
+  
+  feedbacks.forEach(feedback => {
+    if (feedback.ratings && typeof feedback.ratings === 'object') {
+      const ratingValues = Object.values(feedback.ratings).filter(v => typeof v === 'number' && v > 0);
+      if (ratingValues.length > 0) {
+        const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
+        totalRating += avgRating;
+        ratingCount++;
+      }
+    }
+  });
+
+  const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
+
+  const mockReview = {
+    totalReviews: feedbacks.length,
+    rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
+    reviews: feedbacks.map(f => ({
+      id: f._id,
+      userId: f.userId,
+      feedbackText: f.feedbackText,
+      ratings: f.ratings,
+      createdAt: f.createdAt,
+      replies: f.replies,
+    })),
+  };
 
   const baseResponse = {
     entity_id: entity._id,
@@ -642,21 +669,16 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     referredBy: entity.referredBy,
     referredOn: entity.createdAt,
     owner: entity.owner,
+    mockReview: mockReview,
   };
 
   // Add opening hours to response
   baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
+  baseResponse.totalSeats = totalSeats;
+  baseResponse.totalAvailableSeats = totalAvailableSeats;
 
   // Add current status based on opening/closing time
   baseResponse.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
-
-  // Add default mock review data
-  baseResponse.mockReview = entity.mockReview || {
-    rating: 0,
-    totalReviews: 0,
-    reviews: [],
-  };
-
   success(res, 200, 'Entity fetched', { data: baseResponse });
 });
 
