@@ -15,7 +15,7 @@ router.get('/tables', getTables);
 
 // Entity Tables
 router.post('/tables', addTables);
-router.get('/tables', getTablesByEntity);
+router.get('/tables/:entity_id', getTablesByEntity);
 router.put('/tables/:tableId', updateTableForRestaurant);
 
 router.get('/tables/search', getTableByNumber);
