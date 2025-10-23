@@ -1,10 +1,12 @@
 {
   "name": "restaurantbackend",
-  "version": "1.1.50",
+  "version": "1.1.51",
   "main": "server.js",
   "scripts": {
     "start": "NODE_ENV=production node server.js",
-    "dev": "NODE_PATH=./node_modules nodemon --exec babel-node server.js",
+    "dev": "cross-env NODE_PATH=./node_modules nodemon --exec babel-node server.js",
+    "dev:win": "set NODE_PATH=./node_modules&& nodemon --exec babel-node server.js",
+    "dev:ps": "powershell -Command \"$env:NODE_PATH='./node_modules'; nodemon --exec babel-node server.js\"",
     "build": "babel src -d dist",
     "lint": "eslint .",
     "format": "prettier --write ."
@@ -50,6 +52,7 @@
     "@babel/core": "^7.28.4",
     "@babel/node": "^7.28.0",
     "@babel/preset-env": "^7.26.0",
+    "cross-env": "^7.0.3",
     "eslint": "^9.36.0",
     "isobject": "^4.0.0",
     "p-try": "^3.0.0",

@@ -569,4 +569,51 @@ exports.verifyEmail = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Email verified successfully.');
 });
 
-// Exports are already defined using exports.functionName
+// New: Change password API
+/**
+ * @description Change password for authenticated user.
+ * @route POST /api/auth/change-password
+ * @body { oldPassword, newPassword, confirmPassword }
+ */
+exports.changePassword = asyncErrorHandler(async (req, res) => {
+  const userId = req.user && (req.user._id || req.user.user_id);
+  if (!userId) {
+    return error(res, 401, 'Unauthorized');
+  }
+
+  const validationError = validateRequiredFields(req.body, [
+    'oldPassword',
+    'newPassword',
+    'confirmPassword',
+  ]);
+  if (validationError) {
+    return error(res, 400, validationError);
+  }
+
+  const { oldPassword, newPassword, confirmPassword } = req.body;
+
+  if (newPassword !== confirmPassword) {
+    return error(res, 400, 'New password and confirm password do not match');
+  }
+
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return error(res, 400, 'New password must be at least 6 characters long');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  const isMatch = await bcrypt.compare(oldPassword, user.password);
+  if (!isMatch) {
+    return error(res, 401, 'Old password is incorrect');
+  }
+
+  user.password = await bcrypt.hash(newPassword, 10);
+  // Invalidate existing refresh tokens after password change
+  user.refreshToken = null;
+  await user.save();
+
+  success(res, 200, 'Password changed successfully');
+});
