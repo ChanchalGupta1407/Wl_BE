@@ -39,13 +39,19 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
  */
 exports.getMasterData = asyncErrorHandler(async (req, res) => {
   const { type } = req.query;
-  let query = {};
+
+  // ✅ Always filter active records
+  const query = { status: 'Active' };
+
   if (type) {
     query.type = type;
   }
+
   const masterData = await MasterData.find(query);
+
   success(res, 200, 'Master data fetched successfully', { masterData });
 });
+
 
 /**
  * @description Retrieves a single master data entry by its unique ID.
@@ -106,12 +112,22 @@ exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Master Data ID');
   }
 
-  const masterData = await MasterData.findByIdAndDelete(id);
+  // ✅ Instead of deleting, mark it as Archived
+  const masterData = await MasterData.findByIdAndUpdate(
+    id,
+    { status: 'Archived' },
+    { new: true }
+  );
+
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
   }
-  success(res, 200, 'Master data entry deleted successfully');
+
+  success(res, 200, 'Master data entry archived successfully', {
+    body: masterData,
+  });
 });
+
 
 /**
  * @description Allows an entity to select multiple master data items (amenities or space types) and associate them with its profile.

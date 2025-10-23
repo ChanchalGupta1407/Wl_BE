@@ -142,8 +142,13 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
-  const { search } = req.query; // Only search for this endpoint
-  const filter = { status: 'Pending' };
+  const { search } = req.query;
+
+  // ✅ Include only active (non-archived) organisations
+  const filter = {
+    status: 'Pending',
+    deletionStatus: 'Active',
+  };
 
   if (search) {
     filter.$or = [
@@ -161,6 +166,7 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
     body: pendingOrganisations,
   });
 });
+
 
 /**
  * @description Verifies or rejects an organisation (for admin).
@@ -259,22 +265,30 @@ const getOrganisationById = asyncErrorHandler(async (req, res) => {
  */
 const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
+
   if (!isValidObjectId(organisationId)) {
     return error(res, 400, 'Invalid Organisation ID.');
   }
 
+  // ✅ Update deletionStatus instead of deleting
   const organisation = await Organisation.findByIdAndUpdate(
     organisationId,
-    { status: 'Deleted' },
-    { new: true },
+    {
+      deletionStatus: 'Archived', // mark as archived (soft deleted)
+      status: 'Deleted',          // optional: keep for clarity if already used
+    },
+    { new: true }
   );
 
   if (!organisation) {
     return error(res, 404, 'Organisation not found');
   }
 
-  success(res, 200, 'Organisation deleted successfully', { body: organisation });
+  success(res, 200, 'Organisation archived successfully', {
+    body: organisation,
+  });
 });
+
 
 /**
  * @description Creates a new organisation by an admin, optionally creating a new owner user.

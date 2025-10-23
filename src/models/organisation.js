@@ -74,6 +74,12 @@ const organisationSchema = new mongoose.Schema(
       default: 'Pending',
       index: true,
     },
+    deletionStatus: {
+      type: String,
+      enum: ['Active', 'Archived'],
+      default: 'Active',
+      index: true,
+    },
   },
   { timestamps: true },
 );

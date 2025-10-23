@@ -54,12 +54,25 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   if (!checkRole(req.user.role, ['admin'])) {
     return error(res, 403, 'Access denied. Admin privileges required.');
   }
+
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
-  const query = {};
+  const {
+    fromDate,
+    toDate,
+    entity_name,
+    status,
+    activity_status,
+    audit_status,
+  } = req.query;
+
+  const query = {
+    deletionStatus: 'Active', // ✅ Only fetch non-archived entities
+  };
+
+  // Date filters
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   } else if (fromDate) {
@@ -68,11 +81,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     query.createdAt = { $lte: new Date(toDate) };
   }
 
+  // Other filters
   if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
   if (status) query.status = status;
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
+  // Fetch data + count simultaneously
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -93,12 +108,12 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
         options: { sort: { createdAt: -1 } },
       })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(limit)
       .lean(),
     Entity.countDocuments(query),
   ]);
 
-  const totalPages = Math.ceil(total / parseInt(limit));
+  const totalPages = Math.ceil(total / limit);
 
   success(res, 200, 'All entities fetched successfully', {
     data: entities,
@@ -106,10 +121,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       total,
       totalPages,
       currentPage: page,
-      itemsPerPage: parseInt(limit),
+      itemsPerPage: limit,
     },
   });
 });
+
+
+
 const formatHighlight = (highlight, isCustom = true) => ({
   _id: highlight._id,
   id: highlight._id,
@@ -392,13 +410,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const formattedAmenities = (entity.amenities || []).map((a) => ({
         amenity: a.amenity
           ? {
-              _id: a.amenity._id,
-              type: a.amenity.type,
-              value: a.amenity.value,
-              description: a.amenity.description,
-              icon: a.amenity.icon,
-              isActive: a.amenity.isActive,
-            }
+            _id: a.amenity._id,
+            type: a.amenity.type,
+            value: a.amenity.value,
+            description: a.amenity.description,
+            icon: a.amenity.icon,
+            isActive: a.amenity.isActive,
+          }
           : null,
         status: a.status || 'Pending',
         isVerified: a.isVerified || false,
@@ -410,13 +428,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const formattedSpacetypes = (entity.spacetypes || []).map((s) => ({
         spacetype: s.spacetype
           ? {
-              _id: s.spacetype._id,
-              type: s.spacetype.type,
-              value: s.spacetype.value,
-              description: s.spacetype.description,
-              icon: s.spacetype.icon,
-              isActive: s.spacetype.isActive,
-            }
+            _id: s.spacetype._id,
+            type: s.spacetype.type,
+            value: s.spacetype.value,
+            description: s.spacetype.description,
+            icon: s.spacetype.icon,
+            isActive: s.spacetype.isActive,
+          }
           : null,
         status: s.status || 'Pending',
         imageUrl: s.imageUrl || null,
@@ -431,19 +449,19 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         name: entity.name,
         address: entity.address
           ? {
-              _id: entity.address._id,
-              street: entity.address.street || '',
-              city: entity.address.city || '',
-              state: entity.address.state || '',
-              country: entity.address.country || '',
-            }
+            _id: entity.address._id,
+            street: entity.address.street || '',
+            city: entity.address.city || '',
+            state: entity.address.state || '',
+            country: entity.address.country || '',
+          }
           : {
-              _id: null,
-              street: '',
-              city: '',
-              state: '',
-              country: '',
-            },
+            _id: null,
+            street: '',
+            city: '',
+            state: '',
+            country: '',
+          },
         email: entity.email,
         contact_no: entity.contact_no,
         status: entity.status || 'Closed',
@@ -508,7 +526,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   if (!entityId) {
     return error(res, 400, 'Entity ID is required');
   }
-  
+
   // Pagination for feedback
   const feedbackPage = parseInt(req.query.feedbackPage) || 1;
   const feedbackLimit = parseInt(req.query.feedbackLimit) || 5;
@@ -554,11 +572,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       select: 'table_no occupancy isAvailable',
     })
     .select('+pricePerHour');
-    
+
   // Calculate total available seats and prepare tables data
   let totalAvailableSeats = 0;
   const tables = [];
-  
+
   if (entity.tables && entity.tables.length > 0) {
     entity.tables.forEach(table => {
       if (table.isAvailable) {
@@ -797,7 +815,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     const entityObj = updatedProfile.toObject();
     delete entityObj.bookings;
     delete entityObj.customers;
-    
+
     // Ensure pricePerHour is included in the response
     if (updateData.pricePerHour !== undefined) {
       entityObj.pricePerHour = parseFloat(updateData.pricePerHour);
@@ -987,14 +1005,20 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Entity ID format');
   }
 
-  const entity = await Entity.findByIdAndDelete(entityId);
+  // Instead of deleting, update the entity status
+  const entity = await Entity.findByIdAndUpdate(
+    entityId,
+    { status: 'archived' }, // or { isDeleted: true }
+    { new: true } // returns the updated document
+  );
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
   }
 
-  success(res, 200, 'Entity deleted successfully');
+  success(res, 200, 'Entity archived successfully', entity);
 });
+
 
 exports.entityVerification = asyncErrorHandler(async function (req, res) {
   const { entityId, verifications } = req.body;

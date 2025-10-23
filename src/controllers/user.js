@@ -153,20 +153,24 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, role, search, status } = req.query; // Added status
+  const { page = 1, limit = 10, role, search, status } = req.query;
 
-  let query = {};
+  // ✅ Start with status filter for soft delete
+  const query = { status: 'Active' }; // Only fetch non-archived users by default
+
   if (role) {
     query.role = role;
   }
+
   if (search) {
     query.$or = [
       { name: { $regex: search, $options: 'i' } },
       { email: { $regex: search, $options: 'i' } },
     ];
   }
+
   if (status) {
-    // Handle status filter
+    // Handle active/blocked filter
     if (status === 'active') {
       query.isBlocked = false;
     } else if (status === 'blocked') {
@@ -184,6 +188,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     .exec();
 
   const totalUsers = await User.countDocuments(query);
+
   const response = users.map((user) => ({
     id: user._id,
     name: user.name,
@@ -195,13 +200,14 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     entity_address: user.entity_id?.address || '',
     referredBy: user.referredBy
       ? {
-          id: user.referredBy._id,
-          name: user.referredBy.name,
-          email: user.referredBy.email,
-        }
+        id: user.referredBy._id,
+        name: user.referredBy.name,
+        email: user.referredBy.email,
+      }
       : null,
     createdAt: user.createdAt,
   }));
+
   success(res, 200, 'Successfully fetched users', {
     currentPage: page,
     totalPages: Math.ceil(totalUsers / limit),
@@ -209,6 +215,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     data: response,
   });
 });
+
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { isBlocked } = req.body;
@@ -257,14 +264,20 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  const user = await User.findByIdAndDelete(userId);
+  // ✅ Instead of deleting, mark the user as Archived
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { status: 'Archived' }, // mark as archived
+    { new: true }
+  );
 
   if (!user) {
     return error(res, 404, 'User not found');
   }
 
-  success(res, 200, 'User deleted successfully');
+  success(res, 200, 'User archived successfully', { body: user });
 });
+
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;

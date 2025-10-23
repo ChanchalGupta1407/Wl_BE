@@ -63,6 +63,12 @@ const planSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    status: {
+      type: String,
+      enum: ['Active', 'Archived'],
+      default: 'Active',
+      index: true,
+    },
   },
   { timestamps: true },
 );
