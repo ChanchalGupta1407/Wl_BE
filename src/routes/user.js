@@ -2,23 +2,29 @@ const express = require('express');
 const {
   getUserDetails,
   updateUserDetails,
-  getAllUsers,
   blockUser,
   changeUserRole,
   deleteUser,
   getUserDetailsById,
   searchUsers,
 } = require('../controllers/user');
-const { updateEntityTiming } = require('../controllers/entity');
+const {
+  markNotificationAsOpened,
+  getUserNotifications,
+} = require('../controllers/notificationController');
 const authMiddleware = require('../middlewares/auth');
 const userRouter = express.Router();
 userRouter.get('/profile', getUserDetails);
-userRouter.get('/all', authMiddleware.authorize('admin'), getAllUsers); // Admin only
-userRouter.get('/:userId', getUserDetailsById); // Admin only
-userRouter.put('/block/:userId', blockUser); // Admin only
-userRouter.put('/role/:userId', changeUserRole); // Admin only
-userRouter.delete('/:userId', deleteUser); // Admin only
-userRouter.put('/entity/timing', updateEntityTiming);
 userRouter.get('/search', searchUsers);
+userRouter
+  .route('/:userId')
+  .get(getUserDetailsById)
+  .delete(deleteUser);
+userRouter.put('/block/:userId', blockUser);
+userRouter.put('/role/:userId', changeUserRole);
+
+// User-specific notifications
+userRouter.put('/profile/notifications/:notificationId/open', markNotificationAsOpened);
+userRouter.get('/profile/notifications', getUserNotifications);
 
 module.exports = userRouter;

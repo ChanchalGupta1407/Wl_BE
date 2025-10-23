@@ -7,7 +7,7 @@ const logger = require('../utils/logger'); // Import the logger
 const { sendNotificationDirectly } = require('../utils/queue'); // Import sendNotificationDirectly
 const Notification = require('../models/notification'); // Import Notification model
 // notification function
-const sendNotification = async (fcmToken, title, body, data = {}) => {
+const sendNotification = async (userId, fcmToken, title, body, data = {}) => { // Added userId
   const MAX_RETRIES = 3;
   let attempts = 0;
 
@@ -26,8 +26,18 @@ const sendNotification = async (fcmToken, title, body, data = {}) => {
       attempts++;
       logger.error(
         `Error sending FCM notification to ${fcmToken} (attempt ${attempts}/${MAX_RETRIES}):`,
-        error,
+        JSON.stringify(error, Object.getOwnPropertyNames(error)), // Log the full error object
       );
+
+      // Check for specific Firebase errors indicating an invalid token
+      if (error.code === 'messaging/invalid-registration-token' ||
+          error.code === 'messaging/registration-token-not-registered' ||
+          error.code === 'messaging/unregistered') {
+        logger.warn(`Invalid FCM token detected for user ${userId} (${fcmToken}). Setting user's fcmToken to null.`);
+        // Update user's fcmToken to null in the database
+        await User.findByIdAndUpdate(userId, { fcmToken: null });
+      }
+
       if (attempts < MAX_RETRIES) {
         const delay = 1000 * Math.pow(2, attempts - 1); // Exponential backoff: 1s, 2s, 4s
         logger.info(`Retrying FCM notification to ${fcmToken} in ${delay / 1000} seconds...`);
@@ -94,7 +104,7 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
 const notifyProfessionals = async (professionals, title, body) => {
   try {
     for (const prof of professionals) {
-      await sendNotification(prof.fcmToken, title, body, {
+      await sendNotification(prof._id, prof.fcmToken, title, body, { // Added prof._id
         msg: `Hi ${prof.name}, a new offer has been posted: ${title}`,
       });
     }
