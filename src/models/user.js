@@ -106,6 +106,27 @@ const UserSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    designation: {
+      type: String,
+      trim: true,
+    },
+    employeeId: {
+      type: String,
+      unique: true,
+      sparse: true, // Allows null values to not be unique
+      trim: true,
+    },
+    dob: {
+      type: Date,
+    },
+    workLocation: {
+      type: String,
+      trim: true,
+    },
+    monthlyCreditPoints: {
+      type: Number,
+      default: 0,
+    },
     creditPoints: {
       type: Number,
       default: 0,

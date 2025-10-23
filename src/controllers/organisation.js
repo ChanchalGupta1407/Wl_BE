@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto'); // Import the crypto module
+const bcrypt = require('bcryptjs'); // Import bcrypt
 const Organisation = require('../models/organisation');
 const User = require('../models/user');
 const Invitation = require('../models/invitation'); // Added for employee functions
@@ -503,10 +504,24 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
  */
 const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
-  const { page = 1, limit = 10, search } = req.query;
+  const { page = 1, limit = 20, search } = req.query;
+  const userId = req.user.user_id;
 
   if (!isValidObjectId(organisationId)) {
     return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  // Authorization check: Only owner or employee of the organisation can view employees
+  const isOwner = organisation.owner.toString() === userId.toString();
+  const isEmployee = organisation.employees.some(emp => emp.toString() === userId.toString());
+
+  if (!isOwner && !isEmployee) {
+    return error(res, 403, 'Access denied. You are not authorized to view employees of this organisation.');
   }
 
   const filter = { organisation: organisationId };
@@ -518,7 +533,7 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   }
 
   const employees = await User.find(filter)
-    .select('name email role contact_no profile_img isVerified lastLogin')
+    .select('name email role contact_no profile_img isVerified lastLogin designation employeeId dob workLocation monthlyCreditPoints creditPoints isBlocked createdAt')
     .limit(limit * 1)
     .skip((page - 1) * limit)
     .exec();
@@ -544,9 +559,20 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
 const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
   const { role } = req.body;
+  const userId = req.user.user_id;
 
   if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
     return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  // Authorization check: Only the organisation owner can update employee details
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Access denied. Only the organisation owner can update employee details.');
   }
 
   const employee = await User.findOneAndUpdate(
@@ -570,9 +596,20 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
  */
 const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
+  const userId = req.user.user_id;
 
   if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
     return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  // Authorization check: Only the organisation owner can remove an employee
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Access denied. Only the organisation owner can remove an employee.');
   }
 
   const employee = await User.findOne({ _id: employeeId, organisation: organisationId });
@@ -585,7 +622,7 @@ const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   employee.role = 'User'; // or some default role
   await employee.save();
 
-  const organisation = await Organisation.findById(organisationId);
+  organisation = await Organisation.findById(organisationId);
   organisation.employees.pull(employeeId);
   await organisation.save();
 
@@ -598,35 +635,61 @@ const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing organisation ID, and either existing user's email/role or new user's name/email/password/role.
  * @param {object} res - The response object.
  */
-const adminAddEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
-  const { organisationId, email, role, employeeName, employeePassword } = req.body;
+const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+  const { email, role, name, employeePassword } = req.body;
+  const userId = req.user.user_id; // Authenticated user
+
+  if (!isValidObjectId(organisationId)) {
+    return error(res, 400, 'Invalid Organisation ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  // Authorization check: Only the organisation owner can add employees
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the organisation owner can add employees.');
+  }
 
   let user = null;
 
-  if (employeeName && email && employeePassword) {
-    // Create new user if employee details are provided
+  if (email) {
+    user = await User.findOne({ email });
+  }
+
+  if (!user) {
+    if (!name) {
+      return error(
+        res,
+        400,
+        'Employee name is required to create a new employee.',
+      );
+    }
+    // Automatically create new user if not found and name is provided
+    const generatedPassword = crypto.randomBytes(8).toString('hex'); // Generate a random 16-character hex password
     const saltRounds = 10;
-    const hashedPassword = await bcrypt.hash(employeePassword, saltRounds);
+    const hashedPassword = await bcrypt.hash(generatedPassword, saltRounds);
 
     const newEmployeeUser = new User({
-      name: employeeName,
+      name: name,
       email: email,
       password: hashedPassword,
       role: role || 'employee', // Assign provided role or default to 'employee'
-      isVerified: true, // Admin-created users are verified by default
+      isVerified: true, // Automatically verified
     });
     await newEmployeeUser.save();
     user = newEmployeeUser;
 
-    // Send credentials email to the new employee
-    await sendEmail(email, 'Your Account Credentials', 'email_account_credentials', {
-      name: employeeName,
+    // Send welcome email with generated password
+    await sendEmail(email, 'Welcome to Workleisure!', 'email_account_credentials', {
+      name: name,
       email: email,
-      password: employeePassword,
+      password: generatedPassword,
+      companyName: organisation.companyName, // Assuming organisation is available here
     });
-  } else if (email) {
-    // Find existing user by email
-    user = await User.findOne({ email });
   }
 
   if (!user) {
@@ -641,7 +704,7 @@ const adminAddEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Organisation ID.');
   }
 
-  const organisation = await Organisation.findById(organisationId);
+  organisation = await Organisation.findById(organisationId);
   if (!organisation) {
     return error(res, 404, 'Organisation not found.');
   }
@@ -893,6 +956,43 @@ const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Verification email resent successfully.', { email: employee.email });
 });
 
+/**
+ * @description Updates an employee's block status within an organisation.
+ * @route PUT /api/organisations/:organisationId/employees/:employeeId/block-status
+ * @param {object} req - The request object containing organisation ID, employee ID in params and new isBlocked status in body.
+ * @param {object} res - The response object.
+ */
+const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
+  const { organisationId, employeeId } = req.params;
+  const { isBlocked } = req.body;
+  const userId = req.user.user_id;
+
+  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
+    return error(res, 400, 'Invalid Organisation or Employee ID.');
+  }
+
+  const organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
+    return error(res, 404, 'Organisation not found.');
+  }
+
+  if (organisation.owner.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the organisation owner can update employee block status.');
+  }
+
+  const employee = await User.findOneAndUpdate(
+    { _id: employeeId, organisation: organisationId },
+    { isBlocked },
+    { new: true },
+  ).select('-password');
+
+  if (!employee) {
+    return error(res, 404, 'Employee not found in this organisation.');
+  }
+
+  success(res, 200, 'Employee block status updated successfully', { body: employee });
+});
+
 module.exports = {
   createOrganisation,
   updateOrganisationProfile,
@@ -907,11 +1007,12 @@ module.exports = {
   getOrganisationEmployees,
   updateOrganisationEmployee,
   removeOrganisationEmployee,
-  adminAddEmployeeToOrganisation,
+  addEmployeeToOrganisation,
   clockIn,
   clockOut,
   getOrganisationAttendance,
   getMyOrganisation,
   getOrganisationDashboardStats,
   resendEmployeeVerification,
+  updateEmployeeBlockStatus,
 };
