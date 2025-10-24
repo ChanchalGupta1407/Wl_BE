@@ -60,6 +60,10 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
 
   const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
   const query = {};
+
+  // Exclude soft-deleted entities
+  query.isDeleted = { $ne: true };
+
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   } else if (fromDate) {
