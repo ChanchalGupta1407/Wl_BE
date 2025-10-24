@@ -1,21 +1,42 @@
 const express = require('express');
-const menuController = require('../controllers/Menu');
-
 const router = express.Router();
+const { validateEntityId, validateObjectId } = require('../middlewares/validators');
+const { validateRequiredFields } = require('../utils/validationHelpers');
+const {
+  createMenuItem,
+  getMenuItems,
+  getMenuItemById,
+  updateMenuItem,
+  deleteMenuItem
+} = require('../controllers/Menu');
+
+// Reusable validators
+const validateMenuItemId = validateEntityId('id', 'Menu');
 
 // Create a new menu item
-router.post('/menu', menuController.createMenuItem);
+router.post(
+  '/menuitems',
+  [
+    validateRequiredFields(['name', 'price', 'category', 'entityId']),
+    validateObjectId('entityId', 'Invalid Restaurant ID')
+  ],
+  createMenuItem
+);
 
-// Get all menu items (or by entity)
-router.get('/menu', menuController.getMenuItems);
+// Get all menu items (optionally filtered by entityId)
+router.get('/menuitems', getMenuItems);
 
-// Get a single menu item by ID
-router.get('/menu/:id', menuController.getMenuItemById);
-
-// Update a menu item
-router.put('/menu/:id', menuController.updateMenuItem);
-
-// Delete a menu item
-router.delete('/menu/:id', menuController.deleteMenuItem);
+// Menu item routes with ID parameter
+router
+  .route('/menuitems/:id')
+  .get(validateMenuItemId, getMenuItemById)
+  .put(
+    [
+      validateMenuItemId,
+      validateRequiredFields(['name', 'price', 'category'])
+    ],
+    updateMenuItem
+  )
+  .delete(validateMenuItemId, deleteMenuItem);
 
 module.exports = router;

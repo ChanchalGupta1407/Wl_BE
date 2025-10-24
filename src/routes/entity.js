@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const upload = require('../middlewares/multerConfig');
+const { validateObjectId, validateEntityId } = require('../middlewares/validators');
 
 const {
   addEntity,
-  // getEntity,
   getEntityById,
   addRemoveAmenity,
   addRemoveSpaceType,
@@ -15,39 +15,56 @@ const {
   entityVerification,
   getAllEntitiesForAdmin,
 } = require('../controllers/entity');
-const { checkFeature } = require('../middlewares/subscriptionAuth');
+const { isAdmin } = require('../middlewares/auth');
 
 // ------------------- Entity Management Routes ------------------- //
 
-// Add new entity
+// Add new entity (only for admins or authorized users)
 router.post('/entities', addEntity);
+
+// Reusable validator for restaurant entity IDs
+const validateRestaurantId = validateEntityId('entityId', 'entity');
 
 // Admin: get all entities
 router.get('/admin/entities', getAllEntitiesForAdmin);
 
 // Admin: get entity by ID
-router.get('/admin/entities/:id', getEntityById);
+router.get('/admin/entities/:entityId', validateRestaurantId,  getEntityById);
 
 // Admin: approve or reject entity
-router.put('/admin/entity/status/:entityId', approveRejectEntity);
+router.put('/admin/entity/status/:entityId', validateRestaurantId,  approveRejectEntity);
 
 // Admin: delete entity
-router.delete('/admin/entity/:entityId', deleteEntity);
+router.delete('/admin/entity/:entityId', validateRestaurantId, deleteEntity);
 
-// Update entity profile (excluding amenities and spacetypes)
-router.put('/entities/:id/profile', updateProfile);
+// Update restaurant profile (excluding amenities and spacetypes)
+router.put('/entities/:entityId/profile', validateRestaurantId, updateProfile);
 
-// Update entity timing
-router.put('/entities/:id/timing', updateEntityTiming);
+// Update restaurant timing
+router.put('/entities/:entityId/timing', validateRestaurantId, updateEntityTiming);
 
 // Create a new event for an entity (Pro/Enterprise feature)
-// router.post('/entities/:entityId/events', checkFeature('event_listings'), createEvent);
+// router.post('/entities/:entityId/events', validateEntityIdParam, checkFeature('event_listings'), createEvent);
 
 // Add or remove amenity
-router.put('/entities/:id/amenities/:amenityId', addRemoveAmenity);
+router.put(
+  '/entities/:entityId/amenities/:amenityId',
+  [
+    validateObjectId('entityId', 'Invalid Restaurant ID'),
+    validateObjectId('amenityId', 'Invalid Amenity ID')
+  ],
+  addRemoveAmenity,
+);
 
 // Add or remove space type
-router.put('/entities/:id/spacetypes/:spaceTypeId', addRemoveSpaceType);
+router.put(
+  '/entities/:entityId/spacetypes/:spaceTypeId',
+  [
+    validateObjectId('entityId', 'Invalid Restaurant ID'),
+    validateObjectId('spaceTypeId', 'Invalid Space Type ID')
+  ],
+  addRemoveSpaceType
+);
 
 // Upload & verify amenities, spaceTypes, GST
 router.post(
@@ -55,5 +72,6 @@ router.post(
   upload.any(), // multer middleware for files
   entityVerification,
 );
+
 
 module.exports = router;

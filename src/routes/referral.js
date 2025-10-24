@@ -1,27 +1,31 @@
 const express = require('express');
-const referralController = require('../controllers/Referral');
-
 const router = express.Router();
+const {
+  generateReferralCode,
+  getReferralStats,
+  applyReferralCode,
+  getReferrerEarnings,
+  requestPayout,
+} = require('../controllers/Referral');
 
-// Create a new referral
-router.post('/referral', referralController.createReferral);
+// router
+//   .route('/referral')
+//   .post(generateReferralCode)
+//   .get(getReferralStats);
 
-// Get all referrals (admin) or referrals by a specific referrer (partner)
-router.get('/referral', referralController.getReferrals);
+// router
+//   .route('/referral/apply')
+//   .post(applyReferralCode);
+  
+// router
+//   .route('/referral/:id')
+//   .get(getReferralById)
+//   // .put(updateReferralStatus)
+//   .delete(deleteReferral);
+// // Get referrer's total earnings
+// router.get('/referral/earnings', getReferrerEarnings);
 
-// Get a single referral by ID
-router.get('/referral/:id', referralController.getReferralById);
-
-// Update referral status (admin action)
-router.put('/referral/:id', referralController.updateReferralStatus);
-
-// Get referrer's total earnings
-router.get('/referral/earnings/:referrerId', referralController.getReferrerEarnings);
-
-// Request payout (referrer action)
-router.post('/referral/request-payout', referralController.requestPayout);
-
-// Delete a referral (admin action)
-router.delete('/referral/:id', referralController.deleteReferral);
+// // Request payout (referrer action)
+// router.post('/referral/request-payout', requestPayout);
 
 module.exports = router;

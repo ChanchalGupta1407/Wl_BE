@@ -48,6 +48,11 @@ exports.createReferral = asyncErrorHandler(async (req, res) => {
   success(res, 201, 'Referral created successfully', { referral });
 });
 
+exports.generateReferralCode = asyncErrorHandler(async (req, res) => {
+  // Placeholder for generating a referral code
+  success(res, 200, 'Referral code generated (placeholder)', { code: 'GENERATED_CODE' });
+});
+
 /**
  * @description Retrieves all referral entries. Can be filtered to show referrals made by a specific referrer.
  * Accessible by administrators to view all referrals, or by referral partners to view their own referrals.
@@ -55,7 +60,7 @@ exports.createReferral = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object, optionally containing a 'referrerId' query parameter.
  * @param {object} res - The response object.
  */
-exports.getReferrals = asyncErrorHandler(async (req, res) => {
+exports.getReferralStats = asyncErrorHandler(async (req, res) => {
   const { referrerId } = req.query;
   let query = {};
   if (referrerId) {

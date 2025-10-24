@@ -1,4 +1,6 @@
 const express = require('express');
+const { validateMongooseId, validateEntityId } = require('../middlewares/validators');
+const {auth} = require('../middlewares/auth');
 const {
   getUserDetails,
   updateUserDetails,
@@ -12,19 +14,35 @@ const {
   markNotificationAsOpened,
   getUserNotifications,
 } = require('../controllers/notificationController');
-const authMiddleware = require('../middlewares/auth');
+
 const userRouter = express.Router();
+
+// Reusable validators
+const validateUserId = validateEntityId('userId', 'Entity');
+const validateNotificationId = validateEntityId('notificationId', 'Notification');
+
+// Apply auth middleware to all routes
+userRouter.use(auth);
+
+// User profile routes
 userRouter.get('/profile', getUserDetails);
 userRouter.get('/search', searchUsers);
+
+// User management routes
 userRouter
   .route('/:userId')
-  .get(getUserDetailsById)
-  .delete(deleteUser);
-userRouter.put('/block/:userId', blockUser);
-userRouter.put('/role/:userId', changeUserRole);
+  .get(validateUserId, getUserDetailsById)
+  .delete(validateUserId, deleteUser);
 
-// User-specific notifications
-userRouter.put('/profile/notifications/:notificationId/open', markNotificationAsOpened);
+userRouter.put('/block/:userId', validateUserId, blockUser);
+userRouter.put('/role/:userId', validateUserId, changeUserRole);
+
+// User notifications
 userRouter.get('/profile/notifications', getUserNotifications);
+userRouter.put(
+  '/profile/notifications/:notificationId/open',
+  validateNotificationId,
+  markNotificationAsOpened
+);
 
 module.exports = userRouter;

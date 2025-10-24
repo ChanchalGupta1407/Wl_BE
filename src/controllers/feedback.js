@@ -23,11 +23,6 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
   if (validationError) {
     return error(res, 400, validationError);
   }
-
-  // Validate ObjectIDs
-  if (!isValidObjectId(bookingId) || (userId && !isValidObjectId(userId))) {
-    return error(res, 400, 'Invalid Booking ID or User ID.');
-  }
  // Check if booking exists and is completed
 const booking = await Booking.findOne({
   _id: bookingId,
@@ -149,10 +144,6 @@ exports.getFeedbackByBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid Booking ID.');
-  }
-
   const feedback = await Feedback.findOne({
     bookingId,
     userId,
@@ -175,10 +166,6 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
-
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
 
   // First find the entity and populate its feedback
   const entity = await Entity.findById(entityId)
@@ -235,10 +222,6 @@ exports.replyToFeedback = asyncErrorHandler(async (req, res) => {
     return error(res, 400, validationError);
   }
 
-  if (!isValidObjectId(feedbackId)) {
-    return error(res, 400, 'Invalid Feedback ID.');
-  }
-
   const reply = new Reply({ feedbackId, replyText });
   await reply.save();
   // const feedback = await Feedback.findById(feedbackId);
@@ -254,10 +237,6 @@ exports.replyToFeedback = asyncErrorHandler(async (req, res) => {
  */
 exports.feedbackCountAndRating = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
-
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
 
   const entity = await Entity.findById(entityId).select('feedbackCount averageRating');
   success(res, 200, 'Feedback summary fetched successfully', {

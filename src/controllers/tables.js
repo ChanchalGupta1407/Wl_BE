@@ -3,19 +3,16 @@ const Entity = require('../models/entity');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.user.entity_id;
-  const tablesData = req.body.tables || [req.body]; // Handle single object or array
+  const tablesData = Array.isArray(req.body.tables) ? req.body.tables : [req.body];
 
-  if (!isValidObjectId(entity_id)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
+  // Entity ID is validated by middleware, just check if it exists
   const entity = await Entity.findById(entity_id);
   if (!entity) {
-    return error(res, 404, 'Entity not found');
+    return error(res, 404, 'Restaurant not found');
   }
 
   if (!Array.isArray(tablesData) || tablesData.length === 0) {
@@ -44,11 +41,8 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
 });
 exports.getTables = asyncErrorHandler(async function (req, res) {
   const { entity_id } = req.query;
+  
   if (entity_id) {
-    if (!isValidObjectId(entity_id)) {
-      return error(res, 400, 'Invalid Entity ID.');
-    }
-
     const tables = await Table.find({ entity: entity_id }).populate('entity', 'name').exec();
 
     if (!tables || tables.length === 0) {
@@ -64,14 +58,12 @@ exports.getTables = asyncErrorHandler(async function (req, res) {
     });
   }
 
+  // If no entity_id is provided, return all tables
   const tables = await Table.find();
   return success(res, 200, 'Fetched all the tables', { data: tables });
 });
 exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
-  const entityId = req.params.entity_id;
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
+  const entityId = req.params.entityId;
 
   const tables = await Table.find({ entity: entityId }).populate('entity', 'name').exec();
   if (tables.length === 0) {
@@ -106,10 +98,6 @@ exports.updateTableForRestaurant = asyncErrorHandler(async (req, res) => {
   const { tableId } = req.params;
   const updates = req.body;
 
-  if (!isValidObjectId(tableId)) {
-    return error(res, 400, 'Invalid Table ID.');
-  }
-
   const updatedTable = await Table.findByIdAndUpdate(tableId, updates, {
     new: true,
   });
@@ -120,10 +108,6 @@ exports.updateTableForRestaurant = asyncErrorHandler(async (req, res) => {
 });
 exports.deleteTableById = asyncErrorHandler(async (req, res) => {
   const { tableId } = req.params;
-
-  if (!isValidObjectId(tableId)) {
-    return error(res, 400, 'Invalid Table ID.');
-  }
 
   const bookingExists = await Booking.exists({ table: tableId });
   if (bookingExists) {

@@ -124,6 +124,7 @@ const formatHighlight = (highlight, isCustom = true) => ({
   isCustom,
 });
 
+
 // Admin Entity Management
 exports.addEntity = asyncErrorHandler(async function (req, res) {
   const { role, user_id } = req.user;
@@ -502,7 +503,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 });
 
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
-  const entityId = req.params.id;
+  const entityId = req.params.entityId;
   if (!entityId) {
     return error(res, 400, 'Entity ID is required');
   }
@@ -720,7 +721,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       },
     });
   } else if (['organisation', 'entity_manager'].includes(role)) {
-    const id = req.params.id || entity_id;
+    const id = req.params.entityId || entity_id;
 
     if (!isValidObjectId(id)) {
       return error(res, 400, 'Invalid Entity ID.');
@@ -842,7 +843,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
-  const { id: entityId } = req.params; // Assuming entityId is passed in params
+  const { entityId } = req.params; // Assuming entityId is passed in params
   const { opening_time, closing_time, status } = req.body;
 
   if (!isValidObjectId(entityId)) {
@@ -861,40 +862,7 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Entity timings updated successfully', { data: updatedEntity });
 });
-/**
- * @description Retrieves all entities with filtering and pagination options, typically for administrative use.
- * @route GET /api/entities
- * @param {object} req - The request object containing query parameters for pagination (page, limit), filtering (status, search).
- * @param {object} res - The response object.
- */
-exports.getAllEntities = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, status, search } = req.query;
 
-  let query = {};
-  if (status) {
-    query.status = status;
-  }
-  if (search) {
-    query.$or = [
-      { name: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { address: { $regex: search, $options: 'i' } },
-    ];
-  }
-
-  const skip = (page - 1) * limit;
-
-  const entities = await Entity.find(query).skip(skip).limit(limit).exec();
-
-  const totalEntities = await Entity.countDocuments(query);
-
-  success(res, 200, 'Successfully fetched entities', {
-    currentPage: page,
-    totalPages: Math.ceil(totalEntities / limit),
-    totalEntities,
-    data: entities,
-  });
-});
 /**
  * @description Approves or rejects an entity, updating its status.
  * This is an administrative action.
@@ -924,13 +892,13 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 });
 
 exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
-  const { id, amenityId } = req.params;
+  const { entityId, amenityId } = req.params;
 
   if (!isValidObjectId(id) || !isValidObjectId(amenityId)) {
     return error(res, 400, 'Invalid Entity ID or Amenity ID.');
   }
 
-  const entity = await Entity.findById(id);
+  const entity = await Entity.findById(entityId);
   if (!entity) {
     return error(res, 404, 'Entity not found.');
   }
@@ -966,13 +934,13 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
-  const { id, spaceTypeId } = req.params;
+  const { entityId, spaceTypeId } = req.params;
 
   if (!isValidObjectId(id) || !isValidObjectId(spaceTypeId)) {
     return error(res, 400, 'Invalid Entity ID or Space Type ID.');
   }
 
-  const entity = await Entity.findById(id);
+  const entity = await Entity.findById(entityId);
   if (!entity) {
     return error(res, 404, 'Entity not found.');
   }

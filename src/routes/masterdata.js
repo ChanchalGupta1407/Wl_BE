@@ -8,16 +8,15 @@ const {
 
 const router = express.Router();
 
-// Create a new master data entry
-router.post('/masterdata', createMasterData);
+router
+  .route('/masterdata')
+  .post(createMasterData);
+  // .get(getMasterData);
 
-// Get a single master data entry by ID
-router.get('/masterdata/:id', getMasterDataById);
-
-// Update a master data entry
-router.put('/masterdata/:id', updateMasterData);
-
-// Delete a master data entry
-router.delete('/masterdata/:id', deleteMasterData);
+router
+  .route('/masterdata/:id')
+  .get(getMasterDataById)
+  .put(updateMasterData)
+  .delete(deleteMasterData);
 
 module.exports = router;

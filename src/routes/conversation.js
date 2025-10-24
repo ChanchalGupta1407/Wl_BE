@@ -12,11 +12,10 @@ const {
   getConversationMessages, // Import the new function
 } = require('../controllers/conversationController');
 
-// Create a new conversation
-router.post('/', createConversation);
-
-// Get all conversations for the authenticated user
-router.get('/', getUserConversationsRest);
+router
+  .route('/')
+  .post(createConversation)
+  .get(getUserConversationsRest);
 
 // Get a single conversation by ID
 router.get('/:conversationId', getConversationById);

@@ -8,8 +8,12 @@ const {
   deleteOrganisation,
   adminCreateOrganisation,
   getOrganisationById,
-  adminAddEmployeeToOrganisation,
 } = require('../controllers/organisation');
+const {
+  getAllEntitiesForAdmin,
+  approveRejectEntity,
+  deleteEntity,
+} = require('../controllers/entity');
 const {
   getAllAudits,
   getAuditById,
@@ -20,28 +24,64 @@ const {
   approveGstAudit,
   rejectGstAudit,
 } = require('../controllers/adminAuditController');
+const {
+  getAllBookings,
+  updateBookingStatus,
+  deleteBooking,
+} = require('../controllers/booking');
+const { getAllUsers } = require('../controllers/user');
+const {
+  sendNotificationToUser,
+  sendNotificationToAllProfessionals,
+} = require('../controllers/notificationController');
 
 router.use(adminAuth.isAdmin);
 
 // Organisation management
-router.post('/organisations', adminCreateOrganisation);
-router.get('/organisations', getAllOrganisations);
+router
+  .route('/organisations')
+  .post(adminCreateOrganisation)
+  .get(getAllOrganisations);
+
 router.get('/organisations/pending', getPendingOrganisations);
-router.get('/organisations/:organisationId', getOrganisationById);
+
+router
+  .route('/organisations/:organisationId')
+  .get(getOrganisationById)
+  .delete(deleteOrganisation);
+
 router.put('/organisations/:organisationId/verify', verifyOrganisation);
-router.delete('/organisations/:organisationId', deleteOrganisation);
 
 // Employee management
-router.post('/organisations/employees', adminAddEmployeeToOrganisation);
+
+// Admin Entity management
+router.get('/admin/entities', getAllEntitiesForAdmin);
+router.put('/admin/entity/status/:entityId', approveRejectEntity);
+router.delete('/admin/entity/:entityId', deleteEntity);
+
 
 // Audit management
-router.get('/audits', getAllAudits);
-router.get('/audits/:entityId', getAuditById);
+router.route('/audits').get(getAllAudits);
+router.route('/audits/:entityId').get(getAuditById);
 router.put('/audits/amenity/:entityId/:amenityId/approve', approveAmenityAudit);
 router.put('/audits/amenity/:entityId/:amenityId/reject', rejectAmenityAudit);
 router.put('/audits/spacetype/:entityId/:spacetypeId/approve', approveSpaceTypeAudit);
 router.put('/audits/spacetype/:entityId/:spacetypeId/reject', rejectSpaceTypeAudit);
 router.put('/audits/gst/:entityId/approve', approveGstAudit);
 router.put('/audits/gst/:entityId/reject', rejectGstAudit);
+
+// Booking management
+router.get('/bookings', getAllBookings);
+router
+  .route('/bookings/:bookingId')
+  .put(updateBookingStatus)
+  .delete(deleteBooking);
+
+// User management
+router.get('/users', getAllUsers);
+
+// Notification management
+router.post('/notifications/send-to-user', sendNotificationToUser);
+router.post('/notifications/send-to-all-professionals', sendNotificationToAllProfessionals);
 
 module.exports = router;

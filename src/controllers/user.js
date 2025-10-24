@@ -4,17 +4,13 @@ const bcrypt = require('bcryptjs');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId, validateRequiredFields } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 // get Logged In User
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
 
-  if (!isValidObjectId(user_id)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
-
-  let userQuery = await User.findById(user_id).select('-password');
+  let userQuery = User.findById(user_id).select('-password');
 
   if (role === 'referral_partner') {
     userQuery = userQuery.populate('subscription');
@@ -38,9 +34,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
       },
     };
   } else if (role === 'entity_manager') {
-    if (!isValidObjectId(entity_id)) {
-      return error(res, 400, 'Invalid Entity ID.');
-    }
+    // Entity ID is validated by auth middleware, just check if it exists
     const entity = await Entity.findById(entity_id);
     if (!entity) {
       return error(res, 404, 'Entity not found.');
@@ -82,10 +76,6 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
 
 exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const user = await User.findById(userId).select('-password');
 
@@ -223,10 +213,6 @@ exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { isBlocked } = req.body;
 
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
-
   const user = await User.findByIdAndUpdate(userId, { isBlocked }, { new: true }).select(
     '-password',
   );
@@ -240,10 +226,6 @@ exports.blockUser = asyncErrorHandler(async (req, res) => {
 exports.changeUserRole = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { role } = req.body;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const validationError = validateRequiredFields(req.body, ['role']);
   if (validationError) {
@@ -261,19 +243,13 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
   });
 });
 
-
 exports.deleteUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
+  const updates = req.body;
 
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
-
-  // Soft delete using `isDeleted` flag
   const user = await User.findByIdAndUpdate(
     userId,
-    { isDeleted: true }, // ✅ mark as deleted
-    { new: true }
+    { isDeleted: true }, 
   );
 
   if (!user) {
@@ -288,10 +264,6 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { page = 1, limit = 10 } = req.query;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const filter = { user_id: userId };
 

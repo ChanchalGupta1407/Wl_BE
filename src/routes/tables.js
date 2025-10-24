@@ -1,25 +1,46 @@
 const express = require('express');
 const router = express.Router();
+const { validateObjectId, validateEntityId } = require('../middlewares/validators');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 const {
   addTables,
-  getTables,
   getTablesByEntity,
-  editTableById,
   deleteTableById,
   getTableByNumber,
   updateTableForRestaurant,
 } = require('../controllers/tables');
 
-// All Tables
-router.get('/tables', getTables);
+// Reusable validators
+// Using validateEntityId directly from validators
+const validateTableId = validateObjectId('tableId', 'Invalid Table ID');
 
-// Entity Tables
-router.post('/tables', addTables);
-router.get('/tables/:entity_id', getTablesByEntity);
-router.put('/tables/:tableId', updateTableForRestaurant);
+// Add new tables
+router.post(
+  '/tables',
+  [
+    validateRequiredFields(['tables']),
+    (req, res, next) => {
+      // Move entity_id from user to params for validation
+      if (req.user && req.user.entity_id) {
+        req.params.entityId = req.user.entity_id;
+      }
+      next();
+    },
+    validateEntityId
+  ],
+  addTables
+);
 
+// Search for tables
 router.get('/tables/search', getTableByNumber);
-// router.put("/tables/:id", auth, editTableById);
-router.delete('/tables/:tableId', deleteTableById);
+
+// Get tables by restaurant
+router.get('/tables/:entityId', validateEntityId, getTablesByEntity);
+
+// Update or delete a specific table
+router
+  .route('/tables/:tableId')
+  .put(validateTableId, updateTableForRestaurant)
+  .delete(validateTableId, deleteTableById);
 
 module.exports = router;
