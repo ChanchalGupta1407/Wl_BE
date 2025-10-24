@@ -110,10 +110,9 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    status: {
-      type: String,
-      enum: ['Active', 'Archived'],
-      default: 'Active',
+    isDeleted: {           // ✅ Added for soft delete
+      type: Boolean,
+      default: false,
       index: true,
     },
     notificationPreferences: {

@@ -26,11 +26,9 @@ const masterDataSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
-  status: {
-    type: String,
-    enum: ['Active', 'Archived'],
-    default: 'Active',
-    index: true,
+  isDeleted: {
+    type: Boolean,
+    default: false,
   },
   icon: {
     type: String,

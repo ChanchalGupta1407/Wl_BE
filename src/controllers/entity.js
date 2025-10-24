@@ -68,11 +68,10 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     audit_status,
   } = req.query;
 
-  const query = {
-    deletionStatus: 'Active', // ✅ Only fetch non-archived entities
-  };
+  // 👇 Only fetch entities that are NOT soft-deleted
+  const query = { isDeleted: false };
 
-  // Date filters
+  // Apply date filters
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   } else if (fromDate) {
@@ -81,13 +80,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     query.createdAt = { $lte: new Date(toDate) };
   }
 
-  // Other filters
+  // Apply optional filters
   if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
   if (status) query.status = status;
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
-  // Fetch data + count simultaneously
+  // Fetch entities and count
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -101,10 +100,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       .populate({
         path: 'feedback',
         select: 'feedbackText ratings createdAt',
-        populate: {
-          path: 'userId',
-          select: 'name email',
-        },
+        populate: { path: 'userId', select: 'name email' },
         options: { sort: { createdAt: -1 } },
       })
       .skip(skip)
@@ -125,6 +121,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     },
   });
 });
+
 
 
 
@@ -1005,19 +1002,20 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Entity ID format');
   }
 
-  // Instead of deleting, update the entity status
+  //  Soft delete using `isDeleted: true`
   const entity = await Entity.findByIdAndUpdate(
     entityId,
-    { status: 'archived' }, // or { isDeleted: true }
-    { new: true } // returns the updated document
+    { isDeleted: true }, // ✅ Mark as deleted instead of removing
+    { new: true }        // ✅ Return updated document
   );
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
   }
 
-  success(res, 200, 'Entity archived successfully', entity);
+  success(res, 200, 'Entity soft deleted successfully', entity);
 });
+
 
 
 exports.entityVerification = asyncErrorHandler(async function (req, res) {

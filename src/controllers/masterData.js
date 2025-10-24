@@ -40,8 +40,11 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
 exports.getMasterData = asyncErrorHandler(async (req, res) => {
   const { type } = req.query;
 
-  // ✅ Always filter active records
-  const query = { status: 'Active' };
+  // ✅ Always fetch only active & non-deleted records
+  const query = {
+    status: 'Active',
+    isDeleted: false, // 👈 exclude soft-deleted records
+  };
 
   if (type) {
     query.type = type;
@@ -51,6 +54,7 @@ exports.getMasterData = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Master data fetched successfully', { masterData });
 });
+
 
 
 /**
@@ -112,21 +116,26 @@ exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Master Data ID');
   }
 
-  // ✅ Instead of deleting, mark it as Archived
-  const masterData = await MasterData.findByIdAndUpdate(
-    id,
-    { status: 'Archived' },
-    { new: true }
-  );
-
+  //  First, check if the record exists
+  const masterData = await MasterData.findById(id);
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
   }
 
-  success(res, 200, 'Master data entry archived successfully', {
+  //  Prevent re-deleting the same record
+  if (masterData.isDeleted) {
+    return error(res, 400, 'Master data entry already soft deleted');
+  }
+
+  //  Perform soft delete
+  masterData.isDeleted = true;
+  await masterData.save();
+
+  success(res, 200, 'Master data entry soft deleted successfully', {
     body: masterData,
   });
 });
+
 
 
 /**

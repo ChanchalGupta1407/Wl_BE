@@ -46,9 +46,15 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
 // @desc    Get all subscription plans (admin view)
 // @access  Admin
 exports.getPlans = asyncErrorHandler(async (req, res) => {
-  const plans = await Plan.find({ status: 'Active' }); // Only active plans
+  // Only fetch active and non-deleted plans
+  const plans = await Plan.find({ 
+    status: 'Active',
+    isDeleted: false, // exclude soft-deleted plans
+  });
+
   success(res, 200, 'Plans fetched successfully', { data: plans });
 });
+
 
 
 // @route   GET /api/v1/admin/plans/:id
@@ -115,10 +121,17 @@ exports.deletePlan = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
-  //  Soft delete: mark as archived instead of deleting
+  // Prevent double deletion
+  if (plan.isDeleted) {
+    return error(res, 400, 'Plan already soft deleted');
+  }
+
+  // Soft delete: mark as archived and set isDeleted = true
   plan.status = 'Archived';
+  plan.isDeleted = true; // ✅ added
   await plan.save();
 
-  success(res, 200, 'Plan archived successfully');
+  success(res, 200, 'Plan soft deleted successfully', { plan });
 });
+
 

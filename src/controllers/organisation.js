@@ -144,20 +144,23 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
 const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
   const { search } = req.query;
 
-  // ✅ Include only active (non-archived) organisations
+  // Include only pending and non-deleted organisations
   const filter = {
     status: 'Pending',
-    deletionStatus: 'Active',
+    isDeleted: false,
   };
 
-  if (search) {
+  // 🔍 Optional search by name, email, or contact number
+  if (search?.trim()) {
+    const searchRegex = new RegExp(search, 'i');
     filter.$or = [
-      { companyName: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { contact_no: { $regex: search, $options: 'i' } },
+      { companyName: searchRegex },
+      { email: searchRegex },
+      { contact_no: searchRegex },
     ];
   }
 
+  //  Fetch data
   const pendingOrganisations = await Organisation.find(filter)
     .populate('owner', 'name email')
     .sort({ createdAt: -1 });
@@ -166,6 +169,7 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
     body: pendingOrganisations,
   });
 });
+
 
 
 /**
@@ -266,28 +270,26 @@ const getOrganisationById = asyncErrorHandler(async (req, res) => {
 const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
 
+  //  Validate ObjectId
   if (!isValidObjectId(organisationId)) {
     return error(res, 400, 'Invalid Organisation ID.');
   }
 
-  // ✅ Update deletionStatus instead of deleting
+  // Soft delete using isDeleted flag
   const organisation = await Organisation.findByIdAndUpdate(
     organisationId,
-    {
-      deletionStatus: 'Archived', // mark as archived (soft deleted)
-      status: 'Deleted',          // optional: keep for clarity if already used
-    },
+    { isDeleted: true },
     { new: true }
   );
 
   if (!organisation) {
     return error(res, 404, 'Organisation not found');
   }
-
-  success(res, 200, 'Organisation archived successfully', {
+  success(res, 200, 'Organisation deleted successfully (soft delete applied)', {
     body: organisation,
   });
 });
+
 
 
 /**

@@ -155,8 +155,11 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, role, search, status } = req.query;
 
-  // ✅ Start with status filter for soft delete
-  const query = { status: 'Active' }; // Only fetch non-archived users by default
+  // ✅ Fetch only non-deleted users
+  const query = {
+    status: 'Active',
+    isDeleted: false, // 👈 added for soft delete
+  };
 
   if (role) {
     query.role = role;
@@ -170,7 +173,6 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   }
 
   if (status) {
-    // Handle active/blocked filter
     if (status === 'active') {
       query.isBlocked = false;
     } else if (status === 'blocked') {
@@ -180,14 +182,15 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
 
   const skip = (page - 1) * limit;
 
-  const users = await User.find(query)
-    .populate('entity_id', 'name address contact_no owner')
-    .populate('referredBy', 'name email')
-    .skip(skip)
-    .limit(limit)
-    .exec();
-
-  const totalUsers = await User.countDocuments(query);
+  const [users, totalUsers] = await Promise.all([
+    User.find(query)
+      .populate('entity_id', 'name address contact_no owner')
+      .populate('referredBy', 'name email')
+      .skip(skip)
+      .limit(limit)
+      .exec(),
+    User.countDocuments(query),
+  ]);
 
   const response = users.map((user) => ({
     id: user._id,
@@ -215,6 +218,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     data: response,
   });
 });
+
 
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
@@ -257,6 +261,8 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
     data: user,
   });
 });
+
+
 exports.deleteUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
@@ -264,10 +270,10 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  // ✅ Instead of deleting, mark the user as Archived
+  // Soft delete using `isDeleted` flag
   const user = await User.findByIdAndUpdate(
     userId,
-    { status: 'Archived' }, // mark as archived
+    { isDeleted: true }, // ✅ mark as deleted
     { new: true }
   );
 
@@ -275,8 +281,9 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  success(res, 200, 'User archived successfully', { body: user });
+  success(res, 200, 'User soft deleted successfully', { body: user });
 });
+
 
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {

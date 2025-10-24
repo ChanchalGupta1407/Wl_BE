@@ -74,10 +74,10 @@ const organisationSchema = new mongoose.Schema(
       default: 'Pending',
       index: true,
     },
-    deletionStatus: {
-      type: String,
-      enum: ['Active', 'Archived'],
-      default: 'Active',
+    // ✅ Soft delete flag
+    isDeleted: {
+      type: Boolean,
+      default: false,
       index: true,
     },
   },
