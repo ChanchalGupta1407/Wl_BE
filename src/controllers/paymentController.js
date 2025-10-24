@@ -58,8 +58,8 @@ exports.createPaymentOrder = async (req, res) => {
     const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
     // Calculate final amount considering points redemption
-    const pointsDiscount = Math.min(pointsToRedeem, amount); // Can't discount more than total amount
-    const finalAmount = Math.max(0, amount - pointsDiscount);
+    const redeemPointsValue = Math.min(pointsToRedeem, amount); // Can't discount more than total amount
+    const finalAmount = Math.max(0, amount - redeemPointsValue);
 
     // Create Razorpay order for the FINAL amount (what user actually pays)
     const order = await createOrder(finalAmount, currency);
@@ -76,7 +76,7 @@ exports.createPaymentOrder = async (req, res) => {
       durationType,
       user: userId,
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
-      pointsDiscount: pointsDiscount, // Store calculated discount
+      redeemPointsValue: redeemPointsValue, // Store calculated discount
     });
 
     res.json({
@@ -84,7 +84,7 @@ exports.createPaymentOrder = async (req, res) => {
       order,
       transactionId: transaction._id,
       finalAmount, // Return final amount to frontend
-      pointsDiscount, // Return points discount to frontend
+      redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
@@ -184,8 +184,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, session);
         }
 
-        const pointsDiscount = transaction.pointsDiscount || 0;
-        const finalAmount = Math.max(0, transaction.amount - pointsDiscount);
+        const redeemPointsValue = transaction.redeemPointsValue || 0;
+        const finalAmount = Math.max(0, transaction.amount - redeemPointsValue);
 
         const bookingDoc = {
           ...bookingData,
@@ -196,7 +196,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           status: 'confirmed',
           transactionId: transaction._id,
           points_redeemed: actualPointsRedeemed,  // ✅ FIX: Use actualPointsRedeemed
-          points_discount: transaction.pointsDiscount,
+          redeem_points_value: transaction.redeemPointsValue,
         };
 
         // Create booking
@@ -240,7 +240,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
             timestamp: transaction.createdAt,
             points: {
               redeemed: actualPointsRedeemed,  // ✅ FIXED
-              discount: transaction.pointsDiscount,
+              discount: transaction.redeemPointsValue,
               earned: pointsEarned
             }
           }
