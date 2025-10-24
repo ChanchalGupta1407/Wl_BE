@@ -74,6 +74,12 @@ const organisationSchema = new mongoose.Schema(
       default: 'Pending',
       index: true,
     },
+    // ✅ Soft delete flag
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
   },
   { timestamps: true },
 );

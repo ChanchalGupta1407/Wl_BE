@@ -51,15 +51,32 @@ const upload = multer({
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
+  // ✅ Check admin role
   if (!checkRole(req.user.role, ['admin'])) {
     return error(res, 403, 'Access denied. Admin privileges required.');
   }
+
+  // Pagination
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
+  // Extract query parameters
+  const {
+    fromDate,
+    toDate,
+    entity_name,
+    status,
+    activity_status,
+    audit_status,
+  } = req.query;
+
+  // Build query object dynamically
   const query = {};
+
+
+  query.isDeleted = { $ne: true };
+  // Date filters
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   } else if (fromDate) {
@@ -68,11 +85,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     query.createdAt = { $lte: new Date(toDate) };
   }
 
+  // Optional filters
   if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
   if (status) query.status = status;
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
+  // Fetch entities with population
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -86,30 +105,30 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       .populate({
         path: 'feedback',
         select: 'feedbackText ratings createdAt',
-        populate: {
-          path: 'userId',
-          select: 'name email',
-        },
+        populate: { path: 'userId', select: 'name email' },
         options: { sort: { createdAt: -1 } },
       })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(limit)
       .lean(),
     Entity.countDocuments(query),
   ]);
 
-  const totalPages = Math.ceil(total / parseInt(limit));
+  const totalPages = Math.ceil(total / limit);
 
-  success(res, 200, 'All entities fetched successfully', {
+  return success(res, 200, 'All entities fetched successfully', {
     data: entities,
     pagination: {
       total,
       totalPages,
       currentPage: page,
-      itemsPerPage: parseInt(limit),
+      itemsPerPage: limit,
     },
   });
 });
+
+
+
 const formatHighlight = (highlight, isCustom = true) => ({
   _id: highlight._id,
   id: highlight._id,
@@ -400,6 +419,63 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
       const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
 
+<<<<<<< HEAD
+      const formattedAmenities = (entity.amenities || []).map((a) => ({
+        amenity: a.amenity
+          ? {
+            _id: a.amenity._id,
+            type: a.amenity.type,
+            value: a.amenity.value,
+            description: a.amenity.description,
+            icon: a.amenity.icon,
+            isActive: a.amenity.isActive,
+          }
+          : null,
+        status: a.status || 'Pending',
+        isVerified: a.isVerified || false,
+        imageUrl: a.imageUrl || null,
+        verificationResult: a.verificationResult || null,
+        _id: a._id,
+      }));
+
+      const formattedSpacetypes = (entity.spacetypes || []).map((s) => ({
+        spacetype: s.spacetype
+          ? {
+            _id: s.spacetype._id,
+            type: s.spacetype.type,
+            value: s.spacetype.value,
+            description: s.spacetype.description,
+            icon: s.spacetype.icon,
+            isActive: s.spacetype.isActive,
+          }
+          : null,
+        status: s.status || 'Pending',
+        imageUrl: s.imageUrl || null,
+        isVerified: s.isVerified || false,
+        verificationResult: s.verificationResult || null,
+        _id: s._id,
+      }));
+
+      const response = {
+        location: entity.location,
+        _id: entity._id,
+        name: entity.name,
+        address: entity.address
+          ? {
+            _id: entity.address._id,
+            street: entity.address.street || '',
+            city: entity.address.city || '',
+            state: entity.address.state || '',
+            country: entity.address.country || '',
+          }
+          : {
+            _id: null,
+            street: '',
+            city: '',
+            state: '',
+            country: '',
+          },
+=======
       const mockReview = {
         totalReviews: feedbacks.length,
         rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
@@ -418,6 +494,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         _id: entity._id,
         name: entity.name,
         address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
+>>>>>>> c10e49d5e2d8b6b08e6695f5d1a1bc509748fa89
         email: entity.email,
         contact_no: entity.contact_no,
         status: entity.status || 'Closed',
@@ -502,7 +579,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   if (!entityId) {
     return error(res, 400, 'Entity ID is required');
   }
-  
+
   // Pagination for feedback
   const feedbackPage = parseInt(req.query.feedbackPage) || 1;
   const feedbackLimit = parseInt(req.query.feedbackLimit) || 5;
@@ -548,8 +625,24 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       select: 'table_no occupancy isAvailable',
     })
     .select('+pricePerHour');
-    
+
   // Calculate total available seats and prepare tables data
+<<<<<<< HEAD
+  let totalAvailableSeats = 0;
+  const tables = [];
+
+  if (entity.tables && entity.tables.length > 0) {
+    entity.tables.forEach(table => {
+      if (table.isAvailable) {
+        totalAvailableSeats += table.occupancy || 0;
+      }
+      tables.push({
+        _id: table._id,
+        table_no: table.table_no,
+        occupancy: table.occupancy,
+        isAvailable: table.isAvailable
+      });
+=======
  let totalAvailableSeats = 0;
 let totalSeats = 0;
 const tables = [];
@@ -566,6 +659,7 @@ if (entity.tables && entity.tables.length > 0) {
       table_no: table.table_no,
       occupancy: occupancy,
       isAvailable: table.isAvailable
+>>>>>>> c10e49d5e2d8b6b08e6695f5d1a1bc509748fa89
     });
   });
 }
@@ -819,7 +913,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     const entityObj = updatedProfile.toObject();
     delete entityObj.bookings;
     delete entityObj.customers;
-    
+
     // Ensure pricePerHour is included in the response
     if (updateData.pricePerHour !== undefined) {
       entityObj.pricePerHour = parseFloat(updateData.pricePerHour);
@@ -1009,14 +1103,18 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Entity ID format');
   }
 
-  const entity = await Entity.findByIdAndDelete(entityId);
+  const entity = await Entity.findById(entityId);
+  if (!entity) return error(res, 404, 'Entity not found');
+  if (entity.isDeleted) return error(res, 400, 'Entity is already deleted');
 
-  if (!entity) {
-    return error(res, 404, 'Entity not found');
-  }
+  entity.isDeleted = true;
+  await entity.save();
 
-  success(res, 200, 'Entity deleted successfully');
+  success(res, 200, 'Entity soft deleted successfully', { id: entity._id, name: entity.name });
 });
+
+
+
 
 exports.entityVerification = asyncErrorHandler(async function (req, res) {
   const { entityId, verifications } = req.body;

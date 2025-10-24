@@ -29,23 +29,19 @@ const planSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
-    // Billing cycle for this plan
     period: {
       type: String,
       enum: ['day', 'week', 'month', 'year'],
       default: 'month',
     },
-    // User-friendly description of the plan
     description: {
       type: String,
       trim: true,
     },
-    // List of feature keys associated with this plan for programmatic access control
     features: {
       type: [String],
       required: true,
     },
-    // For UI purposes
     isRecommended: {
       type: Boolean,
       default: false,
@@ -62,6 +58,12 @@ const planSchema = new mongoose.Schema(
     isCustomPricing: {
       type: Boolean,
       default: false,
+    },
+    // ✅ Soft delete flag
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
   },
   { timestamps: true },

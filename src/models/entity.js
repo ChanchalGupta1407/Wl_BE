@@ -159,6 +159,12 @@ const entitySchema = new mongoose.Schema(
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
     feedback: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Feedback' }],
+
+    isDeleted: {
+      type: Boolean,
+      default: false,
+    }
+
   },
   { timestamps: true },
 );

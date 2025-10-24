@@ -110,6 +110,11 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    isDeleted: {           // ✅ Added for soft delete
+      type: Boolean,
+      default: false,
+      index: true,
+    },
     notificationPreferences: {
       receivePushNotifications: {
         type: Boolean,

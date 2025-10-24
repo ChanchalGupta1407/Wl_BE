@@ -153,20 +153,25 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, role, search, status } = req.query; // Added status
+  const { page = 1, limit = 10, role, search, status } = req.query;
 
-  let query = {};
+  // ✅ Fetch only non-deleted users
+  const query = {
+    isDeleted: { $ne: true },
+  };
+
   if (role) {
     query.role = role;
   }
+
   if (search) {
     query.$or = [
       { name: { $regex: search, $options: 'i' } },
       { email: { $regex: search, $options: 'i' } },
     ];
   }
+
   if (status) {
-    // Handle status filter
     if (status === 'active') {
       query.isBlocked = false;
     } else if (status === 'blocked') {
@@ -176,14 +181,16 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
 
   const skip = (page - 1) * limit;
 
-  const users = await User.find(query)
-    .populate('entity_id', 'name address contact_no owner')
-    .populate('referredBy', 'name email')
-    .skip(skip)
-    .limit(limit)
-    .exec();
+  const [users, totalUsers] = await Promise.all([
+    User.find(query)
+      .populate('entity_id', 'name address contact_no owner')
+      .populate('referredBy', 'name email')
+      .skip(skip)
+      .limit(limit)
+      .exec(),
+    User.countDocuments(query),
+  ]);
 
-  const totalUsers = await User.countDocuments(query);
   const response = users.map((user) => ({
     id: user._id,
     name: user.name,
@@ -195,13 +202,14 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     entity_address: user.entity_id?.address || '',
     referredBy: user.referredBy
       ? {
-          id: user.referredBy._id,
-          name: user.referredBy.name,
-          email: user.referredBy.email,
-        }
+        id: user.referredBy._id,
+        name: user.referredBy.name,
+        email: user.referredBy.email,
+      }
       : null,
     createdAt: user.createdAt,
   }));
+
   success(res, 200, 'Successfully fetched users', {
     currentPage: page,
     totalPages: Math.ceil(totalUsers / limit),
@@ -209,6 +217,8 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     data: response,
   });
 });
+
+
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { isBlocked } = req.body;
@@ -250,6 +260,8 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
     data: user,
   });
 });
+
+
 exports.deleteUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
@@ -257,14 +269,21 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  const user = await User.findByIdAndDelete(userId);
+  // Soft delete using `isDeleted` flag
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { isDeleted: true }, // ✅ mark as deleted
+    { new: true }
+  );
 
   if (!user) {
     return error(res, 404, 'User not found');
   }
 
-  success(res, 200, 'User deleted successfully');
+  success(res, 200, 'User soft deleted successfully', { body: user });
 });
+
+
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;

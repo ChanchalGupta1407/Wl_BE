@@ -142,17 +142,27 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
-  const { search } = req.query; // Only search for this endpoint
-  const filter = { status: 'Pending' };
+  const { search } = req.query;
 
-  if (search) {
+  // Include only pending and non-deleted organisations
+  const filter = {
+    status: 'Pending',
+  };
+
+  // ✅ Exclude soft-deleted organisations
+  filter.isDeleted = { $ne: true }; // Exclude soft-deleted organisations
+
+  // 🔍 Optional search by name, email, or contact number
+  if (search?.trim()) {
+    const searchRegex = new RegExp(search, 'i');
     filter.$or = [
-      { companyName: { $regex: search, $options: 'i' } },
-      { email: { $regex: search, $options: 'i' } },
-      { contact_no: { $regex: search, $options: 'i' } },
+      { companyName: searchRegex },
+      { email: searchRegex },
+      { contact_no: searchRegex },
     ];
   }
 
+  //  Fetch data
   const pendingOrganisations = await Organisation.find(filter)
     .populate('owner', 'name email')
     .sort({ createdAt: -1 });
@@ -161,6 +171,8 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
     body: pendingOrganisations,
   });
 });
+
+
 
 /**
  * @description Verifies or rejects an organisation (for admin).
@@ -208,6 +220,8 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
 const getAllOrganisations = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, search, status } = req.query;
   const filter = {};
+   // Exclude soft-deleted organisations
+  filter.isDeleted = { $ne: true };
 
   if (search) {
     filter.$or = [
@@ -259,22 +273,28 @@ const getOrganisationById = asyncErrorHandler(async (req, res) => {
  */
 const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
+
+  //  Validate ObjectId
   if (!isValidObjectId(organisationId)) {
     return error(res, 400, 'Invalid Organisation ID.');
   }
 
+  // Soft delete using isDeleted flag
   const organisation = await Organisation.findByIdAndUpdate(
     organisationId,
-    { status: 'Deleted' },
-    { new: true },
+    { isDeleted: true },
+    { new: true } 
   );
 
   if (!organisation) {
     return error(res, 404, 'Organisation not found');
   }
-
-  success(res, 200, 'Organisation deleted successfully', { body: organisation });
+  success(res, 200, 'Organisation deleted successfully (soft delete applied)', {
+    body: organisation,
+  });
 });
+
+
 
 /**
  * @description Creates a new organisation by an admin, optionally creating a new owner user.
