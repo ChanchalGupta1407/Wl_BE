@@ -39,23 +39,13 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
  */
 exports.getMasterData = asyncErrorHandler(async (req, res) => {
   const { type } = req.query;
-
-  // ✅ Always fetch only active & non-deleted records
-  const query = {
-    status: 'Active',
-    isDeleted: false, // 👈 exclude soft-deleted records
-  };
-
+  let query = {};
   if (type) {
     query.type = type;
   }
-
   const masterData = await MasterData.find(query);
-
   success(res, 200, 'Master data fetched successfully', { masterData });
 });
-
-
 
 /**
  * @description Retrieves a single master data entry by its unique ID.
@@ -116,27 +106,12 @@ exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Master Data ID');
   }
 
-  //  First, check if the record exists
-  const masterData = await MasterData.findById(id);
+  const masterData = await MasterData.findByIdAndDelete(id);
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
   }
-
-  //  Prevent re-deleting the same record
-  if (masterData.isDeleted) {
-    return error(res, 400, 'Master data entry already soft deleted');
-  }
-
-  //  Perform soft delete
-  masterData.isDeleted = true;
-  await masterData.save();
-
-  success(res, 200, 'Master data entry soft deleted successfully', {
-    body: masterData,
-  });
+  success(res, 200, 'Master data entry deleted successfully');
 });
-
-
 
 /**
  * @description Allows an entity to select multiple master data items (amenities or space types) and associate them with its profile.

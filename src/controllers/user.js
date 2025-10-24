@@ -157,8 +157,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
 
   // ✅ Fetch only non-deleted users
   const query = {
-    status: 'Active',
-    isDeleted: false, // 👈 added for soft delete
+    isDeleted: { $ne: true },
   };
 
   if (role) {

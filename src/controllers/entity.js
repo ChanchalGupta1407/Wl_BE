@@ -51,14 +51,17 @@ const upload = multer({
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
+  // ✅ Check admin role
   if (!checkRole(req.user.role, ['admin'])) {
     return error(res, 403, 'Access denied. Admin privileges required.');
   }
 
+  // Pagination
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
+  // Extract query parameters
   const {
     fromDate,
     toDate,
@@ -68,10 +71,12 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     audit_status,
   } = req.query;
 
-  // 👇 Only fetch entities that are NOT soft-deleted
-  const query = { isDeleted: false };
+  // Build query object dynamically
+  const query = {};
 
-  // Apply date filters
+
+  query.isDeleted = { $ne: true };
+  // Date filters
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
   } else if (fromDate) {
@@ -80,13 +85,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     query.createdAt = { $lte: new Date(toDate) };
   }
 
-  // Apply optional filters
+  // Optional filters
   if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
   if (status) query.status = status;
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
-  // Fetch entities and count
+  // Fetch entities with population
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -111,7 +116,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
 
   const totalPages = Math.ceil(total / limit);
 
-  success(res, 200, 'All entities fetched successfully', {
+  return success(res, 200, 'All entities fetched successfully', {
     data: entities,
     pagination: {
       total,
@@ -121,7 +126,6 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     },
   });
 });
-
 
 
 
@@ -1002,19 +1006,16 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Entity ID format');
   }
 
-  //  Soft delete using `isDeleted: true`
-  const entity = await Entity.findByIdAndUpdate(
-    entityId,
-    { isDeleted: true }, // ✅ Mark as deleted instead of removing
-    { new: true }        // ✅ Return updated document
-  );
+  const entity = await Entity.findById(entityId);
+  if (!entity) return error(res, 404, 'Entity not found');
+  if (entity.isDeleted) return error(res, 400, 'Entity is already deleted');
 
-  if (!entity) {
-    return error(res, 404, 'Entity not found');
-  }
+  entity.isDeleted = true;
+  await entity.save();
 
-  success(res, 200, 'Entity soft deleted successfully', entity);
+  success(res, 200, 'Entity soft deleted successfully', { id: entity._id, name: entity.name });
 });
+
 
 
 

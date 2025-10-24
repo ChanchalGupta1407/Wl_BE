@@ -147,8 +147,10 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
   // Include only pending and non-deleted organisations
   const filter = {
     status: 'Pending',
-    isDeleted: false,
   };
+
+  // ✅ Exclude soft-deleted organisations
+  filter.isDeleted = { $ne: true }; // Exclude soft-deleted organisations
 
   // 🔍 Optional search by name, email, or contact number
   if (search?.trim()) {
@@ -218,6 +220,8 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
 const getAllOrganisations = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, search, status } = req.query;
   const filter = {};
+   // Exclude soft-deleted organisations
+  filter.isDeleted = { $ne: true };
 
   if (search) {
     filter.$or = [
@@ -279,7 +283,7 @@ const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const organisation = await Organisation.findByIdAndUpdate(
     organisationId,
     { isDeleted: true },
-    { new: true }
+    { new: true } 
   );
 
   if (!organisation) {

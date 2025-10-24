@@ -47,9 +47,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
 // @access  Admin
 exports.getPlans = asyncErrorHandler(async (req, res) => {
   // Only fetch active and non-deleted plans
-  const plans = await Plan.find({ 
-    status: 'Active',
-    isDeleted: false, // exclude soft-deleted plans
+  const plans = await Plan.find({ isDeleted: { $ne: true }
   });
 
   success(res, 200, 'Plans fetched successfully', { data: plans });

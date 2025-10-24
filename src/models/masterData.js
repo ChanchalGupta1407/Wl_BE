@@ -26,10 +26,6 @@ const masterDataSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
-  isDeleted: {
-    type: Boolean,
-    default: false,
-  },
   icon: {
     type: String,
     default: '',
