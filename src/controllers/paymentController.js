@@ -24,7 +24,6 @@ const createOrder = async (amount, currency = 'INR') => {
 };
 
 // Create payment order (first step)
-// Create payment order (first step)
 exports.createPaymentOrder = async (req, res) => {
   try {
     const {
@@ -137,7 +136,6 @@ const redeemPoints = async (userId, pointsToRedeem, session) => {
 };
 
 // ✅ Verify payment & create booking (Step 2)
-// ✅ Verify payment & create booking (Step 2)
 exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   const session = await mongoose.startSession();
 
@@ -195,8 +193,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           total_price: finalAmount,
           status: 'confirmed',
           transactionId: transaction._id,
-          points_redeemed: actualPointsRedeemed,  // ✅ FIX: Use actualPointsRedeemed
-          redeem_points_value: transaction.redeemPointsValue,
+          points_redeemed: actualPointsRedeemed,  //actualPointsRedeemed
+          redeemPointsValue: transaction.redeemPointsValue,
         };
 
         // Create booking
