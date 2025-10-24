@@ -24,6 +24,7 @@ const createOrder = async (amount, currency = 'INR') => {
 };
 
 // Create payment order (first step)
+// Create payment order (first step)
 exports.createPaymentOrder = async (req, res) => {
   try {
     const {
@@ -32,7 +33,8 @@ exports.createPaymentOrder = async (req, res) => {
       workspace,
       bookingType,
       durationType,
-      bookingData, // Include all booking details
+      bookingData: rawData, // Include all booking details
+      pointsToRedeem = 0 // Add points redemption here
     } = req.body;
 
     if (!amount) {
@@ -52,25 +54,37 @@ exports.createPaymentOrder = async (req, res) => {
       });
     }
 
-    // Create Razorpay order
-    const order = await createOrder(amount, currency);
+    // Parse booking data
+    const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
-    // Create pending transaction record with booking data
+    // Calculate final amount considering points redemption
+    const pointsDiscount = Math.min(pointsToRedeem, amount); // Can't discount more than total amount
+    const finalAmount = Math.max(0, amount - pointsDiscount);
+
+    // Create Razorpay order for the FINAL amount (what user actually pays)
+    const order = await createOrder(finalAmount, currency);
+
+    // Create pending transaction record with both amounts
     const transaction = await PaymentTransaction.create({
       orderId: order.id,
-      amount,
+      amount: amount, // Original booking amount
+      finalAmount: finalAmount, // Amount after points
       currency,
       status: 'pending',
       workspace,
       bookingType,
       durationType,
       user: userId,
+      pointsRedeemed: pointsToRedeem, // Store intended points redemption
+      pointsDiscount: pointsDiscount, // Store calculated discount
     });
 
     res.json({
       success: true,
       order,
       transactionId: transaction._id,
+      finalAmount, // Return final amount to frontend
+      pointsDiscount, // Return points discount to frontend
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
@@ -80,7 +94,6 @@ exports.createPaymentOrder = async (req, res) => {
     });
   }
 };
-
 // Helper function: Redeem points
 const redeemPoints = async (userId, pointsToRedeem, session) => {
   if (!pointsToRedeem || pointsToRedeem <= 0) return 0;
@@ -124,9 +137,10 @@ const redeemPoints = async (userId, pointsToRedeem, session) => {
 };
 
 // ✅ Verify payment & create booking (Step 2)
+// ✅ Verify payment & create booking (Step 2)
 exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   const session = await mongoose.startSession();
-  
+
   try {
     const result = await session.withTransaction(async (session) => {
       const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
@@ -159,132 +173,113 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       transaction.paymentId = paymentId;
       transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
       transaction.razorpaySignature = signature;
-      await transaction.save({ session });
 
       if (payment.status === 'captured') {
-        // Success: Create booking
         const userId = transaction.user;
-        const pointsToRedeem = bookingData.pointsToRedeem || 0;
-        let pointsDiscount = 0;
+        const pointsToRedeem = transaction.pointsRedeemed || 0;
+        let actualPointsRedeemed = 0;
 
-        // Handle redemption
+        // Handle actual points redemption
         if (pointsToRedeem > 0) {
-          pointsDiscount = await redeemPoints(userId, pointsToRedeem, session);
+          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, session);
         }
 
-        // Calculate final amount (can't be negative, minimum is 0)
+        const pointsDiscount = transaction.pointsDiscount || 0;
         const finalAmount = Math.max(0, transaction.amount - pointsDiscount);
-        // Calculate actual amount paid (can't be less than 0)
-        const amountPaid = Math.max(0, transaction.amount - pointsDiscount);
 
         const bookingDoc = {
           ...bookingData,
           user_id: userId,
           payment_id: transaction._id,
-          original_amount: transaction.amount,  // Store original amount
-          total_price: finalAmount,  // Final amount after points
+          original_amount: transaction.amount,
+          total_price: finalAmount,
           status: 'confirmed',
           transactionId: transaction._id,
-          points_redeemed: pointsToRedeem,
-          points_discount: pointsDiscount,
+          points_redeemed: actualPointsRedeemed,  // ✅ FIX: Use actualPointsRedeemed
+          points_discount: transaction.pointsDiscount,
         };
+
         // Create booking
         const [booking] = await Booking.create([bookingDoc], { session });
 
-        // Calculate points based on the original amount before any discounts
-        const pointsEarned = transaction.amount > 0 ? Math.floor(transaction.amount) : 0;
+        // Calculate points earned
+        const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+
         if (pointsEarned > 0) {
-          try {
-            const creditPointData = {
-              userId: userId,
-              booking_id: booking._id,
-              amount: finalAmount,
-              points: pointsEarned,
-              redeemedPoints: 0,
-              date: new Date(),
-            };
-            const createdCredit = await CreditPoint.create([creditPointData], { session });
-            // Update booking with points earned
-            booking.points_earned = pointsEarned;
-            await booking.save({ session });
-          
-          // Verify the credit point was created
-          const verifiedCredit = await CreditPoint.findOne({ booking_id: booking._id }).session(session);
-          if (!verifiedCredit) {
-            throw new Error('Credit point creation failed verification');
-          }
-        } catch (error) {
-          console.error('Error creating credit point:', error);
-          throw error;
+          const creditPointData = {
+            userId: userId,
+            booking_id: booking._id,
+            amount: finalAmount,
+            points: pointsEarned,
+            redeemedPoints: 0,
+            date: new Date(),
+          };
+          await CreditPoint.create([creditPointData], { session });
+          booking.points_earned = pointsEarned;
+          await booking.save({ session });
         }
+
+        // Update transaction with actual redemption
+        transaction.bookingId = booking._id;
+        transaction.pointsEarned = pointsEarned;
+        transaction.actualPointsRedeemed = actualPointsRedeemed;
+        await transaction.save({ session });
+
+        const bookingWithDetails = await Booking.findById(booking._id).populate({
+          path: 'creditPoints',
+          select: 'points redeemedPoints redeemedAt date',
+        });
+
+        return {
+          booking: bookingWithDetails,
+          transaction: {
+            paymentId: paymentId,
+            amount: transaction.amount,
+            finalAmount: finalAmount,
+            status: transaction.status,
+            timestamp: transaction.createdAt,
+            points: {
+              redeemed: actualPointsRedeemed,  // ✅ FIXED
+              discount: transaction.pointsDiscount,
+              earned: pointsEarned
+            }
+          }
+        };
       } else {
+        throw new Error('Payment failed - status not captured');
       }
-      // Update transaction
-      transaction.bookingId = booking._id;
-      transaction.pointsRedeemed = pointsToRedeem;
-      transaction.pointsDiscount = pointsDiscount;
-      transaction.pointsEarned = pointsEarned;
-      await transaction.save({ session });
-
-      const bookingWithDetails = await Booking.findById(booking._id).populate({
-        path: 'creditPoints',
-        select: 'points redeemedPoints redeemedAt date',
-      });
-
-      // Calculate the actual amount paid (original amount - points used, but not less than 0)
-      const actualAmountPaid = Math.max(0, transaction.amount - Math.min(pointsDiscount, transaction.amount));
-      
-      return {
-        booking: bookingWithDetails,
-        transaction: {
-          paymentId: paymentId,
-          amount: transaction.amount,  // Original amount before any discounts
-          finalAmount: actualAmountPaid,  // Actual amount paid after points
-          status: transaction.status,
-          timestamp: transaction.createdAt,
-          points: {
-            redeemed: pointsToRedeem,
-            discount: pointsDiscount,
-            earned: pointsEarned
-          }
-        }
-      };
-    } else {
-      throw new Error('Payment failed - status not captured');
-    }
-  });
-
-  // the transaction was successful
-  if (result) {
-    res.json({
-      success: true,
-      message: 'Payment successful and booking created!',
-      ...result
     });
-  } else {
-    throw new Error('Transaction completed but no result returned');
-  }
-} catch (error) {
-  console.error('Error in verifyPaymentAndCreateBooking:', error);
-  
-  let statusCode = 500;
-  let errorCode = 'PAYMENT_PROCESSING_ERROR';
-  let errorMessage = error.message || 'Error processing payment and booking';
-  
-  if (error.message.includes('Insufficient points')) {
-    statusCode = 400;
-    errorCode = 'INSUFFICIENT_POINTS';
-  } else if (error.message.includes('Payment failed')) {
-    statusCode = 400;
-    errorCode = 'PAYMENT_FAILED';
-  }
-  
-  res.status(statusCode).json({
-    success: false,
-    message: errorMessage,
-    code: errorCode
-  });
-} finally {
+
+    if (result) {
+      res.json({
+        success: true,
+        message: 'Payment successful and booking created!',
+        ...result
+      });
+    } else {
+      throw new Error('Transaction completed but no result returned');
+    }
+  } catch (error) {
+    console.error('Error in verifyPaymentAndCreateBooking:', error);
+
+    let statusCode = 500;
+    let errorCode = 'PAYMENT_PROCESSING_ERROR';
+    let errorMessage = error.message || 'Error processing payment and booking';
+
+    if (error.message.includes('Insufficient points')) {
+      statusCode = 400;
+      errorCode = 'INSUFFICIENT_POINTS';
+    } else if (error.message.includes('Payment failed')) {
+      statusCode = 400;
+      errorCode = 'PAYMENT_FAILED';
+    }
+
+    res.status(statusCode).json({
+      success: false,
+      message: errorMessage,
+      code: errorCode
+    });
+  } finally {
     if (session) {
       try {
         await session.endSession();
@@ -294,6 +289,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     }
   }
 });
+
+
 
 // Get transaction history
 exports.getTransactionHistory = async (req, res) => {
