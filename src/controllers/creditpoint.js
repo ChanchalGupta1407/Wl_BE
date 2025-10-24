@@ -60,13 +60,15 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
       const credits = await CreditPoint.findOne({ userId, booking_id: booking._id })
         .select('points amount date');
 
+      // Get the original amount from the booking document
+      const originalAmount = booking.original_amount || (booking.total_price + (booking.points_discount || 0));
       return {
         bookingId: booking._id,
         bookingName: booking.booking_name,
         bookingType: booking.booking_type,
         bookingStartDate: booking.booking_start_date,
         bookingEndDate: booking.booking_end_date,
-        bookingAmount: booking.total_price,
+        bookingAmount: originalAmount, // Show original amount before points were applied
         creditPoints: credits ? credits.points : 0,
         creditedAmount: credits ? credits.amount : 0,
         creditedAt: credits ? credits.date : null,

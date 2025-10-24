@@ -9,6 +9,7 @@ const creditPointSchema = new mongoose.Schema({
   },
   amount: { type: Number, required: true },
   points: { type: Number, required: true },
+  redeemedPoints: { type: Number, default: 0 },
   date: { type: Date, default: Date.now },
 });
 
