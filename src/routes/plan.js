@@ -1,18 +1,24 @@
 const express = require('express');
 const router = express.Router();
-const planController = require('../controllers/planController');
-const { isAdmin } = require('../middlewares/adminAuth'); // Assuming adminAuth middleware exists
+const {
+  createPlan,
+  getPlans,  // Changed from getAllPlans
+  getPlanById,
+  updatePlan,
+  deletePlan,
+} = require('../controllers/planController');
+const { isAdmin } = require('../middlewares/adminAuth');
 
 // Admin routes for managing plans
 router
   .route('/admin/plans')
-  .post(isAdmin, planController.createPlan)
-  .get(isAdmin, planController.getPlans);
+  .post(isAdmin, createPlan)
+  .get(isAdmin, getPlans);  // Changed from getAllPlans
 
 router
   .route('/admin/plans/:id')
-  .get(isAdmin, planController.getPlanById)
-  .put(isAdmin, planController.updatePlan)
-  .delete(isAdmin, planController.deletePlan);
+  .get(isAdmin, getPlanById)
+  .put(isAdmin, updatePlan)
+  .delete(isAdmin, deletePlan);
 
 module.exports = router;

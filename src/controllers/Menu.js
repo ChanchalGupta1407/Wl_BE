@@ -2,7 +2,7 @@ const Menu = require('../models/Menu');
 const Entity = require('../models/entity'); // Assuming an Entity model exists
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 /**
  * @description Creates a new menu item for a specific entity (restaurant).
@@ -23,14 +23,10 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
     return error(res, 400, validationError);
   }
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
-  // Check if entity exists
+  // Entity ID is validated by route middleware, just check if it exists
   const entity = await Entity.findById(entityId);
   if (!entity) {
-    return error(res, 404, 'Entity not found.');
+    return error(res, 404, 'Restaurant not found.');
   }
 
   const menuItem = new Menu({
@@ -55,13 +51,7 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
  */
 exports.getMenuItems = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.query;
-  let query = {};
-  if (entityId) {
-    if (!isValidObjectId(entityId)) {
-      return error(res, 400, 'Invalid Entity ID.');
-    }
-    query.entity = entityId;
-  }
+  const query = entityId ? { entity: entityId } : {};
   const menuItems = await Menu.find(query).populate('entity', 'name');
   success(res, 200, 'Menu items fetched successfully', { menuItems });
 });
@@ -74,10 +64,6 @@ exports.getMenuItems = asyncErrorHandler(async (req, res) => {
  */
 exports.getMenuItemById = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
-
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Menu Item ID.');
-  }
 
   const menuItem = await Menu.findById(id).populate('entity', 'name');
   if (!menuItem) {
@@ -95,10 +81,6 @@ exports.getMenuItemById = asyncErrorHandler(async (req, res) => {
 exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
   const { name, description, price, category, image, isAvailable } = req.body;
-
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Menu Item ID.');
-  }
 
   const menuItem = await Menu.findByIdAndUpdate(
     id,
@@ -120,10 +102,6 @@ exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
  */
 exports.deleteMenuItem = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
-
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Menu Item ID.');
-  }
 
   const menuItem = await Menu.findByIdAndDelete(id);
   if (!menuItem) {

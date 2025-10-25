@@ -4,6 +4,8 @@ const { success, error } = require('../utils/responseHandler');
 const { isValidObjectId } = require('../utils/validationHelpers');
 const logger = require('../utils/logger');
 const mongoose = require('mongoose');
+const User = require('../models/user');
+const { sendNotification, notifyProfessionals } = require('../helper/notificationHelper');
 
 /**
  * @description Marks a notification as opened.
@@ -49,8 +51,8 @@ const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
 const getUserNotifications = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id; // userId is already a Mongoose ObjectId instance from auth middleware
 
-  if (!userId) {
-    return error(res, 400, 'User ID not found in request.');
+  if (!userId || !isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
   }
 
   const { page = 1, limit = 10, readStatus } = req.query;
@@ -77,7 +79,58 @@ const getUserNotifications = asyncErrorHandler(async (req, res) => {
   });
 });
 
+/**
+ * @description Sends a notification to a single user.
+ * @route POST /api/admin/notifications/send-to-user
+ * @param {object} req - The request object containing userId, title, and body.
+ * @param {object} res - The response object.
+ */
+const sendNotificationToUser = asyncErrorHandler(async (req, res) => {
+  const { userId, title, body } = req.body;
+  if (!userId || !title || !body) {
+    return error(res, 400, 'userId, title, and body are required');
+  }
+
+  const user = await User.findById(userId);
+  if (!user || !user.fcmToken) {
+    return error(res, 404, 'User not found or FCM token missing');
+  }
+
+  await sendNotification(user._id, user.fcmToken, title, body);
+  success(res, 200, `Notification sent to ${user.name}`);
+});
+
+/**
+ * @description Sends a notification to all professional users.
+ * @route POST /api/admin/notifications/send-to-all-professionals
+ * @param {object} req - The request object containing title and body.
+ * @param {object} res - The response object.
+ */
+const sendNotificationToAllProfessionals = asyncErrorHandler(async (req, res) => {
+  const { title, body } = req.body;
+  if (!title || !body) {
+    return error(res, 400, 'title and body are required');
+  }
+
+  const professionals = await User.find({
+    role: 'professional',
+    status: 'Unblock',
+    fcmToken: { $ne: null },
+  });
+  if (professionals.length === 0) {
+    return error(res, 400, 'No professional users with FCM tokens found');
+  }
+
+  await Promise.allSettled(
+    professionals.map((prof) => sendNotification(prof._id, prof.fcmToken, title, body)),
+  );
+
+  success(res, 200, 'Notifications sent to all professionals');
+});
+
 module.exports = {
   markNotificationAsOpened,
   getUserNotifications,
+  sendNotificationToUser,
+  sendNotificationToAllProfessionals,
 };

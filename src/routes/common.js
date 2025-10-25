@@ -6,7 +6,10 @@ const {
   verifyResetToken,
   verifyEmail,
 } = require('../controllers/auth');
-const { getEntity, getEntityById } = require('../controllers/entity');
+const {
+  getEntity,
+  getEntityById,
+} = require('../controllers/entity');
 const { sendOtp, verifyOtp } = require('../controllers/otpController');
 const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 const { getRecommendedEntity, searchEntity } = require('../controllers/Recommendation');
@@ -24,10 +27,13 @@ router.get('/verify-email/:token', verifyEmail);
 router.post('/send-otp', sendOtp);
 router.post('/verify-otp', verifyOtp);
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
-router.post('/entities', getEntity);
-router.get('/entity/:id', getEntityById);
-router.get('/recommendedEntity', getRecommendedEntity);
-router.get('/search-spaces', searchEntity);
+router
+  .route('/entities')
+  .post(getEntity) // POST is used for Flutter app compatibility to fetch entities
+  // .get(getEntity);
+router.get('/entities/:entityId', getEntityById);
+router.get('/entities/recommended', getRecommendedEntity);
+router.get('/entities/search', searchEntity);
 router.get('/plans', getAvailablePlans);
 router.get('/masterdata', getMasterData);
 router.post('/employees/invitations/:token/respond', respondToInvitation);

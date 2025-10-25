@@ -58,6 +58,7 @@ const verifyIdTokenAndLogin = async (req, res) => {
     // 🔔 Send login success notification
     if (user.fcmToken) {
       await sendNotification(
+        user._id, // Added userId
         user.fcmToken,
         'Login Successful',
         `Welcome back, ${user.name || 'User'}!`,

@@ -167,10 +167,16 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         throw new Error('Transaction not found');
       }
 
-      // Update transaction
-      transaction.paymentId = paymentId;
-      transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
-      transaction.razorpaySignature = signature;
+    // Update transaction with payment details
+    transaction.paymentId = paymentId;
+    transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
+    transaction.razorpaySignature = signature;
+    transaction.rawRazorpayDetails = {
+      razorpay_order_id: orderId,
+      razorpay_payment_id: paymentId,
+      razorpay_signature: signature,
+    };
+    await transaction.save();
 
       if (payment.status === 'captured') {
         const userId = transaction.user;

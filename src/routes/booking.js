@@ -86,13 +86,18 @@ const restrictEntities = (req, res, next) => {
   }
   next();
 };
-router.get('/filter', filterBookings);
-router.get('/users/:userId/bookings/all', validateUserAccess, getBookingByUser);
-router.get('/users/:userId/bookings/type', validateUserAccess, getBookingsByType);
-router.get('/admin/bookings', getAllBookings); // Admin only
-router.post('/create_booking', restrictEntities, addBooking);
-router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
-router.put('/admin/booking/status/:bookingId', updateBookingStatus); // Admin only
-router.delete('/admin/booking/:bookingId', deleteBooking); // Admin only
+const userRouter = express.Router();
+userRouter.use(validateUserAccess);
+
+userRouter.get('/users/:userId/all', getBookingByUser);
+userRouter.get('/users/:userId/type', getBookingsByType);
+
+router.use('/users/:userId', userRouter);
+router
+  .route('/')
+  .post(restrictEntities, addBooking)
+  .get(filterBookings);
+
+router.get('/:bookingId', validateBookingAccess, getBookingById);
 router.put('/cancel/:bookingId', restrictEntities, cancelBooking);
 module.exports = router;

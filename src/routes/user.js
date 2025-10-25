@@ -1,24 +1,48 @@
 const express = require('express');
+const { validateMongooseId, validateEntityId } = require('../middlewares/validators');
+const {auth} = require('../middlewares/auth');
 const {
   getUserDetails,
   updateUserDetails,
-  getAllUsers,
   blockUser,
   changeUserRole,
   deleteUser,
   getUserDetailsById,
   searchUsers,
 } = require('../controllers/user');
-const { updateEntityTiming } = require('../controllers/entity');
-const authMiddleware = require('../middlewares/auth');
+const {
+  markNotificationAsOpened,
+  getUserNotifications,
+} = require('../controllers/notificationController');
+
 const userRouter = express.Router();
+
+// Reusable validators
+const validateUserId = validateEntityId('userId', 'Entity');
+const validateNotificationId = validateEntityId('notificationId', 'Notification');
+
+// Apply auth middleware to all routes
+userRouter.use(auth);
+
+// User profile routes
 userRouter.get('/profile', getUserDetails);
-userRouter.get('/all', authMiddleware.authorize('admin'), getAllUsers); // Admin only
-userRouter.get('/:userId', getUserDetailsById); // Admin only
-userRouter.put('/block/:userId', blockUser); // Admin only
-userRouter.put('/role/:userId', changeUserRole); // Admin only
-userRouter.delete('/:userId', deleteUser); // Admin only
-userRouter.put('/entity/timing', updateEntityTiming);
 userRouter.get('/search', searchUsers);
+
+// User management routes
+userRouter
+  .route('/:userId')
+  .get(validateUserId, getUserDetailsById)
+  .delete(validateUserId, deleteUser);
+
+userRouter.put('/block/:userId', validateUserId, blockUser);
+userRouter.put('/role/:userId', validateUserId, changeUserRole);
+
+// User notifications
+userRouter.get('/profile/notifications', getUserNotifications);
+userRouter.put(
+  '/profile/notifications/:notificationId/open',
+  validateNotificationId,
+  markNotificationAsOpened
+);
 
 module.exports = userRouter;

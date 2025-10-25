@@ -1,6 +1,11 @@
 const express = require('express');
-const { logout, refresh_token , changePassword } = require('../controllers/auth');
 const router = express.Router();
+const {
+  logout,
+  refresh_token,
+  changePassword,
+} = require('../controllers/auth');
+
 router.post('/logout', logout);
 router.get('/refresh_token', refresh_token);
 router.post('/change_password', changePassword);

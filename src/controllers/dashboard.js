@@ -3,7 +3,6 @@ const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId } = require('../utils/validationHelpers');
 
 /**
  * @description Retrieves dashboard-specific data based on the authenticated user's role.
@@ -14,10 +13,6 @@ const { isValidObjectId } = require('../utils/validationHelpers');
  */
 exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const { entity_id } = req.user;
-
-  if (!isValidObjectId(entity_id)) {
-    return error(res, 400, 'Invalid Restaurant ID.');
-  }
   const totalBookings = await Booking.countDocuments({ entity_id: entity_id });
   const totalApprovedBookings = await Booking.countDocuments({
     entity_id: entity_id,
@@ -193,10 +188,6 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 
 exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
-
-  if (!isValidObjectId(user_id)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const totalEntity = await Entity.countDocuments({
     referredBy: user_id,

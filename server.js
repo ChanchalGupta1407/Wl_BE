@@ -34,11 +34,10 @@ const dashboardRoutes = require('./src/routes/dashboard');
 const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
-const uploadRoutes = require('./src/routes/upload');
+
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
 const referralRoutes = require('./src/routes/referral');
-const userNotificationsRoutes = require('./src/routes/usernotification');
 const notificationPreferencesRoutes = require('./src/routes/notificationPreferences');
 const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
@@ -117,13 +116,12 @@ app.use('/api', planRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);
-app.use('/api/user', userNotificationsRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api', notificationPreferencesRoutes);
 app.use('/api', dashboardRoutes);
 app.use('/api', paymentRoutes);
 app.use('/api', uploadDoc);
-app.use('/api', uploadRoutes);
+
 app.use('/api', creditRoutes);
 app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
