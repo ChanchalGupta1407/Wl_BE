@@ -314,38 +314,32 @@ exports.login = asyncErrorHandler(async (req, res) => {
   const missingFields = checkRequiredFields(req.body, ['email', 'password']);
   if (missingFields.length > 0) {
     const validationError = `Missing required fields: ${missingFields.join(', ')}`;
-    console.log('Login Error: Validation failed', validationError);
     return error(res, 400, validationError);
   }
 
   email = email.toLowerCase();
   const user = await User.findOne({ email });
   if (!user) {
-    console.log('Login Error: User not found for email', email);
     return error(res, 401, 'User not found');
   }
 
   if (!user.isVerified) {
-    console.log('Login Error: User not verified for email', email);
     return error(res, 401, 'User is not verified. Please verify your email.');
   }
 
   if (user.status === 'Block') {
-    console.log('Login Error: User is blocked for email', email);
     return error(res, 401, 'User is blocked. Please contact support.');
   }
 
   if (user.role === 'entity_manager' && user.entity_id) {
     const entity = await Entity.findById(user.entity_id);
     if (!entity) {
-      console.log('Login Error: Associated entity not found for entity manager', user.entity_id);
       return error(res, 404, 'Associated entity not found. Please contact support.');
     }
   }
 
   const isMatch = await bcrypt.compare(password, user.password);
   if (!isMatch) {
-    console.log('Login Error: Incorrect password for email', email);
     return error(res, 401, 'Incorrect password');
   }
 
