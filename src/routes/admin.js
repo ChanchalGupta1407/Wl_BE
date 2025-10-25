@@ -29,7 +29,7 @@ const {
   updateBookingStatus,
   deleteBooking,
 } = require('../controllers/booking');
-const { getAllUsers } = require('../controllers/user');
+const { getAllUsers, blockUser, changeUserRole, deleteUser } = require('../controllers/user');
 const {
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
@@ -79,6 +79,9 @@ router
 
 // User management
 router.get('/users', getAllUsers);
+router.put('/users/:userId/block', blockUser);
+router.put('/users/:userId/role', changeUserRole);
+router.delete('/users/:userId', deleteUser);
 
 // Notification management
 router.post('/notifications/send-to-user', sendNotificationToUser);

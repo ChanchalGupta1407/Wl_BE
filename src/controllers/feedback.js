@@ -6,7 +6,7 @@ const User = require('../models/user');
 const Reply = require('../models/reply');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 /**
  * @description Allows a professional to submit feedback for a completed booking.

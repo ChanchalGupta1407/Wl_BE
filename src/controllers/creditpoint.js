@@ -2,7 +2,7 @@ const CreditPoint = require('../models/creditpoint');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 /**
  * @description Adds new credit points to a user's account, typically associated with a booking.
@@ -16,10 +16,6 @@ exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
   const validationError = validateRequiredFields(req.body, ['userId', 'booking_id', 'amount']);
   if (validationError) {
     return error(res, 400, validationError);
-  }
-
-  if (!isValidObjectId(userId) || !isValidObjectId(booking_id)) {
-    return error(res, 400, 'Invalid User ID or Booking ID.');
   }
 
   const points = Math.floor(amount);
@@ -42,10 +38,6 @@ exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
  */
 exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const bookings = await Booking.find({ user_id: userId })
     .select('_id booking_start_date booking_end_date booking_name booking_type total_price')
@@ -98,11 +90,6 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
     'totalAmount',
   ]);
   if (validationError) return error(res, 400, validationError);
-
-  // Validate userId format
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   // Validate numeric values
   if (pointsToUse < 0 || totalAmount <= 0) {

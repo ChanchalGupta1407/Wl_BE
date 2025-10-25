@@ -1,7 +1,7 @@
 const BankDetails = require('../../models/bank-details'); // Path to your BankDetails schema
 const asyncErrorHandler = require('../../../utils/asyncErrorHandler');
 const { success, error } = require('../../../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../../../utils/validationHelpers');
+const { validateRequiredFields } = require('../../../utils/validationHelpers');
 
 exports.addBankDetails = asyncErrorHandler(async (req, res) => {
   const { userId, accountNumber, accountHolderName, ifscCode, bankName, branchName, isDefault } =
@@ -17,10 +17,6 @@ exports.addBankDetails = asyncErrorHandler(async (req, res) => {
   ]);
   if (validationError) {
     return error(res, 400, validationError);
-  }
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
   }
 
   if (isDefault) {
@@ -49,10 +45,6 @@ exports.updateBankDetails = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
   const { accountNumber, accountHolderName, ifscCode, bankName, branchName, isDefault } = req.body;
 
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Bank Details ID.');
-  }
-
   const bankDetails = await BankDetails.findById(id);
 
   if (!bankDetails) {
@@ -77,10 +69,6 @@ exports.updateBankDetails = asyncErrorHandler(async (req, res) => {
 exports.getBankDetails = asyncErrorHandler(async (req, res) => {
   const bankDetails_id = req.params;
 
-  if (!isValidObjectId(bankDetails_id.id)) {
-    return error(res, 400, 'Invalid Bank Details ID.');
-  }
-
   const bankDetails = await BankDetails.findOne({
     _id: bankDetails_id.id,
     isDeleted: true,
@@ -94,10 +82,6 @@ exports.getBankDetails = asyncErrorHandler(async (req, res) => {
 });
 exports.deleteBankDetails = asyncErrorHandler(async (req, res) => {
   const bankDetails_id = req.params;
-
-  if (!isValidObjectId(bankDetails_id.id)) {
-    return error(res, 400, 'Invalid Bank Details ID.');
-  }
 
   const bankDetails = await BankDetails.findByIdAndUpdate(
     bankDetails_id.id,

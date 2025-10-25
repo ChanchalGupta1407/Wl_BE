@@ -56,7 +56,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         },
       },
     };
-  } else if (role === 'referral_partner' || 'professional') {
+  } else if (role === 'referral_partner' || role === 'professional') {
     response = {
       success: true,
       user: {
@@ -108,10 +108,6 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   const userId = req.body.userId || req.user.user_id;
   if (!userId) {
     return error(res, 400, 'User ID is missing');
-  }
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
   }
 
   const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser } =

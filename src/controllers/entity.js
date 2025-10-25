@@ -5,6 +5,7 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const KeyHighlight = require('../models/keyhiglights');
 const Table = require('../models/tables');
+const Address = require('../models/address');
 const mongoose = require('mongoose');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
 const multer = require('multer');
@@ -19,7 +20,6 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const {
   checkRole,
-  isValidObjectId,
   validateRequiredFields,
   geocodeAddress,
 } = require('../utils/validationHelpers');
@@ -513,10 +513,6 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const feedbackLimit = parseInt(req.query.feedbackLimit) || 5;
   const feedbackSkip = (feedbackPage - 1) * feedbackLimit;
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
   // First get the entity with basic info
   const entity = await Entity.findById(entityId)
     .populate(
@@ -693,9 +689,6 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   let updatedProfile; // Declare updatedProfile here
 
   if (role.toLowerCase() === 'professional') {
-    if (!isValidObjectId(user_id)) {
-      return error(res, 400, 'Invalid User ID.');
-    }
     const updatedUser = await User.findByIdAndUpdate(
       user_id,
       { $set: updateData },
@@ -723,10 +716,6 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   } else if (['organisation', 'entity_manager'].includes(role)) {
     const id = req.params.entityId || entity_id;
 
-    if (!isValidObjectId(id)) {
-      return error(res, 400, 'Invalid Entity ID.');
-    }
-
     if ('isNewUser' in updateData) {
       const entity = await Entity.findById(id).select('owner');
       if (!entity) {
@@ -736,6 +725,38 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         $set: { isNewUser: req.body.isNewUser },
       });
       delete updateData.isNewUser;
+    }
+
+    // Handle address update separately
+    if (updateData.address && typeof updateData.address === 'object') {
+      let addressDoc = await Address.findOneAndUpdate(
+        { _id: updateData.address._id || new mongoose.Types.ObjectId() }, // Find by _id if available, otherwise create new
+        { ...updateData.address },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      );
+      updateData.address = addressDoc._id; // Assign the ObjectId of the Address document
+
+      // Update location based on new address
+      try {
+        const geo = await geocodeAddress(addressDoc.formattedAddress);
+        if (geo && geo.lat !== undefined && geo.lng !== undefined) {
+          updateData.location = {
+            type: 'Point',
+            coordinates: [geo.lng, geo.lat],
+          };
+        } else {
+          updateData.location = {
+            type: 'Point',
+            coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
+          };
+        }
+      } catch (err) {
+        console.error('Geocoding failed for updated address:', err);
+        updateData.location = {
+          type: 'Point',
+          coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
+        };
+      }
     }
 
     if (req.body.images !== undefined) {
@@ -815,6 +836,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       .populate('amenities.amenity')
       .populate('spacetypes.spacetype')
       .populate('tables')
+      .populate('address') // Populate address to return full address object
       .select('+pricePerHour');
 
     if (!updatedProfile) {
@@ -846,10 +868,6 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params; // Assuming entityId is passed in params
   const { opening_time, closing_time, status } = req.body;
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
   const updatedEntity = await Entity.findByIdAndUpdate(
     entityId,
     { opening_time, closing_time, status },
@@ -874,10 +892,6 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
   const { status } = req.body;
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID format');
-  }
-
   if (!status || !['Approved', 'Rejected', 'Pending'].includes(status)) {
     return error(res, 400, 'Invalid status provided.');
   }
@@ -893,10 +907,6 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
 exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
-
-  if (!isValidObjectId(id) || !isValidObjectId(amenityId)) {
-    return error(res, 400, 'Invalid Entity ID or Amenity ID.');
-  }
 
   const entity = await Entity.findById(entityId);
   if (!entity) {
@@ -936,10 +946,6 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
 exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   const { entityId, spaceTypeId } = req.params;
 
-  if (!isValidObjectId(id) || !isValidObjectId(spaceTypeId)) {
-    return error(res, 400, 'Invalid Entity ID or Space Type ID.');
-  }
-
   const entity = await Entity.findById(entityId);
   if (!entity) {
     return error(res, 404, 'Entity not found.');
@@ -976,10 +982,6 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
  */
 exports.deleteEntity = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
-
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID format');
-  }
 
   const entity = await Entity.findById(entityId);
   if (!entity) return error(res, 404, 'Entity not found');

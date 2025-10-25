@@ -23,8 +23,24 @@ const addressSchema = new mongoose.Schema(
       default: 'India',
       trim: true,
     },
+    formattedAddress: {
+      type: String,
+      trim: true,
+    },
   },
   { timestamps: true },
 );
+
+addressSchema.pre('save', function (next) {
+  const addressComponents = [
+    this.street,
+    this.city,
+    this.state,
+    this.pincode,
+    this.country,
+  ].filter(Boolean);
+  this.formattedAddress = addressComponents.join(', ');
+  next();
+});
 
 module.exports = mongoose.model('Address', addressSchema);
