@@ -23,7 +23,7 @@ const paymentTransactionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    redeemPointsValue: {
+    redeemPointsValueInINR: {
       type: Number,
       default: 0,
     },
