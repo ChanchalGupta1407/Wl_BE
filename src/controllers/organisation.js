@@ -15,7 +15,6 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const Booking = require('../models/booking');
 const Address = require('../models/address');
-const { isValidObjectId } = require('../utils/validationHelpers');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -32,10 +31,6 @@ const findUserOrganisation = async (userId) => {
 const createOrganisation = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
   const { companyName, email, contact_no } = req.body;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const existingOrganisation = await findUserOrganisation(userId);
   if (existingOrganisation) {
@@ -65,14 +60,6 @@ const createOrganisation = asyncErrorHandler(async (req, res) => {
 const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
   const { organisationId } = req.params;
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
-
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   const user = await User.findById(userId);
 
@@ -185,10 +172,6 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const { status, remarks } = req.body;
 
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
-
   if (!['Verified', 'Rejected'].includes(status)) {
     return error(res, 400, "Status must be either 'Verified' or 'Rejected'");
   }
@@ -256,9 +239,6 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
  */
 const getOrganisationById = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
   const organisation = await Organisation.findById(organisationId).populate('owner', 'name email');
   if (!organisation) {
     return error(res, 404, 'Organisation not found');
@@ -274,11 +254,6 @@ const getOrganisationById = asyncErrorHandler(async (req, res) => {
  */
 const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
-
-  //  Validate ObjectId
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   // Soft delete using isDeleted flag
   const organisation = await Organisation.findByIdAndUpdate(
@@ -330,7 +305,7 @@ const adminCreateOrganisation = asyncErrorHandler(async (req, res) => {
       email: ownerEmail,
       password: ownerPassword,
     });
-  } else if (!isValidObjectId(owner)) {
+  } else if (!owner) {
     return error(
       res,
       400,
@@ -372,10 +347,6 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const { email, role } = req.body;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {
@@ -507,10 +478,6 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 20, search } = req.query;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
-
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {
     return error(res, 404, 'Organisation not found.');
@@ -561,10 +528,6 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const { role } = req.body;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid Organisation or Employee ID.');
-  }
-
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {
     return error(res, 404, 'Organisation not found.');
@@ -594,16 +557,10 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing organisation ID and employee ID in params.
  * @param {object} res - The response object.
  */
-const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
-  const { organisationId, employeeId } = req.params;
-  const userId = req.user.user_id;
-
-  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid Organisation or Employee ID.');
-  }
-
-  const organisation = await Organisation.findById(organisationId);
-  if (!organisation) {
+  const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
+      const { organisationId, employeeId } = req.params;
+      const userId = req.user.user_id;
+    let organisation = await Organisation.findById(organisationId);  if (!organisation) {
     return error(res, 404, 'Organisation not found.');
   }
 
@@ -639,10 +596,6 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const { email, role, name, employeePassword } = req.body;
   const userId = req.user.user_id; // Authenticated user
-
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {
@@ -700,9 +653,6 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     );
   }
 
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   organisation = await Organisation.findById(organisationId);
   if (!organisation) {
@@ -731,10 +681,6 @@ const clockIn = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid Booking ID.');
-  }
-
   const booking = await Booking.findById(bookingId);
 
   if (!booking) {
@@ -758,10 +704,6 @@ const clockIn = asyncErrorHandler(async (req, res) => {
 const clockOut = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid Booking ID.');
-  }
 
   const booking = await Booking.findById(bookingId);
 
@@ -790,10 +732,6 @@ const clockOut = asyncErrorHandler(async (req, res) => {
 const getOrganisationAttendance = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const { page = 1, limit = 10, search } = req.query;
-
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {
@@ -835,10 +773,6 @@ const getOrganisationAttendance = asyncErrorHandler(async (req, res) => {
 const getOrganisationDashboardStats = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(organisationId)) {
-    return error(res, 400, 'Invalid Organisation ID.');
-  }
 
   const organisation = await Organisation.findById(organisationId);
 
@@ -891,10 +825,7 @@ const getOrganisationDashboardStats = asyncErrorHandler(async (req, res) => {
 });
 
 const getMyOrganisation = asyncErrorHandler(async (req, res) => {
-  const userId = req.user.user_id;
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
+    const userId = req.user.user_id;
 
   const organisation = await findUserOrganisation(userId);
   if (!organisation) {
@@ -916,10 +847,6 @@ const getMyOrganisation = asyncErrorHandler(async (req, res) => {
 const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
   const userId = req.user.user_id; // The user making the request (organisation owner)
-
-  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid Organisation or Employee ID.');
-  }
 
   // 1. Verify if the requesting user is the owner of the organisation
   const organisation = await Organisation.findById(organisationId);
@@ -966,10 +893,6 @@ const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
   const { isBlocked } = req.body;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(organisationId) || !isValidObjectId(employeeId)) {
-    return error(res, 400, 'Invalid Organisation or Employee ID.');
-  }
 
   const organisation = await Organisation.findById(organisationId);
   if (!organisation) {

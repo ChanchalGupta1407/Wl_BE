@@ -17,7 +17,7 @@ const Table = require('../models/tables');
 const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields } = require('../utils/validationHelpers');
+const { validateRequiredFields, checkRequiredFields } = require('../utils/validationHelpers');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -311,8 +311,9 @@ exports.register = asyncErrorHandler(async (req, res) => {
 exports.login = asyncErrorHandler(async (req, res) => {
   let { email, password, fcmToken } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['email', 'password']);
-  if (validationError) {
+  const missingFields = checkRequiredFields(req.body, ['email', 'password']);
+  if (missingFields.length > 0) {
+    const validationError = `Missing required fields: ${missingFields.join(', ')}`;
     return error(res, 400, validationError);
   }
 

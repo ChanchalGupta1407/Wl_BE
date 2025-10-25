@@ -1,5 +1,5 @@
 const { error } = require('../../utils/responseHandler');
-const { isValidObjectId } = require('mongoose').Types;
+const mongoose = require('mongoose');
 
 /**
  * Middleware factory that validates MongoDB ObjectIds in request parameters
@@ -14,7 +14,7 @@ const validateMongooseId = (paramNames, errorMessage = 'Invalid ID format') => {
     for (const param of paramsToCheck) {
       const paramValue = req.params[param] || req.query[param] || req.body[param];
       
-      if (paramValue && !isValidObjectId(paramValue)) {
+      if (paramValue && !mongoose.Types.ObjectId.isValid(paramValue)) {
         return error(res, 400, errorMessage.replace('{param}', param));
       }
     }
@@ -32,5 +32,4 @@ module.exports = {
   validateMongooseId,
   validateObjectId: validateMongooseId,
   validateEntityId,
-  isValidObjectId
 };

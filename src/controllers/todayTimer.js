@@ -1,17 +1,13 @@
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { checkRole, isValidObjectId } = require('../utils/validationHelpers');
+const { checkRole } = require('../utils/validationHelpers');
 
 exports.getTodayBookingTimer = asyncErrorHandler(async (req, res) => {
   const { userId, role } = req.user;
 
   if (!checkRole(role, ['professional'])) {
     return error(res, 403, 'Access denied. Only professionals allowed.');
-  }
-
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
   }
 
   //combining date and time

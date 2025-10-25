@@ -14,7 +14,6 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const {
   validateRequiredFields,
-  isValidObjectId,
   checkRole,
 } = require('../utils/validationHelpers');
 
@@ -67,10 +66,6 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   ]);
   if (validationError) {
     return error(res, 400, validationError);
-  }
-
-  if (!isValidObjectId(user_id) || !isValidObjectId(entity_id)) {
-    return error(res, 400, 'Invalid User ID or Entity ID.');
   }
 
   // Validate booking_type
@@ -250,9 +245,6 @@ exports.getBookings = asyncErrorHandler(async function (req, res) {
  */
 exports.getBookingById = asyncErrorHandler(async function (req, res) {
   const bookingId = req.params.bookingId;
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid booking ID format');
-  }
 
   const booking = await Booking.findById(bookingId)
     .populate('user_id', 'name email contact_no')
@@ -275,15 +267,9 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
 
   let query = {};
   if (userId) {
-    if (!isValidObjectId(userId)) {
-      return error(res, 400, 'Invalid User ID.');
-    }
     query.user = userId;
   }
   if (entityId) {
-    if (!isValidObjectId(entityId)) {
-      return error(res, 400, 'Invalid Entity ID.');
-    }
     query.entity = entityId;
   }
   if (status) {
@@ -328,10 +314,6 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { status } = req.body;
 
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid booking ID format');
-  }
-
   if (!status || !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
     return error(res, 400, 'Invalid status provided.');
   }
@@ -356,10 +338,6 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
  */
 exports.deleteBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
-
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid booking ID format');
-  }
 
   const booking = await Booking.findByIdAndDelete(bookingId);
 
@@ -534,10 +512,6 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { status, extendedHours } = req.body;
 
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid booking ID format');
-  }
-
   const booking = await Booking.findById(bookingId).populate('entity_id');
   if (!booking) {
     return error(res, 404, 'Booking not found');
@@ -571,10 +545,6 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   // Only professionals can cancel their own bookings
   if (!checkRole(req.user.role, ['professional'])) {
     return error(res, 403, 'Only professional users can cancel bookings');
-  }
-
-  if (!isValidObjectId(bookingId) || !isValidObjectId(req.user.user_id)) {
-    return error(res, 400, 'Invalid ID format.');
   }
 
   const booking = await Booking.findOne({
@@ -626,10 +596,6 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
  */
 exports.deleteBooking = asyncErrorHandler(async function (req, res) {
   const { bookingId } = req.params;
-
-  if (!isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid booking ID format');
-  }
 
   const deletedBooking = await Booking.findByIdAndDelete(bookingId);
 

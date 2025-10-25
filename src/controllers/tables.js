@@ -84,10 +84,6 @@ exports.getTableByNumber = asyncErrorHandler(async (req, res) => {
   }
   const entityId = req.entityId;
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
   const table = await Table.findOne({ tableNumber, entityId });
   if (!table) {
     return error(res, 404, `Table with number ${tableNumber} not found`);
