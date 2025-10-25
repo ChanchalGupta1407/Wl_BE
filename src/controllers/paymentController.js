@@ -94,30 +94,38 @@ exports.createPaymentOrder = async (req, res) => {
   }
 };
 // Helper function: Redeem points
-const redeemPoints = async (userId, pointsToRedeem, session) => {
+const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
   if (!pointsToRedeem || pointsToRedeem <= 0) return 0;
 
-  // Get user's available credits (FIFO)
+  // Get user's available credits (FIFO - oldest first)
   const credits = await CreditPoint.find({
     userId,
     $expr: { $gt: [{ $subtract: ['$points', '$redeemedPoints'] }, 0] },
   })
-    .sort({ date: 1 })
+    .sort({ createdAt: 1 })
     .session(session);
 
+  if (credits.length === 0) {
+    throw new Error('No credit points available for redemption');
+  }
   let remainingPoints = pointsToRedeem;
   let totalRedeemed = 0;
 
+  // Process redemption from available credits
   for (const credit of credits) {
     if (remainingPoints <= 0) break;
 
     const availablePoints = credit.points - (credit.redeemedPoints || 0);
     const pointsToDeduct = Math.min(availablePoints, remainingPoints);
 
+    // Update the credit entry
     credit.redeemedPoints = (credit.redeemedPoints || 0) + pointsToDeduct;
-    if (credit.redeemedPoints >= credit.points) {
-      credit.redeemedAt = new Date();
-    }
+    credit.redemptions.push({
+      bookingId: bookingId,
+      points: pointsToDeduct,
+      amount: pointsToDeduct,
+      redeemedAt: new Date()
+    });
 
     await credit.save({ session });
     totalRedeemed += pointsToDeduct;
@@ -126,11 +134,17 @@ const redeemPoints = async (userId, pointsToRedeem, session) => {
 
   if (remainingPoints > 0) {
     throw new Error(
-      `Insufficient points. You only have ${
-        pointsToRedeem - remainingPoints
-      } points available.`
+      `Insufficient points. You only have ${pointsToRedeem - remainingPoints} points available.`
     );
   }
+  // Create a negative credit entry to track the redemption transaction
+  await CreditPoint.create([{
+    userId: userId,
+    bookingId: bookingId,
+    amount: 0,
+    points: -totalRedeemed, // Negative to indicate redemption
+    redeemedPoints: totalRedeemed,
+  }], { session });
 
   return totalRedeemed;
 };
@@ -180,17 +194,11 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       if (payment.status === 'captured') {
         const userId = transaction.user;
-        const pointsToRedeem = transaction.pointsRedeemed || 0;
-        let actualPointsRedeemed = 0;
-
-        // Handle actual points redemption
-        if (pointsToRedeem > 0) {
-          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, session);
-        }
-
+        const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
         const redeemPointsValue = transaction.redeemPointsValue || 0;
         const finalAmount = Math.max(0, transaction.amount - redeemPointsValue);
 
+        // Create booking FIRST
         const bookingDoc = {
           ...bookingData,
           user_id: userId,
@@ -199,12 +207,19 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           total_price: finalAmount,
           status: 'confirmed',
           transactionId: transaction._id,
-          points_redeemed: actualPointsRedeemed,  //actualPointsRedeemed
+          points_redeemed: 0, // Will update after redemption
           redeemPointsValue: transaction.redeemPointsValue,
         };
 
-        // Create booking
         const [booking] = await Booking.create([bookingDoc], { session });
+        // redeem points with the booking ID
+        let actualPointsRedeemed = 0;
+        if (pointsToRedeem > 0) {
+          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, booking._id, session);
+          // Update booking with redeemed points
+          booking.points_redeemed = actualPointsRedeemed;
+          await booking.save({ session });
+        }
 
         // Calculate points earned
         const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
@@ -243,7 +258,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
             status: transaction.status,
             timestamp: transaction.createdAt,
             points: {
-              redeemed: actualPointsRedeemed,  // ✅ FIXED
+              redeemed: actualPointsRedeemed,
               discount: transaction.redeemPointsValue,
               earned: pointsEarned
             }

@@ -1,16 +1,52 @@
 const mongoose = require('mongoose');
 
 const creditPointSchema = new mongoose.Schema({
-  userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  booking_id: {
+  userId: { 
+    type: mongoose.Schema.Types.ObjectId, 
+    ref: 'User', 
+    required: true,
+    index: true 
+  },
+  bookingId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Booking',
     required: true,
   },
-  amount: { type: Number, required: true },
-  points: { type: Number, required: true },
-  redeemedPoints: { type: Number, default: 0 },
-  date: { type: Date, default: Date.now },
+  points: { 
+    type: Number,
+    required: true,
+    default: 0
+  },
+  redeemedPoints: {
+    type: Number,
+    default: 0
+  },
+  amount: { 
+    type: Number,
+    required: true,
+    default: 0
+  },
+  redemptions: [{
+    bookingId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Booking',
+      required: true
+    },
+    points: {
+      type: Number,
+      required: true
+    },
+    amount: {
+      type: Number,
+      required: true
+    },
+    redeemedAt: {
+      type: Date,
+      default: Date.now
+    }
+  }]
+}, {
+  timestamps: true 
 });
 
-module.exports = mongoose.model('creditpoint', creditPointSchema);
+module.exports = mongoose.model('CreditPoint', creditPointSchema);
