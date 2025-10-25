@@ -102,7 +102,7 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     userId,
     $expr: { $gt: [{ $subtract: ['$points', '$redeemedPoints'] }, 0] },
   })
-    .sort({ date: 1 })
+    .sort({ createdAt: 1 })
     .session(session);
 
   if (credits.length === 0) {
@@ -121,9 +121,9 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     // Update the credit entry
     credit.redeemedPoints = (credit.redeemedPoints || 0) + pointsToDeduct;
     credit.redemptions.push({
-      amount: pointsToDeduct,
-      points: pointsToDeduct,
       bookingId: bookingId,
+      points: pointsToDeduct,
+      amount: pointsToDeduct,
       redeemedAt: new Date()
     });
 
@@ -140,11 +140,10 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
   // Create a negative credit entry to track the redemption transaction
   await CreditPoint.create([{
     userId: userId,
-    booking_id: bookingId,
+    bookingId: bookingId,
     amount: 0,
     points: -totalRedeemed, // Negative to indicate redemption
     redeemedPoints: totalRedeemed,
-    date: new Date(),
   }], { session });
 
   return totalRedeemed;

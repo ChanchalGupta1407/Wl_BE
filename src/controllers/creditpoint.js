@@ -8,25 +8,25 @@ const { validateRequiredFields, isValidObjectId } = require('../utils/validation
 /**
  * @description Adds new credit points to a user's account, typically associated with a booking.
  * @route POST /api/creditpoints
- * @param {object} req - The request object containing userId, booking_id, and amount.
+ * @param {object} req - The request object containing userId, bookingId, and amount.
  * @param {object} res - The response object.
  */
 exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
-  const { userId, booking_id, amount } = req.body;
+  const { userId, bookingId, amount } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['userId', 'booking_id', 'amount']);
+  const validationError = validateRequiredFields(req.body, ['userId', 'bookingId', 'amount']);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
-  if (!isValidObjectId(userId) || !isValidObjectId(booking_id)) {
+  if (!isValidObjectId(userId) || !isValidObjectId(bookingId)) {
     return error(res, 400, 'Invalid User ID or Booking ID.');
   }
 
   const points = Math.floor(amount);
   const newCredit = new CreditPoint({
     userId,
-    booking_id,
+    bookingId,
     amount,
     points,
   });
@@ -50,74 +50,74 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
 
   // Get ALL credit points for the user 
   const allCredits = await CreditPoint.find({ userId })
-    .populate('booking_id', 'booking_name booking_type booking_start_date booking_end_date total_price original_amount points_discount')
-    .sort({ date: -1 })
+    .populate('bookingId', 'booking_name booking_type booking_start_date booking_end_date total_price original_amount points_discount')
+    .sort({ createdAt: -1 })
     .lean();
 
   if (!allCredits || allCredits.length === 0) {
     return success(res, 200, 'User credit points fetched successfully', {
       totalCreditPoints: 0,
       totalRedeemedPoints: 0,
+      totalEarnedPoints: 0,
       bookings: [],
     });
   }
 
   const results = allCredits.map(credit => {
-    const booking = credit.booking_id;
-    const isRedemption = credit.points < 0 || credit.redeemedPoints > 0;
+    const booking = credit.bookingId;
+    const isRedemption = credit.points < 0;
     
-    // For redemption records, we need to handle them differently
     if (isRedemption) {
       return {
-        bookingId: credit._id, // Use credit ID for redemption records
-        bookingName: 'Points Redemption',
-        bookingType: 'Redemption',
-        bookingStartDate: credit.date,
-        bookingEndDate: credit.date,
+        bookingId: booking?._id || credit._id,
+        bookingName: booking?.booking_name || 'Points Redemption',
+        bookingType: booking?.booking_type ||'Redemption',
+        bookingStartDate: booking?.booking_start_date || credit.createdAt,
+        bookingEndDate: booking?.booking_end_date || credit.createdAt,
         bookingAmount: 0,
         creditPoints: 0,
-        redeemedPoints: Math.abs(credit.points) || credit.redeemedPoints,
+        redeemedPoints: Math.abs(credit.points),
         availablePoints: 0,
-        redemptions: credit.redemptions || [],
+        redemptions: [],
         creditedAmount: 0,
         creditedAt: null,
-        redeemedAt: credit.redemptions?.[0]?.redeemedAt || credit.date,
+        redeemedAt: credit.createdAt,
         isRedemption: true
       };
     }
 
-    // For earned points (normal booking credits)
+    // Earned points from a booking
     const totalPoints = credit.points || 0;
-    const redeemedPoints = credit.redemptions?.reduce((sum, r) => sum + (r.amount || r.points), 0) || 0;
+    const redeemedPoints = credit.redeemedPoints || 0;
     const availablePoints = Math.max(0, totalPoints - redeemedPoints);
     const originalAmount = booking?.original_amount || 
-                          (booking?.total_price + (booking?.points_discount || 0)) || 
-                          credit.amount;
+                          (booking?.total_price ? booking.total_price + (booking?.points_discount || 0) : 0) || 
+                          credit.amount || 0;
 
     return {
       bookingId: booking?._id || credit._id,
       bookingName: booking?.booking_name || 'Credit Points',
-      bookingType: booking?.booking_type,
-      bookingStartDate: booking?.booking_start_date || credit.date,
-      bookingEndDate: booking?.booking_end_date || credit.date,
+      bookingType: booking?.booking_type || 'N/A',
+      bookingStartDate: booking?.booking_start_date || credit.createdAt,
+      bookingEndDate: booking?.booking_end_date || credit.createdAt,
       bookingAmount: originalAmount,
       creditPoints: totalPoints,
       redeemedPoints: redeemedPoints,
       availablePoints: availablePoints,
       redemptions: credit.redemptions || [],
       creditedAmount: credit.amount || 0,
-      creditedAt: credit.date || null,
+      creditedAt: credit.createdAt || null,
       redeemedAt: credit.redemptions?.length > 0 ? credit.redemptions[credit.redemptions.length - 1].redeemedAt : null,
       isRedemption: false
     };
   });
-  // Filter out null results and calculate totals
-  const validResults = results.filter(item => item !== null);
-  const totalEarnedPoints = validResults
+  // Calculate totals
+  const totalEarnedPoints = results
     .filter(item => !item.isRedemption)
     .reduce((sum, b) => sum + b.creditPoints, 0);
     
-  const totalRedeemedPoints = validResults
+  const totalRedeemedPoints = results
+    .filter(item => item.isRedemption)
     .reduce((sum, b) => sum + b.redeemedPoints, 0);
     
   const totalAvailablePoints = totalEarnedPoints - totalRedeemedPoints;
@@ -126,14 +126,14 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
     totalCreditPoints: totalAvailablePoints,
     totalRedeemedPoints,
     totalEarnedPoints,
-    bookings: validResults,
+    bookings: results,
   });
 });
 
 /**
  * @description Redeems user's credit points for a booking, possibly combined with cash payment.
  * @route POST /api/creditpoints/redeem
- * @param {object} req - The request object containing userId, pointsToUse, and totalAmount.
+ * @param {object} req - The request object containing userId, pointsToRedeem, and bookingId.
  * @param {object} res - The response object.
  */
 exports.redeemPoints = asyncErrorHandler(async (req, res) => {
@@ -165,7 +165,7 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
     const creditEntries = await CreditPoint.find({
       userId,
       $expr: { $gt: [{ $subtract: ['$points', '$redeemedPoints'] }, 0] }
-    }).sort('date').session(session);
+    }).sort('createdAt').session(session);
 
     if (creditEntries.length === 0) {
       await session.abortTransaction();
@@ -185,9 +185,9 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
       // Update credit entry
       credit.redeemedPoints += pointsToUse;
       credit.redemptions.push({
-        amount: pointsToUse,
-        points: pointsToUse,
         bookingId: bookingId,
+        points: pointsToUse,
+        amount: pointsToUse,
         redeemedAt: new Date()
       });
       
@@ -208,11 +208,10 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
     // negative entry to track redemption
     await CreditPoint.create([{
       userId: userId,
-      booking_id: bookingId,
+      bookingId: bookingId,
       amount: 0,
       points: -pointsToRedeem,
       redeemedPoints: pointsToRedeem,
-      date: new Date(),
     }], { session });
 
     await session.commitTransaction();
