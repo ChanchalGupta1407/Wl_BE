@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const CreditPoint = require('../models/creditpoint');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -47,38 +48,85 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  const bookings = await Booking.find({ user_id: userId })
-    .select('_id booking_start_date booking_end_date booking_name booking_type total_price')
+  // Get ALL credit points for the user 
+  const allCredits = await CreditPoint.find({ userId })
+    .populate('booking_id', 'booking_name booking_type booking_start_date booking_end_date total_price original_amount points_discount')
+    .sort({ date: -1 })
     .lean();
 
-  if (!bookings || bookings.length === 0) {
-    return error(res, 404, 'No bookings found');
+  if (!allCredits || allCredits.length === 0) {
+    return success(res, 200, 'User credit points fetched successfully', {
+      totalCreditPoints: 0,
+      totalRedeemedPoints: 0,
+      bookings: [],
+    });
   }
 
-  const results = await Promise.all(
-    bookings.map(async (booking) => {
-      const credits = await CreditPoint.findOne({ userId, booking_id: booking._id })
-        .select('points amount date');
-
-      // Get the original amount from the booking document
-      const originalAmount = booking.original_amount || (booking.total_price + (booking.points_discount || 0));
+  const results = allCredits.map(credit => {
+    const booking = credit.booking_id;
+    const isRedemption = credit.points < 0 || credit.redeemedPoints > 0;
+    
+    // For redemption records, we need to handle them differently
+    if (isRedemption) {
       return {
-        bookingId: booking._id,
-        bookingName: booking.booking_name,
-        bookingType: booking.booking_type,
-        bookingStartDate: booking.booking_start_date,
-        bookingEndDate: booking.booking_end_date,
-        bookingAmount: originalAmount, // Show original amount before points were applied
-        creditPoints: credits ? credits.points : 0,
-        creditedAmount: credits ? credits.amount : 0,
-        creditedAt: credits ? credits.date : null,
+        bookingId: credit._id, // Use credit ID for redemption records
+        bookingName: 'Points Redemption',
+        bookingType: 'Redemption',
+        bookingStartDate: credit.date,
+        bookingEndDate: credit.date,
+        bookingAmount: 0,
+        creditPoints: 0,
+        redeemedPoints: Math.abs(credit.points) || credit.redeemedPoints,
+        availablePoints: 0,
+        redemptions: credit.redemptions || [],
+        creditedAmount: 0,
+        creditedAt: null,
+        redeemedAt: credit.redemptions?.[0]?.redeemedAt || credit.date,
+        isRedemption: true
       };
-    }),
-  );
+    }
+
+    // For earned points (normal booking credits)
+    const totalPoints = credit.points || 0;
+    const redeemedPoints = credit.redemptions?.reduce((sum, r) => sum + (r.amount || r.points), 0) || 0;
+    const availablePoints = Math.max(0, totalPoints - redeemedPoints);
+    const originalAmount = booking?.original_amount || 
+                          (booking?.total_price + (booking?.points_discount || 0)) || 
+                          credit.amount;
+
+    return {
+      bookingId: booking?._id || credit._id,
+      bookingName: booking?.booking_name || 'Credit Points',
+      bookingType: booking?.booking_type,
+      bookingStartDate: booking?.booking_start_date || credit.date,
+      bookingEndDate: booking?.booking_end_date || credit.date,
+      bookingAmount: originalAmount,
+      creditPoints: totalPoints,
+      redeemedPoints: redeemedPoints,
+      availablePoints: availablePoints,
+      redemptions: credit.redemptions || [],
+      creditedAmount: credit.amount || 0,
+      creditedAt: credit.date || null,
+      redeemedAt: credit.redemptions?.length > 0 ? credit.redemptions[credit.redemptions.length - 1].redeemedAt : null,
+      isRedemption: false
+    };
+  });
+  // Filter out null results and calculate totals
+  const validResults = results.filter(item => item !== null);
+  const totalEarnedPoints = validResults
+    .filter(item => !item.isRedemption)
+    .reduce((sum, b) => sum + b.creditPoints, 0);
+    
+  const totalRedeemedPoints = validResults
+    .reduce((sum, b) => sum + b.redeemedPoints, 0);
+    
+  const totalAvailablePoints = totalEarnedPoints - totalRedeemedPoints;
 
   success(res, 200, 'User credit points fetched successfully', {
-    totalCreditPoints: results.reduce((sum, b) => sum + b.creditPoints, 0),
-    bookings: results,
+    totalCreditPoints: totalAvailablePoints,
+    totalRedeemedPoints,
+    totalEarnedPoints,
+    bookings: validResults,
   });
 });
 
@@ -89,49 +137,97 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 exports.redeemPoints = asyncErrorHandler(async (req, res) => {
-  const { userId, pointsToUse, totalAmount } = req.body;
+  const { userId, pointsToRedeem, bookingId } = req.body;
 
   // Validate required fields
   const validationError = validateRequiredFields(req.body, [
     'userId',
-    'pointsToUse',
-    'totalAmount',
+    'pointsToRedeem',
+    'bookingId',
   ]);
-  if (validationError) return error(res, 400, validationError);
-
-  // Validate userId format
-  if (!isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
+  if (validationError) {
+    return error(res, 400, validationError);
   }
 
-  // Validate numeric values
-  if (pointsToUse < 0 || totalAmount <= 0) {
-    return error(res, 400, 'Points or total amount is invalid.');
+  if (!isValidObjectId(userId) || !isValidObjectId(bookingId)) {
+    return error(res, 400, 'Invalid User ID or Booking ID.');
   }
 
-  // Fetch credit points for user (no bookingId)
-  const credit = await CreditPoint.findOne({ userId });
-  if (!credit || credit.points < pointsToUse) {
-    return error(res, 400, 'Insufficient credit points.');
+  if (pointsToRedeem <= 0) {
+    return error(res, 400, 'Points to redeem must be greater than 0');
   }
 
-  // Calculate points value and remaining amount
-  const pointsValueRate = 1;
-  const pointsValue = pointsToUse * pointsValueRate;
-  const remainingCash = totalAmount - pointsValue;
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  if (remainingCash < 0) {
-    return error(res, 400, 'Points exceed total amount.');
+  try {
+    // getting all credit entries with available points (FIFO - oldest first)
+    const creditEntries = await CreditPoint.find({
+      userId,
+      $expr: { $gt: [{ $subtract: ['$points', '$redeemedPoints'] }, 0] }
+    }).sort('date').session(session);
+
+    if (creditEntries.length === 0) {
+      await session.abortTransaction();
+      return error(res, 400, 'No credit points available for redemption');
+    }
+
+    let remainingPoints = pointsToRedeem;
+    const processedCredits = [];
+
+    // Process points redemption
+    for (const credit of creditEntries) {
+      if (remainingPoints <= 0) break;
+
+      const availablePoints = credit.points - credit.redeemedPoints;
+      const pointsToUse = Math.min(availablePoints, remainingPoints);
+
+      // Update credit entry
+      credit.redeemedPoints += pointsToUse;
+      credit.redemptions.push({
+        amount: pointsToUse,
+        points: pointsToUse,
+        bookingId: bookingId,
+        redeemedAt: new Date()
+      });
+      
+      await credit.save({ session });
+      
+      processedCredits.push({
+        creditId: credit._id,
+        pointsUsed: pointsToUse
+      });
+
+      remainingPoints -= pointsToUse;
+    }
+
+    if (remainingPoints > 0) {
+      await session.abortTransaction();
+      return error(res, 400, 'Not enough credit points available');
+    }
+    // negative entry to track redemption
+    await CreditPoint.create([{
+      userId: userId,
+      booking_id: bookingId,
+      amount: 0,
+      points: -pointsToRedeem,
+      redeemedPoints: pointsToRedeem,
+      date: new Date(),
+    }], { session });
+
+    await session.commitTransaction();
+
+    success(res, 200, 'Points redeemed successfully', {
+      pointsRedeemed: pointsToRedeem,
+      pointsDiscount: pointsToRedeem, 
+      bookingId,
+      processedCredits
+    });
+  } catch (err) {
+    await session.abortTransaction();
+    console.error('Error redeeming points:', err);
+    error(res, 500, 'Error redeeming points: ' + (err.message || 'Internal server error'));
+  } finally {
+    session.endSession();
   }
-
-  // Deduct redeemed points
-  credit.points -= pointsToUse;
-  await credit.save();
-
-  // Success response
-  success(res, 200, 'Redemption successful', {
-    redeemedPoints: pointsToUse,
-    remainingCreditPoints: credit.points,
-    cashToPay: remainingCash,
-  });
 });
