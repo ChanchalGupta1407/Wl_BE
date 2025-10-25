@@ -1,10 +1,10 @@
 const mongoose = require('mongoose');
+ const { isValidObjectId } = mongoose;
 const CreditPoint = require('../models/creditpoint');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
-
+const { validateRequiredFields } = require('../utils/validationHelpers');
 /**
  * @description Adds new credit points to a user's account, typically associated with a booking.
  * @route POST /api/creditpoints
@@ -30,9 +30,7 @@ exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
     amount,
     points,
   });
-
   await newCredit.save();
-
   success(res, 201, 'Credit points added successfully', { data: newCredit });
 });
 /**
@@ -43,7 +41,6 @@ exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
  */
 exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
-
   if (!isValidObjectId(userId)) {
     return error(res, 400, 'Invalid User ID.');
   }
@@ -66,7 +63,6 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
   const results = allCredits.map(credit => {
     const booking = credit.bookingId;
     const isRedemption = credit.points < 0;
-    
     if (isRedemption) {
       return {
         bookingId: booking?._id || credit._id,
@@ -115,11 +111,9 @@ exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
   const totalEarnedPoints = results
     .filter(item => !item.isRedemption)
     .reduce((sum, b) => sum + b.creditPoints, 0);
-    
   const totalRedeemedPoints = results
     .filter(item => item.isRedemption)
     .reduce((sum, b) => sum + b.redeemedPoints, 0);
-    
   const totalAvailablePoints = totalEarnedPoints - totalRedeemedPoints;
 
   success(res, 200, 'User credit points fetched successfully', {
@@ -190,9 +184,7 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
         amount: pointsToUse,
         redeemedAt: new Date()
       });
-      
       await credit.save({ session });
-      
       processedCredits.push({
         creditId: credit._id,
         pointsUsed: pointsToUse

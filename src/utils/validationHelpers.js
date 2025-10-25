@@ -1,6 +1,14 @@
 const { validateObjectId, validateEntityId } = require('../middlewares/validators');
 const mongoose = require('mongoose');
 
+exports.checkRequiredFields = (body, fields = []) => {
+  const missing = fields.filter((field) => {
+    const value = body[field];
+    return value === undefined || value === null || value === '';
+  });
+  return missing;
+};
+
 exports.validateRequiredFields = (fields = []) => {
   return (req, res, next) => {
     if (!req.body) {
@@ -23,14 +31,7 @@ exports.validateRequiredFields = (fields = []) => {
   };
 };
 
-/**
- * @deprecated Use validateObjectId or validateEntityId middleware instead
- */
-const isValidObjectId = (id) => {
-  return mongoose.Types.ObjectId.isValid(id);
-};
 
-exports.isValidObjectId = isValidObjectId;
 
 exports.checkRole = (userRole, allowedRoles) => {
   return allowedRoles.includes(userRole);

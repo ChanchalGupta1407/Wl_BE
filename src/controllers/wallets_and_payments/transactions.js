@@ -2,7 +2,7 @@ const Transaction = require('../../models/transaction');
 const User = require('../../models/user');
 const asyncErrorHandler = require('../../../utils/asyncErrorHandler');
 const { success, error } = require('../../../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../../../utils/validationHelpers');
+const { validateRequiredFields } = require('../../../utils/validationHelpers');
 
 exports.addtransactions = asyncErrorHandler(async (req, res) => {
   const { referral_partner_id, amount, transactionType, description, status, reference_id } =
@@ -16,10 +16,6 @@ exports.addtransactions = asyncErrorHandler(async (req, res) => {
   ]);
   if (validationError) {
     return error(res, 400, validationError);
-  }
-
-  if (!isValidObjectId(referral_partner_id)) {
-    return error(res, 400, 'Invalid Referral Partner ID.');
   }
 
   const transaction = await Transaction.create({
@@ -59,10 +55,6 @@ exports.totalTransactions = asyncErrorHandler(async (req, res) => {
 });
 exports.transactionHistory = asyncErrorHandler(async (req, res) => {
   const { referral_partner_id } = req.body;
-
-  if (!isValidObjectId(referral_partner_id)) {
-    return error(res, 400, 'Invalid Referral Partner ID.');
-  }
 
   const transactions = await Transaction.find({ referral_partner_id });
 

@@ -5,7 +5,6 @@ const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId } = require('../utils/validationHelpers');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -35,10 +34,6 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
 exports.createSubscription = asyncErrorHandler(async (req, res) => {
   const { planId } = req.body;
   const { _id: userId, role, entity_id, organisation_id } = req.user; // Assuming user object is populated from auth middleware
-
-  if (!isValidObjectId(planId)) {
-    return error(res, 400, 'Invalid Plan ID.');
-  }
 
   const plan = await Plan.findById(planId);
   if (!plan || !plan.isActive) {
@@ -117,10 +112,6 @@ exports.cancelSubscription = asyncErrorHandler(async (req, res) => {
   const { subscriptionId } = req.params;
   // TODO: Add logic to verify ownership of the subscription
 
-  if (!isValidObjectId(subscriptionId)) {
-    return error(res, 400, 'Invalid Subscription ID.');
-  }
-
   // TODO: Integrate with Razorpay to cancel the subscription on their end.
 
   const updatedSubscription = await ActiveSubscription.findByIdAndUpdate(
@@ -190,9 +181,6 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
 
   const { planId, subscriberId, subscriberType } = req.body;
 
-  if (!isValidObjectId(planId) || !isValidObjectId(subscriberId)) {
-    return error(res, 400, 'Invalid Plan ID or Subscriber ID.');
-  }
   if (!['User', 'Entity', 'Organisation'].includes(subscriberType)) {
     return error(res, 400, 'Invalid subscriber type.');
   }

@@ -1,7 +1,6 @@
 const Notification = require('../models/notification');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId } = require('../utils/validationHelpers');
 const logger = require('../utils/logger');
 const mongoose = require('mongoose');
 const User = require('../models/user');
@@ -16,10 +15,6 @@ const { sendNotification, notifyProfessionals } = require('../helper/notificatio
 const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
   const { notificationId } = req.params;
   const userId = req.user.user_id; // Assuming user ID is available from authentication middleware
-
-  if (!isValidObjectId(notificationId)) {
-    return error(res, 400, 'Invalid Notification ID.');
-  }
 
   const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, userId: userId, opened: false },
@@ -50,10 +45,6 @@ const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
  */
 const getUserNotifications = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id; // userId is already a Mongoose ObjectId instance from auth middleware
-
-  if (!userId || !isValidObjectId(userId)) {
-    return error(res, 400, 'Invalid User ID.');
-  }
 
   const { page = 1, limit = 10, readStatus } = req.query;
   const filter = { userId: userId }; // Initialize filter with userId

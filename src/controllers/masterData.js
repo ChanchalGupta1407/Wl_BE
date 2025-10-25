@@ -3,7 +3,7 @@ const Entity = require('../models/entity');
 const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isValidObjectId } = require('../utils/validationHelpers');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 /**
  * @description Creates a new master data entry in the system. This can be used to add new amenities, space types, categories, cuisines, etc.
@@ -56,10 +56,6 @@ exports.getMasterData = asyncErrorHandler(async (req, res) => {
 exports.getMasterDataById = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
-  }
-
   const masterData = await MasterData.findById(id);
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
@@ -76,10 +72,6 @@ exports.getMasterDataById = asyncErrorHandler(async (req, res) => {
 exports.updateMasterData = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
   const { type, value, description, isActive, icon } = req.body;
-
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
-  }
 
   const masterData = await MasterData.findByIdAndUpdate(
     id,
@@ -102,10 +94,6 @@ exports.updateMasterData = asyncErrorHandler(async (req, res) => {
 exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
-  if (!isValidObjectId(id)) {
-    return error(res, 400, 'Invalid Master Data ID');
-  }
-
   const masterData = await MasterData.findByIdAndDelete(id);
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
@@ -126,14 +114,9 @@ exports.chooseMasterDataForEntity = asyncErrorHandler(async (req, res) => {
 
   if (
     !masterDataIds ||
-    !Array.isArray(masterDataIds) ||
-    masterDataIds.some((id) => !isValidObjectId(id))
+    !Array.isArray(masterDataIds)
   ) {
     return error(res, 400, 'Please provide a valid list of master data IDs.');
-  }
-
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
   }
 
   let masterDataWithStatus;
@@ -179,10 +162,6 @@ exports.getMasterDataByEntityId = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
   const { type } = req.query;
 
-  if (!isValidObjectId(entityId)) {
-    return error(res, 400, 'Invalid Entity ID.');
-  }
-
   let populateField;
   if (type === 'Amenity') {
     populateField = 'amenities.amenity';
@@ -212,10 +191,6 @@ exports.getMasterDataByEntityId = asyncErrorHandler(async (req, res) => {
 exports.updateEntityMasterDataStatus = asyncErrorHandler(async (req, res) => {
   const { entityId, masterDataId } = req.params;
   const { status, type } = req.body; // 'Approved' or 'Rejected'
-
-  if (!isValidObjectId(entityId) || !isValidObjectId(masterDataId)) {
-    return error(res, 400, 'Invalid ID format.');
-  }
 
   if (!['Approved', 'Rejected'].includes(status)) {
     return error(res, 400, "Status must be either 'Approved' or 'Rejected'");

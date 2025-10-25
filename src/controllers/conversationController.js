@@ -3,7 +3,6 @@ const Message = require('../models/message');
 const User = require('../models/user');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { isValidObjectId } = require('../utils/validationHelpers');
 const logger = require('../utils/logger');
 
 /**
@@ -18,11 +17,6 @@ const createConversation = asyncErrorHandler(async (req, res) => {
 
   if (!participantIds || !Array.isArray(participantIds) || participantIds.length < 1) {
     return error(res, 400, 'Participant IDs are required.');
-  }
-
-  // Ensure all participant IDs are valid ObjectIds
-  if (!participantIds.every((id) => isValidObjectId(id))) {
-    return error(res, 400, 'Invalid participant ID(s) provided.');
   }
 
   // Add the current user to participants if not already included
@@ -95,10 +89,6 @@ const getConversationById = asyncErrorHandler(async (req, res) => {
   const { conversationId } = req.params;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
-
   const conversation = await Conversation.findOne({ _id: conversationId, participants: userId })
     .populate('participants', 'name profile_img')
     .populate({
@@ -124,16 +114,8 @@ const addParticipants = asyncErrorHandler(async (req, res) => {
   const { newParticipantIds } = req.body;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
-
   if (!newParticipantIds || !Array.isArray(newParticipantIds) || newParticipantIds.length < 1) {
     return error(res, 400, 'New participant IDs are required.');
-  }
-
-  if (!newParticipantIds.every((id) => isValidObjectId(id))) {
-    return error(res, 400, 'Invalid new participant ID(s) provided.');
   }
 
   const conversation = await Conversation.findById(conversationId);
@@ -188,10 +170,6 @@ const markMessagesAsRead = asyncErrorHandler(async (req, res) => {
   const { conversationId } = req.params;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
-
   // Find all unread messages in the conversation for this user
   await Message.updateMany(
     { conversation: conversationId, readBy: { $ne: userId } },
@@ -210,10 +188,6 @@ const markMessagesAsRead = asyncErrorHandler(async (req, res) => {
 const removeParticipant = asyncErrorHandler(async (req, res) => {
   const { conversationId, participantId } = req.params;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(conversationId) || !isValidObjectId(participantId)) {
-    return error(res, 400, 'Invalid Conversation ID or Participant ID.');
-  }
 
   const conversation = await Conversation.findById(conversationId);
 
@@ -263,10 +237,6 @@ const renameConversation = asyncErrorHandler(async (req, res) => {
   const { name } = req.body;
   const userId = req.user.user_id;
 
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
-
   if (!name || typeof name !== 'string' || name.trim().length === 0) {
     return error(res, 400, 'New conversation name is required.');
   }
@@ -301,10 +271,6 @@ const renameConversation = asyncErrorHandler(async (req, res) => {
 const leaveConversation = asyncErrorHandler(async (req, res) => {
   const { conversationId } = req.params;
   const userId = req.user.user_id;
-
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
 
   const conversation = await Conversation.findById(conversationId);
 
@@ -360,10 +326,6 @@ const getConversationMessages = asyncErrorHandler(async (req, res) => {
   const { conversationId } = req.params;
   const userId = req.user.user_id;
   const { limit = 50, skip = 0 } = req.query; // For pagination
-
-  if (!isValidObjectId(conversationId)) {
-    return error(res, 400, 'Invalid Conversation ID.');
-  }
 
   // Verify user is a participant of the conversation
   const conversation = await Conversation.findOne({ _id: conversationId, participants: userId });
