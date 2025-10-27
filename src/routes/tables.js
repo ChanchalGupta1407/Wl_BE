@@ -26,7 +26,7 @@ router.post(
       }
       next();
     },
-    validateEntityId
+     validateEntityId('entityId', 'Entity')
   ],
   addTables
 );
@@ -35,7 +35,7 @@ router.post(
 router.get('/tables/search', getTableByNumber);
 
 // Get tables by restaurant
-router.get('/tables/:entityId', validateEntityId, getTablesByEntity);
+router.get('/tables/:entityId', validateEntityId('entityId', 'Entity'), getTablesByEntity);
 
 // Update or delete a specific table
 router
