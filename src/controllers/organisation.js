@@ -592,9 +592,23 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing organisation ID, and either existing user's email/role or new user's name/email/password/role.
  * @param {object} res - The response object.
  */
-const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
+const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => { 
   const { organisationId } = req.params;
-  const { email, role, name, employeePassword } = req.body;
+  // Destructure all relevant fields from req.body
+  const {
+    email,
+    role,
+    name,
+    employeePassword, // This is for creating a new user, not for updating an existing one's profile
+    designation,
+    employeeId,
+    dob,
+    contact_no, // Ensure contact_no is destructured
+    address: addressObject, // Renamed to avoid conflict with string 'address'
+    workLocation,
+    monthlyCreditPoints,
+    status, // This status is for the employee, not the organisation
+  } = req.body;
   const userId = req.user.user_id; // Authenticated user
 
   const organisation = await Organisation.findById(organisationId);
@@ -608,6 +622,17 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   }
 
   let user = null;
+  let savedAddressId = null; // To store the ObjectId of the new Address
+
+  // Handle address creation/linking
+  if (addressObject) {
+    // Assuming addressObject is a structured object { street, city, state, pincode, country }
+    // If it's a string, this logic needs to be adjusted to parse it or throw an error
+    const newAddress = new Address(addressObject);
+    const savedAddress = await newAddress.save(); // No session needed here as it's not part of the main transaction
+    savedAddressId = savedAddress._id;
+  }
+
 
   if (email) {
     user = await User.findOne({ email });
@@ -622,7 +647,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       );
     }
     // Automatically create new user if not found and name is provided
-    const generatedPassword = crypto.randomBytes(8).toString('hex'); // Generate a random 16-character hex password
+    const generatedPassword = crypto.randomBytes(8).toString('hex');
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(generatedPassword, saltRounds);
 
@@ -630,8 +655,16 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       name: name,
       email: email,
       password: hashedPassword,
-      role: role || 'employee', // Assign provided role or default to 'employee'
-      isVerified: true, // Automatically verified
+      role: role || 'employee',
+      isVerified: true,
+      contact_no: contact_no,
+      designation: designation,
+      employeeId: employeeId,
+      dob: dob,
+      address: savedAddressId, // Link the Address ObjectId
+      workLocation: workLocation,
+      monthlyCreditPoints: monthlyCreditPoints,
+      status: status,
     });
     await newEmployeeUser.save();
     user = newEmployeeUser;
@@ -641,7 +674,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       name: name,
       email: email,
       password: generatedPassword,
-      companyName: organisation.companyName, // Assuming organisation is available here
+      companyName: organisation.companyName,
     });
   }
 
@@ -653,12 +686,6 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     );
   }
 
-
-  organisation = await Organisation.findById(organisationId);
-  if (!organisation) {
-    return error(res, 404, 'Organisation not found.');
-  }
-
   if (user.organisation && user.organisation.toString() === organisationId) {
     return error(res, 400, 'User is already part of this organisation.');
   }
@@ -667,8 +694,17 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'User is already part of another organisation.');
   }
 
+  // Update user fields before saving
   user.organisation = organisationId;
   user.role = role || 'employee';
+  user.designation = designation;
+  user.employeeId = employeeId;
+  user.dob = dob;
+  user.contact_no = contact_no;
+  user.address = savedAddressId; // Link the Address ObjectId
+  user.workLocation = workLocation;
+  user.monthlyCreditPoints = monthlyCreditPoints;
+  user.status = status;
   await user.save();
 
   organisation.employees.push(user._id);
