@@ -56,22 +56,23 @@ exports.register = asyncErrorHandler(async (req, res) => {
       profile_img,
       role: userRole,
       entity_name,
-      address: addressObject, // Renamed to avoid conflict with string 'address'
+      address: addressObject,
       companyName,
       location,
-      invitedCompanyName, // Extract invitedCompanyName from req.body
+      invitedCompanyName,
     } = req.body;
 
+    console.log('Checking name reassignment condition...'); // New log
     if ((!name || name.trim() === '') && userRole === 'organisation' && companyName) {
       name = companyName;
     }
 
     const requiredFields = ['name', 'email', 'password', 'contact_no'];
-    const validationError = validateRequiredFields(req.body, requiredFields);
-    if (validationError) {
+    const missingFields = checkRequiredFields(req.body, requiredFields); // Use checkRequiredFields
+    if (missingFields.length > 0) { // Check if any fields are missing
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, validationError);
+      return error(res, 400, `Missing required fields: ${missingFields.join(', ')}`); // Construct error message
     }
 
     email = email.toLowerCase();
@@ -94,18 +95,17 @@ exports.register = asyncErrorHandler(async (req, res) => {
       role: userRole,
       isVerified: false,
     });
-    // Generate verification token for all users including professionals
+
     const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
       expiresIn: '2h',
     });
 
     const newUser = await user.save({ session });
-    // Send verification email to all users including professionals
+
     await sendVerification(email, token);
 
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
-      // Use invitedCompanyName as an indicator
       const invitation = await Invitation.findOne({ email: email, status: 'pending' }).session(
         session,
       );
@@ -239,6 +239,25 @@ exports.register = asyncErrorHandler(async (req, res) => {
         session.endSession();
         return error(res, 400, 'Organisation Name is required.');
       }
+      // Add address validation for organisation
+      if (
+        !addressObject ||
+        !addressObject.street ||
+        !addressObject.city ||
+        !addressObject.state ||
+        !addressObject.pincode
+      ) {
+        await session.abortTransaction();
+        session.endSession();
+        return error(
+          res,
+          400,
+          'Complete Address (street, city, state, pincode) is required for organisation.',
+        );
+      }
+
+      const newAddress = new Address(addressObject);
+      const savedAddress = await newAddress.save({ session });
 
       const organisation = new Organisation({
         companyName,
@@ -246,9 +265,11 @@ exports.register = asyncErrorHandler(async (req, res) => {
         contact_no: contact_no,
         status: 'Pending',
         owner: newUser._id,
+        address: savedAddress._id, // Associate the address
       });
 
       const newOrg = await organisation.save({ session });
+
       const orgToken = jwt.sign(
         {
           id: newUser._id,
@@ -300,6 +321,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
+
 
 /**
  * @description Authenticates a user by verifying their email and password.
