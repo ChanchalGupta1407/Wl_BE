@@ -31,8 +31,8 @@ router
   .route('/entities')
   .post(getEntity) // POST is used for Flutter app compatibility to fetch entities
   // .get(getEntity);
-router.get('/entities/:entityId', getEntityById);
 router.get('/entities/recommended', getRecommendedEntity);
+router.get('/entities/:entityId', getEntityById);
 router.get('/entities/search', searchEntity);
 router.get('/plans', getAvailablePlans);
 router.get('/masterdata', getMasterData);
