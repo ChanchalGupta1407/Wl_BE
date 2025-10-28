@@ -59,17 +59,42 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    original_amount: {
+      type: Number,
+      required: false,
+    },
     total_price: {
       type: Number,
       required: true,
     },
+    points_redeemed: {
+      type: Number,
+      default: 0,
+    },
+    points_earned: {
+      type: Number,
+      default: 0,
+    },
+    redeemPointsValue: {
+      type: Number,
+      default: 0,
+    },
     payment_status: {
       type: String,
-      enum: ['PAID'],
+      enum: ['PAID', 'paid_with_credits'],
     },
     payment_id: {
       type: String,
       required: true,
+    },
+    transactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PaymentTransaction',
+      required: false,
+    },
+    status: {
+      type: String,
+      enum: ['confirmed'],
     },
   },
   { timestamps: true },

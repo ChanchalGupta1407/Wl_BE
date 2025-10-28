@@ -75,7 +75,7 @@ exports.createPaymentOrder = async (req, res) => {
       durationType,
       user: userId,
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
-      redeemPointsValue: redeemPointsValue, // Store calculated discount
+      redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
     });
 
     res.json({
@@ -83,7 +83,7 @@ exports.createPaymentOrder = async (req, res) => {
       order,
       transactionId: transaction._id,
       finalAmount, // Return final amount to frontend
-      redeemPointsValue, // Return points discount to frontend
+redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
@@ -166,50 +166,53 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
       hmac.update(orderId + '|' + paymentId);
       const generatedSignature = hmac.digest('hex');
-      const isValidSignature = generatedSignature === signature;
-
-      if (!isValidSignature) {
-        throw new Error('Invalid payment signature');
-      }
+      if (generatedSignature !== signature) throw new Error('Invalid payment signature');
 
       // Get payment details
       const payment = await razorpay.payments.fetch(paymentId);
 
       // Find pending transaction
       const transaction = await PaymentTransaction.findById(transactionId);
-      if (!transaction) {
-        throw new Error('Transaction not found');
-      }
+      if (!transaction) throw new Error('Transaction not found');
 
-    // Update transaction with payment details
-    transaction.paymentId = paymentId;
-    transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
-    transaction.razorpaySignature = signature;
-    transaction.rawRazorpayDetails = {
-      razorpay_order_id: orderId,
-      razorpay_payment_id: paymentId,
-      razorpay_signature: signature,
-    };
-    await transaction.save();
+      const userId = transaction.user;
+      const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
+      
+      // Use consistent variable naming
+      const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
+      const originalAmount = transaction.amount;
+      const finalAmount = transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
 
-      if (payment.status === 'captured') {
-        const userId = transaction.user;
-        const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
-        const redeemPointsValue = transaction.redeemPointsValue || 0;
-        const finalAmount = Math.max(0, transaction.amount - redeemPointsValue);
+      // Update transaction details
+      transaction.paymentId = paymentId;
+      transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
+      transaction.razorpaySignature = signature;
+      transaction.finalAmount = finalAmount;
+      transaction.rawRazorpayDetails = {
+        razorpay_order_id: orderId,
+        razorpay_payment_id: paymentId,
+        razorpay_signature: signature,
+        payment_method: payment.method,
+        bank: payment.bank,
+        card_id: payment.card_id,
+        bank_transaction_id: payment.bank_transaction_id
+      };
+      await transaction.save({ session });
 
-        // Create booking FIRST
-        const bookingDoc = {
-          ...bookingData,
-          user_id: userId,
-          payment_id: transaction._id,
-          original_amount: transaction.amount,
-          total_price: finalAmount,
-          status: 'confirmed',
-          transactionId: transaction._id,
-          points_redeemed: 0, // Will update after redemption
-          redeemPointsValue: transaction.redeemPointsValue,
-        };
+      if (payment.status !== 'captured') throw new Error('Payment failed - status not captured');
+
+      // create booking with correct amounts
+      const bookingDoc = {
+        ...bookingData,
+        user_id: userId,
+        payment_id: transaction._id,
+        original_amount: originalAmount,
+        total_price: finalAmount,
+        status: 'confirmed',
+        transactionId: transaction._id,
+        points_redeemed: 0, 
+        redeemPointsValueInINR: redeemPointsValue,
+      };
 
         const [booking] = await Booking.create([bookingDoc], { session });
         // redeem points with the booking ID
@@ -224,48 +227,46 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         // Calculate points earned
         const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
 
-        if (pointsEarned > 0) {
-          const creditPointData = {
-            userId: userId,
-            booking_id: booking._id,
-            amount: finalAmount,
-            points: pointsEarned,
-            redeemedPoints: 0,
-            date: new Date(),
-          };
-          await CreditPoint.create([creditPointData], { session });
-          booking.points_earned = pointsEarned;
-          await booking.save({ session });
-        }
+      if (pointsEarned > 0) {
+        await CreditPoint.create([{
+          userId: userId,
+          bookingId: booking._id,
+          amount: finalAmount, // Amount actually paid
+          points: pointsEarned, // Points earned from paid amount
+          redeemedPoints: 0,
+          date: new Date(),
+        }], { session });
 
-        // Update transaction with actual redemption
-        transaction.bookingId = booking._id;
-        transaction.pointsEarned = pointsEarned;
-        transaction.actualPointsRedeemed = actualPointsRedeemed;
-        await transaction.save({ session });
+        booking.points_earned = pointsEarned;
+        await booking.save({ session });
+      }
+
+      // Update transaction with actual redemption & earned points
+      transaction.bookingId = booking._id;
+      transaction.pointsEarned = pointsEarned;
+      transaction.actualPointsRedeemed = actualPointsRedeemed;
+      transaction.redeemPointsValueInINR = redeemPointsValue; 
+      await transaction.save({ session });
 
         const bookingWithDetails = await Booking.findById(booking._id).populate({
           path: 'creditPoints',
           select: 'points redeemedPoints redeemedAt date',
         });
 
-        return {
-          booking: bookingWithDetails,
-          transaction: {
-            paymentId: paymentId,
-            amount: transaction.amount,
-            finalAmount: finalAmount,
-            status: transaction.status,
-            timestamp: transaction.createdAt,
-            points: {
-              redeemed: actualPointsRedeemed,
-              discount: transaction.redeemPointsValue,
-              earned: pointsEarned
-            }
+      return {
+        booking: bookingWithDetails,
+        transaction: {
+          paymentId: paymentId,
+          amount: originalAmount,
+          finalAmount: finalAmount,
+          status: transaction.status,
+          timestamp: transaction.createdAt,
+          points: {
+            redeemed: actualPointsRedeemed,
+            discount: redeemPointsValue,
+            earned: pointsEarned
           }
-        };
-      } else {
-        throw new Error('Payment failed - status not captured');
+        }
       }
     });
 
