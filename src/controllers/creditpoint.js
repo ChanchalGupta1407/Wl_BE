@@ -173,11 +173,18 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
     for (const credit of creditEntries) {
       if (remainingPoints <= 0) break;
 
-      const availablePoints = credit.points - credit.redeemedPoints;
+      const availablePoints = credit.points - (credit.redeemedPoints || 0);
       const pointsToUse = Math.min(availablePoints, remainingPoints);
+      // track processed credits 
+      processedCredits.push({
+        creditId: credit._id,
+        pointsUsed: pointsToUse,
+        previousRedeemed: credit.redeemedPoints || 0,
+        newRedeemed: (credit.redeemedPoints || 0) + pointsToUse
+      });
 
       // Update credit entry
-      credit.redeemedPoints += pointsToUse;
+      credit.redeemedPoints = (credit.redeemedPoints || 0) + pointsToUse;
       credit.redemptions.push({
         bookingId: bookingId,
         points: pointsToUse,
@@ -185,10 +192,6 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
         redeemedAt: new Date()
       });
       await credit.save({ session });
-      processedCredits.push({
-        creditId: credit._id,
-        pointsUsed: pointsToUse
-      });
 
       remainingPoints -= pointsToUse;
     }
@@ -197,22 +200,30 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
       await session.abortTransaction();
       return error(res, 400, 'Not enough credit points available');
     }
-    // negative entry to track redemption
+    // Create negative entry to track redemption
+    const pointsRedeemed = pointsToRedeem - remainingPoints; // Actual points used
     await CreditPoint.create([{
       userId: userId,
       bookingId: bookingId,
       amount: 0,
-      points: -pointsToRedeem,
-      redeemedPoints: pointsToRedeem,
+      points: -pointsRedeemed,
+      redeemedPoints: pointsRedeemed,
+      redemptions: [{
+        bookingId: bookingId,
+        points: pointsRedeemed,
+        amount: pointsRedeemed,
+        redeemedAt: new Date()
+      }]
     }], { session });
 
     await session.commitTransaction();
 
     success(res, 200, 'Points redeemed successfully', {
-      pointsRedeemed: pointsToRedeem,
-      pointsDiscount: pointsToRedeem, 
+      pointsRedeemed: pointsToRedeem - remainingPoints,
+      pointsDiscount: pointsToRedeem - remainingPoints,
       bookingId,
-      processedCredits
+      processedCredits,
+      remainingPoints: remainingPoints > 0 ? remainingPoints : 0
     });
   } catch (err) {
     await session.abortTransaction();
