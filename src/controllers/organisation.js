@@ -627,13 +627,24 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
   // Handle address creation/linking
   if (addressObject) {
-    // Assuming addressObject is a structured object { street, city, state, pincode, country }
-    // If it's a string, this logic needs to be adjusted to parse it or throw an error
-    const newAddress = new Address(addressObject);
-    const savedAddress = await newAddress.save(); // No session needed here as it's not part of the main transaction
+    const addressData = typeof addressObject === 'string' ? { street: addressObject } : addressObject;
+    const newAddress = new Address(addressData);
+    const savedAddress = await newAddress.save();
     savedAddressId = savedAddress._id;
   }
 
+  // Handle workLocation (convert city name to Address ObjectId)
+  let workLocationId = null;
+  if (workLocation) {
+    let existingAddress = await Address.findOne({ city: workLocation });
+    if (existingAddress) {
+      workLocationId = existingAddress._id;
+    } else {
+      const newWorkAddress = new Address({ city: workLocation });
+      const savedWorkAddress = await newWorkAddress.save();
+      workLocationId = savedWorkAddress._id;
+    }
+  }
 
   if (email) {
     user = await User.findOne({ email });
@@ -663,7 +674,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       employeeId: employeeId,
       dob: dob,
       address: savedAddressId, // Link the Address ObjectId
-      workLocation: workLocation,
+      workLocation: workLocationId,
       monthlyCreditPoints: monthlyCreditPoints,
       status: status,
     });
@@ -703,7 +714,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   user.dob = dob;
   user.contact_no = contact_no;
   user.address = savedAddressId; // Link the Address ObjectId
-  user.workLocation = workLocation;
+  user.workLocation = workLocationId;
   user.monthlyCreditPoints = monthlyCreditPoints;
   user.status = status;
   await user.save();
