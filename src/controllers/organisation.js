@@ -77,7 +77,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'Only organisation owner can update profile');
   }
 
-  const { companyType, gstNumber, website, linkedin, instagram, address, profileImage } = req.body;
+  const {contact_no, companyType, gstNumber, website, linkedin, instagram, address, profileImage } = req.body;
 
   let addressId = null;
   if (address) {
@@ -90,6 +90,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   }
 
   const updateData = {
+    contact_no,
     companyType,
     gstNumber,
     website,
