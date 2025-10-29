@@ -1,6 +1,7 @@
-const { validateObjectId, validateEntityId } = require('./objectIdValidator');
+const { validateObjectId, validateEntityId, validateUserId } = require('./objectIdValidator');
 
 module.exports = {
   validateObjectId,
   validateEntityId,
+  validateUserId,
 };

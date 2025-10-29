@@ -16,19 +16,9 @@ const validateTableId = validateObjectId('tableId', 'Invalid Table ID');
 
 // Add new tables
 router.post(
-  '/tables',
-  [
-    validateRequiredFields(['tables']),
-    (req, res, next) => {
-      // Move entity_id from user to params for validation
-      if (req.user && req.user.entity_id) {
-        req.params.entityId = req.user.entity_id;
-      }
-      next();
-    },
-     validateEntityId('entityId', 'Entity')
-  ],
-  addTables
+  '/tables/:entityId',
+  [validateRequiredFields(['tables']), validateEntityId('entityId', 'Entity')],
+  addTables,
 );
 
 // Search for tables

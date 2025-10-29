@@ -58,7 +58,19 @@ const entitySchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: 0,
-      set: v => Math.round(v * 100) / 100
+      set: (v) => Math.round(v * 100) / 100,
+    },
+    pricePerDay: {
+      type: Number,
+      default: 0,
+      min: 0,
+      set: (v) => Math.round(v * 100) / 100,
+    },
+    pricePerMonth: {
+      type: Number,
+      default: 0,
+      min: 0,
+      set: (v) => Math.round(v * 100) / 100,
     },
 
     feedback: [
@@ -158,13 +170,11 @@ const entitySchema = new mongoose.Schema(
 
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
-    feedback: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Feedback' }],
 
     isDeleted: {
       type: Boolean,
       default: false,
-    }
-
+    },
   },
   { timestamps: true },
 );

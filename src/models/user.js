@@ -28,7 +28,7 @@ const UserSchema = new mongoose.Schema(
       ref: 'Address',
       default: null,
     },
-    profile_img: {
+    profile_picture: {
       type: String,
     },
     role: {
@@ -120,8 +120,9 @@ const UserSchema = new mongoose.Schema(
       type: Date,
     },
     workLocation: {
-      type: String,
-      trim: true,
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Address',
+      default: null,
     },
     monthlyCreditPoints: {
       type: Number,
@@ -131,7 +132,8 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    isDeleted: {           // ✅ Added for soft delete
+    isDeleted: {
+      // ✅ Added for soft delete
       type: Boolean,
       default: false,
       index: true,

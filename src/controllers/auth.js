@@ -69,7 +69,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
     const requiredFields = ['name', 'email', 'password', 'contact_no'];
     const missingFields = checkRequiredFields(req.body, requiredFields); // Use checkRequiredFields
-    if (missingFields.length > 0) { // Check if any fields are missing
+    if (missingFields.length > 0) {
+      // Check if any fields are missing
       await session.abortTransaction();
       session.endSession();
       return error(res, 400, `Missing required fields: ${missingFields.join(', ')}`); // Construct error message
@@ -321,7 +322,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
-
 
 /**
  * @description Authenticates a user by verifying their email and password.

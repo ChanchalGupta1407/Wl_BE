@@ -4,6 +4,7 @@ const {
   getEntityManagerDashboardData,
   getAdminDashboardData,
   getReferralPartnerDashboardData,
+  getProfessionalDashboardData,
 } = require('../controllers/dashboard');
 const authMiddleware = require('../middlewares/auth');
 
@@ -17,20 +18,23 @@ dashboardRouter.get(
   '/dashboard/entity-manager',
   authMiddleware.authorize('entity_manager'),
   validateVenueId,
-  getEntityManagerDashboardData
+  getEntityManagerDashboardData,
 );
 
-dashboardRouter.get(
-  '/dashboard/admin',
-  authMiddleware.authorize('admin'),
-  getAdminDashboardData
-);
+dashboardRouter.get('/dashboard/admin', authMiddleware.authorize('admin'), getAdminDashboardData);
 
 dashboardRouter.get(
   '/dashboard/referral-partner',
   authMiddleware.authorize('referral_partner'),
   validateUserId,
-  getReferralPartnerDashboardData
+  getReferralPartnerDashboardData,
+);
+
+dashboardRouter.get(
+  '/dashboard/professional',
+  authMiddleware.authorize('professional'),
+  validateUserId,
+  getProfessionalDashboardData,
 );
 
 module.exports = dashboardRouter;

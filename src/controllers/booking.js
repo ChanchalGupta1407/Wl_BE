@@ -12,10 +12,7 @@ const dotenv = require('dotenv');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const {
-  validateRequiredFields,
-  checkRole,
-} = require('../utils/validationHelpers');
+const { validateRequiredFields, checkRole } = require('../utils/validationHelpers');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -45,8 +42,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     no_of_guests,
     booking_purpose,
     payment_id,
-    total_price,
+    total_price: original_total_price, // Rename to avoid conflict
     payment_status,
+    points_redeemed = 0, // New field
+    paid_amount, // New field
   } = req.body;
 
   // Basic required fields
@@ -63,6 +62,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     'no_of_guests',
     'booking_purpose',
     'payment_id',
+    'paid_amount', // paid_amount is now required
   ]);
   if (validationError) {
     return error(res, 400, validationError);
@@ -154,7 +154,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       no_of_guests,
       booking_purpose,
       booking_status: 'ACCEPTED',
-      total_price: totalPrice,
+      original_amount: original_total_price, // Store original total price
+      total_price: paid_amount, // Store the actual paid amount after redemption
+      points_redeemed: points_redeemed, // Store redeemed points
       extra_price: 0,
       extended_hours: 0,
       payment_status,
@@ -164,13 +166,13 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     await newBooking.save({ session });
 
-    const pointsAmount = Math.floor(totalPrice);
+    const pointsAmount = Math.floor(paid_amount); // Credit points earned based on paid_amount
 
     if (pointsAmount > 0) {
       const creditPoint = new CreditPoint({
         userId: user_id,
         booking_id: newBooking._id,
-        amount: totalPrice,
+        amount: paid_amount, // Amount for credit points is the paid amount
         points: pointsAmount,
         status: 'ACTIVE',
       });
@@ -267,30 +269,31 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
 
   let query = {};
   if (userId) {
-    query.user = userId;
+    query.user_id = userId;
   }
   if (entityId) {
-    query.entity = entityId;
+    query.entity_id = entityId;
   }
   if (status) {
-    query.status = status;
+    query.booking_status = status;
   }
   if (startDate || endDate) {
-    query.bookingDate = {};
+    query.booking_start_date = {};
     if (startDate) {
-      query.bookingDate.$gte = new Date(startDate);
+      query.booking_start_date.$gte = new Date(startDate);
     }
     if (endDate) {
-      query.bookingDate.$lte = new Date(endDate);
+      query.booking_end_date = {};
+      query.booking_end_date.$lte = new Date(endDate);
     }
   }
 
   const skip = (page - 1) * limit;
 
   const bookings = await Booking.find(query)
-    .populate('user', 'name email')
-    .populate('entity', 'name')
-    .sort({ bookingDate: -1 })
+    .populate('user_id', 'name email')
+    .populate('entity_id', 'name')
+    .sort({ booking_start_date: -1 })
     .skip(skip)
     .limit(limit)
     .exec();

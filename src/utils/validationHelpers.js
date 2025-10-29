@@ -14,24 +14,22 @@ exports.validateRequiredFields = (fields = []) => {
     if (!req.body) {
       return res.status(400).json({ error: 'Request body is required' });
     }
-    
+
     const missing = fields.filter((field) => {
       const value = req.body[field];
       return value === undefined || value === null || value === '';
     });
-    
+
     if (missing.length > 0) {
-      return res.status(400).json({ 
+      return res.status(400).json({
         error: 'Missing required fields',
-        missingFields: missing 
+        missingFields: missing,
       });
     }
-    
+
     next();
   };
 };
-
-
 
 exports.checkRole = (userRole, allowedRoles) => {
   return allowedRoles.includes(userRole);
