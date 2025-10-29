@@ -28,7 +28,7 @@ const UserSchema = new mongoose.Schema(
       ref: 'Address',
       default: null,
     },
-    profile_picture: {
+    profile_img: {
       type: String,
     },
     role: {
