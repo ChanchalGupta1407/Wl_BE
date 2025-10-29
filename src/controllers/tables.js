@@ -3,10 +3,9 @@ const Entity = require('../models/entity');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields } = require('../utils/validationHelpers');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
-  const entity_id = req.user.entity_id;
+  const entity_id = req.params.entityId;
   const tablesData = Array.isArray(req.body.tables) ? req.body.tables : [req.body];
 
   // Entity ID is validated by middleware, just check if it exists
@@ -22,10 +21,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   const savedTables = [];
   for (const tableData of tablesData) {
     const { table_no, occupancy, isAvailable } = tableData;
-    const validationError = validateRequiredFields(tableData, ['table_no', 'occupancy']);
-    if (validationError) {
-      return error(res, 400, validationError);
-    }
+
     const newTable = new Table({
       table_no,
       occupancy,
@@ -41,7 +37,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
 });
 exports.getTables = asyncErrorHandler(async function (req, res) {
   const { entity_id } = req.query;
-  
+
   if (entity_id) {
     const tables = await Table.find({ entity: entity_id }).populate('entity', 'name').exec();
 

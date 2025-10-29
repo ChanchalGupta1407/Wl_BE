@@ -10,26 +10,34 @@ const mongoose = require('mongoose');
 const validateMongooseId = (paramNames, errorMessage = 'Invalid ID format') => {
   return (req, res, next) => {
     const paramsToCheck = Array.isArray(paramNames) ? paramNames : [paramNames];
-    
+
     for (const param of paramsToCheck) {
       const paramValue = req.params[param] || req.query[param] || req.body[param];
-      
+
       if (paramValue && !mongoose.Types.ObjectId.isValid(paramValue)) {
-        return error(res, 400, errorMessage.replace('{param}', param));
+        // If ID is invalid, skip this route and move to the next one
+        return next('route');
       }
     }
-    
+
     next();
   };
 };
 
-
 const validateEntityId = (param, entityName) => {
-  return validateMongooseId(param, entityName ? `Invalid ${entityName} ID format` : 'Invalid ID format');
+  return validateMongooseId(
+    param,
+    entityName ? `Invalid ${entityName} ID format` : 'Invalid ID format',
+  );
+};
+
+const validateUserId = (param) => {
+  return validateMongooseId(param, 'Invalid User ID format');
 };
 
 module.exports = {
   validateMongooseId,
   validateObjectId: validateMongooseId,
   validateEntityId,
+  validateUserId,
 };

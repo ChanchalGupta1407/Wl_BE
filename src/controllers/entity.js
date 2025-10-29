@@ -18,11 +18,7 @@ const { invokeBedrockImageAnalysis } = require('../services/bedrockService');
 require('dotenv').config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const {
-  checkRole,
-  validateRequiredFields,
-  geocodeAddress,
-} = require('../utils/validationHelpers');
+const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 
 // Default fallback location
 const DEFAULT_LOCATION = {
@@ -123,7 +119,6 @@ const formatHighlight = (highlight, isCustom = true) => ({
   color: highlight.color || '#000000',
   isCustom,
 });
-
 
 // Admin Entity Management
 exports.addEntity = asyncErrorHandler(async function (req, res) {
@@ -309,12 +304,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (audit_status) orConditions.push({ audit_status: audit_status });
 
     if (amenities.length > 0) {
-      const amenityIds = amenities.map(id => new mongoose.Types.ObjectId(id));
+      const amenityIds = amenities.map((id) => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'amenities.amenity': { $in: amenityIds } });
     }
 
     if (spacetypes.length > 0) {
-      const spacetypeIds = spacetypes.map(id => new mongoose.Types.ObjectId(id));
+      const spacetypeIds = spacetypes.map((id) => new mongoose.Types.ObjectId(id));
       orConditions.push({ 'spacetypes.spacetype': { $in: spacetypeIds } });
     }
 
@@ -364,7 +359,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Entity.countDocuments(query),
     ]);
 
-    const formattedEntities = entities.map(entity => {
+    const formattedEntities = entities.map((entity) => {
       const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
 
       // ✅ Distance Calculation Added
@@ -382,7 +377,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           parseFloat(entityLat),
           parseFloat(lat),
           parseFloat(lng),
-          true
+          true,
         );
       }
       //Prepare feedback & mockReview calculation
@@ -392,9 +387,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       let totalRating = 0;
       let ratingCount = 0;
 
-      feedbacks.forEach(feedback => {
+      feedbacks.forEach((feedback) => {
         if (feedback.ratings && typeof feedback.ratings === 'object') {
-          const ratingValues = Object.values(feedback.ratings).filter(v => typeof v === 'number' && v > 0);
+          const ratingValues = Object.values(feedback.ratings).filter(
+            (v) => typeof v === 'number' && v > 0,
+          );
           if (ratingValues.length > 0) {
             const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
             totalRating += avgRating;
@@ -408,7 +405,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const mockReview = {
         totalReviews: feedbacks.length,
         rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
-        reviews: feedbacks.map(f => ({
+        reviews: feedbacks.map((f) => ({
           user: f.userId
             ? { _id: f.userId._id, name: f.userId.name, profileImage: f.userId.profileImage }
             : null,
@@ -426,7 +423,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         email: entity.email,
         contact_no: entity.contact_no,
         status: entity.status || 'Closed',
-        tables: (entity.tables || []).map(t => ({
+        tables: (entity.tables || []).map((t) => ({
           _id: t._id,
           table_no: t.table_no,
           occupancy: t.occupancy,
@@ -434,16 +431,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           entity: t.entity,
         })),
         images: entity.images || [],
-        amenities: (entity.amenities || []).map(a => ({
+        amenities: (entity.amenities || []).map((a) => ({
           amenity: a.amenity
             ? {
-              _id: a.amenity._id,
-              type: a.amenity.type,
-              value: a.amenity.value,
-              description: a.amenity.description,
-              icon: a.amenity.icon,
-              isActive: a.amenity.isActive,
-            }
+                _id: a.amenity._id,
+                type: a.amenity.type,
+                value: a.amenity.value,
+                description: a.amenity.description,
+                icon: a.amenity.icon,
+                isActive: a.amenity.isActive,
+              }
             : null,
           status: a.status || 'Pending',
           isVerified: a.isVerified || false,
@@ -451,16 +448,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           verificationResult: a.verificationResult || null,
           _id: a._id,
         })),
-        spacetypes: (entity.spacetypes || []).map(s => ({
+        spacetypes: (entity.spacetypes || []).map((s) => ({
           spacetype: s.spacetype
             ? {
-              _id: s.spacetype._id,
-              type: s.spacetype.type,
-              value: s.spacetype.value,
-              description: s.spacetype.description,
-              icon: s.spacetype.icon,
-              isActive: s.spacetype.isActive,
-            }
+                _id: s.spacetype._id,
+                type: s.spacetype.type,
+                value: s.spacetype.value,
+                description: s.spacetype.description,
+                icon: s.spacetype.icon,
+                isActive: s.spacetype.isActive,
+              }
             : null,
           status: s.status || 'Pending',
           imageUrl: s.imageUrl || null,
@@ -471,7 +468,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         weeklyAvailability: entity.weeklyAvailability || {},
         keyHighlights: entity.keyHighlights || [],
         mockReview: mockReview, // Now contains correct calculated rating
-        verification: entity.verification || { isVerified: false, verificationResult: null, uploadedAt: null },
+        verification: entity.verification || {
+          isVerified: false,
+          verificationResult: null,
+          uploadedAt: null,
+        },
         activity_status: entity.activity_status || 'Inactive',
         audit_status: entity.audit_status || 'Pending',
         currentStatus: currentStatus,
@@ -480,7 +481,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         feedback: feedbacks,
       };
 
-      return response;
     });
 
     const totalPages = Math.ceil(total / limit);
@@ -515,14 +515,8 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
   // First get the entity with basic info
   const entity = await Entity.findById(entityId)
-    .populate(
-      'amenities.amenity',
-      '_id type value description icon isActive createdAt',
-    )
-    .populate(
-      'spacetypes.spacetype',
-      '_id type value description icon isActive createdAt',
-    )
+    .populate('amenities.amenity', '_id type value description icon isActive createdAt')
+    .populate('spacetypes.spacetype', '_id type value description icon isActive createdAt')
     .populate({
       path: 'feedback',
       populate: [
@@ -556,7 +550,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const tables = [];
 
   if (entity.tables && entity.tables.length > 0) {
-    entity.tables.forEach(table => {
+    entity.tables.forEach((table) => {
       const occupancy = table.occupancy || 0;
       totalSeats += occupancy; // sum of all seats
       if (table.isAvailable) {
@@ -566,7 +560,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
         _id: table._id,
         table_no: table.table_no,
         occupancy: occupancy,
-        isAvailable: table.isAvailable
+        isAvailable: table.isAvailable,
       });
     });
   }
@@ -600,9 +594,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   let totalRating = 0;
   let ratingCount = 0;
 
-  feedbacks.forEach(feedback => {
+  feedbacks.forEach((feedback) => {
     if (feedback.ratings && typeof feedback.ratings === 'object') {
-      const ratingValues = Object.values(feedback.ratings).filter(v => typeof v === 'number' && v > 0);
+      const ratingValues = Object.values(feedback.ratings).filter(
+        (v) => typeof v === 'number' && v > 0,
+      );
       if (ratingValues.length > 0) {
         const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
         totalRating += avgRating;
@@ -616,7 +612,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const mockReview = {
     totalReviews: feedbacks.length,
     rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
-    reviews: feedbacks.map(f => ({
+    reviews: feedbacks.map((f) => ({
       id: f._id,
       userId: f.userId,
       feedbackText: f.feedbackText,
@@ -992,9 +988,6 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Entity soft deleted successfully', { id: entity._id, name: entity.name });
 });
-
-
-
 
 exports.entityVerification = asyncErrorHandler(async function (req, res) {
   const { entityId, verifications } = req.body;

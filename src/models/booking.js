@@ -22,6 +22,11 @@ const bookingSchema = new mongoose.Schema(
       enum: ['Individual', 'Team'],
       required: true,
     },
+    durationType: {
+      type: String,
+      enum: ['hourly', 'daily', 'monthly'],
+      required: true,
+    },
 
     booking_start_date: {
       type: Date,
@@ -31,12 +36,22 @@ const bookingSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
-
-
-    table_no: {
-      type: [String],
+    booking_start_time: {
+      type: String,
       required: true,
     },
+    booking_end_time: {
+      type: String,
+      required: true,
+    },
+
+    table_no: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Table',
+        required: true,
+      },
+    ],
     no_of_guests: {
       type: Number,
       required: true,
@@ -116,8 +131,20 @@ bookingSchema.pre('save', function (next) {
       return next(new Error('booking_end_date must be after booking_start_date'));
 
     // Calculate inclusive day count based on dates only, ignoring time for day count
-    const startDay = new Date(Date.UTC(this.booking_start_date.getUTCFullYear(), this.booking_start_date.getUTCMonth(), this.booking_start_date.getUTCDate()));
-    const endDay = new Date(Date.UTC(this.booking_end_date.getUTCFullYear(), this.booking_end_date.getUTCMonth(), this.booking_end_date.getUTCDate()));
+    const startDay = new Date(
+      Date.UTC(
+        this.booking_start_date.getUTCFullYear(),
+        this.booking_start_date.getUTCMonth(),
+        this.booking_start_date.getUTCDate(),
+      ),
+    );
+    const endDay = new Date(
+      Date.UTC(
+        this.booking_end_date.getUTCFullYear(),
+        this.booking_end_date.getUTCMonth(),
+        this.booking_end_date.getUTCDate(),
+      ),
+    );
     const diffMs = endDay.getTime() - startDay.getTime();
     const diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000)) + 1;
 

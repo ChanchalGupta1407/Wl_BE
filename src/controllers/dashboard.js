@@ -1,6 +1,7 @@
 const User = require('../models/user');
 const Booking = require('../models/booking');
 const Entity = require('../models/entity');
+const CreditPoint = require('../models/creditpoint');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 
@@ -206,6 +207,48 @@ exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => 
       total_entities: totalEntity,
       total_approved_entities: totalApprovedEntity,
       total_rejected_entities: totalrejectedEntity,
+    },
+  });
+});
+
+exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
+  const { user_id } = req.user;
+
+  const totalBookings = await Booking.countDocuments({ user_id });
+  const upcomingBookings = await Booking.countDocuments({
+    user_id,
+    booking_start_date: { $gte: new Date() },
+  });
+  const completedBookings = await Booking.countDocuments({
+    user_id,
+    booking_end_date: { $lt: new Date() },
+    booking_status: 'COMPLETED',
+  });
+  const cancelledBookings = await Booking.countDocuments({
+    user_id,
+    booking_status: 'CANCELLED',
+  });
+
+  const creditPointsResult = await CreditPoint.aggregate([
+    { $match: { userId: user_id, status: 'ACTIVE' } },
+    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+  ]);
+  const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
+
+  const totalSpentResult = await Booking.aggregate([
+    { $match: { user_id, booking_status: 'COMPLETED' } },
+    { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
+  ]);
+  const totalSpent = totalSpentResult.length > 0 ? totalSpentResult[0].totalAmount : 0;
+
+  success(res, 200, 'Fetched Dashboard Data for Professional', {
+    body: {
+      total_bookings: totalBookings,
+      upcoming_bookings: upcomingBookings,
+      completed_bookings: completedBookings,
+      cancelled_bookings: cancelledBookings,
+      total_credit_points: totalCreditPoints,
+      total_spent: totalSpent,
     },
   });
 });

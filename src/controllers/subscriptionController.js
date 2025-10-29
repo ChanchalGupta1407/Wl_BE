@@ -3,6 +3,7 @@ const ActiveSubscription = require('../models/activeSubscription');
 const User = require('../models/user');
 const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
+const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 
@@ -160,7 +161,7 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
   }).populate('plan');
 
   if (!subscription) {
-    return success(res, 200, 'No active subscription found.', { data: null });
+    return error(res, 404, 'No active subscription found.');
   }
 
   success(res, 200, 'Subscription status fetched successfully', {

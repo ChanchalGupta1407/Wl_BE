@@ -12,6 +12,8 @@ const {
   deleteBooking,
 } = require('../controllers/booking');
 
+const { validateUserId } = require('../middlewares/validators');
+
 const Booking = require('../models/booking');
 
 const router = express.Router();
@@ -86,15 +88,10 @@ const restrictEntities = (req, res, next) => {
   }
   next();
 };
-const userRouter = express.Router();
-userRouter.use(validateUserAccess);
-
-userRouter.get('/users/:userId/all', getBookingByUser);
-userRouter.get('/users/:userId/type', getBookingsByType);
-
-router.use('/users/:userId', userRouter);
+router.get('/users/:userId/all', validateUserId('userId'), validateUserAccess, getBookingByUser);
+router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, getBookingsByType);
 router
-  .route('/')
+  .route('/bookings')
   .post(restrictEntities, addBooking)
   .get(filterBookings);
 
