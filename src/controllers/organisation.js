@@ -118,6 +118,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
   await sendEmail(organisation.email, 'Account Verification', 'email_verification', {
     verificationLink,
+    logo: process.env.LOGO_URL,
   });
 
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
@@ -303,8 +304,9 @@ const adminCreateOrganisation = asyncErrorHandler(async (req, res) => {
 
     // Send credentials email to the new owner
     await sendEmail(ownerEmail, 'Your Account Credentials', 'email_account_credentials', {
-      name: ownerName,
+      UserName: ownerName,
       email: ownerEmail,
+      logo: process.env.LOGO_URL,
       password: ownerPassword,
     });
   } else if (!owner) {
@@ -378,6 +380,7 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
     invitationLink,
     companyName: organisation.companyName,
     role,
+    logo: process.env.LOGO_URL,
   });
 
   success(res, 200, 'Invitation sent successfully.', { body: { invitationLink } });
@@ -459,7 +462,7 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
       organisationOwner.email,
       `Invitation Accepted for ${organisation.companyName}`,
       'email_invitation_accepted',
-      { userName: user.name, companyName: organisation.companyName },
+      { userName: user.name, companyName: organisation.companyName, logo: process.env.LOGO_URL },
     );
   }
   const organisation = await Organisation.findById(invitation.organisation);
@@ -738,10 +741,12 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
     // Send welcome email with generated password
     await sendEmail(email, 'Welcome to Workleisure!', 'email_account_credentials', {
-      name: name,
+      userName: name,
       email: email,
       password: generatedPassword,
+      loginLink: `${process.env.FRONTEND_URL}signin`,
       companyName: organisation.companyName,
+      logo: process.env.LOGO_URL,
     });
   }
 
@@ -974,7 +979,7 @@ const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   // 4. Send a new verification email
   const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
   const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink });
+  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL });
 
   // 5. Optionally, update employee's isVerified status to false if it was true
   // This ensures they have to re-verify if their status was somehow set to true without actual verification
