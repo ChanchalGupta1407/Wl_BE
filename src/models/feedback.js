@@ -13,6 +13,12 @@ const feedbackSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    entityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Entity',
+      required: true,
+      index: true,
+    },
     feedbackText: {
       type: String,
       required: true,

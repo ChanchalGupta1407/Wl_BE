@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const upload = require('../middlewares/multerConfig');
+
 const { validateObjectId, validateEntityId } = require('../middlewares/validators');
 
 const {
@@ -69,7 +69,7 @@ router.put(
 // Upload & verify amenities, spaceTypes, GST
 router.post(
   '/entity-verification',
-  upload.any(), // multer middleware for files
+
   entityVerification,
 );
 
