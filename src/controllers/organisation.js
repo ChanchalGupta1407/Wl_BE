@@ -476,7 +476,7 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
  */
 const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
-  const { page = 1, limit = 20, search } = req.query;
+  const { page = 1, limit = 20, search, status } = req.query;
   const userId = req.user.user_id;
 
   const organisation = await Organisation.findById(organisationId);
@@ -493,6 +493,16 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   }
 
   const filter = { organisation: organisationId };
+  
+  // Add status filter
+  if (status) {
+    if (status === 'Active') {
+      filter.isBlocked = false;
+    } else if (status === 'Blocked') {
+      filter.isBlocked = true;
+    }
+  }
+  
   if (search) {
     filter.$or = [
       { name: { $regex: search, $options: 'i' } },
