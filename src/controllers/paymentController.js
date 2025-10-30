@@ -3,6 +3,7 @@ const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const Booking = require('../models/booking');
 const CreditPoint = require('../models/creditpoint');
+const Table = require('../models/tables');
 const razorpay = require('../../src/controllers/wallets_and_payments/app');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
@@ -36,12 +37,7 @@ exports.createPaymentOrder = async (req, res) => {
       pointsToRedeem = 0 // Add points redemption here
     } = req.body;
 
-    if (!amount) {
-      return res.status(400).json({
-        success: false,
-        message: 'Amount is required',
-      });
-    }
+
 
     // Get user ID from the authenticated request
     const userId = req.user?.user_id;
@@ -60,8 +56,21 @@ exports.createPaymentOrder = async (req, res) => {
     const redeemPointsValue = Math.min(pointsToRedeem, amount); // Can't discount more than total amount
     const finalAmount = Math.max(0, amount - redeemPointsValue);
 
-    // Create Razorpay order for the FINAL amount (what user actually pays)
-    const order = await createOrder(finalAmount, currency);
+    let order;
+    let transactionStatus = 'pending';
+
+    if (finalAmount > 0) {
+      order = await createOrder(finalAmount, currency);
+    } else {
+      // If finalAmount is 0, bypass Razorpay and simulate a successful order
+      order = {
+        id: `order_free_${Date.now()}`,
+        amount: 0,
+        currency: currency,
+        status: 'captured',
+      };
+      transactionStatus = 'completed'; // Mark as completed if no payment is needed
+    }
 
     // Create pending transaction record with both amounts
     const transaction = await PaymentTransaction.create({
@@ -69,7 +78,7 @@ exports.createPaymentOrder = async (req, res) => {
       amount: amount, // Original booking amount
       finalAmount: finalAmount, // Amount after points
       currency,
-      status: 'pending',
+      status: transactionStatus,
       workspace,
       bookingType,
       durationType,
@@ -158,6 +167,34 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
       const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
+      // Ensure table_no is an array of ObjectIds
+      let tableNos = [];
+      if (bookingData.table_no) {
+        if (typeof bookingData.table_no === 'string') {
+          // Attempt to parse string like "['A1']" or "["id1", "id2"]"
+          try {
+            const parsedTableNos = JSON.parse(bookingData.table_no.replace(/'/g, '"'));
+            if (Array.isArray(parsedTableNos)) {
+              tableNos = parsedTableNos.map(id => new mongoose.Types.ObjectId(id));
+            }
+          } catch (parseError) {
+            // If parsing fails, treat as a single table_no (name) and query the Table model
+            const table = await Table.findOne({ table_no: bookingData.table_no });
+            if (table) {
+              tableNos = [table._id];
+            } else {
+              throw new Error(`Table with number ${bookingData.table_no} not found.`);
+            }
+          }
+        } else if (Array.isArray(bookingData.table_no)) {
+          // If it's already an array, convert elements to ObjectId
+          tableNos = bookingData.table_no.map(id => new mongoose.Types.ObjectId(id));
+        } else if (mongoose.Types.ObjectId.isValid(bookingData.table_no)) {
+          // If it's a single valid ObjectId string, convert it
+          tableNos = [new mongoose.Types.ObjectId(bookingData.table_no)];
+        }
+      }
+
       if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
         throw new Error('Missing required payment verification fields');
       }
@@ -204,6 +241,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       // create booking with correct amounts
       const bookingDoc = {
         ...bookingData,
+        table_no: tableNos, // Use the processed tableNos
         user_id: userId,
         payment_id: transaction._id,
         original_amount: originalAmount,
