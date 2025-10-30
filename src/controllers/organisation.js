@@ -577,7 +577,7 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   }
 
   employee.organisation = undefined;
-  employee.role = 'User'; // or some default role
+  employee.role = 'employee'; // or some default role
   await employee.save();
 
   organisation = await Organisation.findById(organisationId);
