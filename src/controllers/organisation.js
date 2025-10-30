@@ -782,7 +782,10 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   organisation.employees.push(user._id);
   await organisation.save();
 
-  success(res, 200, 'Employee added to organisation successfully.', { body: user });
+  const populatedUser = await User.findById(user._id)
+    .populate('address')
+
+  success(res, 200, 'Employee added to organisation successfully.', { body: populatedUser  });
 });
 
 const clockIn = asyncErrorHandler(async (req, res) => {
