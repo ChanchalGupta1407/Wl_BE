@@ -322,8 +322,8 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   }
 
   const booking = await Booking.findByIdAndUpdate(bookingId, { status }, { new: true })
-    .populate('user', 'name email')
-    .populate('entity', 'name');
+    .populate('user_id', 'name email')
+    .populate('entity_id', 'name');
 
   if (!booking) {
     return error(res, 404, 'Booking not found');

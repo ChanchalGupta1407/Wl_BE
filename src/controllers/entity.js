@@ -253,6 +253,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       search,
       amenities: amenitiesParam,
       spacetypes: spacetypesParam,
+      spaceType, // New parameter
+      openNow, // New parameter
+      priceRange, // New parameter
     } = req.body;
 
     const countQuery = buildBaseQuery(
@@ -262,17 +265,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       false,
     );
 
-    const amenities = Array.isArray(amenitiesParam)
-      ? amenitiesParam
-      : amenitiesParam && typeof amenitiesParam === 'string'
+    const amenities = amenitiesParam && typeof amenitiesParam === 'string'
         ? amenitiesParam.split(',').filter(Boolean)
-        : [];
+        : Array.isArray(amenitiesParam) ? amenitiesParam : [];
 
-    const spacetypes = Array.isArray(spacetypesParam)
-      ? spacetypesParam
-      : spacetypesParam && typeof spacetypesParam === 'string'
+    const spacetypes = spacetypesParam && typeof spacetypesParam === 'string'
         ? spacetypesParam.split(',').filter(Boolean)
-        : [];
+        : Array.isArray(spacetypesParam) ? spacetypesParam : [];
 
     const query = { status: { $ne: 'deleted' } };
 
@@ -303,18 +302,95 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (activity_status) orConditions.push({ activity_status: activity_status });
     if (audit_status) orConditions.push({ audit_status: audit_status });
 
-    if (amenities.length > 0) {
-      const amenityIds = amenities.map((id) => new mongoose.Types.ObjectId(id));
-      orConditions.push({ 'amenities.amenity': { $in: amenityIds } });
+    if (amenities && amenities.length > 0) {
+      const amenityObjects = await MasterData.find({
+        type: 'amenity',
+        name: { $in: amenities }
+      }).select('_id');
+      const amenityIds = amenityObjects.map(amenity => amenity._id);
+      query['amenities.amenity'] = { $in: amenityIds };
     }
 
+    if (spacetypes && spacetypes.length > 0) {
+      const spacetypeObjects = await MasterData.find({
+        type: 'spacetype',
+        name: { $in: spacetypes }
+      }).select('_id');
+      const spacetypeIds = spacetypeObjects.map(spacetype => spacetype._id);
+      query['spacetypes.spacetype'] = { $in: spacetypeIds };
+    }
+
+    if (spaceType) {
+      query.type = spaceType; // Assuming 'type' field exists in Entity model
+    }
+
+    if (openNow) {
+      const currentTime = new Date();
+      const currentHour = currentTime.getHours();
+      const currentMinute = currentTime.getMinutes();
+      const currentTimeInMinutes = currentHour * 60 + currentMinute;
+
+      query.$expr = {
+        $and: [
+          { $lte: [
+              { $add: [
+                  { $multiply: [{ $toInt: { $arrayElemAt: [{ $split: ["$opening_time", ":"] }, 0] } }, 60] },
+                  { $toInt: { $arrayElemAt: [{ $split: ["$opening_time", ":"] }, 1] } },
+              ]},
+              currentTimeInMinutes
+          ]},
+          { $gte: [
+              { $add: [
+                  { $multiply: [{ $toInt: { $arrayElemAt: [{ $split: ["$closing_time", ":"] }, 0] } }, 60] },
+                  { $toInt: { $arrayElemAt: [{ $split: ["$closing_time", ":"] }, 1] } },
+              ]},
+              currentTimeInMinutes
+          ]}
+        ]
+      };
+    }
+
+    if (priceRange) {
+      // Assuming pricePerHour field exists in Entity model
+      switch (priceRange) {
+        case 'under15':
+          query.pricePerHour = { $lt: 1500 };
+          break;
+        case '15to25':
+          query.pricePerHour = { $gte: 1500, $lte: 2500 };
+          break;
+        case 'over25':
+          query.pricePerHour = { $gt: 2500 };
+          break;
+      }
+    }
+
+    // Fetch amenity and spacetype IDs from MasterData based on their values
+    let amenityObjectIds = [];
+    if (amenities.length > 0) {
+      const masterAmenities = await MasterData.find({ value: { $in: amenities }, type: 'amenity' }).select('_id');
+      amenityObjectIds = masterAmenities.map(ma => ma._id);
+      if (amenityObjectIds.length > 0) {
+        query['amenities.amenity'] = { $in: amenityObjectIds };
+      }
+    }
+
+    let spacetypeObjectIds = [];
     if (spacetypes.length > 0) {
-      const spacetypeIds = spacetypes.map((id) => new mongoose.Types.ObjectId(id));
-      orConditions.push({ 'spacetypes.spacetype': { $in: spacetypeIds } });
+      const masterSpacetypes = await MasterData.find({ value: { $in: spacetypes }, type: 'spacetype' }).select('_id');
+      spacetypeObjectIds = masterSpacetypes.map(ms => ms._id);
+      if (spacetypeObjectIds.length > 0) {
+        query['spacetypes.spacetype'] = { $in: spacetypeObjectIds };
+      }
     }
 
     if (orConditions.length > 0) {
-      query.$or = orConditions;
+      // Combine orConditions with the main query using $and if necessary
+      if (Object.keys(query).length > 1 || (Object.keys(query).length === 1 && !query.$or)) {
+        query.$and = [...(query.$and || []), { $or: orConditions }];
+      } else {
+        query.$or = orConditions;
+      }
     }
 
     const [entities, total] = await Promise.all([

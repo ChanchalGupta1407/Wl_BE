@@ -166,7 +166,8 @@ exports.redeemPoints = asyncErrorHandler(async (req, res) => {
     // getting all credit entries with available points (FIFO - oldest first)
     const creditEntries = await CreditPoint.find({
       userId,
-      $expr: { $gt: [{ $subtract: ['$points', '$redeemedPoints'] }, 0] },
+      expiryDate: { $gt: new Date() }, // Only consider non-expired points
+      $expr: { $gt: [{ $subtract: ['$points', 'redeemedPoints'] }, 0] },
     })
       .sort('createdAt')
       .session(session);

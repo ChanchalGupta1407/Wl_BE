@@ -44,7 +44,13 @@ const creditPointSchema = new mongoose.Schema({
       type: Date,
       default: Date.now
     }
-  }]
+  }],
+  expiryDate: {
+    type: Date,
+    required: false,
+    index: true,
+    default: () => new Date(new Date().setFullYear(new Date().getFullYear() + 1))
+  }
 }, {
   timestamps: true 
 });
