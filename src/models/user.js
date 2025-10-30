@@ -42,6 +42,7 @@ const UserSchema = new mongoose.Schema(
         'employee',
         'org_admin',
         'archived_employee',
+        'manager',
       ],
       required: true,
       index: true,

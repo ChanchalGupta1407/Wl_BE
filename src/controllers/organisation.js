@@ -15,6 +15,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const Booking = require('../models/booking');
 const Address = require('../models/address');
+const mongoose = require('mongoose');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -512,6 +513,7 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
 
   const employees = await User.find(filter)
     .select('name email role contact_no profile_img isVerified lastLogin designation employeeId dob workLocation monthlyCreditPoints creditPoints isBlocked createdAt')
+    .populate({ path: 'workLocation', select: 'city state country pincode addressLine1 addressLine2 name code' })
     .limit(limit * 1)
     .skip((page - 1) * limit)
     .exec();
@@ -536,7 +538,6 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
  */
 const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
-  const { role } = req.body;
   const userId = req.user.user_id;
 
   const organisation = await Organisation.findById(organisationId);
@@ -548,11 +549,55 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   if (organisation.owner.toString() !== userId.toString()) {
     return error(res, 403, 'Access denied. Only the organisation owner can update employee details.');
   }
+  const allowedFields = [
+    'role',
+    'name',
+    'contact_no',
+    'profile_img',
+    'designation',
+    'dob',
+    'workLocation',
+    'monthlyCreditPoints',
+    'creditPoints',
+    'isVerified',
+  ];
+
+  const updates = {};
+  for (const key of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+      updates[key] = req.body[key];
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return error(res, 400, 'No valid fields provided for update.');
+  }
+
+  if (Object.prototype.hasOwnProperty.call(updates, 'workLocation')) {
+    const workLocation = updates.workLocation;
+    let workLocationId = null;
+    if (typeof workLocation === 'string') {
+      if (mongoose.Types.ObjectId.isValid(workLocation)) {
+        workLocationId = workLocation;
+      } else {
+        let existing = await Address.findOne({ city: workLocation });
+        if (!existing) {
+          const newAddr = new Address({ city: workLocation });
+          existing = await newAddr.save();
+        }
+        workLocationId = existing._id;
+      }
+    } else if (workLocation && typeof workLocation === 'object') {
+      const saved = await Address.findOneAndUpdate({ ...workLocation }, { ...workLocation }, { upsert: true, new: true });
+      workLocationId = saved._id;
+    }
+    updates.workLocation = workLocationId;
+  }
 
   const employee = await User.findOneAndUpdate(
     { _id: employeeId, organisation: organisationId },
-    { role },
-    { new: true },
+    { $set: updates },
+    { new: true, runValidators: true }
   ).select('-password');
 
   if (!employee) {
