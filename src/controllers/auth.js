@@ -30,7 +30,7 @@ const sendVerification = async (email, token) => {
   try {
     const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-    await sendEmail(email, 'Email Verification', 'email_verification', { verificationLink });
+    await sendEmail(email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL });
   } catch (err) {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
@@ -154,7 +154,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             organisationOwner.email,
             'Invitation Accepted',
             'email_invitation_accepted',
-            { userName: newUser.name, companyName: organisation.companyName },
+            { userName: newUser.name, companyName: organisation.companyName , logo: process.env.LOGO_URL },
           );
         }
       }
@@ -543,7 +543,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   });
 
   const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
-  await sendEmail(email, resetLink);
+  await sendEmail(email, resetLink, { logo: process.env.LOGO_URL });
 
   success(res, 200, 'Password reset link sent to your email.');
 });

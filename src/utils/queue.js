@@ -218,6 +218,7 @@ const sendNotificationDirectly = async ({
         emailSubject,
         emailTemplateName,
         emailTemplateData,
+        { logo: process.env.LOGO_URL },
       );
       notificationDoc.deliveryStatus.email = { status: 'SENT', response: emailResponse };
       logger.info(`Email sent for job ${jobId} to user ${userId}`);
