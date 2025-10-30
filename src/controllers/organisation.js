@@ -892,7 +892,7 @@ const getOrganisationDashboardStats = asyncErrorHandler(async (req, res) => {
   }
 
   // Fetch statistics
-  const totalEmployees = organisation.employees.length;
+  const totalEmployees = await User.countDocuments({ organisation: organisationId });
 
   const totalBookings = await Booking.countDocuments({ organisation: organisationId });
   const activeBookings = await Booking.countDocuments({
