@@ -140,7 +140,7 @@ The notification system is designed to inform users about important events (e.g.
 
 *   **Notification Helper (`src/helper/notificationHelper.js`):**
     *   Contains utility functions to trigger specific types of notifications (e.g., `createBookingNotification`, `notifyBookingStatusChange`).
-    *   **Firebase Cloud Messaging (FCM):** Integrates with Firebase Admin SDK to send push notifications to mobile devices. It includes a robust retry mechanism with exponential backoff and handles invalid FCM tokens by marking them as `null` in the user's profile.
+    *   **Firebase Cloud Messaging (FCM):** Integrates with Firebase Admin SDK to send push notifications to mobile devices. It includes a robust retry mechanism with exponential backoff and handles invalid FCM tokens by marking them as `null` in the user's profile).
 
 *   **Notification Service (`src/services/notificationService.js`):**
     *   The `createAndQueueNotification` function (despite its name, it *does not* queue) is the primary entry point for creating notifications.
@@ -158,3 +158,19 @@ The notification system is designed to inform users about important events (e.g.
     *   **Delivery Status:** For each channel, it updates the `deliveryStatus` field in the corresponding `Notification` document (e.g., `SENT`, `FAILED`, `SKIPPED`), providing an audit trail of notification delivery attempts.
 
 *   **Queuing for Notifications:** A BullMQ-based queuing system was previously implemented for asynchronous notification processing but has been commented out. Notifications are now dispatched directly, which is suitable for lower-volume scenarios but might be re-evaluated for scalability in the future.
+
+## Credit Points and Redemption System
+
+This section details the credit points system, including how points are earned, redeemed, and recent enhancements.
+
+*   **Earning Credit Points:** Users (working professionals) earn 1 credit point for every unit of money spent on new bookings. This calculation specifically excludes any portion of the payment made using existing credit points.
+*   **Redeeming Credit Points:**
+    *   **For Bookings:** Users can apply their accumulated credit points to reduce the cost of new bookings. The system prioritizes the redemption of the oldest available points first (FIFO).
+    *   **Expiry Date:** Credit points now have an `expiryDate`, defaulting to one year from their creation. The redemption logic has been updated to ensure that only non-expired points can be used.
+    *   **Future Features:**
+        *   **Food/Beverage Redemption:** Future functionality will allow users to redeem points for food and beverages.
+        *   **Entity Credit Balance & Cash-Out:** When points are redeemed for food/beverages, the equivalent value will be transferred to an entity's credit balance, which entities will eventually be able to cash out.
+
+## Database Indexing
+
+Comprehensive database indexing has been applied across various Mongoose models to significantly improve query performance and overall application scalability. This optimization ensures faster data retrieval for frequently accessed fields and common query patterns.
