@@ -239,11 +239,9 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
     return error(res, 400, `Invalid role provided. Allowed roles are: ${allowedRoles.join(', ')}`);
   }
 
-  console.log(`Attempting to change role for userId: ${userId} to role: ${role}`);
   const user = await User.findByIdAndUpdate(userId, { role }, { new: true }).select('-password');
 
   if (!user) {
-    console.log(`User with userId: ${userId} not found.`);
     return error(res, 404, 'User not found');
   }
 
