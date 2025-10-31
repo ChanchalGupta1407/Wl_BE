@@ -1,14 +1,11 @@
 const express = require('express');
-const multer = require('multer');
-const { uploadFileToS3 } = require('../utils/s3Uploader');
+const { uploadStreamToS3 } = require('../utils/s3Uploader');
 const { auth } = require('../middlewares/auth');
 const router = express.Router();
 const MasterData = require('../models/masterData');
 const Entity = require('../models/entity');
 
-const storage = multer.memoryStorage();
-
-const fileFilter = (req, file, cb) => {
+const fileFilter = (mimetype) => {
   const allowedImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
   const allowedDocTypes = [
     'application/pdf',
@@ -16,76 +13,53 @@ const fileFilter = (req, file, cb) => {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ];
 
-  if (allowedImageTypes.includes(file.mimetype) || allowedDocTypes.includes(file.mimetype)) {
-    cb(null, true);
+  if (allowedImageTypes.includes(mimetype) || allowedDocTypes.includes(mimetype)) {
+    return true;
   } else {
-    cb(
-      new Error(
-        'Invalid file format. Only JPEG, JPG, PNG for images and PDF/DOC/DOCX for documents are allowed.',
-      ),
-      false,
-    );
+    return false;
   }
-};
-
-const upload = multer({
-  storage: storage,
-  limits: {
-    fileSize: 10 * 1024 * 1024,
-  },
-  fileFilter: fileFilter,
-});
-
-const multerErrorHandler = (err, req, res, next) => {
-  if (err instanceof multer.MulterError) {
-    if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({
-        success: false,
-        message: 'File size exceeds 10MB limit',
-      });
-    }
-    return res.status(400).json({
-      success: false,
-      message: err.message,
-    });
-  } else if (err) {
-    if (err.message.includes('Invalid file format')) {
-      return res.status(400).json({
-        success: false,
-        message: err.message,
-      });
-    }
-    return next(err);
-  }
-  next();
 };
 
 router.post(
   '/upload-document',
   auth,
-  upload.single('file'),
-  multerErrorHandler,
   async (req, res) => {
     try {
-      const file = req.file;
-
-      if (!file) {
+      if (!req.files || Object.keys(req.files).length === 0) {
         return res.status(400).json({
           success: false,
-          message: 'No file provided',
+          message: 'No files were uploaded.',
         });
       }
-      const fileUrl = await uploadFileToS3(file);
+
+      const uploadedFile = req.files.file; // File input field is named 'file' from frontend
+      if (!uploadedFile) {
+        return res.status(400).json({
+          success: false,
+          message: 'No file found with the name "document".',
+        });
+      }
+
+      const fileMimetype = uploadedFile.mimetype;
+      if (!fileFilter(fileMimetype)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid file format. Only JPEG, JPG, PNG for images and PDF/DOC/DOCX for documents are allowed.',
+        });
+      }
+
+      const fileName = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}`;
+      const data = await uploadStreamToS3(uploadedFile.data, fileName, fileMimetype);
 
       res.status(200).json({
         success: true,
         message: 'File uploaded successfully',
         data: {
-          fileUrl: fileUrl,
-          imageUrl: fileUrl,
-          fileName: file.originalname,
-          fileType: file.mimetype,
-          fileSize: file.size,
+          fileUrl: data.Location,
+          imageUrl: data.Location,
+          fileName: data.Key,
+          fileType: fileMimetype,
+          fileSize: req.headers['content-length'],
         },
       });
     } catch (error) {

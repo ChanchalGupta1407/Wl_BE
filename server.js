@@ -3,6 +3,7 @@ require('dotenv').config();
 // Core Node.js and Express.js imports
 const cors = require('cors');
 const express = require('express');
+const fileUpload = require('express-fileupload');
 const cookieParser = require('cookie-parser');
 const http = require('http'); // For creating HTTP server for Socket.io
 const { Server } = require('socket.io'); // Socket.io server
@@ -81,6 +82,7 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions)); // Handle preflight requests for all routes
 app.use(express.json()); // Enable Express to parse JSON formatted request bodies
+app.use(fileUpload()); // Enable express-fileupload middleware for handling file uploads
 
 // Connect to MongoDB database
 connectDB();

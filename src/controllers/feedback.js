@@ -15,28 +15,24 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
  * @param {object} res - The response object.
  */
 exports.submitFeedback = asyncErrorHandler(async (req, res) => {
-  const { bookingId, feedbackText, ratings, isAnonymous = false } = req.body;
+  const { feedbackText, ratings, isAnonymous = false } = req.body;
+  const { bookingId } = req.params;
   const userId = req.user.user_id; // Get user ID from authenticated request
 
-  // Validate required fields
-  const validationError = validateRequiredFields(req.body, ['bookingId', 'feedbackText']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  // Check if booking exists and is completed
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    booking_status: 'COMPLETED',
+  });
+
+  if (!booking) {
+    return error(res, 404, 'Booking not found or not completed.');
   }
- // Check if booking exists and is completed
-const booking = await Booking.findOne({
-  _id: bookingId,
-  booking_status: 'COMPLETED',
-});
 
-if (!booking) {
-  return error(res, 404, 'Booking not found or not completed.');
-}
-
-// Verify the booking belongs to the authenticated user
-if (booking.user_id.toString() !== userId.toString()) {
-  return error(res, 403, 'Only the user who made this booking can submit feedback.');
-}
+  // Verify the booking belongs to the authenticated user
+  if (booking.user_id.toString() !== userId.toString()) {
+    return error(res, 403, 'Only the user who made this booking can submit feedback.');
+  }
 
   // Set default ratings if not provided
   const defaultRating = 5;
@@ -59,6 +55,8 @@ if (booking.user_id.toString() !== userId.toString()) {
   if (existingFeedback) {
     return error(res, 400, 'Feedback already submitted for this booking.');
   }
+
+
   // Create and save the feedback
   const feedback = new Feedback({
     userId,
@@ -166,42 +164,127 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
+  const search = req.query.search || '';
+  const ratingFilter = req.query.rating; // e.g., '5', '4', '3'
+  const categoryFilter = req.query.category; // e.g., 'food', 'workspace', 'overall'
+  const userTypeFilter = req.query.userType; // e.g., 'customer', 'partner'
 
-  // First find the entity and populate its feedback
-  const entity = await Entity.findById(entityId)
-    .select('feedback')
-    .populate({
-      path: 'feedback',
-      populate: [
-        {
-          path: 'userId',
-          select: 'name email profilePicture',
-          match: { isAnonymous: { $ne: true } }, // Only populate if not anonymous
-        },
-        {
-          path: 'bookingId',
-          select: 'booking_start_date booking_end_date',
-        },
-      ],
-      options: {
-        sort: { createdAt: -1 }, // Sort by newest first
-        limit: limit,
-        skip: (page - 1) * limit,
-      },
-    });
+  const entityObjectId = new mongoose.Types.ObjectId(entityId);
 
-  if (!entity) {
-    return error(res, 404, 'Entity not found');
+  const matchQuery = { entityId: entityObjectId };
+
+  if (search) {
+    matchQuery.$or = [
+      { feedbackText: { $regex: search, $options: 'i' } },
+      { 'userId.name': { $regex: search, $options: 'i' } }, // Assuming userId is populated and has a name field
+      { 'entityId.name': { $regex: search, $options: 'i' } }, // Assuming entityId is populated and has a name field
+    ];
   }
 
-  // Get total feedback count for pagination
-  const totalFeedback = entity.feedback.length;
+  if (ratingFilter) {
+    // Assuming ratingFilter is a single number (e.g., '4') and we want to match feedbacks with overallExperience >= that number
+    matchQuery['ratings.overallExperience'] = { $gte: parseInt(ratingFilter) };
+  }
 
-  // Convert feedback documents to plain objects
-  const feedbackData = entity.feedback.map((fb) => fb.toObject());
+  if (categoryFilter) {
+    // This part might need more specific logic depending on how categories are stored and filtered
+    // For now, let's assume a simple match if category is directly stored in feedback
+    // If categories are more complex (e.g., an array), this will need adjustment
+    matchQuery.category = categoryFilter;
+  }
+
+  if (userTypeFilter) {
+    // This will require populating userId and then filtering based on userType
+    // We'll handle this in the aggregation pipeline
+  }
+
+  const pipeline = [
+    { $match: matchQuery },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'userId',
+        foreignField: '_id',
+        as: 'userId',
+      },
+    },
+    { $unwind: '$userId' },
+    { $match: { 'userId.isAnonymous': { $ne: true } } }, // Filter out anonymous users
+  ];
+
+  if (userTypeFilter) {
+    pipeline.push({ $match: { 'userId.userType': userTypeFilter } });
+  }
+
+  pipeline.push(
+    {
+      $lookup: {
+        from: 'entities',
+        localField: 'entityId',
+        foreignField: '_id',
+        as: 'entityId',
+      },
+    },
+    { $unwind: '$entityId' },
+    {
+      $lookup: {
+        from: 'bookings',
+        localField: 'bookingId',
+        foreignField: '_id',
+        as: 'bookingId',
+      },
+    },
+    { $unwind: '$bookingId' },
+    {
+      $project: {
+        _id: 1,
+        feedbackText: 1,
+        ratings: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        'userId.name': 1,
+        'userId.email': 1,
+        'userId.profilePicture': 1,
+        'userId.userType': 1,
+        'entityId.name': 1,
+        'bookingId.booking_start_date': 1,
+        'bookingId.booking_end_date': 1,
+      },
+    },
+    { $sort: { createdAt: -1 } },
+    { $skip: (page - 1) * limit },
+    { $limit: limit },
+  );
+
+  const feedback = await Feedback.aggregate(pipeline);
+
+  // Get total count for pagination (without skip and limit)
+  const countPipeline = [
+    { $match: matchQuery },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'userId',
+        foreignField: '_id',
+        as: 'userId',
+      },
+    },
+    { $unwind: '$userId' },
+    { $match: { 'userId.isAnonymous': { $ne: true } } },
+  ];
+
+  if (userTypeFilter) {
+    countPipeline.push({ $match: { 'userId.userType': userTypeFilter } });
+  }
+
+  countPipeline.push({ $count: 'total' });
+
+  const totalResult = await Feedback.aggregate(countPipeline);
+  const totalFeedback = totalResult.length > 0 ? totalResult[0].total : 0;
+
 
   success(res, 200, 'Successfully fetched feedbacks', {
-    data: feedbackData,
+    data: feedback,
     currentPage: page,
     totalPages: Math.ceil(totalFeedback / limit),
     totalFeedback,

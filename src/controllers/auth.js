@@ -62,7 +62,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       invitedCompanyName,
     } = req.body;
 
-    console.log('Checking name reassignment condition...'); // New log
     if ((!name || name.trim() === '') && userRole === 'organisation' && companyName) {
       name = companyName;
     }

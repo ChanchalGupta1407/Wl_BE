@@ -375,7 +375,14 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
 
   const userBookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate({
+      path: 'entity_id',
+      select: 'name address',
+      populate: {
+        path: 'address',
+        select: 'formattedAddress',
+      },
+    })
     .sort({ booking_start_date: 1, booking_start_time: 1 });
 
   success(res, 200, "User's bookings fetched", { data: userBookings });

@@ -8,7 +8,7 @@ const Table = require('../models/tables');
 const Address = require('../models/address');
 const mongoose = require('mongoose');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
-const multer = require('multer');
+
 const {
   getEntityTimeStatus,
   calculateDistance,
@@ -25,25 +25,7 @@ const DEFAULT_LOCATION = {
   lat: 26.9124,
   lng: 75.7873,
 };
-//multer Config
-const storage = multer.memoryStorage();
-const fileFilter = (req, file, cb) => {
-  const allowedMimeTypes = ['image/jpeg', 'image/jpg', 'image/png'];
 
-  if (allowedMimeTypes.includes(file.mimetype)) {
-    cb(null, true);
-  } else {
-    cb(new Error('Invalid file format. Only jpeg, jpg, and png are allowed'), false);
-  }
-};
-
-const upload = multer({
-  storage: storage,
-  limits: {
-    fileSize: 5 * 1024 * 1024,
-  },
-  fileFilter: fileFilter,
-});
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { validateObjectId, validateEntityId } = require('../middlewares/validators');
+const auth = require('../middlewares/auth');
 const { validateRequiredFields } = require('../utils/validationHelpers');
 
 const {
@@ -13,19 +14,15 @@ const {
 
 // Reusable validators
 const validateBookingId = validateObjectId('bookingId', 'Invalid Booking ID');
-const validateRestaurantId = validateEntityId; // Using the pre-defined entity validator
+const validateRestaurantId = validateObjectId('entityId', 'Invalid Venue'); // Using the pre-defined entity validator
 const validateFeedbackId = validateObjectId('feedbackId', 'Invalid Feedback ID');
 
 // Submit feedback for a booking
 router.post(
-  '/feedback',
+  '/feedback/booking/:bookingId',
   [
-    validateRequiredFields(['bookingId', 'feedbackText']),
-    (req, res, next) => {
-      // Extract bookingId from body for validation
-      req.params.bookingId = req.body.bookingId;
-      next();
-    },
+    // auth,
+    validateRequiredFields(['feedbackText']),
     validateBookingId
   ],
   submitFeedback
@@ -36,7 +33,7 @@ router.get('/feedback/:bookingId', validateBookingId, getFeedbackByBooking);
 
 // Get all feedback for an entity with pagination
 router.get(
-  '/entity/:entityId/feedback',
+  '/feedback/entity/:entityId',
   validateRestaurantId,
   getFeedbackForEntity
 );
