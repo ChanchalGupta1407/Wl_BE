@@ -603,16 +603,7 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
     return error(res, 401, 'Unauthorized');
   }
 
-  const validationError = validateRequiredFields(req.body, [
-    'oldPassword',
-    'newPassword',
-    'confirmPassword',
-  ]);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
-
-  const { oldPassword, newPassword, confirmPassword } = req.body;
+   const { oldPassword, newPassword, confirmPassword } = req.body;
 
   if (newPassword !== confirmPassword) {
     return error(res, 400, 'New password and confirm password do not match');
