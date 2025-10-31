@@ -220,7 +220,6 @@ exports.blockUser = asyncErrorHandler(async (req, res) => {
   success(res, 200, `User ${isBlocked ? 'blocked' : 'unblocked'} successfully`, { data: user });
 });
 exports.changeUserRole = asyncErrorHandler(async (req, res) => {
-  console.log('Reached changeUserRole controller');
   const { userId } = req.params;
   let { role } = req.body; // Use 'let' to allow modification
 
