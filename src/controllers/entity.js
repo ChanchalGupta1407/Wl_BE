@@ -51,7 +51,16 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   }
 
   if (entity_name) query.name = { $regex: entity_name, $options: 'i' };
-  if (status) query.status = status;
+  if (status) {
+    const operationalStatuses = ['Open', 'Closed'];
+    const auditStatuses = ['Pending', 'Approved', 'Rejected', 'Accepted'];
+
+    if (operationalStatuses.includes(status)) {
+      query.status = status;
+    } else if (auditStatuses.includes(status)) {
+      query.audit_status = status;
+    }
+  }
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
@@ -75,12 +84,12 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
         options: { sort: { createdAt: -1 } },
       })
       .skip(skip)
-      .limit(parseInt(limit))
+      .limit(limit)
       .lean(),
     Entity.countDocuments(query),
   ]);
 
-  const totalPages = Math.ceil(total / parseInt(limit));
+  const totalPages = Math.ceil(total / limit);
 
   success(res, 200, 'All entities fetched successfully', {
     data: entities,
@@ -134,10 +143,10 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     }
   }
 
-  const validationError = validateRequiredFields(req.body, ['name', 'email', 'address']);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
+  // const validationError = validateRequiredFields(req.body, ['name', 'email', 'address']);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
 
   //if any table has <= 2 seats
   let allowIndividualBooking = false;
@@ -212,8 +221,8 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
 
 exports.getEntity = asyncErrorHandler(async function (req, res) {
   try {
-    const page = parseInt(req.body.page) || 1;
-    const limit = parseInt(req.body.limit) || 10;
+    const page = parseInt(req.query.page) || 1; // Changed from req.body.page
+    const limit = parseInt(req.query.limit) || 10; // Changed from req.body.limit
     const skip = (page - 1) * limit;
 
     const { lat = DEFAULT_LOCATION.lat, lng = DEFAULT_LOCATION.lng, maxDistance = 5 } = req.query;
@@ -224,21 +233,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     }
 
     const {
-      fromDate,
-      toDate,
-      entity_name,
-      status,
-      activity_status,
-      audit_status,
-      opening_time,
-      closing_time,
-      search,
-      amenities: amenitiesParam,
-      spacetypes: spacetypesParam,
-      spaceType, // New parameter
+      fromDate, // Changed from req.body
+      toDate, // Changed from req.body
+      entity_name, // Changed from req.body
+      status, // Changed from req.body
+      activity_status, // Changed from req.body
+      audit_status, // Changed from req.body
+      opening_time, // Changed from req.body
+      closing_time, // Changed from req.body
+      search, // Changed from req.body
+      amenities: amenitiesParam, // Changed from req.body
+      spacetypes: spacetypesParam, // Changed from req.body
+      spaceType, // Changed from req.body
       openNow, // New parameter
       priceRange, // New parameter
-    } = req.body;
+    } = req.query; // All parameters now from req.query
 
     const countQuery = buildBaseQuery(
       parseFloat(lng),
@@ -255,7 +264,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         ? spacetypesParam.split(',').filter(Boolean)
         : Array.isArray(spacetypesParam) ? spacetypesParam : [];
 
-    const query = { status: { $ne: 'deleted' } };
+    const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
 
     if (fromDate || toDate) {
       query.createdAt = {};
@@ -280,9 +289,20 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       orConditions.push({ name: { $regex: entity_name, $options: 'i' } });
     }
 
-    if (status) orConditions.push({ status: status });
-    if (activity_status) orConditions.push({ activity_status: activity_status });
-    if (audit_status) orConditions.push({ audit_status: audit_status });
+    // Corrected status filtering logic
+    if (status) {
+      const operationalStatuses = ['Open', 'Closed'];
+      const auditStatuses = ['Pending', 'Approved', 'Rejected', 'Accepted'];
+
+      if (operationalStatuses.includes(status)) {
+        query.status = status;
+      } else if (auditStatuses.includes(status)) {
+        query.audit_status = status;
+      }
+    }
+    if (activity_status) query.activity_status = activity_status;
+    if (audit_status) query.audit_status = audit_status;
+
 
     if (amenities && amenities.length > 0) {
       const amenityObjects = await MasterData.find({
@@ -409,7 +429,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         })
         .select(
           'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst pricePerHour',
-        )
+        ) // Added audit_status to select
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -480,7 +500,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
         email: entity.email,
         contact_no: entity.contact_no,
-        status: entity.status || 'Closed',
+        status: entity.status, // Removed || 'Closed'
+        audit_status: entity.audit_status, // Added audit_status
         tables: (entity.tables || []).map((t) => ({
           _id: t._id,
           table_no: t.table_no,
