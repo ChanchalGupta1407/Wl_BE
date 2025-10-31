@@ -7,10 +7,10 @@ const { success, error } = require('../../utils/responseHandler');
 const { validateRequiredFields } = require('../../utils/validationHelpers');
 
 exports.checkout = asyncErrorHandler(async (req, res) => {
-  const validationError = validateRequiredFields(req.body, ['amount']);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
+  // const validationError = validateRequiredFields(req.body, ['amount']);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
 
   const options = {
     amount: Number(req.body.amount * 100),

@@ -221,11 +221,21 @@ exports.blockUser = asyncErrorHandler(async (req, res) => {
 });
 exports.changeUserRole = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
-  const { role } = req.body;
+  let { role } = req.body; // Use 'let' to allow modification
 
-  const validationError = validateRequiredFields(req.body, ['role']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  // const validationError = validateRequiredFields(req.body, ['role']);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
+
+  // Normalize the incoming role to match enum values
+  role = role.toLowerCase().replace(/\s/g, '_');
+
+  // Get allowed roles from the User model schema
+  const allowedRoles = User.schema.path('role').enumValues;
+
+  if (!allowedRoles.includes(role)) {
+    return error(res, 400, `Invalid role provided. Allowed roles are: ${allowedRoles.join(', ')}`);
   }
 
   const user = await User.findByIdAndUpdate(userId, { role }, { new: true }).select('-password');
@@ -234,7 +244,7 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  success(res, 200, `User role changed to ${role} successfully`, {
+  success(res, 200, `User role changed to ${user.role} successfully`, {
     data: user,
   });
 });

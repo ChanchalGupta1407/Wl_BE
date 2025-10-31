@@ -13,15 +13,15 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 exports.createMenuItem = asyncErrorHandler(async (req, res) => {
   const { name, description, price, category, image, entityId, isAvailable } = req.body;
 
-  const validationError = validateRequiredFields(req.body, [
-    'name',
-    'price',
-    'category',
-    'entityId',
-  ]);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
+  // const validationError = validateRequiredFields(req.body, [
+  //   'name',
+  //   'price',
+  //   'category',
+  //   'entityId',
+  // ]);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
 
   // Entity ID is validated by route middleware, just check if it exists
   const entity = await Entity.findById(entityId);

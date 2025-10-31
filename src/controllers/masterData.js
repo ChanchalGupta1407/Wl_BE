@@ -14,9 +14,15 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 exports.createMasterData = asyncErrorHandler(async (req, res) => {
   const { type, value, description, isActive, icon } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['type', 'value']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  // const validationError = validateRequiredFields(req.body, ['type', 'value']);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
+
+  // Check if master data with the same type and value already exists
+  const existingMasterData = await MasterData.findOne({ type, value });
+  if (existingMasterData) {
+    return error(res, 400, `Master data with type '${type}' and value '${value}' already exists.`);
   }
 
   const masterData = new MasterData({

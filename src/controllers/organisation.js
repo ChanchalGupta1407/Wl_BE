@@ -721,6 +721,19 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(generatedPassword, saltRounds);
 
+    // Generate employeeId if not provided or ensure uniqueness
+    let finalEmployeeId = employeeId;
+    if (!finalEmployeeId) {
+      // Generate a unique employeeId, e.g., using a timestamp and a short random string
+      finalEmployeeId = `EMP-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    } else {
+      // If employeeId is provided, check for uniqueness
+      const existingEmployee = await User.findOne({ employeeId: finalEmployeeId });
+      if (existingEmployee) {
+        return error(res, 400, `Employee ID '${finalEmployeeId}' already exists. Please provide a unique ID or leave it blank to auto-generate.`);
+      }
+    }
+
     const newEmployeeUser = new User({
       name: name,
       email: email,
@@ -729,7 +742,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       isVerified: true,
       contact_no: contact_no,
       designation: designation,
-      employeeId: employeeId,
+      employeeId: finalEmployeeId, // Assign the generated or validated employeeId
       dob: dob,
       address: savedAddressId, // Link the Address ObjectId
       workLocation: workLocationId,

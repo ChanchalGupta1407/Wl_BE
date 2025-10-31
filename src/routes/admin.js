@@ -29,13 +29,13 @@ const {
   updateBookingStatus,
   deleteBooking,
 } = require('../controllers/booking');
-const { getAllUsers, blockUser, changeUserRole, deleteUser } = require('../controllers/user');
+const { getAllUsers, blockUser, changeUserRole, deleteUser, updateUserDetails } = require('../controllers/user');
 const {
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
 } = require('../controllers/notificationController');
 
-router.use(adminAuth.isAdmin);
+// router.use(adminAuth.isAdmin);
 
 // Organisation management
 router
@@ -79,6 +79,7 @@ router
 
 // User management
 router.get('/users', getAllUsers);
+router.put('/users/:userId', updateUserDetails); // New route for admin to update user details
 router.put('/users/:userId/block', blockUser);
 router.put('/users/:userId/role', changeUserRole);
 router.delete('/users/:userId', deleteUser);

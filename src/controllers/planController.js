@@ -46,11 +46,26 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
 // @desc    Get all subscription plans (admin view)
 // @access  Admin
 exports.getPlans = asyncErrorHandler(async (req, res) => {
-  // Only fetch active and non-deleted plans
-  const plans = await Plan.find({ isDeleted: { $ne: true }
-  });
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skip = (page - 1) * limit;
 
-  success(res, 200, 'Plans fetched successfully', { data: plans });
+  // Only fetch active and non-deleted plans
+  const filter = { isDeleted: { $ne: true } };
+
+  const plans = await Plan.find(filter)
+    .skip(skip)
+    .limit(limit);
+
+  const totalPlans = await Plan.countDocuments(filter);
+
+  success(res, 200, 'Plans fetched successfully', {
+    data: plans,
+    currentPage: page,
+    totalPages: Math.ceil(totalPlans / limit),
+    totalPlans,
+    limit,
+  });
 });
 
 

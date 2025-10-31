@@ -300,10 +300,10 @@ exports.replyToFeedback = asyncErrorHandler(async (req, res) => {
   const { feedbackId } = req.params;
   const { replyText } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['replyText']);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
+  // const validationError = validateRequiredFields(req.body, ['replyText']);
+  // if (validationError) {
+  //   return error(res, 400, validationError);
+  // }
 
   const reply = new Reply({ feedbackId, replyText });
   await reply.save();

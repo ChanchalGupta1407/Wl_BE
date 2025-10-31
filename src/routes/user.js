@@ -26,6 +26,7 @@ userRouter.use(auth);
 
 // User profile routes
 userRouter.get('/profile', getUserDetails);
+userRouter.put('/profile', updateUserDetails);
 userRouter.get('/search', searchUsers);
 
 // User management routes

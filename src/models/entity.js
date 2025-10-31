@@ -46,7 +46,7 @@ const entitySchema = new mongoose.Schema(
     },
     audit_status: {
       type: String,
-      enum: ['Pending', 'Approved', 'Rejected'],
+      enum: ['Pending', 'Approved', 'Rejected', 'Accepted'],
       default: 'Pending',
       index: true,
     },
