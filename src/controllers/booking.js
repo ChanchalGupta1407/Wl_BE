@@ -500,6 +500,7 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
     .populate('entity_id', 'name address')
+    .populate('table_no', 'table_no occupancy isAvailable')
     .sort({ booking_start_date: -1, booking_start_time: -1 });
 
   success(
