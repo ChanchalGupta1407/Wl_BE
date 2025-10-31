@@ -221,8 +221,8 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
 
 exports.getEntity = asyncErrorHandler(async function (req, res) {
   try {
-    const page = parseInt(req.query.page) || 1; // Changed from req.body.page
-    const limit = parseInt(req.query.limit) || 10; // Changed from req.body.limit
+    const page = parseInt(req.body.page) || 1;
+    const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
 
     const { lat = DEFAULT_LOCATION.lat, lng = DEFAULT_LOCATION.lng, maxDistance = 5 } = req.query;
@@ -233,22 +233,23 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     }
 
     const {
-      fromDate, // Changed from req.body
-      toDate, // Changed from req.body
-      entity_name, // Changed from req.body
-      status, // Changed from req.body
-      activity_status, // Changed from req.body
-      audit_status, // Changed from req.body
-      opening_time, // Changed from req.body
-      closing_time, // Changed from req.body
-      search, // Changed from req.body
-      amenities: amenitiesParam, // Changed from req.body
-      spacetypes: spacetypesParam, // Changed from req.body
-      spaceType, // Changed from req.body
+      fromDate,
+      toDate,
+      entity_name,
+      status,
+      activity_status,
+      audit_status,
+      opening_time,
+      closing_time,
+      search,
+      amenities: amenitiesParam,
+      spacetypes: spacetypesParam,
+      spaceType, // New parameter
       openNow, // New parameter
       priceRange, // New parameter
-    } = req.query; // All parameters now from req.query
+    } = req.body;
 
+    
     const countQuery = buildBaseQuery(
       parseFloat(lng),
       parseFloat(lat),
