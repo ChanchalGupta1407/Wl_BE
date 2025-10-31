@@ -8,6 +8,8 @@ const s3Client = new S3Client({
     accessKeyId: process.env.AWS_ACCESS_KEY_ID,
     secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
   },
+  maxAttempts: 3, // Retry up to 3 times
+  retryDelay: (attempt) => Math.pow(2, attempt) * 1000, // Exponential backoff
 });
 
 const uploadStreamToS3 = async (fileBuffer, fileName, contentType) => {

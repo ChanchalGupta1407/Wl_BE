@@ -282,7 +282,6 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
   const totalResult = await Feedback.aggregate(countPipeline);
   const totalFeedback = totalResult.length > 0 ? totalResult[0].total : 0;
 
-  console.log('Total Feedback Count:', totalFeedback);
 
   success(res, 200, 'Successfully fetched feedbacks', {
     data: feedback,
