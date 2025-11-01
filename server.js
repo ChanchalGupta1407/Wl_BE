@@ -145,6 +145,8 @@ const io = new Server(httpServer, {
     methods: ['GET', 'POST'],
     credentials: true,
   },
+  pingInterval: 20000, // Send a ping every 20 seconds
+  pingTimeout: 15000, // Disconnect if no pong received within 15 seconds
 });
 
 // Make the Socket.io instance accessible globally

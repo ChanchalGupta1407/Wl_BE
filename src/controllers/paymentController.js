@@ -28,7 +28,8 @@ const createOrder = async (amount, currency = 'INR') => {
 exports.createPaymentOrder = async (req, res) => {
   try {
     const {
-      amount,
+      amount, // This is the payableAmount from frontend
+      originalAmount, // This is the baseAmount from frontend
       currency = 'INR',
       workspace,
       bookingType,
@@ -36,8 +37,6 @@ exports.createPaymentOrder = async (req, res) => {
       bookingData: rawData, // Include all booking details
       pointsToRedeem = 0 // Add points redemption here
     } = req.body;
-
-
 
     // Get user ID from the authenticated request
     const userId = req.user?.user_id;
@@ -52,9 +51,9 @@ exports.createPaymentOrder = async (req, res) => {
     // Parse booking data
     const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
-    // Calculate final amount considering points redemption
-    const redeemPointsValue = Math.min(pointsToRedeem, amount); // Can't discount more than total amount
-    const finalAmount = Math.max(0, amount - redeemPointsValue);
+    // Calculate redeemPointsValue based on originalAmount and pointsToRedeem
+    const redeemPointsValue = Math.min(pointsToRedeem, originalAmount); // Can't discount more than original amount
+    const finalAmount = amount; // The amount received from frontend is already the final payable amount
 
     let order;
     let transactionStatus = 'pending';
@@ -75,8 +74,8 @@ exports.createPaymentOrder = async (req, res) => {
     // Create pending transaction record with both amounts
     const transaction = await PaymentTransaction.create({
       orderId: order.id,
-      amount: amount, // Original booking amount
-      finalAmount: finalAmount, // Amount after points
+      amount: originalAmount, // Store original booking amount
+      finalAmount: finalAmount, // Store amount after points (payableAmount)
       currency,
       status: transactionStatus,
       workspace,
@@ -167,6 +166,16 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
       const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
+      // Find pending transaction first to get finalAmount
+      const transaction = await PaymentTransaction.findById(transactionId);
+      if (!transaction) throw new Error('Transaction not found');
+
+      const userId = transaction.user;
+      const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
+      const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
+      const originalAmount = transaction.amount;
+      const finalAmount = transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
+
       // Ensure table_no is an array of ObjectIds
       let tableNos = [];
       if (bookingData.table_no) {
@@ -195,64 +204,74 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         }
       }
 
-      if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
-        throw new Error('Missing required payment verification fields');
+      // Handle cases where finalAmount is 0 (fully covered by credits)
+      if (finalAmount === 0) {
+        // Skip Razorpay verification and payment fetch
+        if (!transactionId || !bookingData) {
+          throw new Error('Missing required fields for credit-only booking');
+        }
+        transaction.status = 'completed';
+        transaction.paymentId = 'CREDIT_ONLY'; // Indicate no external payment ID
+        transaction.razorpaySignature = 'N/A'; // Indicate no signature
+        transaction.finalAmount = 0;
+        await transaction.save({ session });
+      } else {
+        // Proceed with Razorpay verification for paid amounts
+        if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
+          throw new Error('Missing required payment verification fields');
+        }
+
+        // Verify Razorpay signature
+        const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
+        hmac.update(orderId + '|' + paymentId);
+        const generatedSignature = hmac.digest('hex');
+        if (generatedSignature !== signature) throw new Error('Invalid payment signature');
+
+        // Get payment details
+        const payment = await razorpay.payments.fetch(paymentId);
+
+        // Update transaction details
+        transaction.paymentId = paymentId;
+        transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
+        transaction.razorpaySignature = signature;
+        transaction.finalAmount = finalAmount;
+        transaction.rawRazorpayDetails = {
+          razorpay_order_id: orderId,
+          razorpay_payment_id: paymentId,
+          razorpay_signature: signature,
+          payment_method: payment.method,
+          bank: payment.bank,
+          card_id: payment.card_id,
+          bank_transaction_id: payment.bank_transaction_id
+        };
+        await transaction.save({ session });
+
+        if (payment.status !== 'captured') throw new Error('Payment failed - status not captured');
       }
 
-      // Verify Razorpay signature
-      const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
-      hmac.update(orderId + '|' + paymentId);
-      const generatedSignature = hmac.digest('hex');
-      if (generatedSignature !== signature) throw new Error('Invalid payment signature');
-
-      // Get payment details
-      const payment = await razorpay.payments.fetch(paymentId);
-
-      // Find pending transaction
-      const transaction = await PaymentTransaction.findById(transactionId);
-      if (!transaction) throw new Error('Transaction not found');
-
-      const userId = transaction.user;
-      const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
-      
-      // Use consistent variable naming
-      const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
-      const originalAmount = transaction.amount;
-      const finalAmount = transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
-
-      // Update transaction details
-      transaction.paymentId = paymentId;
-      transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
-      transaction.razorpaySignature = signature;
-      transaction.finalAmount = finalAmount;
-      transaction.rawRazorpayDetails = {
-        razorpay_order_id: orderId,
-        razorpay_payment_id: paymentId,
-        razorpay_signature: signature,
-        payment_method: payment.method,
-        bank: payment.bank,
-        card_id: payment.card_id,
-        bank_transaction_id: payment.bank_transaction_id
-      };
-      await transaction.save({ session });
-
-      if (payment.status !== 'captured') throw new Error('Payment failed - status not captured');
-
       // create booking with correct amounts
-      const bookingDoc = {
-        ...bookingData,
-        table_no: tableNos, // Use the processed tableNos
-        user_id: userId,
-        payment_id: transaction._id,
-        original_amount: originalAmount,
-        total_price: finalAmount,
-        status: 'confirmed',
-        transactionId: transaction._id,
-        points_redeemed: 0, 
-        redeemPointsValueInINR: redeemPointsValue,
-      };
-
-        const [booking] = await Booking.create([bookingDoc], { session });
+                        const bookingDoc = {
+                          user_id: userId,
+                          entity_id: bookingData.entity_id,
+                          booking_type: bookingData.booking_type,
+                          booking_name: bookingData.booking_name,
+                          durationType: bookingData.durationType,
+                          booking_start_date: bookingData.booking_start_date,
+                          booking_end_date: bookingData.booking_end_date,
+                          booking_start_time: bookingData.booking_start_time,
+                          booking_end_time: bookingData.booking_end_time,
+                          table_no: tableNos,
+                          no_of_guests: bookingData.no_of_guests,
+                          booking_purpose: bookingData.booking_purpose,
+                          booking_status: 'ACCEPTED',
+                          original_amount: originalAmount,
+                          total_price: originalAmount, // Set total_price to originalAmount
+                          payment_status: bookingData.payment_status,
+                          payment_id: transaction._id,
+                          transactionId: transaction._id,
+                          points_redeemed: 0,
+                          redeemPointsValueInINR: redeemPointsValue,
+                        };
         // redeem points with the booking ID
         let actualPointsRedeemed = 0;
         if (pointsToRedeem > 0) {

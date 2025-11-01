@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const adminAuth = require('../middlewares/adminAuth');
+const { authorize } = require('../middlewares/auth');
 const {
   getAllOrganisations,
   getPendingOrganisations,
@@ -35,7 +35,8 @@ const {
   sendNotificationToAllProfessionals,
 } = require('../controllers/notificationController');
 
-// router.use(adminAuth.isAdmin);
+// Apply authorization middleware to all admin routes
+router.use(authorize(['admin']));
 
 // Organisation management
 router
@@ -71,11 +72,11 @@ router.put('/audits/gst/:entityId/approve', approveGstAudit);
 router.put('/audits/gst/:entityId/reject', rejectGstAudit);
 
 // Booking management
-router.get('/bookings', getAllBookings);
+router.get('/bookings', authorize(['admin', 'entity_manager']), getAllBookings);
 router
   .route('/bookings/:bookingId')
-  .put(updateBookingStatus)
-  .delete(deleteBooking);
+  .put(authorize(['admin', 'entity_manager']), updateBookingStatus)
+  .delete(authorize(['admin']), deleteBooking);
 
 // User management
 router.get('/users', getAllUsers);

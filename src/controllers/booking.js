@@ -46,27 +46,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     payment_status,
     points_redeemed = 0, // New field
     paid_amount, // New field
-  } = req.body;
+    durationType, // Add durationType here
+  } = req.body; 
 
-  // Basic required fields
-  const validationError = validateRequiredFields(req.body, [
-    'user_id',
-    'entity_id',
-    'booking_type',
-    'booking_name',
-    'booking_start_date',
-    'booking_end_date',
-    'booking_start_time',
-    'booking_end_time',
-    'table_no',
-    'no_of_guests',
-    'booking_purpose',
-    'payment_id',
-    'paid_amount', // paid_amount is now required
-  ]);
-  if (validationError) {
-    return error(res, 400, validationError);
-  }
 
   // Validate booking_type
   if (!['Weekly', 'Daily'].includes(booking_type)) {
@@ -129,7 +111,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Validate Razorpay payment ID format
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
-  if (!razorpayPaymentIdRegex.test(payment_id)) {
+  if (paid_amount > 0 && !razorpayPaymentIdRegex.test(payment_id)) {
     return error(
       res,
       400,
@@ -146,6 +128,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       entity_id,
       booking_type,
       booking_name,
+      durationType,
       booking_start_date: start,
       booking_end_date: end,
       booking_start_time,
@@ -153,7 +136,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       table_no,
       no_of_guests,
       booking_purpose,
-      booking_status: 'ACCEPTED',
+      booking_status: 'PENDING',
       original_amount: original_total_price, // Store original total price
       total_price: paid_amount, // Store the actual paid amount after redemption
       points_redeemed: points_redeemed, // Store redeemed points
@@ -317,7 +300,7 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { status } = req.body;
 
-  if (!status || !['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
+  if (!status || !['PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'].includes(status)) {
     return error(res, 400, 'Invalid status provided.');
   }
 
@@ -359,6 +342,7 @@ exports.deleteBooking = asyncErrorHandler(async (req, res) => {
  */
 exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
+  const { status } = req.query; // Get status from query parameters
   let filter = {};
 
   if (['user', 'professional'].includes(req.user.role)) {
@@ -371,6 +355,10 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     }
   } else {
     return error(res, 403, 'Access denied');
+  }
+
+  if (status) {
+    filter.booking_status = status.toUpperCase(); // Apply status filter, convert to uppercase to match enum
   }
 
   const userBookings = await Booking.find(filter)
