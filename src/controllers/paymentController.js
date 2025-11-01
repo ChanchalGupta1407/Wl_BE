@@ -272,7 +272,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
                           points_redeemed: 0,
                           redeemPointsValueInINR: redeemPointsValue,
                         };
-                        console.log('Final bookingDoc before Booking.create:', bookingDoc);        const [booking] = await Booking.create([bookingDoc], { session });
         // redeem points with the booking ID
         let actualPointsRedeemed = 0;
         if (pointsToRedeem > 0) {
