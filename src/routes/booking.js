@@ -13,6 +13,7 @@ const {
 } = require('../controllers/booking');
 
 const { validateUserId } = require('../middlewares/validators');
+const { validateRequiredFields } = require('../utils/validationHelpers');
 
 const Booking = require('../models/booking');
 
@@ -92,7 +93,20 @@ router.get('/users/:userId/all', validateUserId('userId'), validateUserAccess, g
 router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, getBookingsByType);
 router
   .route('/bookings')
-  .post(restrictEntities, addBooking)
+  .post(restrictEntities, validateRequiredFields([
+    'user_id',
+    'entity_id',
+    'booking_type',
+    'booking_name',
+    'booking_start_date',
+    'booking_end_date',
+    'booking_start_time',
+    'booking_end_time',
+    'table_no',
+    'no_of_guests',
+    'booking_purpose',
+    'paid_amount',
+  ]), addBooking)
   .get(filterBookings);
 
 router.get('/:bookingId', validateBookingAccess, getBookingById);
