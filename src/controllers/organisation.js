@@ -651,14 +651,13 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing organisation ID, and either existing user's email/role or new user's name/email/password/role.
  * @param {object} res - The response object.
  */
-const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => { 
+const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   const { organisationId } = req.params;
-  // Destructure all relevant fields from req.body
   const {
     email,
     role,
     name,
-    employeePassword, // This is for creating a new user, not for updating an existing one's profile
+    employeePassword,
     designation,
     employeeId,
     dob,
@@ -678,6 +677,31 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   // Authorization check: Only the organisation owner can add employees
   if (organisation.owner.toString() !== userId.toString()) {
     return error(res, 403, 'Only the organisation owner can add employees.');
+  }
+
+  // Check for duplicate employeeId early
+  if (employeeId) {
+    const existingEmployee = await User.findOne({ employeeId })
+      .select('name email organisation')
+      .populate('organisation', 'companyName');
+      
+    if (existingEmployee) {
+      const orgName = existingEmployee.organisation ? existingEmployee.organisation.companyName : 'another organisation';
+      return error(res, 400, {
+        message: 'Employee ID already exists . Please choose a different one.',
+        details: {
+          existingEmployee: {
+            name: existingEmployee.name,
+            email: existingEmployee.email,
+            organisation: orgName
+          },
+          suggestions: [
+            `${employeeId}-${Date.now().toString().slice(-4)}`,
+            `${employeeId}-${Math.random().toString(36).slice(-4).toUpperCase()}`
+          ]
+        }
+      });
+    }
   }
 
   let user = null;
