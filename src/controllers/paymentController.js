@@ -250,35 +250,38 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }
 
       // create booking with correct amounts
-                        const bookingDoc = {
-                          user_id: userId,
-                          entity_id: bookingData.entity_id,
-                          booking_type: bookingData.booking_type,
-                          booking_name: bookingData.booking_name,
-                          durationType: bookingData.durationType,
-                          booking_start_date: bookingData.booking_start_date,
-                          booking_end_date: bookingData.booking_end_date,
-                          booking_start_time: bookingData.booking_start_time,
-                          booking_end_time: bookingData.booking_end_time,
-                          table_no: tableNos,
-                          no_of_guests: bookingData.no_of_guests,
-                          booking_purpose: bookingData.booking_purpose,
-                          booking_status: 'ACCEPTED',
-                          original_amount: originalAmount,
-                          total_price: originalAmount, // Set total_price to originalAmount
-                          payment_status: bookingData.payment_status,
-                          payment_id: transaction._id,
-                          transactionId: transaction._id,
-                          points_redeemed: 0,
-                          redeemPointsValueInINR: redeemPointsValue,
-                        };
+        const bookingDoc = {
+          user_id: userId,
+          entity_id: bookingData.entity_id,
+          booking_type: bookingData.booking_type,
+          booking_name: bookingData.booking_name,
+          durationType: bookingData.durationType,
+          booking_start_date: bookingData.booking_start_date,
+          booking_end_date: bookingData.booking_end_date,
+          booking_start_time: bookingData.booking_start_time,
+          booking_end_time: bookingData.booking_end_time,
+          table_no: tableNos,
+          no_of_guests: bookingData.no_of_guests,
+          booking_purpose: bookingData.booking_purpose,
+          booking_status: 'ACCEPTED',
+          original_amount: originalAmount,
+          total_price: originalAmount, // Set total_price to originalAmount
+          payment_status: bookingData.payment_status,
+          payment_id: transaction._id,
+          transactionId: transaction._id,
+          points_redeemed: 0,
+          redeemPointsValueInINR: redeemPointsValue,
+        };
+        const newBooking = new Booking(bookingDoc);
+        await newBooking.save({ session });
+
         // redeem points with the booking ID
         let actualPointsRedeemed = 0;
         if (pointsToRedeem > 0) {
-          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, booking._id, session);
+          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, newBooking._id, session);
           // Update booking with redeemed points
-          booking.points_redeemed = actualPointsRedeemed;
-          await booking.save({ session });
+          newBooking.points_redeemed = actualPointsRedeemed;
+          await newBooking.save({ session });
         }
 
         // Calculate points earned
@@ -287,25 +290,25 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       if (pointsEarned > 0) {
         await CreditPoint.create([{
           userId: userId,
-          bookingId: booking._id,
+          bookingId: newBooking._id,
           amount: finalAmount, // Amount actually paid
           points: pointsEarned, // Points earned from paid amount
           redeemedPoints: 0,
           date: new Date(),
         }], { session });
 
-        booking.points_earned = pointsEarned;
-        await booking.save({ session });
+        newBooking.points_earned = pointsEarned;
+        await newBooking.save({ session });
       }
 
       // Update transaction with actual redemption & earned points
-      transaction.bookingId = booking._id;
+      transaction.bookingId = newBooking._id;
       transaction.pointsEarned = pointsEarned;
       transaction.actualPointsRedeemed = actualPointsRedeemed;
       transaction.redeemPointsValueInINR = redeemPointsValue; 
       await transaction.save({ session });
 
-        const bookingWithDetails = await Booking.findById(booking._id).populate({
+        const bookingWithDetails = await Booking.findById(newBooking._id).populate({
           path: 'creditPoints',
           select: 'points redeemedPoints redeemedAt date',
         });

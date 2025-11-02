@@ -1,5 +1,6 @@
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const Address = require('../models/address'); // Import Address model
 const bcrypt = require('bcryptjs');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -10,7 +11,7 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
 
-  let userQuery = User.findById(user_id).select('-password');
+  let userQuery = User.findById(user_id).select('-password').populate('address').populate('workLocation');
 
   if (role === 'referral_partner') {
     userQuery = userQuery.populate('subscription');
@@ -66,6 +67,10 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         role: user.role,
         contact_no: user.contact_no,
         subscription: user.subscription,
+        address: user.address,
+        workLocation: user.workLocation,
+        bio: user.bio,
+        profile_img: user.profile_img,
       },
     };
   } else {
@@ -110,7 +115,7 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'User ID is missing');
   }
 
-  const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser } =
+  const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser, bio, address, workLocation } =
     req.body;
   const updateData = {
     name,
@@ -120,7 +125,58 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     role,
     referral_code,
     isNewUser,
+    bio,
   };
+
+  // Handle Address (single)
+  if (address) {
+    const { _id, street, city, state, pincode, country } = address;
+    const addressFields = { street, city, state, pincode, country };
+
+    const isAddressEmpty = Object.values(addressFields).every(value => !value);
+
+    if (isAddressEmpty) {
+      updateData.address = null;
+    } else {
+      let userAddress = await Address.findById(req.user.address);
+      if (userAddress) {
+        Object.assign(userAddress, addressFields);
+        await userAddress.save();
+      } else {
+        userAddress = await Address.create(addressFields);
+      }
+      updateData.address = userAddress._id;
+    }
+  } else if (req.user.address) {
+    updateData.address = null;
+  }
+
+  // Handle Work Location (similar logic as address)
+  if (workLocation) {
+    const { street, city, state, pincode, country } = workLocation;
+    const workLocationFields = { street, city, state, pincode, country };
+
+    // Check if all work location fields are empty
+    const isWorkLocationEmpty = Object.values(workLocationFields).every(value => !value);
+
+    if (isWorkLocationEmpty) {
+      updateData.workLocation = null; // Set workLocation to null if all fields are empty
+    } else {
+      let userWorkLocation = await Address.findById(req.user.workLocation);
+      if (userWorkLocation) {
+        // Update existing work location
+        Object.assign(userWorkLocation, workLocationFields);
+        await userWorkLocation.save();
+      } else {
+        // Create new work location
+        userWorkLocation = await Address.create(workLocationFields);
+      }
+      updateData.workLocation = userWorkLocation._id;
+    }
+  } else if (req.user.workLocation) {
+    // If workLocation is not provided in req.body but user has an existing workLocation, set it to null
+    updateData.workLocation = null;
+  }
 
   if (password) {
     const saltRounds = 10;

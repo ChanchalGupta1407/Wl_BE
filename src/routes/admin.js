@@ -34,9 +34,22 @@ const {
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
 } = require('../controllers/notificationController');
+const {
+  getAdminDashboardData,
+  getVisitorsByDate,
+  getEntityGrowth,
+  getActiveDeactiveEntities,
+  getBookingsByTime,
+} = require('../controllers/adminDashboardController');
 
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
+
+// Dashboard Statistics Routes
+router.get('/dashboard/visitors-by-date', getVisitorsByDate);
+router.get('/dashboard/entity-growth', getEntityGrowth);
+router.get('/dashboard/active-deactive-entities', getActiveDeactiveEntities);
+router.get('/dashboard/bookings-by-time', getBookingsByTime);
 
 // Organisation management
 router

@@ -14,46 +14,60 @@ const { success, error } = require('../utils/responseHandler');
  */
 exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const { entity_id } = req.user;
-  const totalBookings = await Booking.countDocuments({ entity_id: entity_id });
-  const totalApprovedBookings = await Booking.countDocuments({
-    entity_id: entity_id,
-    booking_status: 'ACCEPTED',
-  });
-  const totalRejectedReservations = await Booking.countDocuments({
-    entity_id: entity_id,
-    booking_status: 'REJECTED',
-  });
-  const cancelledBookings = await Booking.countDocuments({
-    entity_id: entity_id,
-    booking_status: 'CANCELLED',
-  });
 
-  // Monthly Revenue (last 12 months)
+  const [totalBookings, totalApprovedBookings, totalRejectedReservations, cancelledBookings, monthlyRevenueResult, salesOverTimeResult] = await Promise.all([
+    Booking.countDocuments({ entity_id: entity_id }),
+    Booking.countDocuments({ entity_id: entity_id, booking_status: 'ACCEPTED' }),
+    Booking.countDocuments({ entity_id: entity_id, booking_status: 'REJECTED' }),
+    Booking.countDocuments({ entity_id: entity_id, booking_status: 'CANCELLED' }),
+    Booking.aggregate([
+      {
+        $match: {
+          entity_id: entity_id,
+          booking_status: 'COMPLETED',
+          booking_start_date: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            year: { $year: '$booking_start_date' },
+            month: { $month: '$booking_start_date' },
+          },
+          totalRevenue: { $sum: '$total_price' },
+        },
+      },
+      {
+        $sort: { '_id.year': 1, '_id.month': 1 },
+      },
+    ]),
+    Booking.aggregate([
+      {
+        $match: {
+          entity_id: entity_id,
+          booking_status: 'COMPLETED',
+          booking_start_date: { $gte: new Date(new Date().setDate(new Date().getDate() - 29)) },
+        },
+      },
+      {
+        $group: {
+          _id: {
+            year: { $year: '$booking_start_date' },
+            month: { $month: '$booking_start_date' },
+            day: { $dayOfMonth: '$booking_start_date' },
+          },
+          dailySales: { $sum: '$total_price' },
+        },
+      },
+      {
+        $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 },
+      },
+    ]),
+  ]);
+
   const twelveMonthsAgo = new Date();
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
   twelveMonthsAgo.setDate(1); // Start from the first day of the month
-
-  const monthlyRevenue = await Booking.aggregate([
-    {
-      $match: {
-        entity_id: entity_id,
-        booking_status: 'COMPLETED',
-        booking_start_date: { $gte: twelveMonthsAgo },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          year: { $year: '$booking_start_date' },
-          month: { $month: '$booking_start_date' },
-        },
-        totalRevenue: { $sum: '$total_price' },
-      },
-    },
-    {
-      $sort: { '_id.year': 1, '_id.month': 1 },
-    },
-  ]);
 
   const monthlyRevenueLabels = [];
   const monthlyRevenueData = [];
@@ -81,7 +95,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
     const year = date.getFullYear();
     const month = date.getMonth() + 1; // Month is 0-indexed
 
-    const foundMonth = monthlyRevenue.find(
+    const foundMonth = monthlyRevenueResult.find(
       (item) => item._id.year === year && item._id.month === month,
     );
 
@@ -94,29 +108,6 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29); // Go back 29 days to include today
 
-  const salesOverTime = await Booking.aggregate([
-    {
-      $match: {
-        entity_id: entity_id,
-        booking_status: 'COMPLETED',
-        booking_start_date: { $gte: thirtyDaysAgo },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          year: { $year: '$booking_start_date' },
-          month: { $month: '$booking_start_date' },
-          day: { $dayOfMonth: '$booking_start_date' },
-        },
-        dailySales: { $sum: '$total_price' },
-      },
-    },
-    {
-      $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 },
-    },
-  ]);
-
   const salesOverTimeLabels = [];
   const salesOverTimeData = [];
 
@@ -128,7 +119,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
     const month = date.getMonth() + 1;
     const day = date.getDate();
 
-    const foundDay = salesOverTime.find(
+    const foundDay = salesOverTimeResult.find(
       (item) => item._id.year === year && item._id.month === month && item._id.day === day,
     );
 
@@ -162,18 +153,14 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
-  const totalUsersVisited = await User.countDocuments();
-  const totalEntityOnboarded = await Entity.countDocuments();
-  const activeEntity = await Entity.countDocuments({
-    activity_status: 'Active',
-  });
-  const deactiveEntity = await Entity.countDocuments({
-    activity_status: 'Deactive',
-  });
-  const totalBookings = await Booking.countDocuments();
-  const totalVisitorsToday = await User.countDocuments({
-    visiting_date: { $gte: new Date().setHours(0, 0, 0, 0) },
-  });
+  const [totalUsersVisited, totalEntityOnboarded, activeEntity, deactiveEntity, totalBookings, totalVisitorsToday] = await Promise.all([
+    User.countDocuments(),
+    Entity.countDocuments(),
+    Entity.countDocuments({ activity_status: 'Active' }),
+    Entity.countDocuments({ activity_status: 'Deactive' }),
+    Booking.countDocuments(),
+    User.countDocuments({ lastLogin: { $gte: new Date().setHours(0, 0, 0, 0) } }),
+  ]);
 
   success(res, 200, 'Fetched Dashboard data for admin', {
     body: {
@@ -190,17 +177,11 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
-  const totalEntity = await Entity.countDocuments({
-    referredBy: user_id,
-  });
-  const totalApprovedEntity = await Entity.countDocuments({
-    referredBy: user_id,
-    audit_status: 'approved',
-  });
-  const totalrejectedEntity = await Entity.countDocuments({
-    referredBy: user_id,
-    audit_status: 'rejected',
-  });
+  const [totalEntity, totalApprovedEntity, totalrejectedEntity] = await Promise.all([
+    Entity.countDocuments({ referredBy: user_id }),
+    Entity.countDocuments({ referredBy: user_id, audit_status: 'Approved' }),
+    Entity.countDocuments({ referredBy: user_id, audit_status: 'Rejected' }),
+  ]);
 
   success(res, 200, 'Fetched Dashboard Data for Referral Partner', {
     body: {
@@ -214,31 +195,32 @@ exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => 
 exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
-  const totalBookings = await Booking.countDocuments({ user_id });
-  const upcomingBookings = await Booking.countDocuments({
-    user_id,
-    booking_start_date: { $gte: new Date() },
-  });
-  const completedBookings = await Booking.countDocuments({
-    user_id,
-    booking_end_date: { $lt: new Date() },
-    booking_status: 'COMPLETED',
-  });
-  const cancelledBookings = await Booking.countDocuments({
-    user_id,
-    booking_status: 'CANCELLED',
-  });
-
-  const creditPointsResult = await CreditPoint.aggregate([
-    { $match: { userId: user_id, status: 'ACTIVE' } },
-    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+  const [totalBookings, upcomingBookings, completedBookings, cancelledBookings, creditPointsResult, totalSpentResult] = await Promise.all([
+    Booking.countDocuments({ user_id }),
+    Booking.countDocuments({
+      user_id,
+      booking_start_date: { $gte: new Date() },
+    }),
+    Booking.countDocuments({
+      user_id,
+      booking_end_date: { $lt: new Date() },
+      booking_status: 'COMPLETED',
+    }),
+    Booking.countDocuments({
+      user_id,
+      booking_status: 'CANCELLED',
+    }),
+    CreditPoint.aggregate([
+      { $match: { userId: user_id, status: 'ACTIVE' } },
+      { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+    ]),
+    Booking.aggregate([
+      { $match: { user_id, booking_status: 'COMPLETED' } },
+      { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
+    ]),
   ]);
+
   const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
-
-  const totalSpentResult = await Booking.aggregate([
-    { $match: { user_id, booking_status: 'COMPLETED' } },
-    { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
-  ]);
   const totalSpent = totalSpentResult.length > 0 ? totalSpentResult[0].totalAmount : 0;
 
   success(res, 200, 'Fetched Dashboard Data for Professional', {
