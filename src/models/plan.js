@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
  * Defines the available subscription plans that can be purchased.
  * This model acts as a template for subscriptions.
  */
+
+
 const planSchema = new mongoose.Schema(
   {
     planId: {
