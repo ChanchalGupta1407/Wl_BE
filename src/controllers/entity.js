@@ -134,6 +134,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     currentStatus,
     weeklyAvailability,
     location,
+    termsAccepted,
   } = req.body;
 
   if (role === 'referral_partner') {
@@ -153,6 +154,10 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   if (tables && tables.length > 0) {
     const populatedTables = await Table.find({ _id: { $in: tables } });
     allowIndividualBooking = populatedTables.some((t) => t.seats <= 2);
+  }
+
+  if (!termsAccepted) {
+    return error(res, 400, 'You must accept the Terms and Conditions');
   }
 
   const newEntity = new Entity({
@@ -175,6 +180,8 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     keyHighlight: keyHighlight || [],
     mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
     currentStatus: currentStatus || 'Closed',
+    termsAccepted: true,
+    termsAcceptedAt: new Date(),
     allowIndividualBooking,
   });
 

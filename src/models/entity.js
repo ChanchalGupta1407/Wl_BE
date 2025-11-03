@@ -11,6 +11,8 @@ const entitySchema = new mongoose.Schema(
     email: { type: String, trim: true },
     contact_no: { type: String, trim: true },
     date: { type: Date },
+    termsAccepted: { type: Boolean, default: false },
+    termsAcceptedAt: { type: Date, default: null },
 
     opening_time: { type: String, default: '09:00' },
     closing_time: { type: String, default: '18:00' },
