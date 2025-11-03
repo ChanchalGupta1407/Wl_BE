@@ -125,6 +125,10 @@ const UserSchema = new mongoose.Schema(
       ref: 'Address',
       default: null,
     },
+    bio: {
+      type: String,
+      default: null,
+    },
     monthlyCreditPoints: {
       type: Number,
       default: 0,
@@ -174,5 +178,6 @@ const UserSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+UserSchema.index({ createdAt: 1 });
 
 module.exports = mongoose.model('User', UserSchema);

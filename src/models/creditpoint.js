@@ -26,6 +26,12 @@ const creditPointSchema = new mongoose.Schema({
     required: true,
     default: 0
   },
+  status: {
+    type: String,
+    enum: ['ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED'],
+    default: 'ACTIVE',
+    index: true,
+  },
   redemptions: [{
     bookingId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -54,5 +60,7 @@ const creditPointSchema = new mongoose.Schema({
 }, {
   timestamps: true 
 });
+
+creditPointSchema.index({ userId: 1, status: 1 });
 
 module.exports = mongoose.model('CreditPoint', creditPointSchema);
