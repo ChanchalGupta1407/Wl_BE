@@ -33,6 +33,11 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     year: 'yearly',
   };
 
+  // Validate period before normalization
+  if (!period || typeof period !== 'string') {
+    return error(res, 400, 'Invalid period provided for Razorpay plan.');
+  }
+
   const razorpayPeriod = razorpayPeriodMap[period.toLowerCase()];
 
   if (!razorpayPeriod) {

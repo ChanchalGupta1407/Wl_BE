@@ -143,8 +143,14 @@ const entitySchema = new mongoose.Schema(
       ref: 'ActiveSubscription',
     },
     walletBalance: {
-      type: Number,
+      type: Number, // Storing in smallest currency unit (e.g., paise)
+      required: true,
       default: 0,
+      min: 0, // Ensure non-negative balance
+      validate: {
+        validator: Number.isInteger,
+        message: '{VALUE} is not an integer. walletBalance must be an integer (in paise).',
+      },
     },
 
     location: {

@@ -38,10 +38,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       const subscription = await ActiveSubscription.findOne({
         paymentGatewaySubscriptionId: subscriptionId,
       })
-        .populate({
-          path: 'subscriber',
-          model: payload.subscription.entity.customer_id ? 'User' : 'Entity',
-        })
+        .populate('subscriber') // Let refPath resolve the model (User, Entity, or Organisation)
         .populate('plan'); // Dynamically populate subscriber model
 
       if (subscription) {

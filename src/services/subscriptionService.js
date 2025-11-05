@@ -38,7 +38,8 @@ class SubscriptionService {
       throw new Error('Invalid plan user type.');
     }
 
-    if (!plan.razorpay_plan_id) {
+    // Only check for Razorpay plan ID if the plan is not free
+    if (plan.planPrice > 0 && !plan.razorpay_plan_id) {
       throw new Error(
         'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
       );
@@ -97,8 +98,8 @@ class SubscriptionService {
     let isOwner = false;
     if (
       subscription.subscriberType === 'User' &&
-      user._id && // Ensure user._id exists
-      subscription.subscriber.toString() === user._id.toString()
+      user.user_id && // Ensure user.user_id exists for professional users
+      subscription.subscriber.toString() === user.user_id.toString()
     ) {
       isOwner = true;
     } else if (
@@ -119,7 +120,13 @@ class SubscriptionService {
       throw new Error('You are not authorized to cancel this subscription.');
     }
 
-    await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
+    // Guard the Razorpay cancellation call
+    if (
+      subscription.paymentGatewaySubscriptionId &&
+      subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
+    ) {
+      await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
+    }
 
     subscription.status = 'cancelled';
     subscription.endDate = new Date();
@@ -149,7 +156,7 @@ class SubscriptionService {
     let authenticatedSubscriberType;
 
     if (user.role === 'professional') {
-      authenticatedSubscriberId = user._id;
+      authenticatedSubscriberId = user.user_id; // Use user.user_id for professionals
       authenticatedSubscriberType = 'User';
     } else if (user.role === 'entity_manager') {
       authenticatedSubscriberId = user.entity_id;

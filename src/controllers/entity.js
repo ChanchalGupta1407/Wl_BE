@@ -18,7 +18,7 @@ const {
 const { invokeBedrockImageAnalysis } = require('../services/bedrockService');
 require('dotenv').config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const ErrorHandler = require('../utils/asyncErrorHandler');
+
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 
@@ -1301,6 +1301,6 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
       data: qrCodeDataUrl,
     });
   } catch (err) {
-    return next(new ErrorHandler('Failed to generate QR code', 500));
+    return error(res, 500, 'Failed to generate QR code');
   }
 });

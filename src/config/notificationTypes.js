@@ -3,6 +3,7 @@ const NOTIFICATION_TYPES = {
   PROFILE: 'PROFILE',
   GENERAL: 'GENERAL',
   INVITATION: 'INVITATION',
+  PURCHASE: 'PURCHASE',
   // Add other notification types here as needed
 };
 
