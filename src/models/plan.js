@@ -5,7 +5,6 @@ const mongoose = require('mongoose');
  * This model acts as a template for subscriptions.
  */
 
-
 const planSchema = new mongoose.Schema(
   {
     planId: {
@@ -60,6 +59,9 @@ const planSchema = new mongoose.Schema(
     isCustomPricing: {
       type: Boolean,
       default: false,
+    },
+    razorpay_plan_id: {
+      type: String,
     },
     // ✅ Soft delete flag
     isDeleted: {

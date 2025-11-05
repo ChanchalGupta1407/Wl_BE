@@ -1,6 +1,7 @@
 const Plan = require('../models/plan');
 const { success, error } = require('../utils/responseHandler');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const razorpayService = require('../services/razorpayService');
 
 // @route   POST /api/v1/admin/plans
 // @desc    Create a new subscription plan
@@ -25,6 +26,44 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Plan with this planId already exists.');
   }
 
+  const razorpayPeriodMap = {
+    day: 'daily',
+    week: 'weekly',
+    month: 'monthly',
+    year: 'yearly',
+  };
+
+  const razorpayPeriod = razorpayPeriodMap[period.toLowerCase()];
+
+  if (!razorpayPeriod) {
+    return error(res, 400, 'Invalid period provided for Razorpay plan.');
+  }
+
+  let razorpayPlan;
+  try {
+    razorpayPlan = await razorpayService.createPlan({
+      period: razorpayPeriod,
+      interval: 1,
+      item: {
+        name: name,
+        amount: planPrice * 100,
+        currency: 'INR',
+        description: description,
+      },
+      notes: {
+        planId: planId,
+        userType: userType,
+      },
+    });
+  } catch (razorpayError) {
+    console.error('Error creating Razorpay plan:', razorpayError);
+    return error(
+      res,
+      500,
+      'Failed to create plan in Razorpay. Please check plan details and try again.',
+    );
+  }
+
   const plan = await Plan.create({
     planId,
     name,
@@ -37,6 +76,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
+    razorpay_plan_id: razorpayPlan.id,
   });
 
   success(res, 201, 'Plan created successfully', plan);
@@ -53,9 +93,7 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   // Only fetch active and non-deleted plans
   const filter = { isDeleted: { $ne: true } };
 
-  const plans = await Plan.find(filter)
-    .skip(skip)
-    .limit(limit);
+  const plans = await Plan.find(filter).skip(skip).limit(limit);
 
   const totalPlans = await Plan.countDocuments(filter);
 
@@ -67,8 +105,6 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
     limit,
   });
 });
-
-
 
 // @route   GET /api/v1/admin/plans/:id
 // @desc    Get a single subscription plan by ID
@@ -146,5 +182,3 @@ exports.deletePlan = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Plan soft deleted successfully', { plan });
 });
-
-

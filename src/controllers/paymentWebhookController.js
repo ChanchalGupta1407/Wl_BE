@@ -1,7 +1,8 @@
-const crypto = require('crypto');
 const ActiveSubscription = require('../models/activeSubscription');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const emailService = require('../helper/emailService');
+const razorpayService = require('../services/razorpayService');
 
 /**
  * @description Handles incoming webhooks from Razorpay to manage subscription lifecycle.
@@ -14,11 +15,8 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
 
   // 1. Validate the webhook signature
   try {
-    const shasum = crypto.createHmac('sha256', secret);
-    shasum.update(JSON.stringify(req.body));
-    const digest = shasum.digest('hex');
-
-    if (digest !== signature) {
+    const isValidSignature = razorpayService.verifyWebhookSignature(req.body, signature, secret);
+    if (!isValidSignature) {
       return error(res, 400, 'Invalid signature.');
     }
   } catch (err) {
@@ -34,28 +32,60 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   switch (event) {
     case 'subscription.charged': {
       // This event occurs when a recurring payment is successfully charged.
-      const subscriptionId = payload.subscription.id;
-      const paymentDetails = payload.payment.entity;
+      const subscriptionId = payload.subscription.entity.id;
+      const paymentDetails = payload.payment.entity; // Correctly extract payment details
 
       const subscription = await ActiveSubscription.findOne({
         paymentGatewaySubscriptionId: subscriptionId,
-      });
+      })
+        .populate({
+          path: 'subscriber',
+          model: payload.subscription.entity.customer_id ? 'User' : 'Entity',
+        })
+        .populate('plan'); // Dynamically populate subscriber model
 
       if (subscription) {
         // Update the subscription period and last payment details
-        const newEndDate = new Date(); // This should be calculated based on the plan's period
-        // Example for a monthly plan:
-        newEndDate.setMonth(newEndDate.getMonth() + 1);
+        const newEndDate = new Date(subscription.startDate);
+        if (subscription.plan.period === 'day') {
+          newEndDate.setDate(newEndDate.getDate() + 1);
+        } else if (subscription.plan.period === 'week') {
+          newEndDate.setDate(newEndDate.getDate() + 7);
+        } else if (subscription.plan.period === 'month') {
+          newEndDate.setMonth(newEndDate.getMonth() + 1);
+        } else if (subscription.plan.period === 'year') {
+          newEndDate.setFullYear(newEndDate.getFullYear() + 1);
+        }
 
         subscription.status = 'active';
         subscription.endDate = newEndDate;
-        subscription.nextBillingDate = newEndDate; // Or as provided by Razorpay
+        subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
         subscription.lastPayment = {
           paymentId: paymentDetails.id,
           amount: paymentDetails.amount / 100, // Convert from paise to rupees
           date: new Date(paymentDetails.created_at * 1000),
         };
         await subscription.save();
+
+        let subscriberEmail;
+        if (subscription.subscriberType === 'User') {
+          subscriberEmail = subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Entity') {
+          // Assuming Entity model has a contactPersonEmail or similar
+          subscriberEmail =
+            subscription.subscriber.contactPersonEmail || subscription.subscriber.email; // Adjust as per actual Entity model
+        } else if (subscription.subscriberType === 'Organisation') {
+          // Assuming Organisation model has a contactEmail or similar
+          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email; // Adjust as per actual Organisation model
+        }
+
+        if (subscriberEmail) {
+          await emailService.sendEmail(
+            subscriberEmail,
+            'Subscription Payment Successful',
+            `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
+          );
+        }
       } else {
         console.warn(
           `Webhook Warning: Received 'subscription.charged' for unknown subscription ID: ${subscriptionId}`,
@@ -67,15 +97,167 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
     case 'subscription.cancelled': {
       // This event occurs when a subscription is cancelled from Razorpay's dashboard or via API.
       const cancelledSubscriptionId = payload.subscription.id;
-      await ActiveSubscription.findOneAndUpdate(
+      const subscription = await ActiveSubscription.findOneAndUpdate(
         { paymentGatewaySubscriptionId: cancelledSubscriptionId },
         { status: 'cancelled' },
-      );
+        { new: true },
+      ).populate('subscriber');
+
+      if (subscription) {
+        let subscriberEmail;
+        if (subscription.subscriberType === 'User') {
+          subscriberEmail = subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Entity') {
+          subscriberEmail =
+            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Organisation') {
+          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+        }
+
+        if (subscriberEmail) {
+          await emailService.sendEmail(
+            subscriberEmail,
+            'Subscription Cancelled',
+            'Your subscription has been cancelled.',
+          );
+        }
+      }
 
       break;
     }
 
-    // Add other cases as needed, e.g., 'payment.failed', 'subscription.halted'
+    case 'payment.failed': {
+      const subscriptionId = payload.payment.entity.subscription_id;
+      if (subscriptionId) {
+        const subscription = await ActiveSubscription.findOne({
+          paymentGatewaySubscriptionId: subscriptionId,
+        }).populate('subscriber');
+
+        if (subscription) {
+          subscription.status = 'past_due';
+          await subscription.save();
+
+          let subscriberEmail;
+          if (subscription.subscriberType === 'User') {
+            subscriberEmail = subscription.subscriber.email;
+          } else if (subscription.subscriberType === 'Entity') {
+            subscriberEmail =
+              subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+          } else if (subscription.subscriberType === 'Organisation') {
+            subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+          }
+
+          if (subscriberEmail) {
+            await emailService.sendEmail(
+              subscriberEmail,
+              'Subscription Payment Failed',
+              'Your subscription payment failed. Please update your payment method.',
+            );
+          }
+        }
+      }
+      break;
+    }
+
+    case 'subscription.halted': {
+      const subscriptionId = payload.subscription.id;
+      const subscription = await ActiveSubscription.findOne({
+        paymentGatewaySubscriptionId: subscriptionId,
+      }).populate('subscriber');
+
+      if (subscription) {
+        subscription.status = 'past_due';
+        await subscription.save();
+
+        let subscriberEmail;
+        if (subscription.subscriberType === 'User') {
+          subscriberEmail = subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Entity') {
+          subscriberEmail =
+            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Organisation') {
+          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+        }
+
+        if (subscriberEmail) {
+          await emailService.sendEmail(
+            subscriberEmail,
+            'Subscription Halted',
+            'Your subscription has been halted due to payment failure. Please update your payment method.',
+          );
+        }
+      }
+      break;
+    }
+
+    case 'subscription.resumed': {
+      const subscriptionId = payload.subscription.id;
+      const subscription = await ActiveSubscription.findOne({
+        paymentGatewaySubscriptionId: subscriptionId,
+      }).populate('subscriber');
+
+      if (subscription) {
+        subscription.status = 'active';
+        await subscription.save();
+
+        let subscriberEmail;
+        if (subscription.subscriberType === 'User') {
+          subscriberEmail = subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Entity') {
+          subscriberEmail =
+            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Organisation') {
+          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+        }
+
+        if (subscriberEmail) {
+          await emailService.sendEmail(
+            subscriberEmail,
+            'Subscription Resumed',
+            'Your subscription has been resumed.',
+          );
+        }
+      }
+      break;
+    }
+
+    case 'payment.captured': {
+      const paymentId = payload.payment.entity.id;
+      const subscription = await ActiveSubscription.findOne({
+        'paymentDetails.paymentId': paymentId,
+        status: { $in: ['pending_payment', 'pending_capture'] }, // Look for subscriptions awaiting capture
+      }).populate('subscriber');
+
+      if (subscription) {
+        subscription.status = 'active';
+        subscription.paymentDetails.status = 'captured'; // Update payment status within subscription
+        await subscription.save();
+
+        let subscriberEmail;
+        if (subscription.subscriberType === 'User') {
+          subscriberEmail = subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Entity') {
+          subscriberEmail =
+            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+        } else if (subscription.subscriberType === 'Organisation') {
+          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+        }
+
+        if (subscriberEmail) {
+          await emailService.sendEmail(
+            subscriberEmail,
+            'Subscription Activated',
+            'Your subscription has been successfully activated!',
+          );
+        }
+      } else {
+        console.warn(
+          `Webhook Warning: Received 'payment.captured' for unknown or already processed payment ID: ${paymentId}`,
+        );
+      }
+      break;
+    }
+
     default:
   }
 

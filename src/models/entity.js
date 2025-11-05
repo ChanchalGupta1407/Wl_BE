@@ -142,6 +142,10 @@ const entitySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ActiveSubscription',
     },
+    walletBalance: {
+      type: Number,
+      default: 0,
+    },
 
     location: {
       type: {
