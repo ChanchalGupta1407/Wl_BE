@@ -219,7 +219,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         }
 
         // Verify Razorpay signature
-        const isSignatureValid = razorpayService.verifySignature(orderId, paymentId, signature);
+        const isSignatureValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
         if (!isSignatureValid) throw new Error('Invalid payment signature');
 
         // Get payment details
