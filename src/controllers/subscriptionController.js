@@ -6,6 +6,8 @@ const Organisation = require('../models/organisation');
 const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const subscriptionService = require('../services/subscriptionService');
+const razorpayService = require('../services/razorpayService');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -34,74 +36,16 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
  */
 exports.createSubscription = asyncErrorHandler(async (req, res) => {
   const { planId } = req.body;
-  const { _id: userId, role, entity_id, organisation_id } = req.user; // Assuming user object is populated from auth middleware
+  const user = req.user;
 
-  const plan = await Plan.findById(planId);
-  if (!plan || !plan.isActive) {
-    return error(res, 404, 'Plan not found or is not active.');
+  try {
+    const result = await subscriptionService.createSubscription(planId, user);
+    success(res, 201, 'Subscription initiated successfully. Please complete payment.', {
+      data: result,
+    });
+  } catch (err) {
+    error(res, 400, err.message);
   }
-
-  let subscriberId, subscriberType, subscriberModel;
-
-  // Determine the subscriber based on the user's role and plan type
-  if (plan.userType === 'individual' && role === 'professional') {
-    subscriberId = userId;
-    subscriberType = 'User';
-    subscriberModel = await User.findById(userId);
-  } else if (plan.userType === 'entity' && role === 'entity_manager') {
-    subscriberId = entity_id;
-    subscriberType = 'Entity';
-    subscriberModel = await Entity.findById(entity_id);
-  } else if (plan.userType === 'corporate' && role === 'organisation') {
-    subscriberId = organisation_id;
-    subscriberType = 'Organisation';
-    subscriberModel = await Organisation.findById(organisation_id);
-  } else {
-    return error(res, 400, `This plan is not available for your user role ('${role}').`);
-  }
-
-  if (!subscriberModel) {
-    return error(res, 404, 'Subscriber profile not found.');
-  }
-
-  // --- Payment Gateway Integration (Simulated) ---
-  // In a real implementation, you would use the Razorpay SDK here.
-  // const razorpay = new Razorpay({ key_id, key_secret });
-  // const razorpaySubscription = await razorpay.subscriptions.create({
-  //   plan_id: plan.razorpay_plan_id, // Plan must be created on Razorpay dashboard first
-  //   customer_notify: 1,
-  //   total_count: 12, // Example for a 1-year plan with monthly billing
-  // });
-
-  // For this simulation, we'll generate a fake gateway ID and payment link.
-  const simulatedGatewaySubscriptionId = `sub_${Math.random().toString(36).substr(2, 9)}`;
-  const simulatedPaymentLink = `https://checkout.razorpay.com/v1/checkout.html?subscription_id=${simulatedGatewaySubscriptionId}`;
-
-  // --- End Simulation ---
-
-  // Create the subscription in our database in a pending state
-  const newActiveSubscription = new ActiveSubscription({
-    plan: planId,
-    subscriber: subscriberId,
-    subscriberType: subscriberType,
-    status: 'pending_payment',
-    paymentGatewaySubscriptionId: simulatedGatewaySubscriptionId,
-  });
-
-  await newActiveSubscription.save();
-
-  // Link the new active subscription to the subscriber model
-  subscriberModel.activeSubscription = newActiveSubscription._id;
-  await subscriberModel.save();
-
-  success(res, 201, 'Subscription initiated successfully. Please complete payment.', {
-    data: {
-      subscriptionId: newActiveSubscription._id,
-      paymentGatewaySubscriptionId: simulatedGatewaySubscriptionId,
-      paymentLink: simulatedPaymentLink,
-      plan: plan,
-    },
-  });
 });
 
 /**
@@ -111,23 +55,40 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
  */
 exports.cancelSubscription = asyncErrorHandler(async (req, res) => {
   const { subscriptionId } = req.params;
-  // TODO: Add logic to verify ownership of the subscription
+  const user = req.user;
 
-  // TODO: Integrate with Razorpay to cancel the subscription on their end.
-
-  const updatedSubscription = await ActiveSubscription.findByIdAndUpdate(
-    subscriptionId,
-    { status: 'cancelled', endDate: new Date() },
-    { new: true },
-  );
-
-  if (!updatedSubscription) {
-    return error(res, 404, 'Active subscription not found.');
+  try {
+    const updatedSubscription = await subscriptionService.cancelSubscription(subscriptionId, user);
+    success(res, 200, 'Subscription cancelled successfully', {
+      data: updatedSubscription,
+    });
+  } catch (err) {
+    error(res, 400, err.message);
   }
+});
 
-  success(res, 200, 'Subscription cancelled successfully', {
-    data: updatedSubscription,
-  });
+/**
+ * @description Changes an active subscription.
+ * @route PUT /api/v1/subscriptions/:subscriptionId/change
+ * @access Private (Owner of the subscription)
+ */
+exports.changeSubscription = asyncErrorHandler(async (req, res) => {
+  const { subscriptionId } = req.params;
+  const { newPlanId } = req.body;
+  const user = req.user;
+
+  try {
+    const updatedSubscription = await subscriptionService.changeSubscription(
+      subscriptionId,
+      newPlanId,
+      user,
+    );
+    success(res, 200, 'Subscription changed successfully', {
+      data: updatedSubscription,
+    });
+  } catch (err) {
+    error(res, 400, err.message);
+  }
 });
 
 /**
@@ -158,7 +119,8 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
   const subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
-  }).populate('plan');
+    status: 'active',
+  }).populate('plan').sort({ createdAt: -1 });
 
   if (!subscription) {
     return error(res, 404, 'No active subscription found.');
@@ -166,6 +128,53 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Subscription status fetched successfully', {
     data: subscription,
+  });
+});
+
+/**
+ * @description Retrieves the payment history for the currently authenticated user/entity/org.
+ * @route GET /api/v1/subscriptions/payments/history
+ * @access Private
+ */
+exports.getPaymentHistory = asyncErrorHandler(async (req, res) => {
+  const { user_id, role, entity_id, organisation_id } = req.user;
+
+  let subscriberId;
+  let subscriberType;
+
+  // Determine the subscriber based on the user's role
+  if (role === 'professional') {
+    subscriberId = user_id;
+    subscriberType = 'User';
+  } else if (role === 'entity_manager') {
+    subscriberId = entity_id;
+    subscriberType = 'Entity';
+  } else if (role === 'organisation') {
+    subscriberId = organisation_id;
+    subscriberType = 'Organisation';
+  } else {
+    return error(res, 400, 'Cannot determine payment history for your role.');
+  }
+
+  const payments = await ActiveSubscription.find({
+    subscriber: subscriberId,
+    subscriberType: subscriberType,
+    'paymentDetails.paymentId': { $exists: true }, // Only fetch subscriptions with payment details
+  })
+    .select('paymentDetails.amount paymentDetails.currency paymentDetails.method paymentDetails.created_at status')
+    .sort({ 'paymentDetails.created_at': -1 });
+
+  // Format the payments to be more user-friendly
+  const formattedPayments = payments.map((sub) => ({
+    amount: sub.paymentDetails.amount,
+    currency: sub.paymentDetails.currency,
+    method: sub.paymentDetails.method,
+    createdAt: sub.paymentDetails.created_at,
+    status: sub.status, // Include subscription status for context
+  }));
+
+  success(res, 200, 'Payment history fetched successfully', {
+    data: formattedPayments,
   });
 });
 
@@ -232,4 +241,104 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Subscription manually activated successfully', {
     data: newActiveSubscription,
   });
+});
+
+/**
+ * @description Verifies a subscription payment and activates the subscription.
+ * @route POST /api/v1/subscriptions/verify-payment
+ * @access Private
+ */
+exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
+  const { razorpay_payment_id, razorpay_subscription_id, razorpay_signature, subscriptionId } = req.body;
+  const redirectUrl = process.env.FRONTEND_URL || 'https://workleisure.in'; // Define redirectUrl
+
+  if (!razorpay_payment_id || !razorpay_subscription_id || !razorpay_signature || !subscriptionId) {
+    return error(res, 400, 'Missing required payment verification fields.');
+  }
+
+  const subscription = await ActiveSubscription.findById(subscriptionId);
+  if (!subscription) {
+    return error(res, 404, 'Subscription not found.');
+  }
+
+  // Verify Razorpay signature for subscription payment
+  const isSignatureValid = razorpayService.verifySubscriptionPaymentSignature(
+    razorpay_payment_id,
+    razorpay_subscription_id,
+    razorpay_signature,
+  );
+
+  if (!isSignatureValid) {
+    subscription.status = 'failed_payment';
+    await subscription.save();
+    return error(res, 400, 'Invalid payment signature.');
+  }
+
+  // Fetch payment details from Razorpay
+  const payment = await razorpayService.fetchPayment(razorpay_payment_id);
+
+  if (payment.status !== 'captured') {
+    if (payment.status === 'authorized') {
+      subscription.status = 'pending_payment'; // Or 'pending_capture' if added to model
+      await subscription.save();
+      return success(res, 202, 'Payment authorized, awaiting capture. Subscription will be activated shortly.', {
+        payment_id: razorpay_payment_id,
+        redirectUrl: `${redirectUrl}/payment_pending?reference=${razorpay_payment_id}`, // Assuming a pending page
+      });
+    } else {
+      subscription.status = 'failed_payment';
+      await subscription.save();
+      return error(res, 400, 'Payment not captured.');
+    }
+  }
+
+  // Update subscription status to active
+  subscription.status = 'active';
+  subscription.paymentDetails = {
+    paymentId: razorpay_payment_id,
+    subscriptionId: razorpay_subscription_id,
+    signature: razorpay_signature,
+    amount: payment.amount / 100, // Convert from paise
+    currency: payment.currency,
+    method: payment.method,
+    bank: payment.bank,
+    card_id: payment.card_id,
+    created_at: new Date(payment.created_at * 1000),
+  };
+
+  // Calculate end date based on plan period
+  const plan = await Plan.findById(subscription.plan);
+  if (!plan) {
+    return error(res, 404, 'Associated plan not found.');
+  }
+
+  const now = new Date();
+  const endDate = new Date(now);
+  if (plan.period === 'month') {
+    endDate.setMonth(now.getMonth() + 1);
+  } else if (plan.period === 'year') {
+    endDate.setFullYear(now.getFullYear() + 1);
+  } else if (plan.period === 'week') {
+    endDate.setDate(now.getDate() + 7);
+  } else if (plan.period === 'day') {
+    endDate.setDate(now.getDate() + 1);
+  } else {
+    endDate.setDate(now.getDate() + 30); // Default to 30 days if period is unknown
+  }
+
+  subscription.startDate = now;
+  subscription.endDate = endDate;
+  subscription.nextBillingDate = endDate; // First next billing date is end of current period
+
+  await subscription.save();
+
+  // Update the subscriber's activeSubscription field
+  const subscriberModel = mongoose.model(subscription.subscriberType);
+  const subscriber = await subscriberModel.findById(subscription.subscriber);
+  if (subscriber) {
+    subscriber.activeSubscription = subscription._id;
+    await subscriber.save();
+  }
+
+  success(res, 200, 'Subscription activated successfully!', { data: subscription });
 });

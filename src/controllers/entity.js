@@ -8,6 +8,7 @@ const Table = require('../models/tables');
 const Address = require('../models/address');
 const mongoose = require('mongoose');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
+const QRCode = require('qrcode');
 
 const {
   getEntityTimeStatus,
@@ -17,6 +18,7 @@ const {
 const { invokeBedrockImageAnalysis } = require('../services/bedrockService');
 require('dotenv').config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
+
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 
@@ -25,7 +27,6 @@ const DEFAULT_LOCATION = {
   lat: 26.9124,
   lng: 75.7873,
 };
-
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
@@ -256,7 +257,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       priceRange, // New parameter
     } = req.body;
 
-    
     const countQuery = buildBaseQuery(
       parseFloat(lng),
       parseFloat(lat),
@@ -264,13 +264,19 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       false,
     );
 
-    const amenities = amenitiesParam && typeof amenitiesParam === 'string'
+    const amenities =
+      amenitiesParam && typeof amenitiesParam === 'string'
         ? amenitiesParam.split(',').filter(Boolean)
-        : Array.isArray(amenitiesParam) ? amenitiesParam : [];
+        : Array.isArray(amenitiesParam)
+          ? amenitiesParam
+          : [];
 
-    const spacetypes = spacetypesParam && typeof spacetypesParam === 'string'
+    const spacetypes =
+      spacetypesParam && typeof spacetypesParam === 'string'
         ? spacetypesParam.split(',').filter(Boolean)
-        : Array.isArray(spacetypesParam) ? spacetypesParam : [];
+        : Array.isArray(spacetypesParam)
+          ? spacetypesParam
+          : [];
 
     const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
 
@@ -311,22 +317,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (activity_status) query.activity_status = activity_status;
     if (audit_status) query.audit_status = audit_status;
 
-
     if (amenities && amenities.length > 0) {
       const amenityObjects = await MasterData.find({
         type: 'amenity',
-        name: { $in: amenities }
+        name: { $in: amenities },
       }).select('_id');
-      const amenityIds = amenityObjects.map(amenity => amenity._id);
+      const amenityIds = amenityObjects.map((amenity) => amenity._id);
       query['amenities.amenity'] = { $in: amenityIds };
     }
 
     if (spacetypes && spacetypes.length > 0) {
       const spacetypeObjects = await MasterData.find({
         type: 'spacetype',
-        name: { $in: spacetypes }
+        name: { $in: spacetypes },
       }).select('_id');
-      const spacetypeIds = spacetypeObjects.map(spacetype => spacetype._id);
+      const spacetypeIds = spacetypeObjects.map((spacetype) => spacetype._id);
       query['spacetypes.spacetype'] = { $in: spacetypeIds };
     }
 
@@ -342,21 +347,39 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
       query.$expr = {
         $and: [
-          { $lte: [
-              { $add: [
-                  { $multiply: [{ $toInt: { $arrayElemAt: [{ $split: ["$opening_time", ":"] }, 0] } }, 60] },
-                  { $toInt: { $arrayElemAt: [{ $split: ["$opening_time", ":"] }, 1] } },
-              ]},
-              currentTimeInMinutes
-          ]},
-          { $gte: [
-              { $add: [
-                  { $multiply: [{ $toInt: { $arrayElemAt: [{ $split: ["$closing_time", ":"] }, 0] } }, 60] },
-                  { $toInt: { $arrayElemAt: [{ $split: ["$closing_time", ":"] }, 1] } },
-              ]},
-              currentTimeInMinutes
-          ]}
-        ]
+          {
+            $lte: [
+              {
+                $add: [
+                  {
+                    $multiply: [
+                      { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 0] } },
+                      60,
+                    ],
+                  },
+                  { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 1] } },
+                ],
+              },
+              currentTimeInMinutes,
+            ],
+          },
+          {
+            $gte: [
+              {
+                $add: [
+                  {
+                    $multiply: [
+                      { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 0] } },
+                      60,
+                    ],
+                  },
+                  { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 1] } },
+                ],
+              },
+              currentTimeInMinutes,
+            ],
+          },
+        ],
       };
     }
 
@@ -378,8 +401,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     // Fetch amenity and spacetype IDs from MasterData based on their values
     let amenityObjectIds = [];
     if (amenities.length > 0) {
-      const masterAmenities = await MasterData.find({ value: { $in: amenities }, type: 'amenity' }).select('_id');
-      amenityObjectIds = masterAmenities.map(ma => ma._id);
+      const masterAmenities = await MasterData.find({
+        value: { $in: amenities },
+        type: 'amenity',
+      }).select('_id');
+      amenityObjectIds = masterAmenities.map((ma) => ma._id);
       if (amenityObjectIds.length > 0) {
         query['amenities.amenity'] = { $in: amenityObjectIds };
       }
@@ -387,8 +413,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     let spacetypeObjectIds = [];
     if (spacetypes.length > 0) {
-      const masterSpacetypes = await MasterData.find({ value: { $in: spacetypes }, type: 'spacetype' }).select('_id');
-      spacetypeObjectIds = masterSpacetypes.map(ms => ms._id);
+      const masterSpacetypes = await MasterData.find({
+        value: { $in: spacetypes },
+        type: 'spacetype',
+      }).select('_id');
+      spacetypeObjectIds = masterSpacetypes.map((ms) => ms._id);
       if (spacetypeObjectIds.length > 0) {
         query['spacetypes.spacetype'] = { $in: spacetypeObjectIds };
       }
@@ -561,13 +590,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           uploadedAt: null,
         },
         activity_status: entity.activity_status || 'Inactive',
-        audit_status: entity.audit_status || 'Pending',
         currentStatus: currentStatus,
         distance: distance,
         pricePerHour: entity.pricePerHour || 0,
         feedback: feedbacks,
       };
-
     });
 
     const totalPages = Math.ceil(total / limit);
@@ -1261,4 +1288,19 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
       failed: results.length - successCount,
     },
   });
+});
+
+exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
+  const { entityId } = req.params;
+
+  try {
+    const qrCodeDataUrl = await QRCode.toDataURL(JSON.stringify({ entityId }));
+    res.status(200).json({
+      success: true,
+      message: 'QR code generated successfully',
+      data: qrCodeDataUrl,
+    });
+  } catch (err) {
+    return error(res, 500, 'Failed to generate QR code');
+  }
 });

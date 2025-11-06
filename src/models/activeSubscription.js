@@ -27,7 +27,7 @@ const activeSubscriptionSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: ['active', 'past_due', 'cancelled', 'pending_payment'],
+      enum: ['active', 'past_due', 'cancelled', 'pending_payment', 'failed_payment'],
       default: 'pending_payment',
       index: true,
     },

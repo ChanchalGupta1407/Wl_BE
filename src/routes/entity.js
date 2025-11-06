@@ -14,6 +14,7 @@ const {
   deleteEntity,
   entityVerification,
   getAllEntitiesForAdmin,
+  generateEntityQRCode,
 } = require('../controllers/entity');
 const { isAdmin } = require('../middlewares/auth');
 
@@ -29,10 +30,13 @@ const validateRestaurantId = validateEntityId('entityId', 'entity');
 router.get('/admin/entities', getAllEntitiesForAdmin);
 
 // Admin: get entity by ID
-router.get('/admin/entities/:entityId', validateRestaurantId,  getEntityById);
+router.get('/admin/entities/:entityId', validateRestaurantId, getEntityById);
+
+// Generate QR code for an entity
+router.get('/entities/:entityId/qrcode', validateRestaurantId, generateEntityQRCode);
 
 // Admin: approve or reject entity
-router.put('/admin/entity/status/:entityId', validateRestaurantId,  approveRejectEntity);
+router.put('/admin/entity/status/:entityId', validateRestaurantId, approveRejectEntity);
 
 // Admin: delete entity
 router.delete('/admin/entity/:entityId', validateRestaurantId, deleteEntity);
@@ -51,7 +55,7 @@ router.put(
   '/entities/:entityId/amenities/:amenityId',
   [
     validateObjectId('entityId', 'Invalid Restaurant ID'),
-    validateObjectId('amenityId', 'Invalid Amenity ID')
+    validateObjectId('amenityId', 'Invalid Amenity ID'),
   ],
   addRemoveAmenity,
 );
@@ -61,9 +65,9 @@ router.put(
   '/entities/:entityId/spacetypes/:spaceTypeId',
   [
     validateObjectId('entityId', 'Invalid Restaurant ID'),
-    validateObjectId('spaceTypeId', 'Invalid Space Type ID')
+    validateObjectId('spaceTypeId', 'Invalid Space Type ID'),
   ],
-  addRemoveSpaceType
+  addRemoveSpaceType,
 );
 
 // Upload & verify amenities, spaceTypes, GST
@@ -72,6 +76,5 @@ router.post(
 
   entityVerification,
 );
-
 
 module.exports = router;

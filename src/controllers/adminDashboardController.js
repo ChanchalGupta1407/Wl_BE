@@ -6,11 +6,22 @@ const PaymentTransaction = require('../models/paymentTransaction');
 const ActiveSubscription = require('../models/activeSubscription');
 
 exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
-  const [totalUsers, totalEntities, newUsersLastMonth, newEntitiesLastMonth, totalRevenueResult, activeSubscriptions] = await Promise.all([
+  const [
+    totalUsers,
+    totalEntities,
+    newUsersLastMonth,
+    newEntitiesLastMonth,
+    totalRevenueResult,
+    activeSubscriptions,
+  ] = await Promise.all([
     User.countDocuments(),
     Entity.countDocuments(),
-    User.countDocuments({ createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) } }),
-    Entity.countDocuments({ createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) } }),
+    User.countDocuments({
+      createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) },
+    }),
+    Entity.countDocuments({
+      createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) },
+    }),
     PaymentTransaction.aggregate([
       { $match: { status: 'success' } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
@@ -49,7 +60,7 @@ exports.getVisitorsByDate = asyncErrorHandler(async (req, res) => {
     { $match: matchQuery },
     {
       $group: {
-        _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt" } },
+        _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
         visitors: { $sum: 1 },
       },
     },
@@ -78,16 +89,21 @@ exports.getEntityGrowth = asyncErrorHandler(async (req, res) => {
     { $match: matchQuery },
     {
       $group: {
-        _id: { year: { $year: "$createdAt" }, month: { $month: "$createdAt" } },
+        _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
         count: { $sum: 1 },
       },
     },
-    { $sort: { "_id.year": 1, "_id.month": 1 } },
+    { $sort: { '_id.year': 1, '_id.month': 1 } },
     {
       $project: {
         _id: 0,
-        date: { $dateToString: { format: "%Y-%m", date: { $dateFromParts: { year: "$_id.year", month: "$_id.month", day: 1 } } } },
-        entities: "$count",
+        date: {
+          $dateToString: {
+            format: '%Y-%m',
+            date: { $dateFromParts: { year: '$_id.year', month: '$_id.month', day: 1 } },
+          },
+        },
+        entities: '$count',
       },
     },
   ]);
@@ -128,7 +144,7 @@ exports.getBookingsByTime = asyncErrorHandler(async (req, res) => {
     { $match: matchQuery },
     {
       $group: {
-        _id: { $hour: "$createdAt" },
+        _id: { $hour: '$createdAt' },
         bookings: { $sum: 1 },
       },
     },
@@ -136,7 +152,7 @@ exports.getBookingsByTime = asyncErrorHandler(async (req, res) => {
     {
       $project: {
         _id: 0,
-        time: { $concat: [{ $toString: "$_id" }, ":00"] },
+        time: { $concat: [{ $toString: '$_id' }, ':00'] },
         bookings: 1,
       },
     },
