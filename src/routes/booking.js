@@ -1,15 +1,11 @@
 const express = require('express');
 const {
   getBookingByUser,
-  getBookings,
   addBooking,
   getBookingsByType,
   getBookingById,
   filterBookings,
   cancelBooking,
-  getAllBookings,
-  updateBookingStatus,
-  deleteBooking,
 } = require('../controllers/booking');
 
 const { validateUserId } = require('../middlewares/validators');
