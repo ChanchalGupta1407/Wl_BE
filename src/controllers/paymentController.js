@@ -1,31 +1,13 @@
-const crypto = require('crypto');
 const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const Booking = require('../models/booking');
 const CreditPoint = require('../models/creditpoint');
 const Table = require('../models/tables');
-const razorpay = require('../../src/controllers/wallets_and_payments/app');
+const razorpayService = require('../services/razorpayService');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
-// Create Razorpay order
-const createOrder = async (amount, currency = 'INR') => {
-  try {
-    const options = {
-      amount: amount * 100, // Convert to paise
-      currency: currency,
-      receipt: `receipt_${Date.now()}`,
-    };
-
-    const order = await razorpay.orders.create(options);
-    return order;
-  } catch (error) {
-    console.error('Error creating Razorpay order:', error);
-    throw error;
-  }
-};
-
 // Create payment order (first step)
-exports.createPaymentOrder = async (req, res) => {
+exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
   try {
     const {
       amount, // This is the payableAmount from frontend
@@ -35,7 +17,7 @@ exports.createPaymentOrder = async (req, res) => {
       bookingType,
       durationType,
       bookingData: rawData, // Include all booking details
-      pointsToRedeem = 0 // Add points redemption here
+      pointsToRedeem = 0, // Add points redemption here
     } = req.body;
 
     // Get user ID from the authenticated request
@@ -59,7 +41,7 @@ exports.createPaymentOrder = async (req, res) => {
     let transactionStatus = 'pending';
 
     if (finalAmount > 0) {
-      order = await createOrder(finalAmount, currency);
+      order = await razorpayService.createRazorpayOrder(finalAmount, currency);
     } else {
       // If finalAmount is 0, bypass Razorpay and simulate a successful order
       order = {
@@ -91,7 +73,7 @@ exports.createPaymentOrder = async (req, res) => {
       order,
       transactionId: transaction._id,
       finalAmount, // Return final amount to frontend
-redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
+      redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
     console.error('Error creating payment order:', error);
@@ -100,7 +82,8 @@ redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
       message: 'Error creating payment order',
     });
   }
-};
+});
+
 // Helper function: Redeem points
 const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
   if (!pointsToRedeem || pointsToRedeem <= 0) return 0;
@@ -132,7 +115,7 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
       bookingId: bookingId,
       points: pointsToDeduct,
       amount: pointsToDeduct,
-      redeemedAt: new Date()
+      redeemedAt: new Date(),
     });
 
     await credit.save({ session });
@@ -142,17 +125,22 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
 
   if (remainingPoints > 0) {
     throw new Error(
-      `Insufficient points. You only have ${pointsToRedeem - remainingPoints} points available.`
+      `Insufficient points. You only have ${pointsToRedeem - remainingPoints} points available.`,
     );
   }
   // Create a negative credit entry to track the redemption transaction
-  await CreditPoint.create([{
-    userId: userId,
-    bookingId: bookingId,
-    amount: 0,
-    points: -totalRedeemed, // Negative to indicate redemption
-    redeemedPoints: totalRedeemed,
-  }], { session });
+  await CreditPoint.create(
+    [
+      {
+        userId: userId,
+        bookingId: bookingId,
+        amount: 0,
+        points: -totalRedeemed, // Negative to indicate redemption
+        redeemedPoints: totalRedeemed,
+      },
+    ],
+    { session },
+  );
 
   return totalRedeemed;
 };
@@ -174,17 +162,26 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
       const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
       const originalAmount = transaction.amount;
-      const finalAmount = transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
+      const finalAmount =
+        transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
 
       // Ensure table_no is an array of ObjectIds
       let tableNos = [];
       if (bookingData.table_no) {
         if (typeof bookingData.table_no === 'string') {
-          // Attempt to parse string like "['A1']" or "["id1", "id2"]"
           try {
+            // Attempt to parse string like "['A1']" or "["id1", "id2"]"
             const parsedTableNos = JSON.parse(bookingData.table_no.replace(/'/g, '"'));
             if (Array.isArray(parsedTableNos)) {
-              tableNos = parsedTableNos.map(id => new mongoose.Types.ObjectId(id));
+              tableNos = parsedTableNos.map((id) => new mongoose.Types.ObjectId(id));
+            } else {
+              // If not an array after parsing, treat as a single table name
+              const table = await Table.findOne({ table_no: bookingData.table_no });
+              if (table) {
+                tableNos = [table._id];
+              } else {
+                throw new Error(`Table with number ${bookingData.table_no} not found.`);
+              }
             }
           } catch (parseError) {
             // If parsing fails, treat as a single table_no (name) and query the Table model
@@ -197,7 +194,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           }
         } else if (Array.isArray(bookingData.table_no)) {
           // If it's already an array, convert elements to ObjectId
-          tableNos = bookingData.table_no.map(id => new mongoose.Types.ObjectId(id));
+          tableNos = bookingData.table_no.map((id) => new mongoose.Types.ObjectId(id));
         } else if (mongoose.Types.ObjectId.isValid(bookingData.table_no)) {
           // If it's a single valid ObjectId string, convert it
           tableNos = [new mongoose.Types.ObjectId(bookingData.table_no)];
@@ -222,13 +219,11 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         }
 
         // Verify Razorpay signature
-        const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
-        hmac.update(orderId + '|' + paymentId);
-        const generatedSignature = hmac.digest('hex');
-        if (generatedSignature !== signature) throw new Error('Invalid payment signature');
+        const isSignatureValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+        if (!isSignatureValid) throw new Error('Invalid payment signature');
 
         // Get payment details
-        const payment = await razorpay.payments.fetch(paymentId);
+        const payment = await razorpayService.fetchPayment(paymentId);
 
         // Update transaction details
         transaction.paymentId = paymentId;
@@ -242,7 +237,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           payment_method: payment.method,
           bank: payment.bank,
           card_id: payment.card_id,
-          bank_transaction_id: payment.bank_transaction_id
+          bank_transaction_id: payment.bank_transaction_id,
         };
         await transaction.save({ session });
 
@@ -250,52 +245,57 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }
 
       // create booking with correct amounts
-        const bookingDoc = {
-          user_id: userId,
-          entity_id: bookingData.entity_id,
-          booking_type: bookingData.booking_type,
-          booking_name: bookingData.booking_name,
-          durationType: bookingData.durationType,
-          booking_start_date: bookingData.booking_start_date,
-          booking_end_date: bookingData.booking_end_date,
-          booking_start_time: bookingData.booking_start_time,
-          booking_end_time: bookingData.booking_end_time,
-          table_no: tableNos,
-          no_of_guests: bookingData.no_of_guests,
-          booking_purpose: bookingData.booking_purpose,
-          booking_status: 'ACCEPTED',
-          original_amount: originalAmount,
-          total_price: originalAmount, // Set total_price to originalAmount
-          payment_status: bookingData.payment_status,
-          payment_id: transaction._id,
-          transactionId: transaction._id,
-          points_redeemed: 0,
-          redeemPointsValueInINR: redeemPointsValue,
-        };
-        const newBooking = new Booking(bookingDoc);
+      const bookingDoc = {
+        user_id: userId,
+        entity_id: bookingData.entity_id,
+        booking_type: bookingData.booking_type,
+        booking_name: bookingData.booking_name,
+        durationType: bookingData.durationType,
+        booking_start_date: bookingData.booking_start_date,
+        booking_end_date: bookingData.booking_end_date,
+        booking_start_time: bookingData.booking_start_time,
+        booking_end_time: bookingData.booking_end_time,
+        table_no: tableNos,
+        no_of_guests: bookingData.no_of_guests,
+        booking_purpose: bookingData.booking_purpose,
+        booking_status: 'ACCEPTED',
+        original_amount: originalAmount,
+        total_price: originalAmount, // Set total_price to originalAmount
+        payment_status: bookingData.payment_status,
+        payment_id: transaction._id,
+        transactionId: transaction._id,
+        points_redeemed: 0,
+        redeemPointsValueInINR: redeemPointsValue,
+      };
+      const newBooking = new Booking(bookingDoc);
+      await newBooking.save({ session });
+
+      // redeem points with the booking ID
+      let actualPointsRedeemed = 0;
+      if (pointsToRedeem > 0) {
+        actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, newBooking._id, session);
+        // Update booking with redeemed points
+        newBooking.points_redeemed = actualPointsRedeemed;
         await newBooking.save({ session });
+      }
 
-        // redeem points with the booking ID
-        let actualPointsRedeemed = 0;
-        if (pointsToRedeem > 0) {
-          actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, newBooking._id, session);
-          // Update booking with redeemed points
-          newBooking.points_redeemed = actualPointsRedeemed;
-          await newBooking.save({ session });
-        }
-
-        // Calculate points earned
-        const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+      // Calculate points earned
+      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
 
       if (pointsEarned > 0) {
-        await CreditPoint.create([{
-          userId: userId,
-          bookingId: newBooking._id,
-          amount: finalAmount, // Amount actually paid
-          points: pointsEarned, // Points earned from paid amount
-          redeemedPoints: 0,
-          date: new Date(),
-        }], { session });
+        await CreditPoint.create(
+          [
+            {
+              userId: userId,
+              bookingId: newBooking._id,
+              amount: finalAmount, // Amount actually paid
+              points: pointsEarned, // Points earned from paid amount
+              redeemedPoints: 0,
+              date: new Date(),
+            },
+          ],
+          { session },
+        );
 
         newBooking.points_earned = pointsEarned;
         await newBooking.save({ session });
@@ -305,13 +305,13 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       transaction.bookingId = newBooking._id;
       transaction.pointsEarned = pointsEarned;
       transaction.actualPointsRedeemed = actualPointsRedeemed;
-      transaction.redeemPointsValueInINR = redeemPointsValue; 
+      transaction.redeemPointsValueInINR = redeemPointsValue;
       await transaction.save({ session });
 
-        const bookingWithDetails = await Booking.findById(newBooking._id).populate({
-          path: 'creditPoints',
-          select: 'points redeemedPoints redeemedAt date',
-        });
+      const bookingWithDetails = await Booking.findById(newBooking._id).populate({
+        path: 'creditPoints',
+        select: 'points redeemedPoints redeemedAt date',
+      });
 
       return {
         booking: bookingWithDetails,
@@ -324,17 +324,17 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           points: {
             redeemed: actualPointsRedeemed,
             discount: redeemPointsValue,
-            earned: pointsEarned
-          }
-        }
-      }
+            earned: pointsEarned,
+          },
+        },
+      };
     });
 
     if (result) {
       res.json({
         success: true,
         message: 'Payment successful and booking created!',
-        ...result
+        ...result,
       });
     } else {
       throw new Error('Transaction completed but no result returned');
@@ -357,7 +357,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     res.status(statusCode).json({
       success: false,
       message: errorMessage,
-      code: errorCode
+      code: errorCode,
     });
   } finally {
     if (session) {
@@ -369,8 +369,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     }
   }
 });
-
-
 
 // Get transaction history
 exports.getTransactionHistory = async (req, res) => {

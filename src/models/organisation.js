@@ -58,8 +58,14 @@ const organisationSchema = new mongoose.Schema(
       ref: 'ActiveSubscription',
     },
     sharedWalletBalance: {
-      type: Number,
+      type: Number, // Storing in smallest currency unit (paise)
+      required: true,
       default: 0,
+      min: 0, // Ensure non-negative balance
+      validate: {
+        validator: Number.isInteger,
+        message: '{VALUE} is not an integer. sharedWalletBalance must be an integer (in paise).',
+      },
     },
     // Employees belonging to the organisation
     employees: [

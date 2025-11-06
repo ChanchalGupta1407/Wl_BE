@@ -11,7 +11,10 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
 
-  let userQuery = User.findById(user_id).select('-password').populate('address').populate('workLocation');
+  let userQuery = User.findById(user_id)
+    .select('-password')
+    .populate('address')
+    .populate('workLocation');
 
   if (role === 'referral_partner') {
     userQuery = userQuery.populate('subscription');
@@ -115,8 +118,19 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'User ID is missing');
   }
 
-  const { name, email, password, contact_no, profile_img, role, referral_code, isNewUser, bio, address, workLocation } =
-    req.body;
+  const {
+    name,
+    email,
+    password,
+    contact_no,
+    profile_img,
+    role,
+    referral_code,
+    isNewUser,
+    bio,
+    address,
+    workLocation,
+  } = req.body;
   const updateData = {
     name,
     email,
@@ -133,7 +147,7 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     const { _id, street, city, state, pincode, country } = address;
     const addressFields = { street, city, state, pincode, country };
 
-    const isAddressEmpty = Object.values(addressFields).every(value => !value);
+    const isAddressEmpty = Object.values(addressFields).every((value) => !value);
 
     if (isAddressEmpty) {
       updateData.address = null;
@@ -157,7 +171,7 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     const workLocationFields = { street, city, state, pincode, country };
 
     // Check if all work location fields are empty
-    const isWorkLocationEmpty = Object.values(workLocationFields).every(value => !value);
+    const isWorkLocationEmpty = Object.values(workLocationFields).every((value) => !value);
 
     if (isWorkLocationEmpty) {
       updateData.workLocation = null; // Set workLocation to null if all fields are empty
@@ -244,10 +258,10 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     entity_address: user.entity_id?.address || '',
     referredBy: user.referredBy
       ? {
-        id: user.referredBy._id,
-        name: user.referredBy.name,
-        email: user.referredBy.email,
-      }
+          id: user.referredBy._id,
+          name: user.referredBy.name,
+          email: user.referredBy.email,
+        }
       : null,
     createdAt: user.createdAt,
   }));
@@ -259,7 +273,6 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     data: response,
   });
 });
-
 
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
@@ -309,10 +322,7 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const updates = req.body;
 
-  const user = await User.findByIdAndUpdate(
-    userId,
-    { isDeleted: true }, 
-  );
+  const user = await User.findByIdAndUpdate(userId, { isDeleted: true });
 
   if (!user) {
     return error(res, 404, 'User not found');
@@ -320,8 +330,6 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'User soft deleted successfully', { body: user });
 });
-
-
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
