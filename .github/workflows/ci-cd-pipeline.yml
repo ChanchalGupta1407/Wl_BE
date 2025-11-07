@@ -58,6 +58,7 @@ jobs:
           version=$(jq -r .version package.json)
           echo "Current version: $version"
           # Increment version (minor version in this example)
+          new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
           echo "New version: $new_version"
           # Update package.json with the new version
           jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
