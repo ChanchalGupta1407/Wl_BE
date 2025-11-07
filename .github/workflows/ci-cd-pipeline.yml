@@ -1,8 +1,10 @@
-name: CI/CD Pipeline
-# name cicd
+name: FastAPI CI/CD Pipeline
+
 on:
   push:
     branches:
+      - dev
+      - stage
       - main
 
 jobs:
@@ -13,27 +15,33 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v2
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v2
+      - name: Set up Python
+        uses: actions/setup-python@v4
         with:
-          node-version: '18'
+          python-version: '3.11'
 
       - name: Install Dependencies
-        run: npm install
-
-      - name: Build Application
-        run: npm run build
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
   deploy:
     runs-on: ubuntu-latest
     needs: build
 
+    environment: >-
+      ${{
+        github.ref_name == 'dev' && 'dev' ||
+        github.ref_name == 'stage' && 'stage' ||
+        github.ref_name == 'main' && 'prod'
+      }}
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v2
 
-      - name: List Files in Root Directory
-        run: ls -la # Debugging step to verify that Dockerfile exists in the root
+      - name: List Files for Debug
+        run: ls -la
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v1
@@ -42,33 +50,28 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Get Current Version from package.json
+      - name: Get Current Version from version.txt
         id: get_version
         run: |
-          # Extract current version from package.json
-          version=$(jq -r .version package.json)
-          echo "Current version: $version"
-          # Increment version (minor version in this example)
+          version=$(cat version.txt)
           new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
-          echo "New version: $new_version"
-          # Update package.json with the new version
-          jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
-          echo "::set-output name=tag::v$new_version"
+          echo $new_version > version.txt
+          echo "tag=v$new_version" >> $GITHUB_OUTPUT
 
       - name: Authenticate Docker to ECR
         run: |
-          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
+          aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
+            | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
 
       - name: Build Docker Image
         run: |
-          # Build Docker image using the new version from package.json
-          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} -f Dockerfile .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} .
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Push Docker Image to ECR
         run: |
-          # Push the image with both the new version and the latest tag
           docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Deploy to EC2
         env:
@@ -76,7 +79,7 @@ jobs:
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts  
+          ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
 
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
           chmod 600 private_key.pem
@@ -85,15 +88,12 @@ jobs:
             export ECR_REGISTRY=${ECR_REGISTRY}
             export IMAGE_TAG=${IMAGE_TAG}
 
-            # Log in to ECR on the EC2 instance to renew the authorization token
-            aws ecr get-login-password --region ${{ secrets.AWS_REGION }} | docker login --username AWS --password-stdin $ECR_REGISTRY
+            aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
+              | docker login --username AWS --password-stdin \$ECR_REGISTRY
 
-            # Pull the updated Docker image
-            docker pull $ECR_REGISTRY:$IMAGE_TAG || exit 1
-            
-            # Update docker-compose.yaml with new image tag (++
-            sed -i "s|image: ${ECR_REGISTRY}:.*|image: ${ECR_REGISTRY}:${IMAGE_TAG}|g" /home/ec2-user/docker-compose.yaml
-            
-            # Restart only affected services
-            docker-compose up -d --no-deps workleisure-restaurant-be || exit 1
+            docker pull \$ECR_REGISTRY:\$IMAGE_TAG || exit 1
+
+            sed -i "s|image: .*|image: \$ECR_REGISTRY:\$IMAGE_TAG|g" /home/ec2-user/docker-compose.yaml
+
+            docker compose up -d || docker-compose up -d
           EOF
