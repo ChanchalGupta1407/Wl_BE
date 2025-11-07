@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "main": "server.js",
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",
@@ -38,6 +38,8 @@
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.6",
     "socket.io": "^4.8.1",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
     "winston": "^3.3.3"
   },
   "devDependencies": {

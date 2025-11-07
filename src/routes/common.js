@@ -19,23 +19,1229 @@ const { respondToInvitation } = require('../controllers/organisation');
 const { addEnquiry } = require('../controllers/commonController');
 const router = express.Router();
 
+/**
+ * @swagger
+ * tags:
+ *   name: Common - Authentication & Public Access
+ *   description: Publicly accessible routes for user authentication, entity lookup, and general information.
+ */
+
+/**
+ * @swagger
+ * /register:
+ *   post:
+ *     summary: Register a new user
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Registers a new user with the provided details.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *               - email
+ *               - password
+ *               - contact_no
+ *               - role
+ *             properties:
+ *               name: { type: string, example: "John Doe" }
+ *               email: { type: string, format: email, example: "john.doe@example.com" }
+ *               password: { type: string, format: password, example: "Password123" }
+ *               contact_no: { type: string, example: "+919876543210" }
+ *               role: { type: string, enum: [user, professional, entity, admin, entity_manager], example: "user" }
+ *     responses:
+ *       201:
+ *         description: User registered successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "User registered successfully" }
+ *                 user:
+ *                   $ref: '#/components/schemas/User'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "User registered successfully"
+ *                   user:
+ *                     _id: "60d0fe4f5311236168a109c0"
+ *                     name: "John Doe"
+ *                     email: "john.doe@example.com"
+ *                     role: "user"
+ *       400:
+ *         description: Bad Request - Invalid input or user already exists.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidInput:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid email format
+ *               UserExists:
+ *                 value:
+ *                   success: false
+ *                   message: User with this email already exists
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/register', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               name: "John Doe",
+ *               email: "john.doe@example.com",
+ *               password: "Password123",
+ *               contact_no: "+919876543210",
+ *               role: "user"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/register -H 'Content-Type: application/json' -d '{"name": "John Doe", "email": "john.doe@example.com", "password": "Password123", "contact_no": "+919876543210", "role": "user"}'
+ * */
 router.post('/register', register);
+
+/**
+ * @swagger
+ * /login:
+ *   post:
+ *     summary: Log in a user
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Authenticates a user and returns access and refresh tokens.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - password
+ *             properties:
+ *               email: { type: string, format: email, example: "john.doe@example.com" }
+ *               password: { type: string, format: password, example: "Password123" }
+ *               fcmToken: { type: string, description: "Firebase Cloud Messaging token for push notifications", example: "some_fcm_token_string" }
+ *     responses:
+ *       200:
+ *         description: Login successful.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Login successful" }
+ *                 accessToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 refreshToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     id: { type: string, example: "60d0fe4f5311236168a109c0" }
+ *                     name: { type: string, example: "John Doe" }
+ *                     email: { type: string, example: "john.doe@example.com" }
+ *                     role: { type: string, example: "user" }
+ *                     entity_id: { type: string, example: "60d0fe4f5311236168a109c1" }
+ *                     isNewUser: { type: boolean, example: false }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Login successful"
+ *                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   refreshToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   user:
+ *                     id: "60d0fe4f5311236168a109c0"
+ *                     name: "John Doe"
+ *                     email: "john.doe@example.com"
+ *                     role: "user"
+ *                     entity_id: "60d0fe4f5311236168a109c1"
+ *                     isNewUser: false
+ *       401:
+ *         description: Unauthorized - Invalid credentials.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidCredentials:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid email or password
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/login', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               email: "john.doe@example.com",
+ *               password: "Password123",
+ *               fcmToken: "some_fcm_token_string"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/login -H 'Content-Type: application/json' -d '{"email": "john.doe@example.com", "password": "Password123", "fcmToken": "some_fcm_token_string"}'
+ * */
 router.post('/login', login);
+
+/**
+ * @swagger
+ * /forget_password:
+ *   post:
+ *     summary: Request password reset
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Sends a password reset link to the user's email.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email: { type: string, format: email, example: "john.doe@example.com" }
+ *     responses:
+ *       200:
+ *         description: Password reset email sent.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Password reset email sent" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Password reset email sent"
+ *       404:
+ *         description: User not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               NotFound:
+ *                 value:
+ *                   success: false
+ *                   message: User with this email not found
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/forget_password', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               email: "john.doe@example.com"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/forget_password -H 'Content-Type: application/json' -d '{"email": "john.doe@example.com"}'
+ * */
 router.post('/forget_password', forgetPassword);
+
+/**
+ * @swagger
+ * /verify_token:
+ *   post:
+ *     summary: Verify password reset token
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Verifies a password reset token and allows setting a new password.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *               - newPassword
+ *             properties:
+ *               token: { type: string, description: "Password reset token", example: "some_long_reset_token" }
+ *               newPassword: { type: string, format: password, example: "NewSecurePassword123" }
+ *     responses:
+ *       200:
+ *         description: Password reset successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Password reset successfully" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Password reset successfully"
+ *       400:
+ *         description: Bad Request - Invalid or expired token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired token
+ *               MissingFields:
+ *                 value:
+ *                   success: false
+ *                   message: 'Missing required fields: token, newPassword'
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/verify_token', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               token: "some_long_reset_token",
+ *               newPassword: "NewSecurePassword123"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/verify_token -H 'Content-Type: application/json' -d '{"token": "some_long_reset_token", "newPassword": "NewSecurePassword123"}'
+ * */
 router.post('/verify_token', verifyResetToken);
+
+/**
+ * @swagger
+ * /verify-email/{token}:
+ *   get:
+ *     summary: Verify user email
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Verifies a user's email address using a provided token.
+ *     parameters:
+ *       - in: path
+ *         name: token
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: Email verification token.
+ *     responses:
+ *       200:
+ *         description: Email verified successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Email verified successfully" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Email verified successfully"
+ *       400:
+ *         description: Bad Request - Invalid or expired token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired email verification token
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/verify-email/some_email_verification_token', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET http://localhost:3000/api/verify-email/some_email_verification_token
+ * */
 router.get('/verify-email/:token', verifyEmail);
+
+/**
+ * @swagger
+ * /send-otp:
+ *   post:
+ *     summary: Send OTP
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Sends a One-Time Password (OTP) to the provided contact number.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - contact_no
+ *             properties:
+ *               contact_no: { type: string, example: "+919876543210" }
+ *     responses:
+ *       200:
+ *         description: OTP sent successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "OTP sent successfully" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "OTP sent successfully"
+ *       400:
+ *         description: Bad Request - Invalid contact number.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidContactNumber:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid contact number format
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/send-otp', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               contact_no: "+919876543210"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/send-otp -H 'Content-Type: application/json' -d '{"contact_no": "+919876543210"}'
+ * */
 router.post('/send-otp', sendOtp);
+
+/**
+ * @swagger
+ * /verify-otp:
+ *   post:
+ *     summary: Verify OTP
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Verifies the provided OTP against the contact number.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - contact_no
+ *               - otp
+ *             properties:
+ *               contact_no: { type: string, example: "+919876543210" }
+ *               otp: { type: string, example: "123456" }
+ *     responses:
+ *       200:
+ *         description: OTP verified successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "OTP verified successfully" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "OTP verified successfully"
+ *       400:
+ *         description: Bad Request - Invalid or expired OTP.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidOTP:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired OTP
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/verify-otp', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               contact_no: "+919876543210",
+ *               otp: "123456"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/verify-otp -H 'Content-Type: application/json' -d '{"contact_no": "+919876543210", "otp": "123456"}'
+ * */
 router.post('/verify-otp', verifyOtp);
+
+/**
+ * @swagger
+ * /verify_user_and_login:
+ *   post:
+ *     summary: Verify Firebase ID token and log in
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Verifies a Firebase ID token and logs in the user, returning JWT tokens.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - idToken
+ *               - contact_number
+ *             properties:
+ *               idToken: { type: string, description: "Firebase ID token", example: "firebase_id_token_string" }
+ *               contact_number: { type: string, example: "+919876543210" }
+ *               fcmToken: { type: string, description: "Firebase Cloud Messaging token for push notifications", example: "some_fcm_token_string" }
+ *     responses:
+ *       200:
+ *         description: Login successful.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Login successful" }
+ *                 accessToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 refreshToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     id: { type: string, example: "60d0fe4f5311236168a109c0" }
+ *                     name: { type: string, example: "John Doe" }
+ *                     email: { type: string, example: "john.doe@example.com" }
+ *                     role: { type: string, example: "user" }
+ *                     entity_id: { type: string, example: "60d0fe4f5311236168a109c1" }
+ *                     isNewUser: { type: boolean, example: false }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Login successful"
+ *                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   refreshToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   user:
+ *                     id: "60d0fe4f5311236168a109c0"
+ *                     name: "John Doe"
+ *                     email: "john.doe@example.com"
+ *                     role: "user"
+ *                     entity_id: "60d0fe4f5311236168a109c1"
+ *                     isNewUser: false
+ *       401:
+ *         description: Unauthorized - Invalid token or contact number.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid Firebase ID token
+ *               InvalidContactNumber:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid contact number
+ *       404:
+ *         description: User not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               UserNotFound:
+ *                 value:
+ *                   success: false
+ *                   message: User not found with the provided contact number
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/verify_user_and_login', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               idToken: "firebase_id_token_string",
+ *               contact_number: "+919876543210",
+ *               fcmToken: "some_fcm_token_string"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/verify_user_and_login -H 'Content-Type: application/json' -d '{"idToken": "firebase_id_token_string", "contact_number": "+919876543210", "fcmToken": "some_fcm_token_string"}'
+ * */
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
+router.post('/verify_user_and_login', verifyIdTokenAndLogin);
+
+/**
+ * @swagger
+ * /entities:
+ *   post:
+ *     summary: Get entities (Public access, used by Flutter app)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves a list of entities. This endpoint uses POST due to Flutter app compatibility.
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               # Define any optional request body parameters here if applicable
+ *               # For example, filters or search criteria
+ *               search: { type: string, example: "cafe" }
+ *               location: { type: string, example: "Delhi" }
+ *     responses:
+ *       200:
+ *         description: A list of entities.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Entity'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   - _id: "60d0fe4f5311236168a109c0"
+ *                     name: "The Grand Restaurant"
+ *                     address: "123 Main St, City"
+ *                     type: "Restaurant"
+ *                   - _id: "60d0fe4f5311236168a109c1"
+ *                     name: "Cozy Cafe"
+ *                     address: "456 Oak Ave, Town"
+ *                     type: "Cafe"
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/entities', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               search: "cafe",
+ *               location: "Delhi"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/entities -H 'Content-Type: application/json' -d '{"search": "cafe", "location": "Delhi"}'
+ * */
 router
   .route('/entities')
   .post(getEntity) // POST is used for Flutter app compatibility to fetch entities
   // .get(getEntity);
+
+/**
+ * @swagger
+ * /entities/recommended:
+ *   get:
+ *     summary: Get recommended entities (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves a list of recommended entities.
+ *     responses:
+ *       200:
+ *         description: A list of recommended entities.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Entity'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   - _id: "60d0fe4f5311236168a109c0"
+ *                     name: "The Grand Restaurant"
+ *                     address: "123 Main St, City"
+ *                     type: "Restaurant"
+ *                   - _id: "60d0fe4f5311236168a109c1"
+ *                     name: "Cozy Cafe"
+ *                     address: "456 Oak Ave, Town"
+ *                     type: "Cafe"
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/entities/recommended', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET http://localhost:3000/api/entities/recommended
+ * */
 router.get('/entities/recommended', getRecommendedEntity);
+
+/**
+ * @swagger
+ * /entities/{entityId}:
+ *   get:
+ *     summary: Get entity by ID (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves details of a specific entity by its ID.
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID of the entity to retrieve.
+ *     responses:
+ *       200:
+ *         description: Entity details.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Entity'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   _id: "60d0fe4f5311236168a109c0"
+ *                   name: "The Grand Restaurant"
+ *                   address: "123 Main St, City"
+ *                   type: "Restaurant"
+ *                   description: "A fine dining experience."
+ *       404:
+ *         description: Entity not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               NotFound:
+ *                 value:
+ *                   success: false
+ *                   message: Entity not found
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/entities/60d0fe4f5311236168a109c0', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET http://localhost:3000/api/entities/60d0fe4f5311236168a109c0
+ * */
 router.get('/entities/:entityId', getEntityById);
+
+/**
+ * @swagger
+ * /entities/search:
+ *   get:
+ *     summary: Search entities (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Searches for entities based on query parameters.
+ *     parameters:
+ *       - in: query
+ *         name: q
+ *         schema:
+ *           type: string
+ *         description: Search query string (e.g., entity name, location).
+ *         example: "coffee shop"
+ *     responses:
+ *       200:
+ *         description: A list of entities matching the search criteria.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Entity'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   - _id: "60d0fe4f5311236168a109c0"
+ *                     name: "The Grand Restaurant"
+ *                     address: "123 Main St, City"
+ *                     type: "Restaurant"
+ *                   - _id: "60d0fe4f5311236168a109c1"
+ *                     name: "Cozy Cafe"
+ *                     address: "456 Oak Ave, Town"
+ *                     type: "Cafe"
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/entities/search?q=cafe&location=Delhi', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/entities/search?q=cafe&location=Delhi"
+ * */
 router.get('/entities/search', searchEntity);
+router.get('/entities/search', searchEntity);
+
+/**
+ * @swagger
+ * /plans:
+ *   get:
+ *     summary: Get available subscription plans (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves a list of all available subscription plans.
+ *     responses:
+ *       200:
+ *         description: A list of subscription plans.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/Plan'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   - _id: "60d0fe4f5311236168a109c0"
+ *                     name: "Basic Plan"
+ *                     price: 9.99
+ *                     duration: "Monthly"
+ *                   - _id: "60d0fe4f5311236168a109c1"
+ *                     name: "Premium Plan"
+ *                     price: 99.99
+ *                     duration: "Annually"
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/plans', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET http://localhost:3000/api/plans
+ * */
 router.get('/plans', getAvailablePlans);
+
+/**
+ * @swagger
+ * /masterdata:
+ *   get:
+ *     summary: Get master data (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves various master data categories (e.g., amenities, space types, cuisines).
+ *     responses:
+ *       200:
+ *         description: A list of master data entries.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/MasterData'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   - _id: "60d0fe4f5311236168a109c0"
+ *                     type: "Amenity"
+ *                     value: "WiFi"
+ *                   - _id: "60d0fe4f5311236168a109c1"
+ *                     type: "Cuisine"
+ *                     value: "Italian"
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/masterdata', {
+ *             method: 'GET'
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET http://localhost:3000/api/masterdata
+ * */
 router.get('/masterdata', getMasterData);
+
+/**
+ * @swagger
+ * /employees/invitations/{token}/respond:
+ *   post:
+ *     summary: Respond to employee invitation (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Allows a user to respond to an invitation to join an organisation as an employee.
+ *     parameters:
+ *       - in: path
+ *         name: token
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: Invitation token received by the employee.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - action
+ *             properties:
+ *               action:
+ *                 type: string
+ *                 enum: [accept, reject]
+ *                 description: Action to take on the invitation.
+ *                 example: accept
+ *     responses:
+ *       200:
+ *         description: Invitation responded to successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Invitation accepted/rejected successfully" }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Invitation accepted successfully"
+ *       400:
+ *         description: Bad Request - Invalid action or token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidAction:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid action provided. Must be 'accept' or 'reject'
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired invitation token
+ *       404:
+ *         description: Invitation not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               NotFound:
+ *                 value:
+ *                   success: false
+ *                   message: Invitation not found
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/employees/invitations/some_invitation_token/respond', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               action: "accept"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/employees/invitations/some_invitation_token/respond -H 'Content-Type: application/json' -d '{"action": "accept"}'
+ * */
 router.post('/employees/invitations/:token/respond', respondToInvitation);
+
+/**
+ * @swagger
+ * /add-enquiry:
+ *   post:
+ *     summary: Submit a general enquiry (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Allows users to submit a general enquiry or contact message.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/Enquiry'
+ *     responses:
+ *       201:
+ *         description: Enquiry submitted successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Enquiry submitted successfully" }
+ *                 enquiry:
+ *                   $ref: '#/components/schemas/Enquiry'
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Enquiry submitted successfully"
+ *                   enquiry:
+ *                     _id: "60d0fe4f5311236168a109c0"
+ *                     name: "John Doe"
+ *                     email: "john.doe@example.com"
+ *                     subject: "General Inquiry"
+ *                     message: "I have a question about your services."
+ *       400:
+ *         description: Bad Request - Invalid input or missing required fields.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               MissingFields:
+ *                 value:
+ *                   success: false
+ *                   message: 'Missing required fields: name, email, subject, message'
+ *               InvalidInput:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid email format
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/add-enquiry', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               name: "John Doe",
+ *               email: "john.doe@example.com",
+ *               subject: "General Inquiry",
+ *               message: "I have a question about your services."
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/add-enquiry -H 'Content-Type: application/json' -d '{"name": "John Doe", "email": "john.doe@example.com", "subject": "General Inquiry", "message": "I have a question about your services."}'
+ * */
 router.post('/add-enquiry', addEnquiry);
 module.exports = router;
