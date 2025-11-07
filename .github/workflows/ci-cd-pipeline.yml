@@ -98,7 +98,7 @@ jobs:
 
             docker pull \$ECR_REGISTRY:\$IMAGE_TAG || exit 1
 
-            sed -i "s|image: .*|image: \$ECR_REGISTRY:\$IMAGE_TAG|g" /home/ec2-user/docker-compose.yaml
+            sed -i "s|image: ${ECR_REGISTRY}:.*|image: ${ECR_REGISTRY}:${IMAGE_TAG}|g" /home/ec2-user/docker-compose.yaml
 
             docker compose up -d || docker-compose up -d
           EOF
