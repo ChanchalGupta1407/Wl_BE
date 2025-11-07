@@ -15,15 +15,16 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v2
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v2
         with:
-          python-version: '3.11'
+          node-version: '18'
 
       - name: Install Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: npm install
+
+      - name: Build Application
+        run: npm run build
 
   deploy:
     runs-on: ubuntu-latest
@@ -50,13 +51,17 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Get Current Version from version.txt
+      - name: Get Current Version from package.json
         id: get_version
         run: |
-          version=$(cat version.txt)
-          new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
-          echo $new_version > version.txt
-          echo "tag=v$new_version" >> $GITHUB_OUTPUT
+          # Extract current version from package.json
+          version=$(jq -r .version package.json)
+          echo "Current version: $version"
+          # Increment version (minor version in this example)
+          echo "New version: $new_version"
+          # Update package.json with the new version
+          jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
+          echo "::set-output name=tag::v$new_version"
 
       - name: Authenticate Docker to ECR
         run: |
