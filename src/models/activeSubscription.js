@@ -1,3 +1,79 @@
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     ActiveSubscription:
+ *       type: object
+ *       required:
+ *         - plan
+ *         - subscriber
+ *         - subscriberType
+ *         - status
+ *       properties:
+ *         _id:
+ *           type: string
+ *           description: The auto-generated ID of the active subscription
+ *           example: 60d0fe4f5311236168a109c0
+ *         plan:
+ *           type: string
+ *           description: ID of the subscription plan
+ *           example: 60d0fe4f5311236168a109c1
+ *         subscriber:
+ *           type: string
+ *           description: ID of the subscriber (User, Entity, or Organisation)
+ *           example: 60d0fe4f5311236168a109c2
+ *         subscriberType:
+ *           type: string
+ *           enum: [User, Entity, Organisation]
+ *           description: Type of the subscriber
+ *           example: User
+ *         status:
+ *           type: string
+ *           enum: [active, past_due, cancelled, pending_payment, failed_payment]
+ *           description: Current status of the subscription
+ *           example: active
+ *         startDate:
+ *           type: string
+ *           format: date-time
+ *           description: Start date of the current billing cycle
+ *           example: 2025-12-01T10:00:00.000Z
+ *         endDate:
+ *           type: string
+ *           format: date-time
+ *           description: End date of the current billing cycle
+ *           example: 2026-12-01T10:00:00.000Z
+ *         nextBillingDate:
+ *           type: string
+ *           format: date-time
+ *           description: Next billing date for the subscription
+ *           example: 2026-01-01T10:00:00.000Z
+ *         paymentGatewaySubscriptionId:
+ *           type: string
+ *           description: ID from the payment gateway for managing recurring payments
+ *           example: sub_abcdef123456
+ *         lastPayment:
+ *           type: object
+ *           properties:
+ *             paymentId: { type: string, example: "pay_ghijkl789012" }
+ *             amount: { type: number, format: float, example: 99.99 }
+ *             date: { type: string, format: "date-time", example: "2025-11-01T10:00:00.000Z" }
+ *           description: Record of the last payment made
+ *         trialEndDate:
+ *           type: string
+ *           format: date-time
+ *           description: End date of the trial period (if applicable)
+ *           example: 2025-12-15T10:00:00.000Z
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the active subscription was created
+ *           example: 2025-12-01T10:00:00.000Z
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the active subscription was last updated
+ *           example: 2025-12-01T11:00:00.000Z
+ */
 const mongoose = require('mongoose');
 
 /**
