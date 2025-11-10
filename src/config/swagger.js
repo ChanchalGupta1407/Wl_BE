@@ -1,4 +1,5 @@
 const swaggerJsdoc = require('swagger-jsdoc');
+const generatedSchemas = require('./generated-swagger-schemas.json'); // Import the generated schemas
 
 const options = {
   definition: {
@@ -45,6 +46,7 @@ const options = {
             },
           },
         },
+        ...generatedSchemas, // Spread the generated schemas here
       },
     },
     security: [
@@ -55,7 +57,6 @@ const options = {
   },
   // apis: ['./src/routes/ad*.js']
   apis: [
-    './src/models/*.js',
     './src/routes/admin.js',
     './src/routes/booking.js',
     './src/routes/common.js',

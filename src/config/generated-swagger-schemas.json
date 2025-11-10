@@ -1,0 +1,2323 @@
+{
+  "Menu": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "object"
+      },
+      "description": {
+        "type": "object"
+      },
+      "price": {
+        "type": "object"
+      },
+      "category": {
+        "type": "object"
+      },
+      "image": {
+        "type": "object"
+      },
+      "entity": {
+        "type": "object"
+      },
+      "isAvailable": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "name",
+      "price",
+      "category",
+      "entity"
+    ]
+  },
+  "Referral": {
+    "type": "object",
+    "required": [
+      "referrer",
+      "referredEntity",
+      "referralCodeUsed"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the referral",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "referrer": {
+        "type": "string",
+        "description": "ID of the user who made the referral",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "referredEntity": {
+        "type": "string",
+        "description": "ID of the entity that was referred",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "referralCodeUsed": {
+        "type": "string",
+        "description": "The referral code used",
+        "example": "REF123"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected",
+          "Paid"
+        ],
+        "description": "Current status of the referral",
+        "example": "Pending"
+      },
+      "earnings": {
+        "type": "number",
+        "description": "Earnings generated from this referral",
+        "example": 100
+      },
+      "payoutStatus": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Paid"
+        ],
+        "description": "Status of the payout for this referral",
+        "example": "Pending"
+      },
+      "referredAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the referral was made",
+        "example": "2025-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "ActiveSubscription": {
+    "type": "object",
+    "required": [
+      "plan",
+      "subscriber",
+      "subscriberType",
+      "status"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the active subscription",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "plan": {
+        "type": "string",
+        "description": "ID of the subscription plan",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "subscriber": {
+        "type": "string",
+        "description": "ID of the subscriber (User, Entity, or Organisation)",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "subscriberType": {
+        "type": "string",
+        "enum": [
+          "User",
+          "Entity",
+          "Organisation"
+        ],
+        "description": "Type of the subscriber",
+        "example": "User"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "active",
+          "past_due",
+          "cancelled",
+          "pending_payment",
+          "failed_payment"
+        ],
+        "description": "Current status of the subscription",
+        "example": "active"
+      },
+      "startDate": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Start date of the current billing cycle",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "endDate": {
+        "type": "string",
+        "format": "date-time",
+        "description": "End date of the current billing cycle",
+        "example": "2026-12-01T10:00:00.000Z"
+      },
+      "nextBillingDate": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Next billing date for the subscription",
+        "example": "2026-01-01T10:00:00.000Z"
+      },
+      "paymentGatewaySubscriptionId": {
+        "type": "string",
+        "description": "ID from the payment gateway for managing recurring payments",
+        "example": "sub_abcdef123456"
+      },
+      "lastPayment": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": "string",
+            "example": "pay_ghijkl789012"
+          },
+          "amount": {
+            "type": "number",
+            "format": "float",
+            "example": 99.99
+          },
+          "date": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-11-01T10:00:00.000Z"
+          }
+        },
+        "description": "Record of the last payment made"
+      },
+      "trialEndDate": {
+        "type": "string",
+        "format": "date-time",
+        "description": "End date of the trial period (if applicable)",
+        "example": "2025-12-15T10:00:00.000Z"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the active subscription was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the active subscription was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Address": {
+    "type": "object",
+    "required": [
+      "street",
+      "city",
+      "state",
+      "pincode"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the address",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "street": {
+        "type": "string",
+        "description": "Street address",
+        "example": "123 Main St"
+      },
+      "city": {
+        "type": "string",
+        "description": "City",
+        "example": "Bangalore"
+      },
+      "state": {
+        "type": "string",
+        "description": "State",
+        "example": "Karnataka"
+      },
+      "pincode": {
+        "type": "string",
+        "description": "Postal code",
+        "example": 560001
+      },
+      "country": {
+        "type": "string",
+        "description": "Country",
+        "example": "India"
+      },
+      "formattedAddress": {
+        "type": "string",
+        "description": "Automatically generated full address string",
+        "example": "123 Main St, Bangalore, Karnataka, 560001, India"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the address was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the address was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Bank-details": {
+    "type": "object",
+    "properties": {
+      "userId": {
+        "type": "object"
+      },
+      "accountNumber": {
+        "type": "object"
+      },
+      "accountHolderName": {
+        "type": "object"
+      },
+      "ifscCode": {
+        "type": "object"
+      },
+      "bankName": {
+        "type": "object"
+      },
+      "branchName": {
+        "type": "object"
+      },
+      "isDefault": {
+        "type": "object"
+      },
+      "isVerified": {
+        "type": "object"
+      },
+      "isDeleted": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "userId",
+      "accountNumber",
+      "accountHolderName",
+      "ifscCode",
+      "bankName"
+    ]
+  },
+  "Booking": {
+    "type": "object",
+    "required": [
+      "user_id",
+      "entity_id",
+      "booking_type",
+      "booking_name",
+      "durationType",
+      "booking_start_date",
+      "booking_end_date",
+      "booking_start_time",
+      "booking_end_time",
+      "table_no",
+      "no_of_guests",
+      "total_price",
+      "payment_id"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the booking",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "user_id": {
+        "type": "string",
+        "description": "ID of the user who made the booking",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "entity_id": {
+        "type": "string",
+        "description": "ID of the entity (restaurant/venue) for which the booking is made",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "booking_type": {
+        "type": "string",
+        "enum": [
+          "Weekly",
+          "Daily"
+        ],
+        "description": "Type of booking (e.g., Weekly, Daily)",
+        "example": "Daily"
+      },
+      "booking_name": {
+        "type": "string",
+        "enum": [
+          "Individual",
+          "Team"
+        ],
+        "description": "Name/category of the booking (e.g., Individual, Team)",
+        "example": "Individual"
+      },
+      "durationType": {
+        "type": "string",
+        "enum": [
+          "hourly",
+          "daily",
+          "monthly"
+        ],
+        "description": "Duration type of the booking",
+        "example": "hourly"
+      },
+      "booking_start_date": {
+        "type": "string",
+        "format": "date",
+        "description": "Start date of the booking",
+        "example": "2025-12-01T00:00:00.000Z"
+      },
+      "booking_end_date": {
+        "type": "string",
+        "format": "date",
+        "description": "End date of the booking",
+        "example": "2025-12-01T00:00:00.000Z"
+      },
+      "booking_start_time": {
+        "type": "string",
+        "description": "Start time of the booking (HH:MM format)",
+        "example": "10:00"
+      },
+      "booking_end_time": {
+        "type": "string",
+        "description": "End time of the booking (HH:MM format)",
+        "example": "12:00"
+      },
+      "table_no": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of table IDs booked",
+        "example": [
+          "60d0fe4f5311236168a109c3"
+        ]
+      },
+      "no_of_guests": {
+        "type": "number",
+        "description": "Number of guests for the booking",
+        "example": 2
+      },
+      "booking_status": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "ACCEPTED",
+          "CONFIRMED",
+          "COMPLETED",
+          "CANCELLED"
+        ],
+        "description": "Current status of the booking",
+        "example": "PENDING"
+      },
+      "booking_purpose": {
+        "type": "string",
+        "description": "Purpose of the booking",
+        "example": "Business Meeting"
+      },
+      "extended_hours": {
+        "type": "number",
+        "description": "Number of extended hours for the booking",
+        "example": 1
+      },
+      "extra_price": {
+        "type": "number",
+        "description": "Extra price charged for extended hours or other services",
+        "example": 50
+      },
+      "original_amount": {
+        "type": "number",
+        "description": "Original amount of the booking before discounts/redemptions",
+        "example": 200
+      },
+      "total_price": {
+        "type": "number",
+        "description": "Final total price of the booking",
+        "example": 150
+      },
+      "points_redeemed": {
+        "type": "number",
+        "description": "Number of credit points redeemed for this booking",
+        "example": 50
+      },
+      "points_earned": {
+        "type": "number",
+        "description": "Number of credit points earned from this booking",
+        "example": 10
+      },
+      "redeemPointsValue": {
+        "type": "number",
+        "description": "Monetary value of redeemed points",
+        "example": 50
+      },
+      "payment_status": {
+        "type": "string",
+        "enum": [
+          "PAID",
+          "paid_with_credits"
+        ],
+        "description": "Status of the payment for the booking",
+        "example": "PAID"
+      },
+      "payment_id": {
+        "type": "string",
+        "description": "ID of the payment transaction",
+        "example": "pay_abcdef123456"
+      },
+      "transactionId": {
+        "type": "string",
+        "description": "ID of the associated payment transaction record",
+        "example": "60d0fe4f5311236168a109c4"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "confirmed"
+        ],
+        "description": "Confirmation status",
+        "example": "confirmed"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the booking was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the booking was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Conversation": {
+    "type": "object",
+    "required": [
+      "participants"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the conversation",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "participants": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of User IDs participating in the conversation",
+        "example": [
+          "60d0fe4f5311236168a109c1",
+          "60d0fe4f5311236168a109c2"
+        ]
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "group"
+        ],
+        "description": "Type of conversation (individual or group)",
+        "example": "individual"
+      },
+      "lastMessage": {
+        "type": "string",
+        "description": "ID of the last message in the conversation",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "name": {
+        "type": "string",
+        "description": "Name of the conversation (for group chats)",
+        "example": "Team Discussion"
+      },
+      "admin": {
+        "type": "string",
+        "description": "ID of the User who is the admin of the group chat",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the conversation was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the conversation was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Creditpoint": {
+    "type": "object",
+    "properties": {
+      "userId": {
+        "type": "object"
+      },
+      "bookingId": {
+        "type": "object"
+      },
+      "points": {
+        "type": "object"
+      },
+      "redeemedPoints": {
+        "type": "object"
+      },
+      "amount": {
+        "type": "object"
+      },
+      "status": {
+        "type": "object"
+      },
+      "redemptions": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "object"
+          },
+          "points": {
+            "type": "object"
+          },
+          "amount": {
+            "type": "object"
+          },
+          "redeemedAt": {
+            "type": "object"
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bookingId",
+          "points",
+          "amount"
+        ]
+      },
+      "expiryDate": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "userId",
+      "points",
+      "amount"
+    ]
+  },
+  "EnquirySchema": {
+    "type": "object",
+    "properties": {
+      "firstName": {
+        "type": "object"
+      },
+      "lastName": {
+        "type": "object"
+      },
+      "email": {
+        "type": "object"
+      },
+      "phoneNumber": {
+        "type": "object"
+      },
+      "message": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "firstName",
+      "email",
+      "phoneNumber",
+      "message"
+    ]
+  },
+  "Entity": {
+    "type": "object",
+    "required": [
+      "name",
+      "walletBalance"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the entity",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "name": {
+        "type": "string",
+        "description": "Name of the entity (e.g., restaurant, cafe)",
+        "example": "The Grand Cafe"
+      },
+      "address": {
+        "type": "string",
+        "description": "ID of the associated address",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Contact email of the entity",
+        "example": "info@grandcafe.com"
+      },
+      "contact_no": {
+        "type": "string",
+        "description": "Contact number of the entity",
+        "example": "+919876543210"
+      },
+      "date": {
+        "type": "string",
+        "format": "date",
+        "description": "Date associated with the entity (e.g., establishment date)",
+        "example": "2020-01-15T00:00:00.000Z"
+      },
+      "termsAccepted": {
+        "type": "boolean",
+        "description": "Indicates if terms and conditions are accepted",
+        "example": true
+      },
+      "termsAcceptedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when terms were accepted",
+        "example": "2020-01-15T10:00:00.000Z"
+      },
+      "opening_time": {
+        "type": "string",
+        "description": "Daily opening time (HH:MM format)",
+        "example": "09:00"
+      },
+      "closing_time": {
+        "type": "string",
+        "description": "Daily closing time (HH:MM format)",
+        "example": "18:00"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "Open",
+          "Closed"
+        ],
+        "description": "Current operational status of the entity",
+        "example": "Open"
+      },
+      "weeklyAvailability": {
+        "type": "object",
+        "description": "Weekly availability schedule, where keys are days of the week (Monday-Sunday) and values are objects with open, close, and status properties.",
+        "example": {
+          "Monday": {
+            "open": "09:00",
+            "close": "18:00",
+            "status": "Open"
+          },
+          "Tuesday": {
+            "open": "09:00",
+            "close": "18:00",
+            "status": "Open"
+          }
+        }
+      },
+      "activity_status": {
+        "type": "string",
+        "enum": [
+          "Active",
+          "Deactive"
+        ],
+        "description": "Activity status of the entity",
+        "example": "Active"
+      },
+      "audit_status": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected",
+          "Accepted"
+        ],
+        "description": "Audit status of the entity",
+        "example": "Approved"
+      },
+      "allowIndividualBooking": {
+        "type": "boolean",
+        "description": "Indicates if individual bookings are allowed",
+        "example": true
+      },
+      "pricePerHour": {
+        "type": "number",
+        "format": "float",
+        "description": "Price per hour for booking",
+        "example": 100.5
+      },
+      "pricePerDay": {
+        "type": "number",
+        "format": "float",
+        "description": "Price per day for booking",
+        "example": 800
+      },
+      "pricePerMonth": {
+        "type": "number",
+        "format": "float",
+        "description": "Price per month for booking",
+        "example": 15000
+      },
+      "feedback": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of Feedback IDs associated with the entity",
+        "example": [
+          "60d0fe4f5311236166a109c2"
+        ]
+      },
+      "amenities": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "amenity": {
+              "type": "string",
+              "description": "ID of the amenity",
+              "example": "60d0fe4f5311236168a109c3"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Pending",
+                "Approved",
+                "Rejected"
+              ],
+              "example": "Approved"
+            },
+            "isVerified": {
+              "type": "boolean",
+              "example": true
+            },
+            "imageUrl": {
+              "type": "string",
+              "example": "https://example.com/amenity.jpg"
+            },
+            "verificationResult": {
+              "type": "string",
+              "example": "VERIFIED"
+            }
+          }
+        },
+        "description": "List of amenities offered by the entity"
+      },
+      "spacetypes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "spacetype": {
+              "type": "string",
+              "description": "ID of the space type",
+              "example": "60d0fe4f5311236168a109c4"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "Pending",
+                "Approved",
+                "Rejected"
+              ],
+              "example": "Approved"
+            },
+            "imageUrl": {
+              "type": "string",
+              "example": "https://example.com/spacetype.jpg"
+            },
+            "isVerified": {
+              "type": "boolean",
+              "example": true
+            },
+            "verificationResult": {
+              "type": "string",
+              "example": "VERIFIED"
+            }
+          }
+        },
+        "description": "List of space types available at the entity"
+      },
+      "gst": {
+        "type": "object",
+        "properties": {
+          "gstNumber": {
+            "type": "string",
+            "example": "22AAAAA0000A1Z5"
+          },
+          "fileUrl": {
+            "type": "string",
+            "example": "https://example.com/gst.pdf"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected"
+            ],
+            "example": "Approved"
+          },
+          "isVerified": {
+            "type": "boolean",
+            "example": true
+          },
+          "verificationResult": {
+            "type": "string",
+            "example": "VERIFIED"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-12-01T10:00:00.000Z"
+          }
+        },
+        "description": "GST details of the entity"
+      },
+      "tables": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of Table IDs associated with the entity",
+        "example": [
+          "60d0fe4f5311236168a109c5"
+        ]
+      },
+      "bookings": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of Booking IDs associated with the entity",
+        "example": [
+          "60d0fe4f5311236168a109c6"
+        ]
+      },
+      "customers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of Customer IDs associated with the entity",
+        "example": [
+          "60d0fe4f5311236168a109c7"
+        ]
+      },
+      "images": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of image URLs for the entity",
+        "example": [
+          "https://example.com/entity_img1.jpg",
+          "https://example.com/entity_img2.jpg"
+        ]
+      },
+      "owner": {
+        "type": "string",
+        "description": "ID of the User who owns this entity",
+        "example": "60d0fe4f5311236168a109c8"
+      },
+      "activeSubscription": {
+        "type": "string",
+        "description": "ID of the active subscription",
+        "example": "60d0fe4f5311236168a109c9"
+      },
+      "walletBalance": {
+        "type": "number",
+        "description": "Wallet balance of the entity (in smallest currency unit, e.g., paise)",
+        "example": 100000
+      },
+      "location": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Point"
+            ],
+            "example": "Point"
+          },
+          "coordinates": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "example": [
+              77.123,
+              28.456
+            ]
+          }
+        },
+        "description": "GeoJSON Point for entity location"
+      },
+      "keyHighlights": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "_id": {
+              "type": "string",
+              "example": "60d0fe4f5311236168a109d0"
+            },
+            "name": {
+              "type": "string",
+              "example": "Free WiFi"
+            },
+            "label": {
+              "type": "string",
+              "example": "Free WiFi"
+            },
+            "icon": {
+              "type": "string",
+              "example": "wifi-icon.png"
+            },
+            "color": {
+              "type": "string",
+              "example": "#007bff"
+            },
+            "isCustom": {
+              "type": "boolean",
+              "example": false
+            },
+            "createdBy": {
+              "type": "string",
+              "example": "60d0fe4f5311236168a109d1"
+            },
+            "entityId": {
+              "type": "string",
+              "example": "60d0fe4f5311236168a109c0"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2025-12-01T10:00:00.000Z"
+            },
+            "updatedAt": {
+              "type": "string",
+              "format": "date-time",
+              "example": "2025-12-01T11:00:00.000Z"
+            }
+          }
+        },
+        "description": "Key highlights or features of the entity"
+      },
+      "referredBy": {
+        "type": "string",
+        "description": "ID of the User who referred this entity",
+        "example": "60d0fe4f5311236168a109d2"
+      },
+      "submitted_at": {
+        "type": "string",
+        "description": "ID of the associated Audit record",
+        "example": "60d0fe4f5311236168a109d3"
+      },
+      "isDeleted": {
+        "type": "boolean",
+        "description": "Flag for soft deletion",
+        "example": false
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the entity was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the entity was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Feedback": {
+    "type": "object",
+    "required": [
+      "userId",
+      "bookingId",
+      "entityId",
+      "feedbackText"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the feedback",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "userId": {
+        "type": "string",
+        "description": "ID of the user who submitted the feedback",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "bookingId": {
+        "type": "string",
+        "description": "ID of the booking associated with this feedback",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "entityId": {
+        "type": "string",
+        "description": "ID of the entity (restaurant/venue) this feedback is for",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "feedbackText": {
+        "type": "string",
+        "description": "The detailed feedback message",
+        "example": "The service was excellent and the food was delicious."
+      },
+      "ratings": {
+        "type": "object",
+        "properties": {
+          "workspaceExperience": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Rating for workspace experience (1-5)",
+            "example": 5
+          },
+          "foodExperience": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Rating for food experience (1-5)",
+            "example": 4
+          },
+          "overallExperience": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 5,
+            "description": "Overall experience rating (1-5)",
+            "example": 5
+          }
+        }
+      },
+      "replies": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of Reply IDs to this feedback",
+        "example": [
+          "60d0fe4f5311236168a109c4"
+        ]
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the feedback was submitted",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the feedback was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Invitation": {
+    "type": "object",
+    "required": [
+      "organisation",
+      "email",
+      "role",
+      "token"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the invitation",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "organisation": {
+        "type": "string",
+        "description": "ID of the organisation sending the invitation",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Email address of the invited user",
+        "example": "invited.user@example.com"
+      },
+      "role": {
+        "type": "string",
+        "description": "Role assigned to the invited user",
+        "example": "employee"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "accepted",
+          "rejected"
+        ],
+        "description": "Status of the invitation",
+        "example": "pending"
+      },
+      "token": {
+        "type": "string",
+        "description": "Unique token for the invitation",
+        "example": "some_unique_invitation_token"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the invitation was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the invitation was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Keyhiglights": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "object"
+      },
+      "icon": {
+        "type": "object"
+      },
+      "createdBy": {
+        "type": "object"
+      },
+      "entityId": {
+        "type": "object"
+      },
+      "referenceId": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "name",
+      "icon",
+      "createdBy"
+    ]
+  },
+  "MasterData": {
+    "type": "object",
+    "required": [
+      "type",
+      "value"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the master data entry",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "Category",
+          "Cuisine",
+          "Amenity",
+          "SpaceType",
+          "TableType",
+          "SubscriptionPlan",
+          "FeedbackType",
+          "Highlight"
+        ],
+        "description": "The category or type of master data",
+        "example": "Amenity"
+      },
+      "value": {
+        "type": "string",
+        "description": "The actual value of the master data entry",
+        "example": "Free Wifi"
+      },
+      "description": {
+        "type": "string",
+        "description": "A brief description of the master data entry",
+        "example": "High-speed internet access for guests."
+      },
+      "icon": {
+        "type": "string",
+        "description": "URL or name of an icon associated with the entry",
+        "example": "wifi-icon.png"
+      },
+      "isActive": {
+        "type": "boolean",
+        "description": "Indicates if the master data entry is active",
+        "example": true
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the master data entry was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "Message": {
+    "type": "object",
+    "required": [
+      "conversation",
+      "sender",
+      "content"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the message",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "conversation": {
+        "type": "string",
+        "description": "ID of the conversation this message belongs to",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "sender": {
+        "type": "string",
+        "description": "ID of the user who sent the message",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "content": {
+        "type": "string",
+        "description": "The actual content of the message",
+        "example": "Hello, how are you?"
+      },
+      "readBy": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of User IDs who have read this message",
+        "example": [
+          "60d0fe4f5311236168a109c2"
+        ]
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the message was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the message was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Notification": {
+    "type": "object",
+    "required": [
+      "type",
+      "message"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the notification",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "userId": {
+        "type": "string",
+        "description": "ID of the user receiving the notification",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "bookingId": {
+        "type": "string",
+        "description": "ID of the booking associated with the notification (if any)",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "type": {
+        "type": "string",
+        "description": "Type of notification (e.g., booking_confirmation, promotional)",
+        "example": "booking_confirmation"
+      },
+      "read": {
+        "type": "boolean",
+        "description": "Indicates if the notification has been read",
+        "example": false
+      },
+      "message": {
+        "type": "string",
+        "description": "The content of the notification message",
+        "example": "Your booking has been confirmed."
+      },
+      "deliveryStatus": {
+        "type": "object",
+        "properties": {
+          "fcm": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "SENT",
+                  "FAILED",
+                  "SKIPPED"
+                ],
+                "example": "SENT"
+              },
+              "response": {
+                "type": "object",
+                "description": "FCM service response"
+              }
+            }
+          },
+          "email": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "SENT",
+                  "FAILED",
+                  "SKIPPED"
+                ],
+                "example": "SENT"
+              },
+              "response": {
+                "type": "object",
+                "description": "Email service response"
+              }
+            }
+          },
+          "socket": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "PENDING",
+                  "EMITTED",
+                  "FAILED",
+                  "SKIPPED"
+                ],
+                "example": "EMITTED"
+              },
+              "response": {
+                "type": "object",
+                "description": "Socket.IO emit response"
+              }
+            }
+          }
+        },
+        "description": "Status of notification delivery across different channels"
+      },
+      "opened": {
+        "type": "boolean",
+        "description": "Indicates if the notification has been opened in-app",
+        "example": false
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the notification was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the notification was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Organisation": {
+    "type": "object",
+    "required": [
+      "companyName",
+      "email",
+      "contact_no",
+      "owner"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the organisation",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "companyName": {
+        "type": "string",
+        "description": "Name of the company/organisation",
+        "example": "Tech Solutions Inc."
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Contact email of the organisation",
+        "example": "contact@techsolutions.com"
+      },
+      "contact_no": {
+        "type": "string",
+        "description": "Contact number of the organisation",
+        "example": "+919876543210"
+      },
+      "companyType": {
+        "type": "string",
+        "description": "Type of company (e.g., IT, Hospitality)",
+        "example": "IT"
+      },
+      "gstNumber": {
+        "type": "string",
+        "description": "GST (Goods and Services Tax) number of the company",
+        "example": "22AAAAA0000A1Z5"
+      },
+      "website": {
+        "type": "string",
+        "format": "url",
+        "description": "Company website URL",
+        "example": "https://www.techsolutions.com"
+      },
+      "linkedin": {
+        "type": "string",
+        "format": "url",
+        "description": "LinkedIn profile URL",
+        "example": "https://www.linkedin.com/company/techsolutions"
+      },
+      "instagram": {
+        "type": "string",
+        "format": "url",
+        "description": "Instagram profile URL",
+        "example": "https://www.instagram.com/techsolutions"
+      },
+      "profileImage": {
+        "type": "string",
+        "description": "URL to the organisation's profile image",
+        "example": "https://example.com/org_profile.jpg"
+      },
+      "address": {
+        "type": "string",
+        "description": "ID of the associated address",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "owner": {
+        "type": "string",
+        "description": "ID of the User who owns this organisation",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "activeSubscription": {
+        "type": "string",
+        "description": "ID of the active subscription",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "sharedWalletBalance": {
+        "type": "number",
+        "description": "Shared wallet balance for the organisation (in smallest currency unit, e.g., paise)",
+        "example": 500000
+      },
+      "employees": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of User IDs who are employees of this organisation",
+        "example": [
+          "60d0fe4f5311236168a109c4",
+          "60d0fe4f5311236168a109c5"
+        ]
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Verified",
+          "Rejected"
+        ],
+        "description": "Verification status of the organisation",
+        "example": "Pending"
+      },
+      "isDeleted": {
+        "type": "boolean",
+        "description": "Flag for soft deletion",
+        "example": false
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the organisation was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the organisation was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "PaymentTransaction": {
+    "type": "object",
+    "required": [
+      "orderId",
+      "amount",
+      "user"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the payment transaction",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "bookingId": {
+        "type": "string",
+        "description": "ID of the associated booking (if any)",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "orderId": {
+        "type": "string",
+        "description": "Unique order ID from the payment gateway",
+        "example": "order_abcdef123456"
+      },
+      "paymentId": {
+        "type": "string",
+        "description": "Unique payment ID from the payment gateway",
+        "example": "pay_ghijkl789012"
+      },
+      "amount": {
+        "type": "number",
+        "format": "float",
+        "description": "Original amount of the transaction",
+        "example": 1500
+      },
+      "pointsRedeemed": {
+        "type": "number",
+        "description": "Number of credit points redeemed in this transaction",
+        "example": 100
+      },
+      "redeemPointsValueInINR": {
+        "type": "number",
+        "format": "float",
+        "description": "Monetary value of redeemed points in INR",
+        "example": 100
+      },
+      "finalAmount": {
+        "type": "number",
+        "format": "float",
+        "description": "Final amount after applying discounts/redemptions",
+        "example": 1400
+      },
+      "pointsEarned": {
+        "type": "number",
+        "description": "Number of credit points earned from this transaction",
+        "example": 14
+      },
+      "actualPointsRedeemed": {
+        "type": "number",
+        "description": "Actual number of points redeemed",
+        "example": 100
+      },
+      "currency": {
+        "type": "string",
+        "description": "Currency of the transaction",
+        "example": "INR"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "completed",
+          "failed",
+          "refunded"
+        ],
+        "description": "Status of the payment transaction",
+        "example": "completed"
+      },
+      "timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp of the transaction",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "workspace": {
+        "type": "string",
+        "description": "Name or ID of the workspace",
+        "example": "Main Hall"
+      },
+      "bookingType": {
+        "type": "string",
+        "description": "Type of booking",
+        "example": "Daily"
+      },
+      "durationType": {
+        "type": "string",
+        "description": "Duration type of the booking",
+        "example": "hourly"
+      },
+      "user": {
+        "type": "string",
+        "description": "ID of the user who made the transaction",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "razorpaySignature": {
+        "type": "string",
+        "description": "Razorpay signature for verification",
+        "example": "some_razorpay_signature_string"
+      },
+      "refundId": {
+        "type": "string",
+        "description": "ID of the refund transaction (if applicable)",
+        "example": "refund_xyzabc123456"
+      },
+      "refundAmount": {
+        "type": "number",
+        "format": "float",
+        "description": "Amount refunded (if applicable)",
+        "example": 100
+      },
+      "rawRazorpayDetails": {
+        "type": "object",
+        "properties": {
+          "razorpay_order_id": {
+            "type": "string",
+            "example": "order_abcdef123456"
+          },
+          "razorpay_payment_id": {
+            "type": "string",
+            "example": "pay_ghijkl789012"
+          },
+          "razorpay_signature": {
+            "type": "string",
+            "example": "some_razorpay_signature_string"
+          }
+        },
+        "description": "Raw details from Razorpay webhook"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the transaction record was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the transaction record was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Plan": {
+    "type": "object",
+    "required": [
+      "planId",
+      "name",
+      "userType",
+      "planPrice",
+      "features"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the plan",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "planId": {
+        "type": "string",
+        "description": "Unique identifier for the plan (e.g., 'pro_individual_monthly')",
+        "example": "pro_individual_monthly"
+      },
+      "name": {
+        "type": "string",
+        "description": "Display name of the plan",
+        "example": "Pro Individual Monthly"
+      },
+      "userType": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "entity",
+          "corporate"
+        ],
+        "description": "Type of user this plan is for",
+        "example": "individual"
+      },
+      "planPrice": {
+        "type": "number",
+        "format": "float",
+        "description": "Price of the plan",
+        "example": 99.99
+      },
+      "period": {
+        "type": "string",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "year"
+        ],
+        "description": "Billing period of the plan",
+        "example": "month"
+      },
+      "description": {
+        "type": "string",
+        "description": "Detailed description of the plan",
+        "example": "Access to all pro features for individuals on a monthly basis."
+      },
+      "features": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "List of features included in the plan",
+        "example": [
+          "Unlimited bookings",
+          "Priority support",
+          "Advanced analytics"
+        ]
+      },
+      "isRecommended": {
+        "type": "boolean",
+        "description": "Indicates if this plan is recommended",
+        "example": true
+      },
+      "displayColor": {
+        "type": "string",
+        "description": "Hex color code for displaying the plan",
+        "example": "#FFD700"
+      },
+      "isActive": {
+        "type": "boolean",
+        "description": "Indicates if the plan is active and available",
+        "example": true
+      },
+      "isCustomPricing": {
+        "type": "boolean",
+        "description": "Indicates if the plan has custom pricing",
+        "example": false
+      },
+      "razorpay_plan_id": {
+        "type": "string",
+        "description": "Razorpay plan ID if integrated with Razorpay",
+        "example": "plan_abcdef123456"
+      },
+      "isDeleted": {
+        "type": "boolean",
+        "description": "Flag for soft deletion",
+        "example": false
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the plan was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the plan was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "Reply": {
+    "type": "object",
+    "required": [
+      "feedbackId",
+      "replyText"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the reply",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "feedbackId": {
+        "type": "string",
+        "description": "ID of the feedback this reply belongs to",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "replyText": {
+        "type": "string",
+        "description": "The content of the reply",
+        "example": "Thank you for your feedback!"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the reply was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "Tables": {
+    "type": "object",
+    "properties": {
+      "table_no": {
+        "type": "object"
+      },
+      "occupancy": {
+        "type": "object"
+      },
+      "isAvailable": {
+        "type": "object"
+      },
+      "entity": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "table_no",
+      "occupancy",
+      "entity"
+    ]
+  },
+  "Transaction": {
+    "type": "object",
+    "required": [
+      "referral_partner_id",
+      "amount",
+      "transactionType"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the transaction",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "referral_partner_id": {
+        "type": "string",
+        "description": "ID of the referral partner associated with this transaction",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "amount": {
+        "type": "number",
+        "description": "The amount of the transaction",
+        "example": 100.5
+      },
+      "transactionType": {
+        "type": "string",
+        "enum": [
+          "Credit",
+          "Debit"
+        ],
+        "description": "The type of transaction (Credit or Debit)",
+        "example": "Credit"
+      },
+      "description": {
+        "type": "string",
+        "description": "A brief description of the transaction",
+        "example": "Referral bonus payout"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Completed",
+          "Failed"
+        ],
+        "description": "The status of the transaction",
+        "example": "Completed"
+      },
+      "reference_id": {
+        "type": "string",
+        "description": "Optional reference ID for payment gateway or external system",
+        "example": "pay_xyz123abc"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the transaction was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the transaction was last updated",
+        "example": "2025-12-01T10:30:00.000Z"
+      }
+    }
+  },
+  "User": {
+    "type": "object",
+    "required": [
+      "name",
+      "email",
+      "password",
+      "role"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the user",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "name": {
+        "type": "string",
+        "description": "Name of the user",
+        "example": "John Doe"
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "description": "Email of the user, must be unique",
+        "example": "john.doe@example.com"
+      },
+      "password": {
+        "type": "string",
+        "format": "password",
+        "description": "Hashed password of the user",
+        "example": "$2a$10$abcdefghijklmnopqrstuvwxy.abcdefghijklmnop"
+      },
+      "contact_no": {
+        "type": "string",
+        "description": "Contact number of the user, must be unique",
+        "example": "+919876543210"
+      },
+      "address": {
+        "type": "string",
+        "description": "ID of the associated address",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "profile_img": {
+        "type": "string",
+        "description": "URL to the user's profile image",
+        "example": "https://example.com/profile.jpg"
+      },
+      "role": {
+        "type": "string",
+        "enum": [
+          "entity_manager",
+          "admin",
+          "referral_partner",
+          "professional",
+          "organisation",
+          "employee",
+          "org_admin",
+          "archived_employee",
+          "manager"
+        ],
+        "description": "Role of the user",
+        "example": "professional"
+      },
+      "entity_id": {
+        "type": "string",
+        "description": "ID of the associated entity if the user is an entity_manager or employee",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "referral_code": {
+        "type": "string",
+        "description": "Referral code of the user",
+        "example": "REF123"
+      },
+      "referredBy": {
+        "type": "string",
+        "description": "ID of the user who referred this user",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "isNewUser": {
+        "type": "boolean",
+        "description": "Indicates if the user is new",
+        "example": true
+      },
+      "refreshToken": {
+        "type": "string",
+        "description": "Refresh token for the user",
+        "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+      },
+      "activeSubscription": {
+        "type": "string",
+        "description": "ID of the active subscription",
+        "example": "60d0fe4f5311236168a109c4"
+      },
+      "creditsBalance": {
+        "type": "number",
+        "description": "Credit balance for individual professionals",
+        "example": 100
+      },
+      "organisation": {
+        "type": "string",
+        "description": "ID of the associated organization if the user is an employee",
+        "example": "60d0fe4f5311236168a109c5"
+      },
+      "isBlocked": {
+        "type": "boolean",
+        "description": "Indicates if the user is blocked",
+        "example": false
+      },
+      "otp": {
+        "type": "string",
+        "description": "One-Time Password",
+        "example": "123456"
+      },
+      "otpExpiry": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Expiry time of the OTP",
+        "example": "2025-12-31T23:59:59.999Z"
+      },
+      "fcmToken": {
+        "type": "string",
+        "description": "Firebase Cloud Messaging token for push notifications",
+        "example": "fcm_token_string"
+      },
+      "isVerified": {
+        "type": "boolean",
+        "description": "Indicates if the user's email/contact is verified",
+        "example": true
+      },
+      "lastLogin": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Last login timestamp",
+        "example": "2025-12-31T23:59:59.999Z"
+      },
+      "designation": {
+        "type": "string",
+        "description": "User's designation",
+        "example": "Software Engineer"
+      },
+      "employeeId": {
+        "type": "string",
+        "description": "Employee ID, unique within an organization",
+        "example": "EMP001"
+      },
+      "dob": {
+        "type": "string",
+        "format": "date",
+        "description": "Date of birth",
+        "example": "1990-01-01"
+      },
+      "workLocation": {
+        "type": "string",
+        "description": "ID of the user's work location address",
+        "example": "60d0fe4f5311236168a109c6"
+      },
+      "bio": {
+        "type": "string",
+        "description": "User's biography",
+        "example": "Experienced developer with a passion for web technologies."
+      },
+      "monthlyCreditPoints": {
+        "type": "number",
+        "description": "Monthly credit points allocated to the user",
+        "example": 500
+      },
+      "creditPoints": {
+        "type": "number",
+        "description": "Total credit points available to the user",
+        "example": 1200
+      },
+      "isDeleted": {
+        "type": "boolean",
+        "description": "Flag for soft deletion",
+        "example": false
+      },
+      "notificationPreferences": {
+        "type": "object",
+        "description": "User's notification preferences",
+        "properties": {
+          "receivePushNotifications": {
+            "type": "boolean",
+            "example": true
+          },
+          "receiveEmailNotifications": {
+            "type": "boolean",
+            "example": true
+          },
+          "receiveSmsNotifications": {
+            "type": "boolean",
+            "example": false
+          },
+          "preferredChannels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "push",
+                "email",
+                "sms"
+              ]
+            },
+            "example": [
+              "push",
+              "email"
+            ]
+          },
+          "notificationTypes": {
+            "type": "object",
+            "properties": {
+              "booking": {
+                "type": "boolean",
+                "example": true
+              },
+              "promotional": {
+                "type": "boolean",
+                "example": true
+              },
+              "general": {
+                "type": "boolean",
+                "example": true
+              },
+              "invitation": {
+                "type": "boolean",
+                "example": true
+              }
+            }
+          }
+        }
+      },
+      "quietHours": {
+        "type": "object",
+        "description": "User's quiet hours for notifications",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "example": false
+          },
+          "startTime": {
+            "type": "string",
+            "example": "22:00"
+          },
+          "endTime": {
+            "type": "string",
+            "example": "08:00"
+          }
+        }
+      }
+    }
+  },
+  "WalletTransaction": {
+    "type": "object",
+    "required": [
+      "professionalId",
+      "entityId",
+      "amount",
+      "type"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the wallet transaction",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "professionalId": {
+        "type": "string",
+        "description": "ID of the professional (user) associated with this transaction",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "entityId": {
+        "type": "string",
+        "description": "ID of the entity associated with this transaction",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "amount": {
+        "type": "number",
+        "description": "The amount of the transaction in the smallest currency unit (e.g., paise)",
+        "example": 50000
+      },
+      "type": {
+        "type": "string",
+        "enum": [
+          "purchase",
+          "cashout-request",
+          "cashout-complete",
+          "cashout-reject"
+        ],
+        "description": "The type of wallet transaction",
+        "example": "purchase"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "completed",
+          "failed",
+          "rejected"
+        ],
+        "description": "The status of the wallet transaction",
+        "example": "completed"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the wallet transaction was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the wallet transaction was last updated",
+        "example": "2025-12-01T10:30:00.000Z"
+      }
+    }
+  }
+}
