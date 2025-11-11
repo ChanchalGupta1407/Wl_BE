@@ -137,7 +137,7 @@ const { isAdmin } = require('../middlewares/adminAuth');
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X POST \
  *             http://localhost:3000/api/subscriptions/subscribe \
@@ -148,6 +148,18 @@ const { isAdmin } = require('../middlewares/adminAuth');
  *                   "subscriberId": "60d0fe4f5311236168a109c1", \
  *                   "subscriberType": "User" \
  *                 }'
+ *       - lang: "cURL (Error - Already Subscribed)"
+ *         source: |
+ *           curl -X POST \
+ *             http://localhost:3000/api/subscriptions/subscribe \
+ *             -H 'Content-Type: application/json' \
+ *             -H 'Authorization: Bearer YOUR_JWT_TOKEN' \
+ *             -d '{ \
+ *                   "planId": "60d0fe4f5311236168a109c0", \
+ *                   "subscriberId": "60d0fe4f5311236168a109c1", \
+ *                   "subscriberType": "User" \
+ *                 }'
+ *           # Expected 400 Bad Request: {"success":false,"message":"User is already subscribed to a plan"}
  * */
 router.post('/subscribe', auth, createSubscription);
 
@@ -265,7 +277,7 @@ router.post('/subscribe', auth, createSubscription);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X POST \
  *             http://localhost:3000/api/subscriptions/verify-payment \
@@ -279,6 +291,21 @@ router.post('/subscribe', auth, createSubscription);
  *                     "razorpay_signature": "some_razorpay_signature_string" \
  *                   } \
  *                 }'
+ *       - lang: "cURL (Error - Payment Failed)"
+ *         source: |
+ *           curl -X POST \
+ *             http://localhost:3000/api/subscriptions/verify-payment \
+ *             -H 'Content-Type: application/json' \
+ *             -H 'Authorization: Bearer YOUR_JWT_TOKEN' \
+ *             -d '{ \
+ *                   "subscriptionId": "60d0fe4f5311236168a109c0", \
+ *                   "paymentDetails": { \
+ *                     "razorpay_order_id": "order_abcdef123456", \
+ *                     "razorpay_payment_id": "pay_ghijkl789012", \
+ *                     "razorpay_signature": "invalid_signature" \
+ *                   } \
+ *                 }'
+ *           # Expected 400 Bad Request: {"success":false,"message":"Payment verification failed"}
  * */
 router.post('/verify-payment', auth, verifySubscriptionPayment);
 

@@ -6,6 +6,9 @@ const {
   getBookingById,
   filterBookings,
   cancelBooking,
+  updateBookingStatus,
+  deleteBooking,
+  getAllBookings,
 } = require('../controllers/booking');
 
 const { validateUserId } = require('../middlewares/validators');
