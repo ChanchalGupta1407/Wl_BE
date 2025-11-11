@@ -145,11 +145,13 @@ const { isAdmin } = require('../middlewares/auth');
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/entities" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "New Restaurant", "email": "contact@newrestaurant.com", "contact_no": "+919876543210", "owner": "60d0fe4f5311236168a109c1", "address": "60d0fe4f5311236168a109c2", "opening_time": "09:00", "closing_time": "22:00", "allowIndividualBooking": true}'
+ *       - lang: "cURL (Error - Missing Fields)"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/entities" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "New Restaurant"}'
+ *           # Expected 400 Bad Request: {"success":false,"message":"Missing required fields: email, contact_no, owner, address"}
  * */
 router.post('/entities', addEntity);
 
@@ -231,11 +233,13 @@ const validateRestaurantId = validateEntityId('entityId', 'entity');
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X GET "http://localhost:3000/api/admin/entities" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL (Error - Forbidden)"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/entities" -H 'Authorization: Bearer NON_ADMIN_JWT_TOKEN'
+ *           # Expected 403 Forbidden: {"success":false,"message":"Forbidden - Only administrators can access this resource"}
  * */
 router.get('/admin/entities', getAllEntitiesForAdmin);
 
@@ -325,11 +329,13 @@ router.get('/admin/entities', getAllEntitiesForAdmin);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X GET "http://localhost:3000/api/admin/entities/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL (Error - Not Found)"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/entities/non_existent_id" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *           # Expected 404 Not Found: {"success":false,"message":"Entity not found"}
  * */
 router.get('/admin/entities/:entityId', validateRestaurantId, getEntityById);
 
@@ -420,8 +426,6 @@ router.get('/admin/entities/:entityId', validateRestaurantId, getEntityById);
  *             img.src = url;
  *             document.body.appendChild(img);
  *           });
- *       - lang: "cURL"
- *         source: |
  *       - lang: "cURL"
  *         source: |
  *           curl -X GET "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/qrcode" -H 'Authorization: Bearer YOUR_JWT_TOKEN' -o entity_qrcode.png
@@ -540,11 +544,12 @@ router.get('/entities/:entityId/qrcode', validateRestaurantId, generateEntityQRC
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
- *       - lang: "cURL"
+ *       - lang: "cURL (Approve)"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/admin/entity/status/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"status": "Approved"}'
+ *       - lang: "cURL (Reject)"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/entity/status/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"status": "Rejected"}'
  * */
 router.put('/admin/entity/status/:entityId', validateRestaurantId, approveRejectEntity);
 
@@ -634,8 +639,6 @@ router.put('/admin/entity/status/:entityId', validateRestaurantId, approveReject
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
  *       - lang: "cURL"
  *         source: |
  *           curl -X DELETE "http://localhost:3000/api/admin/entity/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
@@ -755,11 +758,13 @@ router.delete('/admin/entity/:entityId', validateRestaurantId, deleteEntity);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
- *       - lang: "cURL"
+ *       - lang: "cURL (Success)"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/profile" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "Updated Restaurant Name", "email": "updated@newrestaurant.com"}'
+ *       - lang: "cURL (Error - Forbidden)"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/profile" -H 'Content-Type: application/json' -H 'Authorization: Bearer ANOTHER_USERS_JWT_TOKEN' -d '{"name": "Updated Restaurant Name"}'
+ *           # Expected 403 Forbidden: {"success":false,"message":"Forbidden - You do not have permission to update this entity's profile"}
  * */
 router.put('/entities/:entityId/profile', validateRestaurantId, updateProfile);
 
@@ -892,8 +897,6 @@ router.put('/entities/:entityId/profile', validateRestaurantId, updateProfile);
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
- *       - lang: "cURL"
- *         source: |
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/timing" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"opening_time": "08:00", "closing_time": "23:00", "weeklyAvailability": {"Monday": {"open": "09:00", "close": "18:00", "status": "Open"}}}'
  * */
 router.put('/entities/:entityId/timing', validateRestaurantId, updateEntityTiming);
@@ -1007,8 +1010,6 @@ router.put('/entities/:entityId/timing', validateRestaurantId, updateEntityTimin
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/amenities/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
@@ -1131,8 +1132,6 @@ router.put(
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/spacetypes/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
@@ -1270,8 +1269,6 @@ router.put(
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
- *       - lang: "cURL"
- *         source: |
  *       - lang: "cURL"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/entity-verification" -H 'Authorization: Bearer YOUR_JWT_TOKEN' -F 'entityId=60d0fe4f5311236168a109c0' -F 'amenityImages=@/path/to/amenity1.jpg' -F 'amenityImages=@/path/to/amenity2.jpg' -F 'spaceTypeImages=@/path/to/spacetype1.png' -F 'gstFile=@/path/to/gst.pdf' -F 'gstNumber=22AAAAA0000A1Z5'

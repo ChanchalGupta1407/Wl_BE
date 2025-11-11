@@ -54,6 +54,7 @@ const { setIoInstance } = require('./src/utils/socketService'); // Utility to ma
 const swaggerUi = require('swagger-ui-express');
 const SwaggerUIBundle = require('swagger-ui-dist').SwaggerUIBundle;
 const SwaggerUIStandalonePreset = require('swagger-ui-dist').SwaggerUIStandalonePreset;
+const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnippets;
 const swaggerSpec = require('./src/config/swagger');
 // const { setupNotificationWorker } = require('./src/utils/queue'); // Commented out: BullMQ worker is no longer used
 const app = express();
@@ -154,6 +155,7 @@ app.use(
         SwaggerUIBundle.plugins.Url,
         SwaggerUIBundle.plugins.SwaggerJsClient,
         SwaggerUIBundle.plugins.Yaml2Json,
+        RequestSnippets,
         // SwaggerUIBundle.plugins.Configs,
         SwaggerUIBundle.plugins.Search,
         SwaggerUIBundle.plugins.A11y,
