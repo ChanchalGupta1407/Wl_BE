@@ -188,64 +188,22 @@ class SubscriptionService {
       throw new Error('New plan not found or is not active.');
     }
 
-    let result = { subscription: subscription, plan: newPlan };
-
-    // If upgrading to a more expensive plan, create a new order for the difference
-    if (newPlan.planPrice > subscription.plan.planPrice) {
-      const amountToPay = newPlan.planPrice - subscription.plan.planPrice;
-      const order = await razorpayService.createRazorpayOrder(amountToPay, 'INR');
-
-      subscription.plan = newPlanId;
-      subscription.status = 'pending_payment'; // Set to pending payment
-      subscription.firstPaymentOrderId = order.id; // Store order ID for verification
-      await subscription.save();
-
-      result.order = order;
-    } else if (newPlan.planPrice === 0) {
-      // If changing to a free plan, directly activate and update Razorpay subscription if it exists
-      if (subscription.paymentGatewaySubscriptionId && subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
-        await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
-      }
-      subscription.plan = newPlanId;
-      subscription.status = 'active';
-      subscription.paymentGatewaySubscriptionId = 'FREE_PLAN';
-      subscription.startDate = new Date();
-      subscription.endDate = null; // Or set a default end date for free plans if applicable
-      await subscription.save();
-    } else {
-      if (!newPlan.razorpay_plan_id) {
-        throw new Error(
-          'Razorpay plan ID is missing for the new plan. Please configure the plan in the database.',
-        );
-      }
-      // Check if the current subscription is active before attempting to update Razorpay subscription
-      if (subscription.status !== 'active') {
-        throw new Error('Cannot change subscription when current subscription is not active.');
-      }
-
-      // Fetch actual Razorpay subscription status
-      const razorpaySubscription = await razorpayService.fetchSubscription(
-        subscription.paymentGatewaySubscriptionId,
-      );
-
-      if (
-        !['active', 'authenticated'].includes(razorpaySubscription.status)
-      ) {
-        throw new Error(
-          `Razorpay subscription is not in an active or authenticated state. Current status: ${razorpaySubscription.status}`,
-        );
-      }
-
-      // If downgrading or changing to a paid plan of equal or lesser value, update directly
-      const updatedRazorpaySubscription = await razorpayService.updateSubscription(
-        subscription.paymentGatewaySubscriptionId,
-        newPlan.razorpay_plan_id,
-      );
-
-      subscription.plan = newPlanId;
-      subscription.status = updatedRazorpaySubscription.status;
-      await subscription.save();
+    // Cancel the old subscription on Razorpay
+    if (subscription.paymentGatewaySubscriptionId && subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
+      await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
     }
+
+    // Create a new subscription on Razorpay with the new plan
+    const razorpaySubscription = await razorpayService.createSubscription(newPlan.razorpay_plan_id, {
+      customer_notify: 1,
+      total_count: 360,
+    });
+
+    // Update the subscription in the local database
+    subscription.plan = newPlanId;
+    subscription.status = 'pending_payment';
+    subscription.paymentGatewaySubscriptionId = razorpaySubscription.id;
+    await subscription.save();
 
     // Send email notification
     let subscriberEmail;
@@ -261,11 +219,16 @@ class SubscriptionService {
       await emailService.sendEmail(
         subscriberEmail,
         'Subscription Plan Changed',
-        `Your subscription plan has been successfully changed to ${newPlan.name}.`,
+        'subscriptionPlanChange', // Use the generic template name
+        { planName: newPlan.name, year: new Date().getFullYear() }, // Pass data to the template
       );
     }
 
-    return result;
+    return {
+      subscription: subscription,
+      razorpaySubscription: razorpaySubscription,
+      plan: newPlan,
+    };
   }
 }
 

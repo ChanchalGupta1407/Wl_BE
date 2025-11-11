@@ -47,7 +47,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     points_redeemed = 0, // New field
     paid_amount, // New field
     durationType, // Add durationType here
-  } = req.body; 
+  } = req.body;
 
 
   // Validate booking_type
@@ -180,54 +180,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }
 });
 /**
- * @description Retrieves bookings based on the authenticated user's role.
- * Entity managers can see bookings for their entity, professionals see their own bookings, and regular users see their own bookings.
- * Supports optional status filtering and pagination.
- * @route GET /api/bookings
- * @param {object} req - The request object containing optional 'status', 'limit', and 'page' query parameters.
- * @param {object} res - The response object.
- */
-exports.getBookings = asyncErrorHandler(async function (req, res) {
-  const { status, limit = 10, page = 1 } = req.query;
-  let filter = {};
-
-  //entity_manager can see bookings for their entity
-  if (checkRole(req.user.role, ['entity', 'entity_manager'])) {
-    filter.entity_id = req.user.entity_id;
-  }
-  // proffesional can see only their own bookings
-  else if (checkRole(req.user.role, ['professional'])) {
-    filter.user_id = req.user.user_id;
-  }
-  // For regular users, show only their own bookings
-  else if (checkRole(req.user.role, ['user'])) {
-    filter.user_id = req.user.user_id;
-  } else {
-    return error(res, 403, 'Access denied');
-  }
-
-  if (status) filter.booking_status = status;
-
-  const bookings = await Booking.find(filter)
-    .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
-    .limit(parseInt(limit))
-    .skip((page - 1) * limit)
-    .sort({ booking_start_date: -1, booking_start_time: -1 });
-
-  const totalBookings = await Booking.countDocuments(filter);
-
-  success(res, 200, 'Fetched bookings', {
-    data: bookings,
-    totalPages: Math.ceil(totalBookings / limit),
-    currentPage: parseInt(page),
-  });
-}); /**
- * @description Retrieves a single booking by its unique ID.
- * @route GET /api/bookings/:bookingId
- * @param {object} req - The request object containing the booking ID in params.
- * @param {object} res - The response object.
- */
+* @description Retrieves a single booking by its unique ID.
+* @route GET /api/bookings/:bookingId
+* @param {object} req - The request object containing the booking ID in params.
+* @param {object} res - The response object.
+*/
 exports.getBookingById = asyncErrorHandler(async function (req, res) {
   const bookingId = req.params.bookingId;
 
