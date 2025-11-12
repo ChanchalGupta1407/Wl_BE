@@ -433,6 +433,13 @@ exports.login = asyncErrorHandler(async (req, res) => {
     };
   }
 
+  if (user.role === 'referral_partner') {
+    responseData = {
+      ...responseData,
+      referral_code: user.referral_code,
+    };
+  }
+
   success(res, 200, 'Login successful', {
     accessToken,
     refreshToken,

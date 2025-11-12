@@ -1,31 +1,35 @@
 const express = require('express');
 const router = express.Router();
 const {
+  createReferral,
   generateReferralCode,
-  getReferralStats,
   applyReferralCode,
+  getReferralStats,
+  getAllReferrals,
+  getReferralById,
   getReferrerEarnings,
   requestPayout,
-} = require('../controllers/Referral');
+  deleteReferral,
+  updateReferralStatus,
+  getEntitiesByReferralPartner,
+} = require('../controllers/referralController');
+const { authorize } = require('../middlewares/auth');
 
-// router
-//   .route('/referral')
-//   .post(generateReferralCode)
-//   .get(getReferralStats);
+// Public route for applying referral code during registration
+router.post('/apply-code', applyReferralCode);
 
-// router
-//   .route('/referral/apply')
-//   .post(applyReferralCode);
-  
-// router
-//   .route('/referral/:id')
-//   .get(getReferralById)
-//   // .put(updateReferralStatus)
-//   .delete(deleteReferral);
-// // Get referrer's total earnings
-// router.get('/referral/earnings', getReferrerEarnings);
 
-// // Request payout (referrer action)
-// router.post('/referral/request-payout', requestPayout);
+// Referral Partner specific routes
+// router.post('/', authorize(['referral_partner', 'admin']), generateReferralCode);
+router.post('/request-payout', authorize(['referral_partner']), requestPayout);
+router.get('/stats', authorize(['referral_partner', 'admin']), getReferralStats);
+router.get('/earnings/:referrerId', authorize(['referral_partner', 'admin']), getReferrerEarnings);
+router.get('/entities', authorize(['referral_partner']), getEntitiesByReferralPartner);
+
+// Admin specific routes
+router.get('/', authorize(['admin']), getAllReferrals);
+router.get('/:id', authorize(['admin']), getReferralById);
+router.put('/:id/status', authorize(['admin']), updateReferralStatus);
+router.delete('/:id', authorize(['admin']), deleteReferral);
 
 module.exports = router;

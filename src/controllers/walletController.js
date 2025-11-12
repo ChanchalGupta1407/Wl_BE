@@ -2,10 +2,13 @@ const asyncHandler = require('../utils/asyncErrorHandler');
 const WalletTransaction = require('../models/walletTransaction');
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const PaymentMethod = require('../models/paymentMethod'); // New import
+const CreditPoint = require('../models/creditpoint'); // New import
 const ErrorHandler = require('../middlewares/errorHandler');
 const mongoose = require('mongoose');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
+const { success, error } = require('../utils/responseHandler');
 
 const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   const { entityId, amount } = req.body;
@@ -187,7 +190,7 @@ const rejectCashout = asyncHandler(async (req, res, next) => {
     return next(new ErrorHandler('Wallet transaction not found', 404));
   }
   if (walletTransaction.type !== 'cashout-request' || walletTransaction.status !== 'pending') {
-    return next(new ErrorHandler('Invalid transaction for cashout rejection', 400));
+    throw new ErrorHandler('Invalid transaction for cashout rejection', 400);
   }
 
   walletTransaction.status = 'rejected';
@@ -200,9 +203,151 @@ const rejectCashout = asyncHandler(async (req, res, next) => {
   });
 });
 
+const getWalletDetails = asyncHandler(async (req, res, next) => {
+  const userId = req.user.user_id; // Use user_id from req.user
+
+  const user = await User.findById(userId).select('creditPoints creditsBalance');
+
+  if (!user) {
+    return next(new ErrorHandler('User not found', 404));
+  }
+
+  success(res, 200, 'Wallet details fetched successfully', {
+    creditsBalance: user.creditsBalance,
+    creditPoints: user.creditPoints,
+  });
+});
+
+const getPaymentMethods = asyncHandler(async (req, res) => {
+  const userId = req.user.user_id;
+
+  const paymentMethods = await PaymentMethod.find({ user: userId });
+
+  success(res, 200, 'Payment methods fetched successfully', { data: paymentMethods });
+});
+
+const addPaymentMethod = asyncHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { cardType, last4, expirationMonth, expirationYear, cardholderName, isDefault } = req.body;
+
+  const newPaymentMethod = new PaymentMethod({
+    user: userId,
+    cardType,
+    last4,
+    expirationMonth,
+    expirationYear,
+    cardholderName,
+    isDefault,
+  });
+
+  await newPaymentMethod.save();
+
+  success(res, 201, 'Payment method added successfully', { data: newPaymentMethod });
+});
+
+const deletePaymentMethod = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const userId = req.user.user_id;
+
+  const paymentMethod = await PaymentMethod.findOneAndDelete({ _id: id, user: userId });
+
+  if (!paymentMethod) {
+    return error(res, 404, 'Payment method not found or not authorized');
+  }
+
+  success(res, 200, 'Payment method deleted successfully');
+});
+
+const getWalletTransactions = asyncHandler(async (req, res) => {
+  const userId = req.user.user_id;
+
+  const transactions = await WalletTransaction.find({ professionalId: userId })
+    .populate('entityId', 'name')
+    .sort({ createdAt: -1 });
+
+  success(res, 200, 'Wallet transactions fetched successfully', { data: transactions });
+});
+
+const addMoneyToWallet = asyncHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { amount } = req.body; // amount in base unit (e.g., INR)
+
+  if (!amount || amount <= 0) {
+    return error(res, 400, 'Amount must be a positive number');
+  }
+
+  const amountInPaise = Math.round(amount * 100);
+
+  const user = await User.findById(userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  user.creditsBalance += amountInPaise;
+  await user.save();
+
+  // Record the transaction
+  const walletTransaction = new WalletTransaction({
+    professionalId: userId,
+    amount: amountInPaise,
+    type: 'add-money',
+    status: 'completed',
+  });
+  await walletTransaction.save();
+
+  success(res, 200, 'Money added to wallet successfully', {
+    newBalance: user.creditsBalance,
+  });
+});
+
+const redeemCoins = asyncHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { points } = req.body;
+
+  if (!points || points <= 0) {
+    return error(res, 400, 'Points to redeem must be a positive number');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  if (user.creditPoints < points) {
+    return error(res, 400, 'Insufficient credit points to redeem');
+  }
+
+  user.creditPoints -= points;
+  // Assuming 1 credit point = 1 Rupee for redemption into creditsBalance
+  user.creditsBalance += points * 100; // Convert points to paise for creditsBalance
+  await user.save();
+
+  // Record the transaction
+  const walletTransaction = new WalletTransaction({
+    professionalId: userId,
+    amount: points * 100, // Amount in paise
+    type: 'redeem-points',
+    status: 'completed',
+    points: -points, // Negative points for redemption
+  });
+  await walletTransaction.save();
+
+  success(res, 200, 'Credit points redeemed successfully', {
+    newCreditPoints: user.creditPoints,
+    newCreditsBalance: user.creditsBalance,
+  });
+});
+
 module.exports = {
   createPurchaseTransaction,
   createCashoutRequest,
   completeCashout,
   rejectCashout,
+  getWalletDetails,
+  getPaymentMethods,
+  addPaymentMethod,
+  deletePaymentMethod,
+  getWalletTransactions,
+  addMoneyToWallet,
+  redeemCoins,
 };
