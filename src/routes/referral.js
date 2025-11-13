@@ -3,7 +3,6 @@ const router = express.Router();
 const {
   createReferral,
   generateReferralCode,
-  applyReferralCode,
   getReferralStats,
   getAllReferrals,
   getReferralById,
@@ -14,10 +13,6 @@ const {
   getEntitiesByReferralPartner,
 } = require('../controllers/referralController');
 const { authorize } = require('../middlewares/auth');
-
-// Public route for applying referral code during registration
-router.post('/apply-code', applyReferralCode);
-
 
 // Referral Partner specific routes
 // router.post('/', authorize(['referral_partner', 'admin']), generateReferralCode);

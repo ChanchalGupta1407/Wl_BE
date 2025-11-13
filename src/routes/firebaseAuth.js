@@ -77,6 +77,7 @@ const verifyIdTokenAndLogin = async (req, res) => {
         role: user.role,
         entity_id: user.entity_id,
         isNewUser: user.isNewUser,
+        referral_code: user.referral_code,
       },
     });
   } catch (error) {

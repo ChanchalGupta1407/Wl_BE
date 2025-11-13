@@ -1029,15 +1029,14 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
       referrer.creditPoints += referralBonus;
       await referrer.save();
 
-      const referral = new Referral({
-        referrer: referrer._id,
-        referredEntity: entity._id,
-        referralCodeUsed: referrer.referral_code || 'N/A',
-        status: 'Approved',
-        earnings: referralBonus,
-        payoutStatus: 'Pending',
-      });
-      await referral.save();
+      // Find and update the existing referral entry
+      const referral = await Referral.findById(entity.referralId);
+      if (referral) {
+        referral.status = 'Approved';
+        referral.earnings = referralBonus;
+        referral.payoutStatus = 'Pending';
+        await referral.save();
+      }
     }
   }
 

@@ -6,6 +6,7 @@ const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
 const Invitation = require('../models/invitation'); // Added for invitation handling
 const Address = require('../models/address'); // Moved from inside the register function
+const Referral = require('../models/referral');
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const {
@@ -60,13 +61,24 @@ exports.register = asyncErrorHandler(async (req, res) => {
       companyName,
       location,
       invitedCompanyName,
+      images,
+      opening_time,
+      closing_time,
+      status,
+      amenities,
+      spacetypes,
+      referralCode,
     } = req.body;
 
     if ((!name || name.trim() === '') && userRole === 'organisation' && companyName) {
       name = companyName;
     }
 
-    const requiredFields = ['name', 'email', 'password', 'contact_no'];
+    if (!password) {
+      password = Math.random().toString(36).slice(-8);
+    }
+
+    const requiredFields = ['email', 'contact_no'];
     const missingFields = checkRequiredFields(req.body, requiredFields); // Use checkRequiredFields
     if (missingFields.length > 0) {
       // Check if any fields are missing
@@ -184,8 +196,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
         address: savedAddress._id, // Use the ObjectId of the new Address document
         email: email,
         contact_no: contact_no,
-        status: 'Closed',
+        status: status || 'Closed',
         owner: newUser._id,
+        images: images || [],
+        opening_time: opening_time || '09:00',
+        closing_time: closing_time || '18:00',
+        amenities: amenities || [],
+        spacetypes: spacetypes || [],
       };
 
       // Handle location coordinates properly
@@ -209,6 +226,25 @@ exports.register = asyncErrorHandler(async (req, res) => {
         const newEntity = await entity.save({ session });
         newUser.entity_id = newEntity._id;
         await newUser.save({ session });
+
+        if (referralCode) {
+          const referrer = await User.findOne({ referralCode }).session(session);
+          if (referrer) {
+            const referralConfig = require('../config/referral'); // Import referralConfig
+            const referral = new Referral({
+              referrer: referrer._id,
+              referredEntity: newEntity._id,
+              referralCodeUsed: referralCode,
+              status: 'Pending', // Explicitly set to Pending
+              onboardingCharge: referralConfig.commission.onboardingFee, // Set onboarding charge
+              earnings: 0, // Initial earnings
+            });
+            await referral.save({ session });
+            newEntity.referredBy = referrer._id;
+            newEntity.referralId = referral._id; // Store referral ID in entity
+            await newEntity.save({ session });
+          }
+        }
 
         const defaultTable = new Table({
           table_no: 'A1',

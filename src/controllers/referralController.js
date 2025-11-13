@@ -69,7 +69,7 @@ exports.generateReferralCode = asyncErrorHandler(async (req, res) => {
  */
 exports.applyReferralCode = asyncErrorHandler(async (req, res) => {
   const { referralCode } = req.body;
-  const { _id: userId } = req.user;
+  // const { _id: userId } = req.user;
   
   if (!referralCode) {
     return error(res, 400, 'Referral code is required');
@@ -81,26 +81,26 @@ exports.applyReferralCode = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Invalid referral code');
   }
   
-  // Check if user has already used a referral code
-  const existingReferral = await Referral.findOne({ referredEntity: userId });
-  if (existingReferral) {
-    return error(res, 400, 'You have already used a referral code');
-  }
+  // // Check if user has already used a referral code
+  // const existingReferral = await Referral.findOne({ referredEntity: userId });
+  // if (existingReferral) {
+  //   return error(res, 400, 'You have already used a referral code');
+  // }
   
   // Create a new referral record
-  const referral = new Referral({
-    referrer: referrer._id,
-    referredEntity: userId,
-    referralCodeUsed: referralCode,
-    status: 'active'
-  });
+  // const referral = new Referral({
+  //   referrer: referrer._id,
+  //   referredEntity: userId,
+  //   referralCodeUsed: referralCode,
+  //   status: 'active'
+  // });
   
-  await referral.save();
+  // await referral.save();
   
   // Update the referred entity's account with any benefits
   // (e.g., bonus credits, discounts, etc.)
   
-  success(res, 201, 'Referral code applied successfully', { referral });
+  success(res, 201, 'Referral code applied successfully', { });
 });
 
 /**
@@ -131,7 +131,10 @@ exports.getReferralStats = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllReferrals = asyncErrorHandler(async (req, res) => {
-    const { referrerId, status, fromDate, toDate, entity_name } = req.query;
+    const { referrerId, status, fromDate, toDate, entity_name, entity_audit_status } = req.query;
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
     const query = {};
 
     if (referrerId) {
@@ -146,19 +149,50 @@ exports.getAllReferrals = asyncErrorHandler(async (req, res) => {
     if (toDate) {
         query.referredAt = { ...(query.referredAt || {}), $lte: new Date(toDate) };
     }
-    if (entity_name) {
-        const entities = await Entity.find({ name: { $regex: entity_name, $options: 'i' } }).select('_id');
-        const entityIds = entities.map(entity => entity._id);
+
+    let entityIds = [];
+    if (entity_name || entity_audit_status) {
+        const entityQuery = {};
+        if (entity_name) {
+            entityQuery.name = { $regex: entity_name, $options: 'i' };
+        }
+        if (entity_audit_status) {
+            entityQuery.audit_status = entity_audit_status;
+        }
+        const entities = await Entity.find(entityQuery).select('_id');
+        entityIds = entities.map(entity => entity._id);
+
+        if (entityIds.length === 0) {
+            // If no entities match the criteria, return an empty array of referrals
+            return success(res, 200, 'Referrals fetched successfully', { data: [], pagination: { total: 0, totalPages: 0, currentPage: page, itemsPerPage: limit } });
+        }
         query.referredEntity = { $in: entityIds };
     }
+                                                                                                                                                                    
+    const [referrals, total] = await Promise.all([
+        Referral.find(query)
+            .populate('referrer', 'name email')
+            .populate('referredEntity', 'name email audit_status') // Populate audit_status as well
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+        Referral.countDocuments(query),
+    ]);
 
-    const referrals = await Referral.find(query)
-        .populate('referrer', 'name email')
-        .populate('referredEntity', 'name email');
-        
-    success(res, 200, 'Referrals fetched successfully', { data: referrals });
+    const totalPages = Math.ceil(total / limit);
+                                                                                                                                                                    
+    success(res, 200, 'Referrals fetched successfully', {
+        data: referrals,
+        pagination: {
+            total,
+            totalPages,
+            currentPage: page,
+            itemsPerPage: limit,
+            hasNextPage: page < totalPages,
+            hasPreviousPage: page > 1,
+        },
+    });
 });
-
 /**
  * @description Retrieves a single referral entry by its unique ID.
  * @route GET /api/referrals/:id
@@ -266,9 +300,56 @@ exports.updateReferralStatus = asyncErrorHandler(async (req, res) => {
 
 exports.getEntitiesByReferralPartner = asyncErrorHandler(async (req, res) => {
   const userId = req.user._id; // Assuming req.user._id contains the authenticated referral partner's ID
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skip = (page - 1) * limit;
 
-  const entities = await Entity.find({ referredBy: userId });
+  const { fromDate, toDate, search, status } = req.query;
+  const query = { referredBy: userId };
 
-  success(res, 200, 'Entities fetched successfully for referral partner', { entities });
+  if (fromDate) {
+    query.createdAt = { ...(query.createdAt || {}), $gte: new Date(fromDate) };
+  }
+  if (toDate) {
+    query.createdAt = { ...(query.createdAt || {}), $lte: new Date(toDate) };
+  }
+  if (search) {
+    query.name = { $regex: search, $options: 'i' };
+  }
+  if (status) {
+    query.audit_status = status;
+  }
+
+  const [entities, total] = await Promise.all([
+    Entity.find(query)
+      .populate('referralId') // Populate the referral document
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    Entity.countDocuments(query),
+  ]);
+
+  const formattedEntities = entities.map(entity => ({
+    ...entity,
+    referredOn: entity.createdAt, // For frontend compatibility
+    audit_status: entity.audit_status, // For frontend compatibility
+    onboardingCharge: entity.referralId ? entity.referralId.onboardingCharge : 0,
+    earnings: entity.referralId ? entity.referralId.earnings : 0,
+    referralStatus: entity.referralId ? entity.referralId.status : 'N/A',
+  }));
+
+  const totalPages = Math.ceil(total / limit);
+
+  success(res, 200, 'Entities fetched successfully for referral partner', {
+    data: formattedEntities,
+    pagination: {
+      total,
+      totalPages,
+      currentPage: page,
+      itemsPerPage: limit,
+      hasNextPage: page < totalPages,
+      hasPreviousPage: page > 1,
+    },
+  });
 });
 

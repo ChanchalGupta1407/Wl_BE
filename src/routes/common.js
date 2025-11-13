@@ -17,6 +17,7 @@ const { getAvailablePlans } = require('../controllers/subscriptionController');
 const { getMasterData } = require('../controllers/masterData');
 const { respondToInvitation } = require('../controllers/organisation');
 const { addEnquiry } = require('../controllers/commonController');
+const { applyReferralCode } = require('../controllers/referralController');
 const router = express.Router();
 
 /**
@@ -1244,4 +1245,73 @@ router.post('/employees/invitations/:token/respond', respondToInvitation);
  *           curl -X POST http://localhost:3000/api/add-enquiry -H 'Content-Type: application/json' -d '{"name": "John Doe", "email": "john.doe@example.com", "subject": "General Inquiry", "message": "I have a question about your services."}'
  * */
 router.post('/add-enquiry', addEnquiry);
+
+/**
+ * @swagger
+ * /referral/apply-code:
+ *   post:
+ *     summary: Apply a referral code
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Applies a referral code during user registration or profile update.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - referralCode
+ *             properties:
+ *               referralCode: { type: string, example: "REFERRAL123" }
+ *     responses:
+ *       200:
+ *         description: Referral code applied successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Referral code applied successfully" }
+ *       400:
+ *         description: Bad Request - Invalid or expired referral code.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidCode:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired referral code
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/referral/apply-code', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               referralCode: "REFERRAL123"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/referral/apply-code -H 'Content-Type: application/json' -d '{"referralCode": "REFERRAL123"}'
+ * */
+router.post('/referral/apply-code', applyReferralCode);
 module.exports = router;
