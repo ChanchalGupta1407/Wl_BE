@@ -177,10 +177,11 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
-  const [totalEntity, totalApprovedEntity, totalrejectedEntity] = await Promise.all([
+  const [totalEntity, totalApprovedEntity, totalrejectedEntity, referralPartner] = await Promise.all([
     Entity.countDocuments({ referredBy: user_id }),
     Entity.countDocuments({ referredBy: user_id, audit_status: 'Approved' }),
     Entity.countDocuments({ referredBy: user_id, audit_status: 'Rejected' }),
+    User.findById(user_id).select('creditPoints referral_code'),
   ]);
 
   success(res, 200, 'Fetched Dashboard Data for Referral Partner', {
@@ -188,6 +189,8 @@ exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => 
       total_entities: totalEntity,
       total_approved_entities: totalApprovedEntity,
       total_rejected_entities: totalrejectedEntity,
+      creditPoints: referralPartner ? referralPartner.creditPoints : 0,
+      referral_code: referralPartner ? referralPartner.referral_code : null,
     },
   });
 });

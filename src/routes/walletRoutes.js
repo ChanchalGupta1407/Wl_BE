@@ -1,0 +1,34 @@
+const express = require('express');
+const router = express.Router();
+const {
+  createPurchaseTransaction,
+  createCashoutRequest,
+  completeCashout,
+  rejectCashout,
+  getWalletDetails,
+  getPaymentMethods,
+  addPaymentMethod,
+  deletePaymentMethod,
+  getWalletTransactions,
+  addMoneyToWallet,
+  redeemCoins,
+} = require('../controllers/walletController');
+const { authorize } = require('../middlewares/auth');
+
+
+router.get('/details', getWalletDetails);
+router.post('/purchase', createPurchaseTransaction);
+router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
+router.post('/cashout-complete', authorize(['admin']), completeCashout);
+router.post('/cashout-reject', authorize(['admin']), rejectCashout);
+
+router.get('/payment-methods', getPaymentMethods);
+router.post('/payment-methods', addPaymentMethod);
+router.delete('/payment-methods/:id', deletePaymentMethod);
+
+router.get('/transactions', getWalletTransactions);
+
+router.post('/add-money', addMoneyToWallet);
+router.post('/redeem-coins', redeemCoins);
+
+module.exports = router;
