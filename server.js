@@ -35,7 +35,7 @@ const dashboardRoutes = require('./src/routes/dashboard');
 const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
-const walletTransactionRoutes = require('./src/routes/walletTransaction');
+const walletRoutes = require('./src/routes/walletRoutes');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
@@ -191,12 +191,12 @@ app.use('/api', creditRoutes);
 app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
 app.use('/api', masterDataRoutes);
-// app.use('/api', referralRoutes);
+app.use('/api/referral', referralRoutes);
 app.use('/api/organisations', organisationRoutes);
 app.use('/api', visitorRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
-app.use('/api/wallet-transactions', walletTransactionRoutes);
+app.use('/api/wallet', walletRoutes);
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);

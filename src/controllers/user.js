@@ -17,7 +17,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
     .populate('workLocation');
 
   if (role === 'referral_partner') {
-    userQuery = userQuery.populate('subscription');
+    userQuery = userQuery.populate('activeSubscription');
   }
 
   const user = await userQuery;

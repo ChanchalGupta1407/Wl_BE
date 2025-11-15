@@ -72,6 +72,10 @@ const referralSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  onboardingCharge: {
+    type: Number,
+    default: 0,
+  },
   payoutStatus: {
     type: String,
     enum: ['Pending', 'Paid'],

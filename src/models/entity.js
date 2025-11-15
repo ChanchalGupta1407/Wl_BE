@@ -441,6 +441,7 @@ const entitySchema = new mongoose.Schema(
     ],
 
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    referralId: { type: mongoose.Schema.Types.ObjectId, ref: 'Referral', default: null },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
 
     isDeleted: {
