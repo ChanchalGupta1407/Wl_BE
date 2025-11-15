@@ -228,7 +228,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
         await newUser.save({ session });
 
         if (referralCode) {
-          const referrer = await User.findOne({ referralCode }).session(session);
+          const referrer = await User.findOne({ referral_code: referralCode }).session(session);
           if (referrer) {
             const referralConfig = require('../config/referral'); // Import referralConfig
             const referral = new Referral({

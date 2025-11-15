@@ -188,6 +188,7 @@
  *         # isVerified: true
  *         # isDeleted: false
  */
+const { generateReferralCode } = require('../utils/referralCodeGenerator');
 const { unique } = require('@tensorflow/tfjs');
 const mongoose = require('mongoose');
 
@@ -372,5 +373,21 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true },
 );
 UserSchema.index({ createdAt: 1 });
+
+UserSchema.pre('save', async function (next) {
+  if (this.isNew && this.role === 'referral_partner' && !this.referral_code) {
+    let uniqueCode = '';
+    let isUnique = false;
+    while (!isUnique) {
+      uniqueCode = generateReferralCode();
+      const existingUser = await this.constructor.findOne({ referral_code: uniqueCode });
+      if (!existingUser) {
+        isUnique = true;
+      }
+    }
+    this.referral_code = uniqueCode;
+  }
+  next();
+});
 
 module.exports = mongoose.model('User', UserSchema);
