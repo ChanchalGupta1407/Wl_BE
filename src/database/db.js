@@ -2,9 +2,13 @@ const dotenv = require('dotenv');
 dotenv.config();
 const mongoose = require('mongoose');
 
-const connectDB = async () => {
+const connectDB = async (mongoUri) => {
   try {
-    await mongoose.connect(process.env.DB_URL);
+    const connectionString = mongoUri || process.env.DB_URL;
+    if (!connectionString) {
+      throw new Error('MongoDB connection string not provided.');
+    }
+    await mongoose.connect(connectionString);
     console.log('MongoDB connected');
   } catch (err) {
     console.error('MongoDB connection failed', err);
