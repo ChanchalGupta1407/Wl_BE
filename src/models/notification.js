@@ -1,3 +1,71 @@
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Notification:
+ *       type: object
+ *       required:
+ *         - type
+ *         - message
+ *       properties:
+ *         _id:
+ *           type: string
+ *           description: The auto-generated ID of the notification
+ *           example: 60d0fe4f5311236168a109c0
+ *         userId:
+ *           type: string
+ *           description: ID of the user receiving the notification
+ *           example: 60d0fe4f5311236168a109c1
+ *         bookingId:
+ *           type: string
+ *           description: ID of the booking associated with the notification (if any)
+ *           example: 60d0fe4f5311236168a109c2
+ *         type:
+ *           type: string
+ *           description: Type of notification (e.g., booking_confirmation, promotional)
+ *           example: booking_confirmation
+ *         read:
+ *           type: boolean
+ *           description: Indicates if the notification has been read
+ *           example: false
+ *         message:
+ *           type: string
+ *           description: The content of the notification message
+ *           example: Your booking has been confirmed.
+ *         deliveryStatus:
+ *           type: object
+ *           properties:
+ *             fcm:
+ *               type: object
+ *               properties:
+ *                 status: { type: string, enum: [PENDING, SENT, FAILED, SKIPPED], example: "SENT" }
+ *                 response: { type: object, description: "FCM service response" }
+ *             email:
+ *               type: object
+ *               properties:
+ *                 status: { type: string, enum: [PENDING, SENT, FAILED, SKIPPED], example: "SENT" }
+ *                 response: { type: object, description: "Email service response" }
+ *             socket:
+ *               type: object
+ *               properties:
+ *                 status: { type: string, enum: [PENDING, EMITTED, FAILED, SKIPPED], example: "EMITTED" }
+ *                 response: { type: object, description: "Socket.IO emit response" }
+ *           description: Status of notification delivery across different channels
+ *         opened:
+ *           type: boolean
+ *           description: Indicates if the notification has been opened in-app
+ *           example: false
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the notification was created
+ *           example: 2025-12-01T10:00:00.000Z
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the notification was last updated
+ *           example: 2025-12-01T11:00:00.000Z
+ */
 const mongoose = require('mongoose');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 

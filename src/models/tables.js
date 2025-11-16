@@ -1,3 +1,45 @@
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Table:
+ *       type: object
+ *       required:
+ *         - table_no
+ *         - occupancy
+ *         - entity
+ *       properties:
+ *         _id:
+ *           type: string
+ *           description: The auto-generated ID of the table
+ *           example: 60d0fe4f5311236168a109c0
+ *         table_no:
+ *           type: string
+ *           description: The unique table number/identifier
+ *           example: TBL001
+ *         occupancy:
+ *           type: number
+ *           description: The maximum occupancy of the table
+ *           example: 4
+ *         isAvailable:
+ *           type: boolean
+ *           description: Indicates if the table is currently available
+ *           example: true
+ *         entity:
+ *           type: string
+ *           description: ID of the entity (restaurant) this table belongs to
+ *           example: 60d0fe4f5311236168a109c1
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the table was created
+ *           example: 2025-12-01T10:00:00.000Z
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the table was last updated
+ *           example: 2025-12-01T10:30:00.000Z
+ */
 const { string } = require('@tensorflow/tfjs');
 const mongoose = require('mongoose');
 

@@ -9,6 +9,7 @@ const Address = require('../models/address');
 const mongoose = require('mongoose');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
 const QRCode = require('qrcode');
+const Referral = require('../models/referral');
 
 const {
   getEntityTimeStatus,
@@ -1010,6 +1011,33 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
+  }
+
+  if (status === 'Approved' && entity.referredBy) {
+    const referralConfig = require('../config/referral');
+    let referralBonus = 0;
+
+    if (referralConfig.commission.percentage > 0) {
+      referralBonus = (referralConfig.commission.onboardingFee * referralConfig.commission.percentage) / 100;
+    } else {
+      referralBonus = referralConfig.commission.fixedAmount;
+    }
+
+    const referrer = await User.findById(entity.referredBy);
+
+    if (referrer && referrer.role === 'referral_partner') {
+      referrer.creditPoints += referralBonus;
+      await referrer.save();
+
+      // Find and update the existing referral entry
+      const referral = await Referral.findById(entity.referralId);
+      if (referral) {
+        referral.status = 'Approved';
+        referral.earnings = referralBonus;
+        referral.payoutStatus = 'Pending';
+        await referral.save();
+      }
+    }
   }
 
   success(res, 200, `Entity status updated to ${status} successfully`, { data: entity });

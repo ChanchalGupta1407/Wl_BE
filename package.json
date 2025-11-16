@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "1.1.84",
+  "version": "0.0.10",
   "main": "server.js",
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",
@@ -9,7 +9,8 @@
     "dev:ps": "powershell -Command \"$env:NODE_PATH='./node_modules'; nodemon --exec babel-node server.js\"",
     "build": "babel src -d dist",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "generate-swagger-schemas": "node scripts/generate-swagger-schemas.js"
   },
   "keywords": [],
   "author": "Yagyansh Sharma",
@@ -30,6 +31,7 @@
     "express-fileupload": "^1.5.1",
     "firebase-admin": "^13.2.0",
     "handlebars": "^4.7.7",
+    "js-yaml": "^4.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.5.2",
     "nodemailer": "^6.9.16",
@@ -38,6 +40,8 @@
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.6",
     "socket.io": "^4.8.1",
+    "swagger-jsdoc": "^6.2.8",
+    "swagger-ui-express": "^5.0.1",
     "winston": "^3.3.3"
   },
   "devDependencies": {

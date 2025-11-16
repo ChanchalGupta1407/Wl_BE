@@ -35,7 +35,7 @@ const dashboardRoutes = require('./src/routes/dashboard');
 const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
-const walletTransactionRoutes = require('./src/routes/walletTransaction');
+const walletRoutes = require('./src/routes/walletRoutes');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
@@ -51,6 +51,11 @@ const messageController = require('./src/controllers/messageController'); // Con
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
 const { setIoInstance } = require('./src/utils/socketService'); // Utility to manage Socket.io instance globally
+const swaggerUi = require('swagger-ui-express');
+const SwaggerUIBundle = require('swagger-ui-dist').SwaggerUIBundle;
+const SwaggerUIStandalonePreset = require('swagger-ui-dist').SwaggerUIStandalonePreset;
+const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnippets;
+const swaggerSpec = require('./src/config/swagger');
 // const { setupNotificationWorker } = require('./src/utils/queue'); // Commented out: BullMQ worker is no longer used
 const app = express();
 app.use(cookieParser());
@@ -110,6 +115,64 @@ if (!admin.apps.length) {
 app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
+app.use(
+  '/api-docs',
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec, {
+    swaggerOptions: {
+      // Enable the "Authorize" button and allow users to input a bearer token
+      authAction: {
+        bearerAuth: {
+          name: 'bearerAuth',
+          schema: {
+            type: 'http',
+            scheme: 'bearer',
+            bearerFormat: 'JWT',
+          },
+          value: 'Bearer <YOUR_JWT_TOKEN>', // Placeholder for user to enter token
+        },
+      },
+
+      // Customize the UI appearance
+      docExpansion: 'list', // Available options: 'list', 'full', 'none'
+      displayRequestDuration: true, // Show request duration in the UI
+      defaultModelsExpandDepth: 1, // Expand depth of models in the UI by default
+      showExtensions: true, // Show extensions in the UI
+      showCommonExtensions: true, // Show common extensions in the UI
+      // maxDisplayedTags: 5, // Maximum number of tags to display in the UI
+      defaultModelExpandDepth: 1, // Expand depth of models in the UI by default
+
+      requestSnippetsEnabled: true,
+      plugins: [
+        // SwaggerUIBundle.plugins.DownloadUrl,
+        // SwaggerUIBundle.plugins.DynamicOAuth2RedirectUrl,
+        SwaggerUIBundle.plugins.SpecFilter,
+        SwaggerUIBundle.plugins.TryItOut,
+        SwaggerUIBundle.plugins.Topbar,
+        SwaggerUIBundle.plugins.Sidebar,
+        SwaggerUIBundle.plugins.HighlightCode,
+        SwaggerUIBundle.plugins.Presentation,
+        SwaggerUIBundle.plugins.Url,
+        SwaggerUIBundle.plugins.SwaggerJsClient,
+        SwaggerUIBundle.plugins.Yaml2Json,
+        RequestSnippets,
+        // SwaggerUIBundle.plugins.Configs,
+        SwaggerUIBundle.plugins.Search,
+        SwaggerUIBundle.plugins.A11y,
+
+
+        // SwaggerUIBundle.plugins.DownloadUrl,
+        // SwaggerUIStandalonePreset
+      ],
+      layout: "StandaloneLayout",
+      syntaxHighlight: {
+        activate: true,
+        theme: "xcode"
+      }
+    },
+  }),
+);
+
 // Apply authentication middleware to routes that require it
 app.use(auth);
 app.use('/api/admin', adminRoutes);
@@ -124,17 +187,16 @@ app.use('/api', notificationPreferencesRoutes);
 app.use('/api', dashboardRoutes);
 app.use('/api', paymentRoutes);
 app.use('/api', uploadDoc);
-
 app.use('/api', creditRoutes);
 app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
 app.use('/api', masterDataRoutes);
-app.use('/api', referralRoutes);
+app.use('/api/referral', referralRoutes);
 app.use('/api/organisations', organisationRoutes);
 app.use('/api', visitorRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
-app.use('/api/wallet-transactions', walletTransactionRoutes);
+app.use('/api/wallet', walletRoutes);
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);

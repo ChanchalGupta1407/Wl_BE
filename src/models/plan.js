@@ -1,3 +1,88 @@
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     Plan:
+ *       type: object
+ *       required:
+ *         - planId
+ *         - name
+ *         - userType
+ *         - planPrice
+ *         - features
+ *       properties:
+ *         _id:
+ *           type: string
+ *           description: The auto-generated ID of the plan
+ *           example: 60d0fe4f5311236168a109c0
+ *         planId:
+ *           type: string
+ *           description: Unique identifier for the plan (e.g., 'pro_individual_monthly')
+ *           example: pro_individual_monthly
+ *         name:
+ *           type: string
+ *           description: Display name of the plan
+ *           example: Pro Individual Monthly
+ *         userType:
+ *           type: string
+ *           enum: [individual, entity, corporate]
+ *           description: Type of user this plan is for
+ *           example: individual
+ *         planPrice:
+ *           type: number
+ *           format: float
+ *           description: Price of the plan
+ *           example: 99.99
+ *         period:
+ *           type: string
+ *           enum: [day, week, month, year]
+ *           description: Billing period of the plan
+ *           example: month
+ *         description:
+ *           type: string
+ *           description: Detailed description of the plan
+ *           example: Access to all pro features for individuals on a monthly basis.
+ *         features:
+ *           type: array
+ *           items:
+ *             type: string
+ *           description: List of features included in the plan
+ *           example: ["Unlimited bookings", "Priority support", "Advanced analytics"]
+ *         isRecommended:
+ *           type: boolean
+ *           description: Indicates if this plan is recommended
+ *           example: true
+ *         displayColor:
+ *           type: string
+ *           description: Hex color code for displaying the plan
+ *           example: "#FFD700"
+ *         isActive:
+ *           type: boolean
+ *           description: Indicates if the plan is active and available
+ *           example: true
+ *         isCustomPricing:
+ *           type: boolean
+ *           description: Indicates if the plan has custom pricing
+ *           example: false
+ *         razorpay_plan_id:
+ *           type: string
+ *           description: Razorpay plan ID if integrated with Razorpay
+ *           example: plan_abcdef123456
+ *         isDeleted:
+ *           type: boolean
+ *           description: Flag for soft deletion
+ *           example: false
+ *         createdAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the plan was created
+ *           example: 2025-12-01T10:00:00.000Z
+ *         updatedAt:
+ *           type: string
+ *           format: date-time
+ *           description: Timestamp when the plan was last updated
+ *           example: 2025-12-01T11:00:00.000Z
+ */
 const mongoose = require('mongoose');
 
 /**

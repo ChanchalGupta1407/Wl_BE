@@ -95,10 +95,29 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  // Only fetch active and non-deleted plans
+  const { userType, isActive, sortBy, sortOrder } = req.query;
+
+  // Base filter for non-deleted plans
   const filter = { isDeleted: { $ne: true } };
 
-  const plans = await Plan.find(filter).skip(skip).limit(limit);
+  // Add additional filters if provided
+  if (userType) {
+    filter.userType = userType;
+  }
+  if (isActive !== undefined) {
+    filter.isActive = isActive;
+  }
+
+  // Build sort object
+  const sort = {};
+  if (sortBy) {
+    sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
+  } else {
+    // Default sort
+    sort.createdAt = -1;
+  }
+
+  const plans = await Plan.find(filter).sort(sort).skip(skip).limit(limit);
 
   const totalPlans = await Plan.countDocuments(filter);
 
@@ -131,14 +150,14 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   const {
     name,
     userType,
-    planPrice, // Replaced minPrice and maxPrice
+    planPrice,
     period,
     description,
     features,
     isRecommended,
     displayColor,
     isActive,
-    isCustomPricing, // New field
+    isCustomPricing,
   } = req.body;
 
   let plan = await Plan.findById(req.params.id);
@@ -147,16 +166,65 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
+  const hasRazorpayRelevantChanges =
+    (name && name !== plan.name) ||
+    (planPrice && planPrice !== plan.planPrice) ||
+    (description && description !== plan.description) ||
+    (period && period !== plan.period);
+
+  if (hasRazorpayRelevantChanges) {
+    console.log('test');
+    const razorpayPeriodMap = {
+      day: 'daily',
+      week: 'weekly',
+      month: 'monthly',
+      year: 'yearly',
+    };
+
+    const newPeriod = period || plan.period;
+    const razorpayPeriod = razorpayPeriodMap[newPeriod.toLowerCase()];
+
+    if (!razorpayPeriod) {
+      return error(res, 400, 'Invalid period provided for Razorpay plan.');
+    }
+
+    try {
+      const newRazorpayPlan = await razorpayService.createPlan({
+        period: razorpayPeriod,
+        interval: 1,
+        item: {
+          name: name || plan.name,
+          amount: (planPrice || plan.planPrice) * 100,
+          currency: 'INR',
+          description: description || plan.description,
+        },
+        notes: {
+          planId: plan.planId,
+          userType: userType || plan.userType,
+        },
+      });
+      plan.razorpay_plan_id = newRazorpayPlan.id;
+    } catch (razorpayError) {
+      console.error('Error creating new Razorpay plan during update:', razorpayError);
+      return error(
+        res,
+        500,
+        'Failed to update plan in Razorpay. Please check plan details and try again.',
+      );
+    }
+  }
+
+  // Update local plan details
   plan.name = name || plan.name;
   plan.userType = userType || plan.userType;
-  plan.planPrice = planPrice || plan.planPrice; // Replaced minPrice and maxPrice
+  plan.planPrice = planPrice || plan.planPrice;
   plan.period = period || plan.period;
   plan.description = description || plan.description;
   plan.features = features || plan.features;
   plan.isRecommended = isRecommended !== undefined ? isRecommended : plan.isRecommended;
   plan.displayColor = displayColor || plan.displayColor;
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
-  plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing; // New field
+  plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
 
   await plan.save();
 
