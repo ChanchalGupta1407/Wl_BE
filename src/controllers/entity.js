@@ -1322,7 +1322,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   const { entityId } = req.params;
 
   try {
-    const frontendBaseUrl = process.env.FRONTEND_URL || 'https://frontend.workleisure.in';
+    const frontendBaseUrl = process.env.FRONTEND_URL;
     const redirectPath = `/send-money/${entityId}`;
     const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
 
