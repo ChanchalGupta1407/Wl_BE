@@ -551,13 +551,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         amenities: (entity.amenities || []).map((a) => ({
           amenity: a.amenity
             ? {
-                _id: a.amenity._id,
-                type: a.amenity.type,
-                value: a.amenity.value,
-                description: a.amenity.description,
-                icon: a.amenity.icon,
-                isActive: a.amenity.isActive,
-              }
+              _id: a.amenity._id,
+              type: a.amenity.type,
+              value: a.amenity.value,
+              description: a.amenity.description,
+              icon: a.amenity.icon,
+              isActive: a.amenity.isActive,
+            }
             : null,
           status: a.status || 'Pending',
           isVerified: a.isVerified || false,
@@ -568,13 +568,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         spacetypes: (entity.spacetypes || []).map((s) => ({
           spacetype: s.spacetype
             ? {
-                _id: s.spacetype._id,
-                type: s.spacetype.type,
-                value: s.spacetype.value,
-                description: s.spacetype.description,
-                icon: s.spacetype.icon,
-                isActive: s.spacetype.isActive,
-              }
+              _id: s.spacetype._id,
+              type: s.spacetype.type,
+              value: s.spacetype.value,
+              description: s.spacetype.description,
+              icon: s.spacetype.icon,
+              isActive: s.spacetype.isActive,
+            }
             : null,
           status: s.status || 'Pending',
           imageUrl: s.imageUrl || null,
@@ -1322,7 +1322,13 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   const { entityId } = req.params;
 
   try {
-    const qrCodeDataUrl = await QRCode.toDataURL(JSON.stringify({ entityId }));
+    const frontendBaseUrl = process.env.FRONTEND_URL;
+    const redirectPath = `/send-money/${entityId}`;
+    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
+
+    // console.log('Generated QR Code URL:', signInUrl); // Log the URL for testing
+
+    const qrCodeDataUrl = await QRCode.toDataURL(signInUrl);
     res.status(200).json({
       success: true,
       message: 'QR code generated successfully',
