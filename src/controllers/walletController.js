@@ -12,10 +12,11 @@ const { success, error } = require('../utils/responseHandler');
 
 const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   const { entityId, amount } = req.body;
-  const amountInPaise = Math.round(amount * 100); // Convert to paise
-  const professionalId = req.user.id; // Assuming req.user.id contains the professional's ID
+  const amountInPoints = Math.round(amount); // Amount is now directly points
 
-  if (!entityId || !amountInPaise || amountInPaise <= 0) {
+  const professionalId = req.user.user_id; // Using user_id from req.user as per schema
+
+  if (!entityId || !amountInPoints || amountInPoints <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
   }
 
@@ -23,12 +24,21 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   session.startTransaction();
 
   try {
-    const professional = await User.findById(professionalId).session(session);
-    if (!professional) {
+    const professionalUser = await User.findById(professionalId).session(session); // Get user for notifications etc.
+    if (!professionalUser) {
       throw new ErrorHandler('Professional not found', 404);
     }
-    if (professional.creditsBalance < amountInPaise) {
-      throw new ErrorHandler('Insufficient credit points', 400);
+
+    // Calculate professional's current credit balance by aggregating CreditPoint
+    const professionalCreditResult = await CreditPoint.aggregate([
+      { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+      { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+    ]).session(session);
+
+    const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+
+    if (professionalCreditBalance < amountInPoints) {
+      throw new ErrorHandler('Insufficient credit balance', 400);
     }
 
     const entity = await Entity.findById(entityId).session(session);
@@ -36,24 +46,54 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Entity not found', 404);
     }
 
-    // Decrement professional's creditsBalance
-    professional.creditsBalance -= amountInPaise;
-    await professional.save({ session });
+    // Create negative CreditPoint for the professional (spending)
+    await CreditPoint.create(
+      [{
+        userId: professionalId,
+        points: -amountInPoints,
+        source: 'PURCHASE',
+        sourceId: entityId,
+        onModel: 'Entity',
+        remarks: `Spent ${amountInPoints} points at ${entity.name}`,
+        status: 'ACTIVE',
+      }],
+      { session },
+    );
 
-    // Increment entity's walletBalance atomically
+    // Create positive CreditPoint for the entity's owner (receiving).
+    // Assuming entity.owner is the user ID who manages the entity
+    if (entity.owner) {
+      await CreditPoint.create(
+        [{
+          userId: entity.owner,
+          points: amountInPoints,
+          source: 'PURCHASE',
+          sourceId: entityId,
+          onModel: 'Entity',
+          remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+          status: 'ACTIVE',
+        }],
+        { session },
+      );
+    } else {
+      console.warn(`Entity ${entity.name} (ID: ${entityId}) has no owner to receive credit points.`);
+      // Depending on business logic, this might be an error or points could go to a 'system' user
+    }
+    
+    // Increment entity's walletBalance atomically (re-added)
     await Entity.findByIdAndUpdate(
       entityId,
-      { $inc: { walletBalance: amountInPaise } },
+      { $inc: { walletBalance: amountInPoints } }, // Increment by points
       { session, new: true },
     );
 
-    // Create WalletTransaction record
+    // Create WalletTransaction record (if still needed for audit trail for this type of transaction)
     const walletTransaction = await WalletTransaction.create(
       [
         {
-          professionalId,
-          entityId,
-          amount: amountInPaise, // Store in paise
+          professionalId: professionalId,
+          entityId: entityId,
+          amount: amountInPoints,
           type: 'purchase',
           status: 'completed',
         },
@@ -69,19 +109,21 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       professionalId,
       NOTIFICATION_TYPES.PURCHASE,
       'purchase_success_professional',
-      { amount: amountInPaise / 100, entityName: entity.name }, // Convert back to display for message
+      { amount: amountInPoints, entityName: entity.name },
       'Purchase Successful',
-      `You have successfully spent ${amountInPaise / 100} credit points at ${entity.name}.`,
+      `You have successfully spent ${amountInPoints} credit points at ${entity.name}.`,
     );
 
-    await createAndQueueNotification(
-      entity.owner, // Assuming entity.owner is the user ID of the entity manager
-      NOTIFICATION_TYPES.PURCHASE,
-      'purchase_success_entity',
-      { amount: amountInPaise / 100, professionalName: professional.name }, // Convert back to display for message
-      'Credits Received',
-      `You have received ${amountInPaise / 100} credit points from ${professional.name}.`,
-    );
+    if (entity.owner) {
+      await createAndQueueNotification(
+        entity.owner,
+        NOTIFICATION_TYPES.PURCHASE,
+        'purchase_success_entity',
+        { amount: amountInPoints, professionalName: professionalUser.name },
+        'Credits Received',
+        `You have received ${amountInPoints} credit points from ${professionalUser.name}.`,
+      );
+    }
 
     res.status(201).json({
       success: true,
@@ -204,17 +246,17 @@ const rejectCashout = asyncHandler(async (req, res, next) => {
 });
 
 const getWalletDetails = asyncHandler(async (req, res, next) => {
-  const userId = req.user.user_id; // Use user_id from req.user
+  const userId = req.user.user_id;
 
-  const user = await User.findById(userId).select('creditPoints creditsBalance');
+  const creditPointsResult = await CreditPoint.aggregate([
+    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
+    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+  ]);
 
-  if (!user) {
-    return next(new ErrorHandler('User not found', 404));
-  }
+  const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 
   success(res, 200, 'Wallet details fetched successfully', {
-    creditsBalance: user.creditsBalance,
-    creditPoints: user.creditPoints,
+    creditBalance: creditBalance,
   });
 });
 
@@ -276,65 +318,31 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
     return error(res, 400, 'Amount must be a positive number');
   }
 
-  const amountInPaise = Math.round(amount * 100);
+  const amountInPoints = Math.round(amount); // Amount is now directly points
 
   const user = await User.findById(userId);
   if (!user) {
     return error(res, 404, 'User not found');
   }
 
-  user.creditsBalance += amountInPaise;
-  await user.save();
-
-  // Record the transaction
-  const walletTransaction = new WalletTransaction({
-    professionalId: userId,
-    amount: amountInPaise,
-    type: 'add-money',
-    status: 'completed',
+  // Create a new CreditPoint entry for the added money
+  await CreditPoint.create({
+    userId: userId,
+    points: amountInPoints,
+    source: 'MANUAL_ADD',
+    remarks: `Manual addition of ${amountInPoints} points to wallet`,
+    status: 'ACTIVE',
   });
-  await walletTransaction.save();
+
+  // Re-calculate the new total credit balance by aggregating CreditPoint
+  const creditPointsResult = await CreditPoint.aggregate([
+    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
+    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+  ]);
+  const newCreditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 
   success(res, 200, 'Money added to wallet successfully', {
-    newBalance: user.creditsBalance,
-  });
-});
-
-const redeemCoins = asyncHandler(async (req, res) => {
-  const userId = req.user.user_id;
-  const { points } = req.body;
-
-  if (!points || points <= 0) {
-    return error(res, 400, 'Points to redeem must be a positive number');
-  }
-
-  const user = await User.findById(userId);
-  if (!user) {
-    return error(res, 404, 'User not found');
-  }
-
-  if (user.creditPoints < points) {
-    return error(res, 400, 'Insufficient credit points to redeem');
-  }
-
-  user.creditPoints -= points;
-  // Assuming 1 credit point = 1 Rupee for redemption into creditsBalance
-  user.creditsBalance += points * 100; // Convert points to paise for creditsBalance
-  await user.save();
-
-  // Record the transaction
-  const walletTransaction = new WalletTransaction({
-    professionalId: userId,
-    amount: points * 100, // Amount in paise
-    type: 'redeem-points',
-    status: 'completed',
-    points: -points, // Negative points for redemption
-  });
-  await walletTransaction.save();
-
-  success(res, 200, 'Credit points redeemed successfully', {
-    newCreditPoints: user.creditPoints,
-    newCreditsBalance: user.creditsBalance,
+    newCreditBalance: newCreditBalance,
   });
 });
 
@@ -349,5 +357,4 @@ module.exports = {
   deletePaymentMethod,
   getWalletTransactions,
   addMoneyToWallet,
-  redeemCoins,
 };
