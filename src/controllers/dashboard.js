@@ -4,6 +4,7 @@ const Entity = require('../models/entity');
 const CreditPoint = require('../models/creditpoint');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const mongoose = require('mongoose'); // Added this line
 
 /**
  * @description Retrieves dashboard-specific data based on the authenticated user's role.
