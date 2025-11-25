@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
 const QRCode = require('qrcode');
 const Referral = require('../models/referral');
+const CreditPoint = require('../models/creditpoint'); // Import CreditPoint model
 
 const {
   getEntityTimeStatus,
@@ -1026,8 +1027,16 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     const referrer = await User.findById(entity.referredBy);
 
     if (referrer && referrer.role === 'referral_partner') {
-      referrer.creditPoints += referralBonus;
-      await referrer.save();
+      // Create a CreditPoint document for the referral bonus
+      await CreditPoint.create({
+        userId: referrer._id,
+        points: referralBonus,
+        source: 'REFERRAL',
+        sourceId: entityId, // Reference the entity that was approved
+        onModel: 'Entity',
+        remarks: `Referral bonus for entity ${entity.name}`,
+        status: 'ACTIVE',
+      });
 
       // Find and update the existing referral entry
       const referral = await Referral.findById(entity.referralId);
@@ -1326,7 +1335,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     const redirectPath = `/send-money/${entityId}`;
     const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
 
-    // console.log('Generated QR Code URL:', signInUrl); // Log the URL for testing
+    console.log('Generated QR Code URL:', signInUrl); // Log the URL for testing
 
     const qrCodeDataUrl = await QRCode.toDataURL(signInUrl);
     res.status(200).json({

@@ -69,10 +69,6 @@
  *           type: string
  *           description: ID of the active subscription
  *           example: 60d0fe4f5311236168a109c4
- *         creditsBalance:
- *           type: number
- *           description: Credit balance for individual professionals
- *           example: 100
  *         organisation:
  *           type: string
  *           description: ID of the associated organization if the user is an employee
@@ -128,10 +124,6 @@
  *           type: number
  *           description: Monthly credit points allocated to the user
  *           example: 500
- *         creditPoints:
- *           type: number
- *           description: Total credit points available to the user
- *           example: 1200
  *         isDeleted:
  *           type: boolean
  *           description: Flag for soft deletion
@@ -183,7 +175,6 @@
  *         # contact_no: "+919988776655"
  *         # role: employee
  *         # isNewUser: false
- *         # creditsBalance: 250
  *         # isBlocked: false
  *         # isVerified: true
  *         # isDeleted: false
@@ -263,11 +254,6 @@ const UserSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'ActiveSubscription',
     },
-    // For individual professionals to redeem against F&B
-    creditsBalance: {
-      type: Number,
-      default: 0,
-    },
     // Link to the organisation if the user is an employee
     organisation: {
       type: mongoose.Schema.Types.ObjectId,
@@ -321,10 +307,6 @@ const UserSchema = new mongoose.Schema(
       default: null,
     },
     monthlyCreditPoints: {
-      type: Number,
-      default: 0,
-    },
-    creditPoints: {
       type: Number,
       default: 0,
     },
