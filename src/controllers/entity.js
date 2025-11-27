@@ -748,6 +748,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     opening_time: entity.opening_time,
     closing_time: entity.closing_time,
     status: entity.status,
+    audit_status: entity.audit_status,
     totalAvailableSeats: totalAvailableSeats,
     tables: tables,
     pricePerHour: entity.pricePerHour || 0,
@@ -825,7 +826,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         updatedAt: updatedUser.updatedAt,
       },
     });
-  } else if (['organisation', 'entity_manager'].includes(role)) {
+  } else if (['organisation', 'entity_manager', 'admin'].includes(role)) {
     const id = req.params.entityId || entity_id;
 
     if ('isNewUser' in updateData) {
