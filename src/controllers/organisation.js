@@ -231,7 +231,14 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
 
   const count = await Organisation.countDocuments(filter); // Use filter for count
   success(res, 200, 'Organisations fetched successfully', {
-    body: { organisations, totalPages: Math.ceil(count / limit), currentPage: page },
+    body: {
+      organisations,
+      pagination: {
+        total: count, // Add the total count here
+        totalPages: Math.ceil(count / limit),
+        currentPage: page,
+      },
+    },
   });
 });
 
