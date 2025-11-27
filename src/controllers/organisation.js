@@ -119,6 +119,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   await sendEmail(organisation.email, 'Account Verification', 'email_verification', {
     verificationLink,
     logo: process.env.LOGO_URL,
+    roundLogo: process.env.ROUND_LOGO
   });
 
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
@@ -230,7 +231,14 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
 
   const count = await Organisation.countDocuments(filter); // Use filter for count
   success(res, 200, 'Organisations fetched successfully', {
-    body: { organisations, totalPages: Math.ceil(count / limit), currentPage: page },
+    body: {
+      organisations,
+      pagination: {
+        total: count, // Add the total count here
+        totalPages: Math.ceil(count / limit),
+        currentPage: page,
+      },
+    },
   });
 });
 
@@ -307,6 +315,7 @@ const adminCreateOrganisation = asyncErrorHandler(async (req, res) => {
       UserName: ownerName,
       email: ownerEmail,
       logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
       password: ownerPassword,
     });
   } else if (!owner) {
@@ -381,6 +390,7 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
     companyName: organisation.companyName,
     role,
     logo: process.env.LOGO_URL,
+    roundLogo: process.env.ROUND_LOGO
   });
 
   success(res, 200, 'Invitation sent successfully.', { body: { invitationLink } });
@@ -462,7 +472,7 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
       organisationOwner.email,
       `Invitation Accepted for ${organisation.companyName}`,
       'email_invitation_accepted',
-      { userName: user.name, companyName: organisation.companyName, logo: process.env.LOGO_URL },
+      { userName: user.name, companyName: organisation.companyName, logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO },
     );
   }
   const organisation = await Organisation.findById(invitation.organisation);
@@ -784,6 +794,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       loginLink: `${process.env.FRONTEND_URL}signin`,
       companyName: organisation.companyName,
       logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO
     });
   }
 
@@ -1019,7 +1030,7 @@ const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   // 4. Send a new verification email
   const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
   const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL });
+  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL , roundLogo: process.env.ROUND_LOGO });
 
   // 5. Optionally, update employee's isVerified status to false if it was true
   // This ensures they have to re-verify if their status was somehow set to true without actual verification

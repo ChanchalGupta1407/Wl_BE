@@ -5,7 +5,6 @@ const CreditPoint = require('../models/creditpoint');
 const Table = require('../models/tables');
 const razorpayService = require('../services/razorpayService');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { redeemPoints } = require('../helper/helperFunctions');
 
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
@@ -210,31 +209,50 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       };
       const newBooking = new Booking(bookingDoc);
       await newBooking.save({ session });
-
-      // redeem points with the booking ID
+      
       let actualPointsRedeemed = 0;
+      // If points were intended to be redeemed, create a negative CreditPoint entry
       if (pointsToRedeem > 0) {
-        actualPointsRedeemed = await redeemPoints(userId, pointsToRedeem, newBooking._id, session);
-        // Update booking with redeemed points
-        newBooking.points_redeemed = actualPointsRedeemed;
+        // Ensure user has enough credit balance
+        const userCreditBalanceResult = await CreditPoint.aggregate([
+          { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
+          { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+        ]).session(session);
+
+        const userCreditBalance = userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
+
+        if (userCreditBalance < pointsToRedeem) {
+          throw new Error('Insufficient credit points for redemption');
+        }
+
+        await CreditPoint.create([{
+          userId: userId,
+          points: -pointsToRedeem, // Negative points for redemption
+          source: 'BOOKING_DISCOUNT',
+          sourceId: newBooking._id,
+          onModel: 'Booking',
+          remarks: `Redeemed ${pointsToRedeem} points for booking ${newBooking._id}`,
+          status: 'ACTIVE',
+        }], { session });
+        actualPointsRedeemed = pointsToRedeem; // All intended points are redeemed
+        newBooking.points_redeemed = actualPointsRedeemed; // Update booking with redeemed points
         await newBooking.save({ session });
       }
 
       // Calculate points earned
-      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0; // Assuming 1 point per 1 unit of currency paid
 
       if (pointsEarned > 0) {
         await CreditPoint.create(
-          [
-            {
-              userId: userId,
-              bookingId: newBooking._id,
-              amount: finalAmount, // Amount actually paid
-              points: pointsEarned, // Points earned from paid amount
-              redeemedPoints: 0,
-              date: new Date(),
-            },
-          ],
+          [{
+            userId: userId,
+            points: pointsEarned,
+            source: 'BOOKING_PAYMENT',
+            sourceId: newBooking._id,
+            onModel: 'Booking',
+            remarks: `Earned ${pointsEarned} points for booking ${newBooking._id}`,
+            status: 'ACTIVE',
+          }],
           { session },
         );
 
@@ -249,10 +267,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       transaction.redeemPointsValueInINR = redeemPointsValue;
       await transaction.save({ session });
 
-      const bookingWithDetails = await Booking.findById(newBooking._id).populate({
-        path: 'creditPoints',
-        select: 'points redeemedPoints redeemedAt date',
-      });
+      const bookingWithDetails = await Booking.findById(newBooking._id);
 
       return {
         booking: bookingWithDetails,
