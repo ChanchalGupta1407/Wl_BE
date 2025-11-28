@@ -1,253 +1,94 @@
 const mongoose = require('mongoose');
 const { isValidObjectId } = mongoose;
 const CreditPoint = require('../models/creditpoint');
-const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields } = require('../utils/validationHelpers');
+const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers'); // Import the helper
+
 /**
- * @description Adds new credit points to a user's account, typically associated with a booking.
+ * @description Creates a new CreditPoint entry for a user.
+ * This is a generic function to add or deduct points.
  * @route POST /api/creditpoints
- * @param {object} req - The request object containing userId, bookingId, and amount.
+ * @param {object} req - The request object containing userId, points, source, sourceId, onModel, remarks, and expiryDate.
  * @param {object} res - The response object.
  */
-exports.addCreditPoint = asyncErrorHandler(async (req, res) => {
-  const { userId, bookingId, amount } = req.body;
+const createCreditPointEntry = asyncErrorHandler(async (req, res) => {
+  const { userId, points, source, sourceId, onModel, remarks, expiryDate } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['userId', 'bookingId', 'amount']);
+  const validationError = validateRequiredFields(req.body, ['userId', 'points', 'source']);
   if (validationError) {
     return error(res, 400, validationError);
   }
 
-  if (!isValidObjectId(userId) || !isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid User ID or Booking ID.');
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
+  }
+  if (sourceId && !isValidObjectId(sourceId)) {
+    return error(res, 400, 'Invalid Source ID.');
   }
 
-  const points = Math.floor(amount);
-  const newCredit = new CreditPoint({
+  const newCreditEntry = await CreditPoint.create({
     userId,
-    bookingId,
-    amount,
-    points,
+    points, // Can be positive for earning, negative for spending
+    source,
+    sourceId,
+    onModel,
+    remarks,
+    expiryDate: expiryDate || null,
+    status: 'ACTIVE', // All new entries are active by default
   });
-  await newCredit.save();
-  success(res, 201, 'Credit points added successfully', { data: newCredit });
+
+  success(res, 201, 'Credit point entry created successfully', { data: newCreditEntry });
 });
 /**
- * @description Retrieves all credit points accumulated by a specific user, along with the associated booking details.
- * @route GET /api/creditpoints/user/:userId
- * @param {object} req - The request object containing the user ID in params.
+ * @description Retrieves a user's total active credit balance by aggregating CreditPoint entries.
+ * This is the canonical way to get a user's credit balance.
+ * @route GET /api/creditpoints/user/:userId/balance
+ * @param {object} req - The request object containing the user ID in params.s
  * @param {object} res - The response object.
  */
-exports.getUserCreditPoints = asyncErrorHandler(async (req, res) => {
+const getUserCreditBalance = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   if (!isValidObjectId(userId)) {
     return error(res, 400, 'Invalid User ID.');
   }
 
-  // Get ALL credit points for the user
-  const allCredits = await CreditPoint.find({ userId })
-    .populate(
-      'bookingId',
-      'booking_name booking_type booking_start_date booking_end_date total_price original_amount points_discount',
-    )
-    .sort({ createdAt: -1 })
-    .lean();
+  const creditPointsResult = await CreditPoint.aggregate([
+    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
+    { $group: { _id: null, totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
+  ]);
 
-  if (!allCredits || allCredits.length === 0) {
-    return success(res, 200, 'User credit points fetched successfully', {
-      totalCreditPoints: 0,
-      totalRedeemedPoints: 0,
-      totalEarnedPoints: 0,
-      bookings: [],
-    });
-  }
+  const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
 
-  const results = allCredits.map((credit) => {
-    const booking = credit.bookingId;
-    const isRedemption = credit.points < 0;
-    if (isRedemption) {
-      return {
-        bookingId: booking?._id || credit._id,
-        bookingName: booking?.booking_name || 'Points Redemption',
-        bookingType: booking?.booking_type || 'Redemption',
-        bookingStartDate: booking?.booking_start_date || credit.createdAt,
-        bookingEndDate: booking?.booking_end_date || credit.createdAt,
-        bookingAmount: 0,
-        creditPoints: 0,
-        redeemedPoints: Math.abs(credit.points),
-        availablePoints: 0,
-        redemptions: [],
-        creditedAmount: 0,
-        creditedAt: null,
-        redeemedAt: credit.createdAt,
-        isRedemption: true,
-      };
-    }
-
-    // Earned points from a booking
-    const totalPoints = credit.points || 0;
-    const redeemedPoints = credit.redeemedPoints || 0;
-    const availablePoints = Math.max(0, totalPoints - redeemedPoints);
-    const originalAmount =
-      booking?.original_amount ||
-      (booking?.total_price ? booking.total_price + (booking?.points_discount || 0) : 0) ||
-      credit.amount ||
-      0;
-
-    return {
-      bookingId: booking?._id || credit._id,
-      bookingName: booking?.booking_name || 'Credit Points',
-      bookingType: booking?.booking_type || 'N/A',
-      bookingStartDate: booking?.booking_start_date || credit.createdAt,
-      bookingEndDate: booking?.booking_end_date || credit.createdAt,
-      bookingAmount: originalAmount,
-      creditPoints: totalPoints,
-      redeemedPoints: redeemedPoints,
-      availablePoints: availablePoints,
-      redemptions: credit.redemptions || [],
-      creditedAmount: credit.amount || 0,
-      creditedAt: credit.createdAt || null,
-      redeemedAt:
-        credit.redemptions?.length > 0
-          ? credit.redemptions[credit.redemptions.length - 1].redeemedAt
-          : null,
-      isRedemption: false,
-    };
-  });
-  // Calculate totals
-  const totalEarnedPoints = results
-    .filter((item) => !item.isRedemption)
-    .reduce((sum, b) => sum + b.creditPoints, 0);
-  const totalRedeemedPoints = results
-    .filter((item) => item.isRedemption)
-    .reduce((sum, b) => sum + b.redeemedPoints, 0);
-  const totalAvailablePoints = totalEarnedPoints - totalRedeemedPoints;
-
-  success(res, 200, 'User credit points fetched successfully', {
-    totalCreditPoints: totalAvailablePoints,
-    totalRedeemedPoints,
-    totalEarnedPoints,
-    bookings: results,
+  success(res, 200, 'User credit balance fetched successfully', {
+    creditBalance: creditBalance,
   });
 });
 
 /**
- * @description Redeems user's credit points for a booking, possibly combined with cash payment.
- * @route POST /api/creditpoints/redeem
- * @param {object} req - The request object containing userId, pointsToRedeem, and bookingId.
+ * @description Retrieves the detailed history of a user's credit point movements.
+ * @route GET /api/creditpoints/user/:userId/history
+ * @param {object} req - The request object containing the user ID in params.
  * @param {object} res - The response object.
  */
-exports.redeemPoints = asyncErrorHandler(async (req, res) => {
-  const { userId, pointsToRedeem, bookingId } = req.body;
-
-  // Validate required fields
-  const validationError = validateRequiredFields(req.body, [
-    'userId',
-    'pointsToRedeem',
-    'bookingId',
-  ]);
-  if (validationError) {
-    return error(res, 400, validationError);
+const getUserCreditHistory = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params;
+  if (!isValidObjectId(userId)) {
+    return error(res, 400, 'Invalid User ID.');
   }
 
-  if (!isValidObjectId(userId) || !isValidObjectId(bookingId)) {
-    return error(res, 400, 'Invalid User ID or Booking ID.');
-  }
+  const history = await CreditPoint.find({ userId })
+    .sort({ createdAt: -1 })
+    .lean();
 
-  if (pointsToRedeem <= 0) {
-    return error(res, 400, 'Points to redeem must be greater than 0');
-  }
-
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
-    // getting all credit entries with available points (FIFO - oldest first)
-    const creditEntries = await CreditPoint.find({
-      userId,
-      expiryDate: { $gt: new Date() }, // Only consider non-expired points
-      $expr: { $gt: [{ $subtract: ['$points', 'redeemedPoints'] }, 0] },
-    })
-      .sort('createdAt')
-      .session(session);
-
-    if (creditEntries.length === 0) {
-      await session.abortTransaction();
-      return error(res, 400, 'No credit points available for redemption');
-    }
-
-    let remainingPoints = pointsToRedeem;
-    const processedCredits = [];
-
-    // Process points redemption
-    for (const credit of creditEntries) {
-      if (remainingPoints <= 0) break;
-
-      const availablePoints = credit.points - (credit.redeemedPoints || 0);
-      const pointsToUse = Math.min(availablePoints, remainingPoints);
-      // track processed credits
-      processedCredits.push({
-        creditId: credit._id,
-        pointsUsed: pointsToUse,
-        previousRedeemed: credit.redeemedPoints || 0,
-        newRedeemed: (credit.redeemedPoints || 0) + pointsToUse,
-      });
-
-      // Update credit entry
-      credit.redeemedPoints = (credit.redeemedPoints || 0) + pointsToUse;
-      credit.redemptions.push({
-        bookingId: bookingId,
-        points: pointsToUse,
-        amount: pointsToUse,
-        redeemedAt: new Date(),
-      });
-      await credit.save({ session });
-
-      remainingPoints -= pointsToUse;
-    }
-
-    if (remainingPoints > 0) {
-      await session.abortTransaction();
-      return error(res, 400, 'Not enough credit points available');
-    }
-    // Create negative entry to track redemption
-    const pointsRedeemed = pointsToRedeem - remainingPoints; // Actual points used
-    await CreditPoint.create(
-      [
-        {
-          userId: userId,
-          bookingId: bookingId,
-          amount: 0,
-          points: -pointsRedeemed,
-          redeemedPoints: pointsRedeemed,
-          redemptions: [
-            {
-              bookingId: bookingId,
-              points: pointsRedeemed,
-              amount: pointsRedeemed,
-              redeemedAt: new Date(),
-            },
-          ],
-        },
-      ],
-      { session },
-    );
-
-    await session.commitTransaction();
-
-    success(res, 200, 'Points redeemed successfully', {
-      pointsRedeemed: pointsToRedeem - remainingPoints,
-      pointsDiscount: pointsToRedeem - remainingPoints,
-      bookingId,
-      processedCredits,
-      remainingPoints: remainingPoints > 0 ? remainingPoints : 0,
-    });
-  } catch (err) {
-    await session.abortTransaction();
-    console.error('Error redeeming points:', err);
-    error(res, 500, 'Error redeeming points: ' + (err.message || 'Internal server error'));
-  } finally {
-    session.endSession();
-  }
+  success(res, 200, 'User credit history fetched successfully', {
+    data: history,
+  });
 });
+
+module.exports = {
+  createCreditPointEntry,
+  getUserCreditBalance,
+  getUserCreditHistory,
+};

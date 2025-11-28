@@ -11,13 +11,13 @@ const {
   deletePaymentMethod,
   getWalletTransactions,
   addMoneyToWallet,
-  redeemCoins,
 } = require('../controllers/walletController');
 const { authorize } = require('../middlewares/auth');
 
 
 router.get('/details', getWalletDetails);
 router.post('/purchase', createPurchaseTransaction);
+router.post('/send-to-entity', createPurchaseTransaction);
 router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
 router.post('/cashout-complete', authorize(['admin']), completeCashout);
 router.post('/cashout-reject', authorize(['admin']), rejectCashout);
@@ -29,6 +29,5 @@ router.delete('/payment-methods/:id', deletePaymentMethod);
 router.get('/transactions', getWalletTransactions);
 
 router.post('/add-money', addMoneyToWallet);
-router.post('/redeem-coins', redeemCoins);
 
 module.exports = router;
