@@ -59,6 +59,17 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     return totalRedeemed;
 };
 
+const validateIndianPhoneNumber = (phone) => {
+  if (!phone) return false;
+  
+  const phoneStr = phone.toString().trim();
+  const regex = /^(\+91|91|0)?[6-9]\d{9}$/;
+
+  return regex.test(phoneStr);
+};
+
+
 module.exports = {
-    redeemPoints
+    redeemPoints,
+    validateIndianPhoneNumber
 };
