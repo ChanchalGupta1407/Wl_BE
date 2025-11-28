@@ -5,6 +5,7 @@ const Organisation = require('../models/organisation');
 const User = require('../models/user');
 const Invitation = require('../models/invitation'); // Added for employee functions
 const { sendEmail } = require('../helper/emailService');
+const { validatePhoneNumber } = require('../helper/helperFunctions');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const {
   NOTIFICATION_TYPES,
@@ -687,6 +688,16 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   // Authorization check: Only the organisation owner can add employees
   if (organisation.owner.toString() !== userId.toString()) {
     return error(res, 403, 'Only the organisation owner can add employees.');
+  }
+
+    if (contact_no) {
+    if (!validatePhoneNumber(contact_no)) {
+      return error(
+        res,
+        400,
+        'Invalid phone number. Please enter a valid 10-digit mobile number.'
+      );
+    }
   }
 
   // Check for duplicate employeeId early
