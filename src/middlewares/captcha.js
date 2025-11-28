@@ -1,68 +1,79 @@
-const { RecaptchaEnterpriseServiceClient } = require("@google-cloud/recaptcha-enterprise");
+const axios = require('axios');
+// Remove reCaptchaSecretKey import from config
+const { skipInDevelopment } = require('../config/captcha');
+const { validationResult, body } = require('express-validator');
 
-// Simple validation middleware (customize as needed)
-const recaptchaValidationRules = (req, res, next) => {
-  if (!req.body.recaptchaToken) {
-    return res.status(400).json({ message: "Missing reCAPTCHA token" });
-  }
-  next();
-};
+// Use secret key from environment variable
+const reCaptchaSecretKey = process.env.RECAPTCHA_SECRET_KEY;
 
-// reCAPTCHA verification middleware
 const verifyRecaptcha = async (req, res, next) => {
+  // Skip captcha in development if configured
+  if (skipInDevelopment && process.env.NODE_ENV === 'development') {
+    return next();
+  }
+
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({
+      success: false,
+      message: 'Validation failed',
+      errors: errors.array()
+    });
+  }
+
+  const recaptchaResponse = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
+
+  if (!recaptchaResponse) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please complete the reCAPTCHA verification'
+    });
+  }
+
   try {
-    const recaptchaToken = req.body.recaptchaToken;
-    const projectID = "workleisure-99818";  
-    const recaptchaKey = "6LcE3BgsAAAAAPBEJivy7lGj9-Lhf8aV5ZUzxft9";
-    const recaptchaAction = req.body.recaptchaAction || 'signup';
+    const verificationUrl = 'https://www.google.com/recaptcha/api/siteverify';
+    const response = await axios.post(verificationUrl, null, {
+      params: {
+        secret: reCaptchaSecretKey,
+        response: recaptchaResponse,
+        remoteip: req.ip
+      }
+    });
 
-    const client = new RecaptchaEnterpriseServiceClient();
-    const projectPath = client.projectPath(projectID);
+    const { success, 'error-codes': errorCodes } = response.data;
 
-    const request = {
-      parent: projectPath,
-      assessment: {
-        event: {
-          token: recaptchaToken,
-          siteKey: recaptchaKey,
-        },
-      },
-    };
-
-    const [response] = await client.createAssessment(request);
-
-    if (!response.tokenProperties.valid) {
+    if (success) {
+      next();
+    } else {
+      console.error('❌ reCAPTCHA verification failed:', errorCodes);
       return res.status(400).json({
-        message: "Invalid reCAPTCHA token",
-        reason: response.tokenProperties.invalidReason,
+        success: false,
+        message: 'reCAPTCHA verification failed. Please try again.',
+        errorCodes
       });
     }
-
-    // Normalize actions for comparison
-    const expectedAction = (recaptchaAction || '').toLowerCase().trim();
-    const actualAction = (response.tokenProperties.action || '').toLowerCase().trim();
-
-    if (actualAction !== expectedAction) {
-      console.log(`reCAPTCHA action mismatch: expected "${expectedAction}", got "${actualAction}"`);
-      return res.status(400).json({
-        message: `Action mismatch: expected "${expectedAction}", got "${actualAction}"`,
-      });
-    }
-
-    const score = response.riskAnalysis.score;
-    if (score < 0.5) {
-      return res.status(403).json({ message: "Suspicious activity detected" });
-    }
-
-    // Passed reCAPTCHA, continue
-    next();
-  } catch (err) {
-    console.log("reCAPTCHA assessment error:", err);
-    res.status(500).json({ error: "Server error" });
+  } catch (error) {
+    console.error('reCAPTCHA verification error:', error.message);
+    return res.status(500).json({
+      success: false,
+      message: 'Error verifying reCAPTCHA. Please try again.'
+    });
   }
 };
+
+// Fixed validation rules - use custom validator to check for either field
+const recaptchaValidationRules = [
+  body()
+    .custom((value, { req }) => {
+      const hasRecaptcha = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
+      if (!hasRecaptcha) {
+        throw new Error('reCAPTCHA response is required');
+      }
+      return true;
+    })
+];
 
 module.exports = {
-  recaptchaValidationRules,
   verifyRecaptcha,
+  recaptchaValidationRules,
 };
