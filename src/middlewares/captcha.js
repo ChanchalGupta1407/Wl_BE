@@ -1,6 +1,7 @@
 const axios = require('axios');
-// Remove reCaptchaSecretKey import from config
-const { skipInDevelopment } = require('../config/captcha');
+if (typeof skipInDevelopment === 'undefined') {
+  skipInDevelopment = true; // default to true if not set
+}
 const { validationResult, body } = require('express-validator');
 
 // Use secret key from environment variable
