@@ -59,7 +59,7 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     return totalRedeemed;
 };
 
-const validateIndianPhoneNumber = (phone) => {
+const validatePhoneNumber = (phone) => {
   if (!phone) return false;
   
   const phoneStr = phone.toString().trim();
@@ -71,5 +71,5 @@ const validateIndianPhoneNumber = (phone) => {
 
 module.exports = {
     redeemPoints,
-    validateIndianPhoneNumber
+    validatePhoneNumber
 };

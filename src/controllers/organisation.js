@@ -5,7 +5,7 @@ const Organisation = require('../models/organisation');
 const User = require('../models/user');
 const Invitation = require('../models/invitation'); // Added for employee functions
 const { sendEmail } = require('../helper/emailService');
-const { validateIndianPhoneNumber } = require('../helper/helperFunctions');
+const { validatePhoneNumber } = require('../helper/helperFunctions');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const {
   NOTIFICATION_TYPES,
@@ -691,11 +691,11 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
   }
 
     if (contact_no) {
-    if (!validateIndianPhoneNumber(contact_no)) {
+    if (!validatePhoneNumber(contact_no)) {
       return error(
         res,
         400,
-        'Invalid phone number. Please enter a valid 10-digit Indian mobile number.'
+        'Invalid phone number. Please enter a valid 10-digit mobile number.'
       );
     }
   }
