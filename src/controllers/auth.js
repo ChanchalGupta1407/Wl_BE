@@ -30,7 +30,7 @@ const sendVerification = async (email, token, name) => {
   // eslint-disable-next-line no-useless-catch
   try {
     const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
-    const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
+    const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
     await sendEmail(email, 'Email Verification', 'email_verification', {
       verificationLink,
       logo: process.env.LOGO_URL,
