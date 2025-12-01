@@ -29,7 +29,7 @@ const findUserOrganisation = async (userId) => {
 const sendVerification = async (email, token, name) => {
   // eslint-disable-next-line no-useless-catch
   try {
-    const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
+    const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
     await sendEmail(email, 'Email Verification', 'email_verification', {
       verificationLink,
@@ -592,7 +592,8 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     expiresIn: '15m',
   });
 
-  const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
+  const frontendBaseUrl = process.env.FRONTEND_URL;
+  const resetLink = `${frontendBaseUrl}/resetPassword?token=${token}`;
   await sendEmail(email, resetLink, {
     logo: process.env.LOGO_URL,
     roundLogo: process.env.ROUND_LOGO,
