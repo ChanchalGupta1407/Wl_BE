@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.0.19",
+  "version": "0.0.20",
   "main": "server.js",
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",
@@ -30,10 +30,13 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "express-basic-auth": "^1.2.1",
     "express-fileupload": "^1.5.1",
+    "express-rate-limit": "^8.2.1",
     "express-validator": "^7.3.1",
     "firebase-admin": "^13.2.0",
     "handlebars": "^4.7.7",
+    "helmet": "^8.1.0",
     "js-yaml": "^4.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.5.2",
