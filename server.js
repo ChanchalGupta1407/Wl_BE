@@ -7,6 +7,9 @@ const fileUpload = require('express-fileupload');
 const cookieParser = require('cookie-parser');
 const http = require('http'); // For creating HTTP server for Socket.io
 const { Server } = require('socket.io'); // Socket.io server
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+const basicAuth = require('express-basic-auth');
 
 // Database connection utility
 const connectDB = require('./src/database/db');
@@ -90,6 +93,18 @@ app.options('*', cors(corsOptions)); // Handle preflight requests for all routes
 app.use(express.json()); // Enable Express to parse JSON formatted request bodies
 app.use(fileUpload()); // Enable express-fileupload middleware for handling file uploads
 
+// Apply security headers
+app.use(helmet());
+
+// Apply rate limiting to all requests
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // Limit each IP to 100 requests per windowMs
+  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+});
+app.use(limiter);
+
 // Connect to MongoDB database
 connectDB();
 
@@ -115,8 +130,13 @@ if (!admin.apps.length) {
 app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
+// Secure the Swagger UI with basic authentication
 app.use(
   '/api-docs',
+  basicAuth({
+    users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
+    challenge: true,
+  }),
   swaggerUi.serve,
   swaggerUi.setup(swaggerSpec, {
     swaggerOptions: {
