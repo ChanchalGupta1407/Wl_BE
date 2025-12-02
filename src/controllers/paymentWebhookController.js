@@ -81,6 +81,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Payment Successful',
             `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
+             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       } else {
@@ -116,6 +117,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Cancelled',
             'Your subscription has been cancelled.',
+             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       }
@@ -149,6 +151,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
               subscriberEmail,
               'Subscription Payment Failed',
               'Your subscription payment failed. Please update your payment method.',
+               { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
             );
           }
         }
@@ -181,6 +184,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Halted',
             'Your subscription has been halted due to payment failure. Please update your payment method.',
+             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       }
@@ -212,6 +216,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Resumed',
             'Your subscription has been resumed.',
+             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       }
@@ -245,6 +250,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Activated',
             'Your subscription has been successfully activated!',
+             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       } else {
