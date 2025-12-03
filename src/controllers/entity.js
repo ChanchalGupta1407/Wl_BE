@@ -748,6 +748,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     opening_time: entity.opening_time,
     closing_time: entity.closing_time,
     status: entity.status,
+    audit_status: entity.audit_status,
     totalAvailableSeats: totalAvailableSeats,
     tables: tables,
     pricePerHour: entity.pricePerHour || 0,
@@ -825,7 +826,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         updatedAt: updatedUser.updatedAt,
       },
     });
-  } else if (['organisation', 'entity_manager'].includes(role)) {
+  } else if (['organisation', 'entity_manager', 'admin', 'referral_partner'].includes(role)) {
     const id = req.params.entityId || entity_id;
 
     if ('isNewUser' in updateData) {
@@ -840,22 +841,22 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     }
 
     // Handle address update separately
-    if (updateData.address && typeof updateData.address === 'object') {
+  if (updateData.address && typeof updateData.address === 'object') {
       let addressDoc = await Address.findOneAndUpdate(
         { _id: updateData.address._id || new mongoose.Types.ObjectId() }, // Find by _id if available, otherwise create new
-        { ...updateData.address },
+      { ...updateData.address },
         { upsert: true, new: true, setDefaultsOnInsert: true },
-      );
+    );
       updateData.address = addressDoc._id; // Assign the ObjectId of the Address document
 
       // Update location based on new address
-      try {
-        const geo = await geocodeAddress(addressDoc.formattedAddress);
+    try {
+      const geo = await geocodeAddress(addressDoc.formattedAddress);
         if (geo && geo.lat !== undefined && geo.lng !== undefined) {
-          updateData.location = {
-            type: 'Point',
+      updateData.location = {
+        type: 'Point',
             coordinates: [geo.lng, geo.lat],
-          };
+      };
         } else {
           updateData.location = {
             type: 'Point',
@@ -868,8 +869,8 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
           type: 'Point',
           coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
         };
-      }
     }
+  }
 
     if (req.body.images !== undefined) {
       updateData.images = req.body.images;
@@ -887,7 +888,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
             _id:
               highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
                 ? highlight._id
-                : new mongoose.Types.ObjectId(),
+          : new mongoose.Types.ObjectId(),
             name: highlight.name?.trim() || highlight.label?.trim() || 'Custom Highlight',
             label: highlight.label?.trim() || highlight.name?.trim() || 'Custom Highlight',
             icon: highlight.icon || 'Star',
@@ -896,8 +897,8 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
             entityId: id,
             createdBy: highlight.createdBy || user_id || id,
             createdAt: highlight.createdAt || new Date(),
-            updatedAt: new Date(),
-          });
+        updatedAt: new Date(),
+      });
         } else {
           const adminHighlightId = highlight.id || highlight._id;
           if (adminHighlightId) {
@@ -919,7 +920,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
                       referenceId: adminHighlightId,
                     });
                     await newSelection.save();
-                  }
+  }
                 }
               })(),
             );
@@ -939,32 +940,32 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       updateData.keyHighlights = processedHighlights;
     }
 
-    updatedProfile = await Entity.findByIdAndUpdate(
-      id,
-      { $set: updateData },
+  updatedProfile = await Entity.findByIdAndUpdate(
+    id,
+    { $set: updateData },
       { new: true, runValidators: true },
-    )
-      .populate('owner')
-      .populate('amenities.amenity')
-      .populate('spacetypes.spacetype')
-      .populate('tables')
+  )
+    .populate('owner')
+    .populate('amenities.amenity')
+    .populate('spacetypes.spacetype')
+    .populate('tables')
       .populate('address') // Populate address to return full address object
-      .select('+pricePerHour');
+    .select('+pricePerHour');
 
-    if (!updatedProfile) {
-      return error(res, 404, 'Entity not found.');
-    }
+  if (!updatedProfile) {
+    return error(res, 404, 'Entity not found.');
+  }
 
-    const entityObj = updatedProfile.toObject();
-    delete entityObj.bookings;
-    delete entityObj.customers;
+  const entityObj = updatedProfile.toObject();
+  delete entityObj.bookings;
+  delete entityObj.customers;
 
     // Ensure pricePerHour is included in the response
     if (updateData.pricePerHour !== undefined) {
       entityObj.pricePerHour = parseFloat(updateData.pricePerHour);
     }
 
-    return success(res, 200, 'Entity Updated Successfully', { data: entityObj });
+  return success(res, 200, 'Entity Updated Successfully', { data: entityObj });
   } else {
     return error(res, 403, 'Your role is not allowed to update profile here.');
   }

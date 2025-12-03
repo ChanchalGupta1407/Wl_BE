@@ -7,6 +7,10 @@ const {
   verifyEmail,
 } = require('../controllers/auth');
 const {
+  verifyRecaptcha,
+  recaptchaValidationRules,
+} = require('../middlewares/captcha');
+const {
   getEntity,
   getEntityById,
 } = require('../controllers/entity');
@@ -122,7 +126,12 @@ const router = express.Router();
  *         source: |
  *           curl -X POST http://localhost:3000/api/register -H 'Content-Type: application/json' -d '{"name": "John Doe", "email": "john.doe@example.com", "password": "Password123", "contact_no": "+919876543210", "role": "user"}'
  * */
-router.post('/register', register);
+router.post(
+  '/register',
+   recaptchaValidationRules,
+   verifyRecaptcha,
+  register,
+);
 
 /**
  * @swagger
@@ -221,7 +230,7 @@ router.post('/register', register);
  *         source: |
  *           curl -X POST http://localhost:3000/api/login -H 'Content-Type: application/json' -d '{"email": "john.doe@example.com", "password": "Password123", "fcmToken": "some_fcm_token_string"}'
  * */
-router.post('/login', login);
+router.post('/login', recaptchaValidationRules, verifyRecaptcha, login);
 
 /**
  * @swagger
@@ -515,7 +524,12 @@ router.get('/verify-email/:token', verifyEmail);
  *         source: |
  *           curl -X POST http://localhost:3000/api/send-otp -H 'Content-Type: application/json' -d '{"contact_no": "+919876543210"}'
  * */
-router.post('/send-otp', sendOtp);
+router.post(
+  "/send-otp",
+  recaptchaValidationRules,
+  verifyRecaptcha,
+  sendOtp
+);
 
 /**
  * @swagger
@@ -707,7 +721,6 @@ router.post('/verify-otp', verifyOtp);
  *           curl -X POST http://localhost:3000/api/verify_user_and_login -H 'Content-Type: application/json' -d '{"idToken": "firebase_id_token_string", "contact_number": "+919876543210", "fcmToken": "some_fcm_token_string"}'
  * */
 router.post('/verify_user_and_login', verifyIdTokenAndLogin);
-router.post('/verify_user_and_login', verifyIdTokenAndLogin);
 
 /**
  * @swagger
@@ -780,7 +793,7 @@ router.post('/verify_user_and_login', verifyIdTokenAndLogin);
 router
   .route('/entities')
   .post(getEntity) // POST is used for Flutter app compatibility to fetch entities
-  // .get(getEntity);
+// .get(getEntity);
 
 /**
  * @swagger
@@ -956,7 +969,6 @@ router.get('/entities/:entityId', getEntityById);
  *         source: |
  *           curl -X GET "http://localhost:3000/api/entities/search?q=cafe&location=Delhi"
  * */
-router.get('/entities/search', searchEntity);
 router.get('/entities/search', searchEntity);
 
 /**

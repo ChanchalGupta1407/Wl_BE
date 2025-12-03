@@ -26,12 +26,17 @@ const findUserOrganisation = async (userId) => {
   });
 };
 
-const sendVerification = async (email, token) => {
+const sendVerification = async (email, token, name) => {
   // eslint-disable-next-line no-useless-catch
   try {
-    const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
-    const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-    await sendEmail(email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL });
+    const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
+    const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
+    await sendEmail(email, 'Email Verification', 'email_verification', {
+      verificationLink,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+      name: name,
+    });
   } catch (err) {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
@@ -114,7 +119,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
     const newUser = await user.save({ session });
 
-    await sendVerification(email, token);
+    await sendVerification(email, token,name);
 
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
@@ -165,7 +170,12 @@ exports.register = asyncErrorHandler(async (req, res) => {
             organisationOwner.email,
             'Invitation Accepted',
             'email_invitation_accepted',
-            { userName: newUser.name, companyName: organisation.companyName, logo: process.env.LOGO_URL },
+            {
+              userName: newUser.name,
+              companyName: organisation.companyName,
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       }
@@ -582,8 +592,12 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     expiresIn: '15m',
   });
 
-  const resetLink = `https://workleisure.in/resetPassword?token=${token}`;
-  await sendEmail(email, resetLink, { logo: process.env.LOGO_URL });
+  const frontendBaseUrl = process.env.FRONTEND_URL;
+  const resetLink = `${frontendBaseUrl}/resetPassword?token=${token}`;
+  await sendEmail(email, resetLink, {
+    logo: process.env.LOGO_URL,
+    roundLogo: process.env.ROUND_LOGO,
+  });
 
   success(res, 200, 'Password reset link sent to your email.');
 });

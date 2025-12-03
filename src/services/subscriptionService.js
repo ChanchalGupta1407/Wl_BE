@@ -220,7 +220,7 @@ class SubscriptionService {
         subscriberEmail,
         'Subscription Plan Changed',
         'subscriptionPlanChange', // Use the generic template name
-        { planName: newPlan.name, year: new Date().getFullYear() }, // Pass data to the template
+        { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
       );
     }
 

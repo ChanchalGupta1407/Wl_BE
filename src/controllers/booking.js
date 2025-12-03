@@ -339,7 +339,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
-  const { userId } = req.params;
+   const { userId } = req.params;
   const { type = 'upcoming', limit = 10, page = 1 } = req.query;
 
   const currentDate = new Date();
@@ -351,13 +351,20 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   // Type filter
   if (type === 'previous') {
-    filter.booking_end_date = { $lt: today };
-  } else if (type === 'upcoming') {
-    filter.booking_start_date = { $gte: today };
-  } else {
-    return error(res, 400, "Invalid type. Use 'previous' or 'upcoming'.");
-  }
-
+  filter.booking_end_date = { $lt: today };
+} 
+else if (type === 'active') {
+  // booking is happening today
+  filter.booking_start_date = { $lte: today };
+  filter.booking_end_date = { $gte: today };
+} 
+else if (type === 'upcoming') {
+  // booking starts after today
+  filter.booking_start_date = { $gt: today };
+} 
+else {
+  return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
+}
   // Role-based access
   if (checkRole(req.user.role, ['user', 'professional'])) {
     if (String(userId) !== String(req.user.user_id)) {
