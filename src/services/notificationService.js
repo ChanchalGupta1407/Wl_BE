@@ -20,29 +20,25 @@ const createAndQueueNotification = async (
   emailTemplateData = {},
 ) => {
   try {
-    const message = await renderTemplate(templateName, templateData);
-
-    // 1. Create database notification
-    const newNotification = await Notification.create({
-      userId: userId,
-      type: type,
-      message: message,
-      bookingId: bookingId,
-      // Initialize deliveryStatus to PENDING or appropriate status
-      deliveryStatus: {
-        fcm: { status: 'PENDING', response: null },
-        email: { status: 'PENDING', response: null },
-        socket: { status: 'PENDING', response: null },
-      },
-    });
-
-    // 2. Prepare message for SNS
-    const snsMessage = {
-      notificationId: newNotification._id.toString(), // Convert ObjectId to string
-      userId: userId.toString(), // Convert ObjectId to string
-      type: type,
-      message: message,
-      fcmTitle: fcmTitle,
+        const newNotification = await Notification.create({
+          userId: userId,
+          type: type,
+          message: fcmBody, 
+          bookingId: bookingId,
+          // Initialize deliveryStatus to PENDING or appropriate status
+          deliveryStatus: {
+            fcm: { status: 'PENDING', response: null },
+            email: { status: 'PENDING', response: null },
+            socket: { status: 'PENDING', response: null },
+          },
+        });
+    
+        // 2. Prepare message for SNS
+        const snsMessage = {
+          notificationId: newNotification._id.toString(), // Convert ObjectId to string
+          userId: userId.toString(), // Convert ObjectId to string
+          type: type,
+          message: fcmBody,       fcmTitle: fcmTitle,
       fcmBody: fcmBody,
       fcmData: fcmData,
       emailSubject: emailSubject,
@@ -67,7 +63,7 @@ const createAndQueueNotification = async (
     };
 
     await snsClient.send(new PublishCommand(publishParams));
-    logger.info(`Notification published to SNS for user ${userId}: ${message}`);
+    // logger.info(`Notification published to SNS for user ${userId}: ${message}`);
     return newNotification;
   } catch (error) {
     logger.error('Error in createAndQueueNotification:', error);
