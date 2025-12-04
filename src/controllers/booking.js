@@ -4,6 +4,8 @@ const {
   createBookingNotification,
   notifyBookingStatusChange,
 } = require('../helper/notificationHelper');
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const User = require('../models/user');
@@ -475,22 +477,64 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { status, extendedHours } = req.body;
 
-  const booking = await Booking.findById(bookingId).populate('entity_id');
+  const booking = await Booking.findById(bookingId).populate('user_id').populate('entity_id');
   if (!booking) {
     return error(res, 404, 'Booking not found');
   }
 
+  // Store old status for comparison
+  const oldStatus = booking.booking_status;
+
   // Update booking status
   booking.booking_status = status;
+  let extraPrice = 0;
   if (extendedHours && status === 'ACCEPTED') {
     const hourlyPrice = booking.entity_id.price_per_hour || 150;
-    const extraPrice = hourlyPrice * extendedHours;
+    extraPrice = hourlyPrice * extendedHours;
 
     booking.extended_hours = `${extendedHours} hours`;
     booking.extra_price = extraPrice;
   }
 
   await booking.save();
+
+  // Send notifications
+  if (booking.user_id) {
+    if (oldStatus !== status) {
+      // Notify user about status change
+      await createAndQueueNotification(
+        booking.user_id._id,
+        NOTIFICATION_TYPES.BOOKING,
+        'booking_status_update_customer', // A new template might be needed for this
+        {
+          newStatus: status.toLowerCase(),
+          bookingId: booking._id.toString(),
+          entityName: booking.entity_id.name,
+        },
+        `Your booking at ${booking.entity_id.name} is ${status.toLowerCase()}`,
+        `Your booking for ${booking.entity_id.name} has been ${status.toLowerCase()}.`,
+        { bookingId: booking._id.toString(), newStatus: status, entityName: booking.entity_id.name },
+      );
+    }
+
+    if (extendedHours && status === 'ACCEPTED') {
+      // Notify user about extended hours and extra charges
+      await createAndQueueNotification(
+        booking.user_id._id,
+        NOTIFICATION_TYPES.BOOKING,
+        'booking_extended_customer', // A new template might be needed for this
+        {
+          extendedHours: extendedHours,
+          extraPrice: extraPrice,
+          bookingId: booking._id.toString(),
+          entityName: booking.entity_id.name,
+        },
+        `Your booking at ${booking.entity_id.name} has been extended`,
+        `Your booking for ${booking.entity_id.name} has been extended by ${extendedHours} hours with an extra charge of ${extraPrice}.`,
+        { bookingId: booking._id.toString(), extendedHours: extendedHours, extraPrice: extraPrice, entityName: booking.entity_id.name },
+      );
+    }
+  }
 
   success(res, 200, 'Booking updated successfully', { booking });
 });
@@ -513,7 +557,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const booking = await Booking.findOne({
     _id: bookingId,
     user_id: req.user.user_id,
-  }).populate('entity_id', 'owner');
+  }).populate('entity_id', 'owner name'); // Populate entity name for notification
   if (!booking) {
     return error(res, 404, 'Booking not found or not owned by this user');
   }
@@ -546,7 +590,29 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       );
     }
   } catch (notificationError) {
-    console.error('Error sending cancellation notification:', notificationError);
+    console.error('Error sending cancellation notification to owner:', notificationError);
+  }
+
+  // Notify the user who cancelled the booking (confirmation)
+  try {
+    await createAndQueueNotification(
+      req.user.user_id,
+      NOTIFICATION_TYPES.BOOKING,
+      'booking_cancelled_customer', // A new template might be needed for this
+      {
+        entityName: booking.entity_id.name,
+        bookingId: booking._id.toString(),
+      },
+      `Your booking at ${booking.entity_id.name} has been cancelled`,
+      `Your booking for ${booking.entity_id.name} has been successfully cancelled.`,
+      {
+        bookingId: booking._id.toString(),
+        status: 'CANCELLED',
+        entityName: booking.entity_id.name,
+      },
+    );
+  } catch (notificationError) {
+    console.error('Error sending cancellation confirmation to user:', notificationError);
   }
 
   success(res, 200, 'Booking canceled successfully', { data: booking });

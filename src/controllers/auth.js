@@ -9,6 +9,7 @@ const Address = require('../models/address'); // Moved from inside the register 
 const Referral = require('../models/referral');
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
+const { createAndQueueNotification } = require('../services/notificationService');
 const {
   NOTIFICATION_TYPES,
   NOTIFICATION_MESSAGES,
@@ -216,7 +217,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       };
 
       // Handle location coordinates properly
-      // Handle location coordinates properly
       if (location && location.lat !== undefined && location.lng !== undefined) {
         entityData.location = {
           type: 'Point',
@@ -272,6 +272,31 @@ exports.register = asyncErrorHandler(async (req, res) => {
           expiresIn: '2h',
         });
         await sendVerification(email, token);
+
+        // Notify new entity manager about entity submission
+        await createAndQueueNotification(
+          newUser._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'entity_submitted_register',
+          { entityName: newEntity.name },
+          `Your Entity "${newEntity.name}" Submitted for Review`,
+          `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
+          { entityId: newEntity._id.toString() },
+        );
+
+        // Notify administrators about a new entity awaiting approval
+        const admins = await User.find({ role: 'admin' });
+        for (const admin of admins) {
+          await createAndQueueNotification(
+            admin._id,
+            NOTIFICATION_TYPES.GENERAL,
+            'new_entity_for_approval_register',
+            { entityName: newEntity.name },
+            `New Entity "${newEntity.name}" Awaiting Approval`,
+            `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
+            { entityId: newEntity._id.toString() },
+          );
+        }
       } catch (entityError) {
         throw entityError; // Re-throw to be caught by outer catch block
       }
@@ -322,6 +347,31 @@ exports.register = asyncErrorHandler(async (req, res) => {
         { expiresIn: '2h' },
       );
       await sendVerification(email, orgToken);
+
+      // Notify new organisation owner about organisation submission
+      await createAndQueueNotification(
+        newUser._id,
+        NOTIFICATION_TYPES.GENERAL,
+        'organisation_submitted_register',
+        { companyName: newOrg.companyName },
+        `Your Organisation "${newOrg.companyName}" Submitted for Review`,
+        `Your organisation "${newOrg.companyName}" has been successfully submitted and is awaiting review.`,
+        { organisationId: newOrg._id.toString() },
+      );
+
+      // Notify administrators about a new organisation awaiting approval
+      const admins = await User.find({ role: 'admin' });
+      for (const admin of admins) {
+        await createAndQueueNotification(
+          admin._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'new_organisation_for_approval_register',
+          { companyName: newOrg.companyName },
+          `New Organisation "${newOrg.companyName}" Awaiting Approval`,
+          `A new organisation "${newOrg.companyName}" has been submitted and requires your approval.`,
+          { organisationId: newOrg._id.toString() },
+        );
+      }
     }
 
     await session.commitTransaction();
@@ -348,6 +398,17 @@ exports.register = asyncErrorHandler(async (req, res) => {
     if (userRole === 'entity_manager') {
       responseBody.keyHighlights = [];
     }
+
+    // General welcome notification for all roles after successful registration
+    await createAndQueueNotification(
+      newUser._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'welcome_user',
+      { userName: newUser.name, loginLink: `${process.env.FRONTEND_URL}signin` },
+      `Welcome to Workleisure, ${newUser.name}!`,
+      `Your account has been successfully created. Please verify your email to get started.`,
+      { userId: newUser._id.toString() },
+    );
 
     success(
       res,
