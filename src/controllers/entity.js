@@ -11,6 +11,8 @@ const { uploadFileToS3 } = require('../utils/s3Uploader');
 const QRCode = require('qrcode');
 const Referral = require('../models/referral');
 const CreditPoint = require('../models/creditpoint'); // Import CreditPoint model
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 
 const {
   getEntityTimeStatus,
@@ -225,6 +227,34 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   }
 
   await newEntity.save();
+
+  // Notify entity owner about submission
+  if (newEntity.owner) {
+    await createAndQueueNotification(
+      newEntity.owner,
+      NOTIFICATION_TYPES.GENERAL,
+      'entity_submitted',
+      { entityName: newEntity.name },
+      `Your Entity "${newEntity.name}" Submitted for Review`,
+      `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
+      { entityId: newEntity._id.toString() },
+    );
+  }
+
+  // Notify administrators about a new entity awaiting approval
+  // This assumes a mechanism to find administrators, e.g., by role
+  const admins = await User.find({ role: 'admin' }); // Assuming 'admin' role
+  for (const admin of admins) {
+    await createAndQueueNotification(
+      admin._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'new_entity_for_approval',
+      { entityName: newEntity.name },
+      `New Entity "${newEntity.name}" Awaiting Approval`,
+      `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
+      { entityId: newEntity._id.toString() },
+    );
+  }
 
   success(res, 201, 'Entity added successfully', { data: newEntity });
 });
@@ -966,6 +996,19 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     }
 
   return success(res, 200, 'Entity Updated Successfully', { data: entityObj });
+
+    // Notify entity owner about profile update
+    if (updatedProfile && updatedProfile.owner) {
+      await createAndQueueNotification(
+        updatedProfile.owner._id,
+        NOTIFICATION_TYPES.GENERAL,
+        'entity_profile_updated',
+        { entityName: updatedProfile.name },
+        `Entity Profile Updated for ${updatedProfile.name}`,
+        `Your entity profile for "${updatedProfile.name}" has been updated.`,
+        { entityId: updatedProfile._id.toString() },
+      );
+    }
   } else {
     return error(res, 403, 'Your role is not allowed to update profile here.');
   }
@@ -1009,43 +1052,85 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid status provided.');
   }
 
-  const entity = await Entity.findByIdAndUpdate(entityId, { audit_status: status }, { new: true });
+  const entity = await Entity.findByIdAndUpdate(entityId, { audit_status: status }, { new: true })
+    .populate('owner') // Populate owner to get user details for notification
+    .populate('referredBy'); // Populate referredBy to get user details for notification
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
   }
 
-  if (status === 'Approved' && entity.referredBy) {
-    const referralConfig = require('../config/referral');
-    let referralBonus = 0;
-
-    if (referralConfig.commission.percentage > 0) {
-      referralBonus = (referralConfig.commission.onboardingFee * referralConfig.commission.percentage) / 100;
-    } else {
-      referralBonus = referralConfig.commission.fixedAmount;
+  // Send notification to entity owner
+  if (entity.owner) {
+    let fcmTitle, fcmBody, templateName;
+    if (status === 'Approved') {
+      fcmTitle = `Your Entity ${entity.name} is Approved!`;
+      fcmBody = `Congratulations! Your entity "${entity.name}" has been approved and is now live.`;
+      templateName = 'entity_approved';
+    } else if (status === 'Rejected') {
+      fcmTitle = `Your Entity ${entity.name} was Rejected`;
+      fcmBody = `We regret to inform you that your entity "${entity.name}" has been rejected. Please contact support for more details.`;
+      templateName = 'entity_rejected';
     }
 
-    const referrer = await User.findById(entity.referredBy);
+    if (fcmTitle && fcmBody && templateName) {
+      await createAndQueueNotification(
+        entity.owner._id,
+        NOTIFICATION_TYPES.GENERAL, // Using GENERAL type for entity status
+        templateName,
+        { entityName: entity.name, status: status },
+        fcmTitle,
+        fcmBody,
+        { entityId: entity._id.toString(), status: status },
+      );
+    }
+  }
 
-    if (referrer && referrer.role === 'referral_partner') {
-      // Create a CreditPoint document for the referral bonus
-      await CreditPoint.create({
-        userId: referrer._id,
-        points: referralBonus,
-        source: 'REFERRAL',
-        sourceId: entityId, // Reference the entity that was approved
-        onModel: 'Entity',
-        remarks: `Referral bonus for entity ${entity.name}`,
-        status: 'ACTIVE',
-      });
+  // Handle referral bonus and notification if approved
+  if (status === 'Approved') {
+    if (entity.referredBy) {
+      const referralConfig = require('../config/referral');
+      let referralBonus = 0;
 
-      // Find and update the existing referral entry
-      const referral = await Referral.findById(entity.referralId);
-      if (referral) {
-        referral.status = 'Approved';
-        referral.earnings = referralBonus;
-        referral.payoutStatus = 'Pending';
-        await referral.save();
+      if (referralConfig.commission.percentage > 0) {
+        referralBonus = (referralConfig.commission.onboardingFee * referralConfig.commission.percentage) / 100;
+      } else {
+        referralBonus = referralConfig.commission.fixedAmount;
+      }
+
+      const referrer = await User.findById(entity.referredBy);
+
+      if (referrer && referrer.role === 'referral_partner') {
+        // Create a CreditPoint document for the referral bonus
+        await CreditPoint.create({
+          userId: referrer._id,
+          points: referralBonus,
+          source: 'REFERRAL',
+          sourceId: entityId, // Reference the entity that was approved
+          onModel: 'Entity',
+          remarks: `Referral bonus for entity ${entity.name}`,
+          status: 'ACTIVE',
+        });
+
+        // Find and update the existing referral entry
+        const referral = await Referral.findById(entity.referralId);
+        if (referral) {
+          referral.status = 'Approved';
+          referral.earnings = referralBonus;
+          referral.payoutStatus = 'Pending';
+          await referral.save();
+        }
+
+        // Notify referral partner about the approved entity
+        await createAndQueueNotification(
+          referrer._id,
+          NOTIFICATION_TYPES.GENERAL, // Using GENERAL type for referral
+          'referral_entity_approved',
+          { entityName: entity.name, referralBonus: referralBonus },
+          `Entity ${entity.name} Approved!`,
+          `The entity "${entity.name}" you referred has been approved. You earned ${referralBonus} points!`,
+          { entityId: entity._id.toString() },
+        );
       }
     }
   }
@@ -1309,6 +1394,34 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
       error: saveError.message,
       results,
     });
+  }
+
+  // Notify entity owner about verification results
+  if (entity.owner) {
+    for (const result of results) {
+      if (result.status !== 'Error') {
+        const fcmTitle = `Entity Verification Update: ${result.type} ${result.status}`;
+        const fcmBody = `Your ${result.type} (${result.title}) for entity "${entity.name}" has been ${result.status.toLowerCase()}. Details: ${result.verificationDetails}`;
+        await createAndQueueNotification(
+          entity.owner,
+          NOTIFICATION_TYPES.GENERAL,
+          'entity_verification_update',
+          {
+            entityName: entity.name,
+            verificationType: result.type,
+            status: result.status,
+            details: result.verificationDetails,
+          },
+          fcmTitle,
+          fcmBody,
+          {
+            entityId: entity._id.toString(),
+            verificationType: result.type,
+            status: result.status,
+          },
+        );
+      }
+    }
   }
 
   const hasErrors = results.some((r) => r.status === 'Error');

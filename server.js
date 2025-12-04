@@ -50,6 +50,7 @@ const adminRoutes = require('./src/routes/admin');
 
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
+const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -272,3 +273,8 @@ io.on('connection', (socket) => {
 httpServer.listen(process.env.PORT, () => {
   console.log(`Server running on port ${process.env.PORT}`); // Log server start for confirmation
 });
+
+// Start the notification worker
+if (process.env.NODE_ENV === 'production') {
+  startNotificationWorker();
+}
