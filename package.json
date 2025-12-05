@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.0.23",
+  "version": "0.0.24",
   "main": "server.js",
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",
@@ -48,7 +48,8 @@
     "socket.io": "^4.8.1",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
-    "winston": "^3.3.3"
+    "winston": "^3.3.3",
+    "@aws-sdk/client-sns": "^3.621.0"
   },
   "devDependencies": {
     "@babel/cli": "^7.28.3",
