@@ -269,8 +269,9 @@ bookingSchema.pre('save', function (next) {
       return next(new Error('Start date and end date must be valid Date objects'));
     }
 
-    if (this.booking_end_date <= this.booking_start_date)
-      return next(new Error('booking_end_date must be after booking_start_date'));
+    // Allow same date: end date must be equal or after start date
+    if (this.booking_end_date < this.booking_start_date)
+      return next(new Error('booking_end_date must be the same as or after booking_start_date'));
 
     // Calculate inclusive day count based on dates only, ignoring time for day count
     const startDay = new Date(

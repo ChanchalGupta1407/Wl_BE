@@ -17,6 +17,7 @@ const { success, error } = require('../utils/responseHandler');
 const Booking = require('../models/booking');
 const Address = require('../models/address');
 const mongoose = require('mongoose');
+const { createAndQueueNotification } = require('../services/notificationService');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -47,6 +48,33 @@ const createOrganisation = asyncErrorHandler(async (req, res) => {
   });
 
   await newOrganisation.save();
+
+  // Notify organisation owner about submission
+  if (newOrganisation.owner) {
+    await createAndQueueNotification(
+      newOrganisation.owner,
+      NOTIFICATION_TYPES.GENERAL,
+      'organisation_submitted',
+      { companyName: newOrganisation.companyName },
+      `Your Organisation "${newOrganisation.companyName}" Submitted for Review`,
+      `Your organisation "${newOrganisation.companyName}" has been successfully submitted and is awaiting review.`,
+      { organisationId: newOrganisation._id.toString() },
+    );
+  }
+
+  // Notify administrators about a new organisation awaiting approval
+  const admins = await User.find({ role: 'admin' }); // Assuming 'admin' role
+  for (const admin of admins) {
+    await createAndQueueNotification(
+      admin._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'new_organisation_for_approval',
+      { companyName: newOrganisation.companyName },
+      `New Organisation "${newOrganisation.companyName}" Awaiting Approval`,
+      `A new organisation "${newOrganisation.companyName}" has been submitted and requires your approval.`,
+      { organisationId: newOrganisation._id.toString() },
+    );
+  }
 
   success(res, 201, 'Organisation created successfully.', {
     body: newOrganisation,
@@ -126,6 +154,19 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
     body: organisation,
   });
+
+  // Notify organisation owner about profile update
+  if (organisation.owner) {
+    await createAndQueueNotification(
+      organisation.owner._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'organisation_profile_updated',
+      { companyName: organisation.companyName },
+      `Organisation Profile Updated for ${organisation.companyName}`,
+      `Your organisation profile for "${organisation.companyName}" has been updated. A verification email has been sent to you.`,
+      { organisationId: organisation._id.toString() },
+    );
+  }
 });
 
 /**
@@ -193,6 +234,32 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
 
   if (!organisation) {
     return error(res, 404, 'Organisation not found');
+  }
+
+  // Send notification to organisation owner
+  if (organisation.owner) {
+    let fcmTitle, fcmBody, templateName;
+    if (status === 'Verified') {
+      fcmTitle = `Your Organisation ${organisation.companyName} is Verified!`;
+      fcmBody = `Congratulations! Your organisation "${organisation.companyName}" has been verified.`;
+      templateName = 'organisation_verified';
+    } else if (status === 'Rejected') {
+      fcmTitle = `Your Organisation ${organisation.companyName} was Rejected`;
+      fcmBody = `We regret to inform you that your organisation "${organisation.companyName}" has been rejected. Remarks: ${remarks || 'N/A'}. Please contact support for more details.`;
+      templateName = 'organisation_rejected';
+    }
+
+    if (fcmTitle && fcmBody && templateName) {
+      await createAndQueueNotification(
+        organisation.owner._id,
+        NOTIFICATION_TYPES.GENERAL, // Using GENERAL type for organisation status
+        templateName,
+        { companyName: organisation.companyName, status: status, remarks: remarks },
+        fcmTitle,
+        fcmBody,
+        { organisationId: organisation._id.toString(), status: status },
+      );
+    }
   }
 
   success(res, 200, `Organisation ${status.toLowerCase()} successfully`, {
@@ -393,6 +460,20 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
     logo: process.env.LOGO_URL,
     roundLogo: process.env.ROUND_LOGO
   });
+
+  // If the invited user exists, send a push/in-app notification
+  const invitedUser = await User.findOne({ email });
+  if (invitedUser) {
+    await createAndQueueNotification(
+      invitedUser._id,
+      NOTIFICATION_TYPES.INVITATION,
+      'employee_invited',
+      { companyName: organisation.companyName, role: role, invitationLink: invitationLink },
+      `You're Invited to Join ${organisation.companyName}!`,
+      `You have been invited to join ${organisation.companyName} as a ${role}.`,
+      { organisationId: organisationId, invitationToken: token, role: role },
+    );
+  }
 
   success(res, 200, 'Invitation sent successfully.', { body: { invitationLink } });
 });
@@ -653,6 +734,28 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   organisation.employees.pull(employeeId);
   await organisation.save();
 
+  // Notify removed employee
+  await createAndQueueNotification(
+    employee._id,
+    NOTIFICATION_TYPES.GENERAL,
+    'employee_removed_self',
+    { companyName: organisation.companyName },
+    `You have been removed from ${organisation.companyName}`,
+    `You have been removed from the organisation "${organisation.companyName}".`,
+    { organisationId: organisationId },
+  );
+
+  // Notify organisation owner
+  await createAndQueueNotification(
+    organisation.owner,
+    NOTIFICATION_TYPES.GENERAL,
+    'employee_removed_owner',
+    { employeeName: employee.name, companyName: organisation.companyName },
+    `Employee ${employee.name} Removed`,
+    `Employee "${employee.name}" has been removed from your organisation "${organisation.companyName}".`,
+    { organisationId: organisationId, employeeId: employeeId },
+  );
+
   success(res, 200, 'Employee removed successfully');
 });
 
@@ -840,6 +943,17 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
   organisation.employees.push(user._id);
   await organisation.save();
+
+  // Notify added employee
+  await createAndQueueNotification(
+    user._id,
+    NOTIFICATION_TYPES.GENERAL,
+    'employee_added_self',
+    { companyName: organisation.companyName, role: user.role },
+    `You have been added to ${organisation.companyName}!`,
+    `You have been added to the organisation "${organisation.companyName}" as a ${user.role}.`,
+    { organisationId: organisationId },
+  );
 
   const populatedUser = await User.findById(user._id)
     .populate('address')
@@ -1082,6 +1196,28 @@ const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
   if (!employee) {
     return error(res, 404, 'Employee not found in this organisation.');
   }
+
+  // Notify affected employee
+  await createAndQueueNotification(
+    employee._id,
+    NOTIFICATION_TYPES.GENERAL,
+    'employee_block_status_self',
+    { companyName: organisation.companyName, isBlocked: isBlocked },
+    `Your access to ${organisation.companyName} has been ${isBlocked ? 'blocked' : 'unblocked'}`,
+    `Your access to the organisation "${organisation.companyName}" has been ${isBlocked ? 'blocked' : 'unblocked'}.`,
+    { organisationId: organisationId, isBlocked: isBlocked },
+  );
+
+  // Notify organisation owner
+  await createAndQueueNotification(
+    organisation.owner,
+    NOTIFICATION_TYPES.GENERAL,
+    'employee_block_status_owner',
+    { employeeName: employee.name, companyName: organisation.companyName, isBlocked: isBlocked },
+    `Employee ${employee.name}'s access ${isBlocked ? 'blocked' : 'unblocked'}`,
+    `Employee "${employee.name}"'s access to your organisation "${organisation.companyName}" has been ${isBlocked ? 'blocked' : 'unblocked'}.`,
+    { organisationId: organisationId, employeeId: employeeId, isBlocked: isBlocked },
+  );
 
   success(res, 200, 'Employee block status updated successfully', { body: employee });
 });
