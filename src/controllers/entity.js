@@ -41,7 +41,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
+  const { fromDate, toDate, entity_name, status, activity_status, audit_status, sortBy, sortOrder } = req.query;
   const query = {};
 
   // Exclude soft-deleted entities
@@ -69,6 +69,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
+  // Sorting logic
+  let sort = { createdAt: -1 }; // Default sort: newest first
+  if (sortBy) {
+    const order = sortOrder === 'asc' ? 1 : -1;
+    sort = { [sortBy]: order };
+  }
+
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -90,6 +97,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       })
       .skip(skip)
       .limit(limit)
+      .sort(sort) // <-- add sort here
       .lean(),
     Entity.countDocuments(query),
   ]);
