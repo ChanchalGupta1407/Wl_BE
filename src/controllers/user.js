@@ -241,9 +241,11 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     User.find(query)
       .populate('entity_id', 'name address contact_no owner')
       .populate('referredBy', 'name email')
+      .sort({ createdAt: -1 })   // ⬅️ Added sorting (newest first)
       .skip(skip)
       .limit(limit)
       .exec(),
+
     User.countDocuments(query),
   ]);
 
@@ -258,10 +260,10 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     entity_address: user.entity_id?.address || '',
     referredBy: user.referredBy
       ? {
-          id: user.referredBy._id,
-          name: user.referredBy.name,
-          email: user.referredBy.email,
-        }
+        id: user.referredBy._id,
+        name: user.referredBy.name,
+        email: user.referredBy.email,
+      }
       : null,
     createdAt: user.createdAt,
   }));
@@ -273,6 +275,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     data: response,
   });
 });
+
 
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
