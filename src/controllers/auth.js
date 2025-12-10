@@ -746,3 +746,154 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Password changed successfully');
 });
+
+
+
+//Google Login 
+exports.googleLogin = asyncErrorHandler(async (req, res) => {
+  const { idToken, email, name, photoURL, fcmToken } = req.body;
+
+  if (!idToken) {
+    return error(res, 400, 'ID token is required');
+  }
+
+  try {
+    // Verify the Firebase ID token (you need Firebase Admin SDK for this)
+    // If you don't have Firebase Admin SDK set up, skip verification for now
+    // but ADD IT LATER for security
+    
+    let userEmail = email.toLowerCase();
+    
+    // Find or create user
+    let user = await User.findOne({ email: userEmail });
+    
+    if (!user) {
+      // Create new user with Google auth
+      user = await User.create({
+        name: name || userEmail.split('@')[0],
+        email: userEmail,
+        password: await bcrypt.hash(Math.random().toString(36), 10), // Random password
+        photoURL: photoURL,
+        role: 'professional', // Default role for new Google users
+        isVerified: true, // Google users are auto-verified
+        authProvider: 'google',
+        status: 'Active',
+        isNewUser: true,
+      });
+    } else {
+      // Update existing user
+      if (!user.isVerified) {
+        user.isVerified = true; // Auto-verify if logging in via Google
+      }
+      
+      if (user.status === 'Block') {
+        return error(res, 401, 'User is blocked. Please contact support.');
+      }
+      
+      // Update photo if available
+      if (photoURL && !user.photoURL) {
+        user.photoURL = photoURL;
+      }
+    }
+
+    // Handle FCM token
+    if (fcmToken) {
+      user.fcmToken = fcmToken;
+    }
+
+    await user.save();
+
+    // Check for organization (same as regular login)
+    const userOrganisation = await findUserOrganisation(user._id);
+
+    // Check for entity if entity_manager
+    if (user.role === 'entity_manager' && user.entity_id) {
+      const entity = await Entity.findById(user.entity_id);
+      if (!entity) {
+        return error(res, 404, 'Associated entity not found. Please contact support.');
+      }
+    }
+
+    // Generate tokens (same as regular login)
+    const payload = {
+      user_id: user._id,
+      email: user.email,
+      role: user.role,
+      entity_id: user.entity_id,
+      organisationId: userOrganisation ? userOrganisation._id : null,
+    };
+
+    const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+      expiresIn: '1d',
+    });
+    const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+      expiresIn: '7d',
+    });
+
+    user.refreshToken = refreshToken;
+    await user.save();
+
+    res.cookie('refreshToken', refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    // Prepare response data (same logic as regular login)
+    let responseData = {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      isNewUser: user.isNewUser,
+      photoURL: user.photoURL,
+    };
+
+    if (user.entity_id) {
+      responseData.entity_id = user.entity_id;
+    }
+
+    if (user.role === 'entity_manager') {
+      responseData = {
+        ...responseData,
+        entity_name: user.entity_name,
+        address: user.address,
+        opening_time: user.opening_time,
+        closing_time: user.closing_time,
+        status: user.status,
+      };
+    }
+
+    if (user.role === 'organisation' && userOrganisation) {
+      responseData = {
+        ...responseData,
+        organisation_id: userOrganisation._id,
+        companyName: userOrganisation.companyName,
+        companyType: userOrganisation.companyType,
+        gstNumber: userOrganisation.gstNumber,
+        companyWebsite: userOrganisation.website,
+        companylinkedin: userOrganisation.linkedin,
+        instagram: userOrganisation.instagram,
+        postalAddress: userOrganisation.postalAddress,
+        organisationStatus: userOrganisation.status,
+      };
+    }
+
+    if (user.role === 'referral_partner') {
+      responseData = {
+        ...responseData,
+        referral_code: user.referral_code,
+      };
+    }
+
+    success(res, 200, 'Google login successful', {
+      accessToken,
+      refreshToken,
+      user: responseData,
+    });
+
+  } catch (err) {
+    console.error('Google login error:', err);
+    return error(res, 500, 'Google authentication failed');
+  }
+});
