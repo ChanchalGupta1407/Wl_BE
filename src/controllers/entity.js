@@ -1057,16 +1057,75 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   const { status } = req.body;
 
   if (!status || !['Approved', 'Rejected', 'Pending'].includes(status)) {
-    return error(res, 400, 'Invalid status provided.');
+    return error(res, 400, 'Invalid status provided. Must be "Approved", "Rejected", or "Pending".');
   }
 
-  const entity = await Entity.findByIdAndUpdate(entityId, { audit_status: status }, { new: true })
-    .populate('owner') // Populate owner to get user details for notification
-    .populate('referredBy'); // Populate referredBy to get user details for notification
+  // Find the entity first to perform checks and then update
+  const entity = await Entity.findById(entityId)
+    .populate({
+      path: 'tables',
+      select: 'table_no occupancy available_seats isAvailable',
+    })
+    .populate({
+      path: 'amenities.amenity',
+      select: '_id type value isVerified',
+    })
+    .populate({
+      path: 'spacetypes.spacetype',
+      select: '_id type value isVerified',
+    })
+    .populate('owner')
+    .populate('referredBy');
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
   }
+
+  if (status === 'Approved') {
+    // --- Perform Checks for Approval ---
+
+    // 1. At least 1 active table
+    const activeTables = entity.tables.filter(table => table.isAvailable);
+    if (activeTables.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one active table.');
+    }
+
+    // 2. At least 1 image in profile
+    if (!entity.images || entity.images.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one profile image.');
+    }
+
+    // 3. Basic profile information (name, email, contact, address, opening/closing times)
+    if (!entity.name || !entity.email || !entity.contact_no || !entity.address) {
+      return error(res, 400, 'Approval failed: Basic profile information (name, email, contact, address) is incomplete.');
+    }
+    if (!entity.opening_time || !entity.closing_time) {
+      return error(res, 400, 'Approval failed: Entity operating hours (opening_time, closing_time) are not set.');
+    }
+
+    // 4. Amenities: at least one verified amenity
+    // Assuming amenity status and verification is on the nested amenity object within the entity
+    const verifiedAmenities = entity.amenities.filter(a => a.status === 'Approved' && a.isVerified);
+    if (verifiedAmenities.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one verified amenity.');
+    }
+
+    // 5. Space Types: at least one verified space type
+    // Assuming spacetype status and verification is on the nested spacetype object within the entity
+    const verifiedSpaceTypes = entity.spacetypes.filter(s => s.status === 'Approved' && s.isVerified);
+    if (verifiedSpaceTypes.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one verified space type.');
+    }
+
+    // 6. GST details provided and verified (if required - assuming it's always required for approval)
+    if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
+      return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
+    }
+  }
+
+  // If checks pass, or if status is not 'Approved', proceed with the update
+  entity.audit_status = status;
+  await entity.save();
 
   // Send notification to entity owner
   if (entity.owner) {
@@ -1145,6 +1204,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, `Entity status updated to ${status} successfully`, { data: entity });
 });
+
 
 exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
