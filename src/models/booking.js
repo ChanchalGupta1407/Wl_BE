@@ -201,7 +201,7 @@ const bookingSchema = new mongoose.Schema(
     },
     booking_status: {
       type: String,
-      enum: ['CONFIRMED', 'COMPLETED', 'CANCELLED'],
+      enum: ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED'],
       default: 'CONFIRMED',
     },
     booking_purpose: {
