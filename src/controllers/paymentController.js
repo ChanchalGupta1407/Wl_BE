@@ -198,7 +198,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         table_no: tableNos,
         no_of_guests: bookingData.no_of_guests,
         booking_purpose: bookingData.booking_purpose,
-        booking_status: 'ACCEPTED',
+        booking_status: 'CONFIRMED',
         original_amount: originalAmount,
         total_price: originalAmount, // Set total_price to originalAmount
         payment_status: bookingData.payment_status,
