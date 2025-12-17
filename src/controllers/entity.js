@@ -311,12 +311,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           ? amenitiesParam
           : [];
 
-    const spacetypes =
+    let spacetypes =
       spacetypesParam && typeof spacetypesParam === 'string'
         ? spacetypesParam.split(',').filter(Boolean)
         : Array.isArray(spacetypesParam)
           ? spacetypesParam
           : [];
+
+    if (spaceType && !spacetypes.includes(spaceType)) {
+      spacetypes.push(spaceType);
+    }
 
     const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
 
@@ -375,9 +379,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       query['spacetypes.spacetype'] = { $in: spacetypeIds };
     }
 
-    if (spaceType) {
-      query.type = spaceType; // Assuming 'type' field exists in Entity model
-    }
+
 
     if (openNow) {
       const currentTime = new Date();
@@ -443,23 +445,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (amenities.length > 0) {
       const masterAmenities = await MasterData.find({
         value: { $in: amenities },
-        type: 'amenity',
+        type: { $in: ['amenity', 'Amenity'] },
       }).select('_id');
       amenityObjectIds = masterAmenities.map((ma) => ma._id);
       if (amenityObjectIds.length > 0) {
-        query['amenities.amenity'] = { $in: amenityObjectIds };
+        query['amenities.amenity'] = { $all: amenityObjectIds };
       }
-    }
-
-    let spacetypeObjectIds = [];
+    }    let spacetypeObjectIds = [];
     if (spacetypes.length > 0) {
       const masterSpacetypes = await MasterData.find({
         value: { $in: spacetypes },
-        type: 'spacetype',
+        type: { $in: ['spacetype', 'SpaceType'] },
       }).select('_id');
       spacetypeObjectIds = masterSpacetypes.map((ms) => ms._id);
       if (spacetypeObjectIds.length > 0) {
-        query['spacetypes.spacetype'] = { $in: spacetypeObjectIds };
+        query['spacetypes.spacetype'] = { $all: spacetypeObjectIds };
       }
     }
 
