@@ -1,4 +1,3 @@
-const { Accepted } = require('../constants');
 const mongoose = require('mongoose');
 const {
   createBookingNotification,
@@ -138,7 +137,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       table_no,
       no_of_guests,
       booking_purpose,
-      booking_status: 'PENDING',
+      booking_status: 'CONFIRMED',
       original_amount: original_total_price, // Store original total price
       total_price: paid_amount, // Store the actual paid amount after redemption
       points_redeemed: points_redeemed, // Store redeemed points
@@ -488,7 +487,7 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   // Update booking status
   booking.booking_status = status;
   let extraPrice = 0;
-  if (extendedHours && status === 'ACCEPTED') {
+  if (extendedHours && status === 'CONFIRMED') {
     const hourlyPrice = booking.entity_id.price_per_hour || 150;
     extraPrice = hourlyPrice * extendedHours;
 
@@ -517,7 +516,7 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
       );
     }
 
-    if (extendedHours && status === 'ACCEPTED') {
+    if (extendedHours && status === 'CONFIRMED') {
       // Notify user about extended hours and extra charges
       await createAndQueueNotification(
         booking.user_id._id,

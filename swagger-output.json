@@ -458,14 +458,12 @@
           "booking_status": {
             "type": "string",
             "enum": [
-              "PENDING",
-              "ACCEPTED",
               "CONFIRMED",
               "COMPLETED",
               "CANCELLED"
             ],
             "description": "Current status of the booking",
-            "example": "PENDING"
+            "example": "CONFIRMED"
           },
           "booking_purpose": {
             "type": "string",

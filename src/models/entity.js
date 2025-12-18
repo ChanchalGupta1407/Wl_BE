@@ -318,7 +318,7 @@ const entitySchema = new mongoose.Schema(
     },
     pricePerHour: {
       type: Number,
-      default: 0,
+      default: 150,
       min: 0,
       set: (v) => Math.round(v * 100) / 100,
     },

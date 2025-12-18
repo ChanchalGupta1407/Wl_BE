@@ -5,6 +5,7 @@ const {
   forgetPassword,
   verifyResetToken,
   verifyEmail,
+  googleLogin,
 } = require('../controllers/auth');
 const {
   verifyRecaptcha,
@@ -1326,4 +1327,101 @@ router.post('/add-enquiry', addEnquiry);
  *           curl -X POST http://localhost:3000/api/referral/apply-code -H 'Content-Type: application/json' -d '{"referralCode": "REFERRAL123"}'
  * */
 router.post('/referral/apply-code', applyReferralCode);
+
+/**
+ * @swagger
+ * /google-login:
+ *   post:
+ *     summary: Log in with Google
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Authenticates a user using Google OAuth and returns access and refresh tokens.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - idToken
+ *             properties:
+ *               idToken: { type: string, description: "Google ID token", example: "google_id_token_string" }
+ *               fcmToken: { type: string, description: "Firebase Cloud Messaging token for push notifications", example: "some_fcm_token_string" }
+ *     responses:
+ *       200:
+ *         description: Login successful.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Login successful" }
+ *                 accessToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 refreshToken: { type: string, example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+ *                 user:
+ *                   type: object
+ *                   properties:
+ *                     id: { type: string, example: "60d0fe4f5311236168a109c0" }
+ *                     name: { type: string, example: "John Doe" }
+ *                     email: { type: string, example: "john.doe@example.com" }
+ *                     role: { type: string, example: "user" }
+ *                     entity_id: { type: string, example: "60d0fe4f5311236168a109c1" }
+ *                     isNewUser: { type: boolean, example: false }
+ *             examples:
+ *               success:
+ *                 value:
+ *                   success: true
+ *                   message: "Login successful"
+ *                   accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   refreshToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *                   user:
+ *                     id: "60d0fe4f5311236168a109c0"
+ *                     name: "John Doe"
+ *                     email: "john.doe@example.com"
+ *                     role: "user"
+ *                     entity_id: "60d0fe4f5311236168a109c1"
+ *                     isNewUser: false
+ *       401:
+ *         description: Unauthorized - Invalid token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid Google ID token
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ *     x-code-samples:
+ *       - lang: "JavaScript"
+ *         source: |
+ *           fetch('/api/google-login', {
+ *             method: 'POST',
+ *             headers: {
+ *               'Content-Type': 'application/json'
+ *             },
+ *             body: JSON.stringify({
+ *               idToken: "google_id_token_string",
+ *               fcmToken: "some_fcm_token_string"
+ *             })
+ *           })
+ *           .then(response => response.json())
+ *           .then(data => console.log(data));
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST http://localhost:3000/api/google-login -H 'Content-Type: application/json' -d '{"idToken": "google_id_token_string", "fcmToken": "some_fcm_token_string"}'
+ * */
+router.post('/google-login', googleLogin);
+
 module.exports = router;

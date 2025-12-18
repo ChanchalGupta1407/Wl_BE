@@ -41,7 +41,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status } = req.query;
+  const { fromDate, toDate, entity_name, status, activity_status, audit_status, sortBy, sortOrder } = req.query;
   const query = {};
 
   // Exclude soft-deleted entities
@@ -69,6 +69,13 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   if (activity_status) query.activity_status = activity_status;
   if (audit_status) query.audit_status = audit_status;
 
+  // Sorting logic
+  let sort = { createdAt: -1 }; // Default sort: newest first
+  if (sortBy) {
+    const order = sortOrder === 'asc' ? 1 : -1;
+    sort = { [sortBy]: order };
+  }
+
   const [entities, total] = await Promise.all([
     Entity.find(query)
       .populate('amenities.amenity')
@@ -90,6 +97,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       })
       .skip(skip)
       .limit(limit)
+      .sort(sort) // <-- add sort here
       .lean(),
     Entity.countDocuments(query),
   ]);
@@ -303,12 +311,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           ? amenitiesParam
           : [];
 
-    const spacetypes =
+    let spacetypes =
       spacetypesParam && typeof spacetypesParam === 'string'
         ? spacetypesParam.split(',').filter(Boolean)
         : Array.isArray(spacetypesParam)
           ? spacetypesParam
           : [];
+
+    if (spaceType && !spacetypes.includes(spaceType)) {
+      spacetypes.push(spaceType);
+    }
 
     const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
 
@@ -367,9 +379,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       query['spacetypes.spacetype'] = { $in: spacetypeIds };
     }
 
-    if (spaceType) {
-      query.type = spaceType; // Assuming 'type' field exists in Entity model
-    }
+
 
     if (openNow) {
       const currentTime = new Date();
@@ -435,23 +445,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (amenities.length > 0) {
       const masterAmenities = await MasterData.find({
         value: { $in: amenities },
-        type: 'amenity',
+        type: { $in: ['amenity', 'Amenity'] },
       }).select('_id');
       amenityObjectIds = masterAmenities.map((ma) => ma._id);
       if (amenityObjectIds.length > 0) {
-        query['amenities.amenity'] = { $in: amenityObjectIds };
+        query['amenities.amenity'] = { $all: amenityObjectIds };
       }
-    }
-
-    let spacetypeObjectIds = [];
+    }    let spacetypeObjectIds = [];
     if (spacetypes.length > 0) {
       const masterSpacetypes = await MasterData.find({
         value: { $in: spacetypes },
-        type: 'spacetype',
+        type: { $in: ['spacetype', 'SpaceType'] },
       }).select('_id');
       spacetypeObjectIds = masterSpacetypes.map((ms) => ms._id);
       if (spacetypeObjectIds.length > 0) {
-        query['spacetypes.spacetype'] = { $in: spacetypeObjectIds };
+        query['spacetypes.spacetype'] = { $all: spacetypeObjectIds };
       }
     }
 
@@ -1049,16 +1057,75 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   const { status } = req.body;
 
   if (!status || !['Approved', 'Rejected', 'Pending'].includes(status)) {
-    return error(res, 400, 'Invalid status provided.');
+    return error(res, 400, 'Invalid status provided. Must be "Approved", "Rejected", or "Pending".');
   }
 
-  const entity = await Entity.findByIdAndUpdate(entityId, { audit_status: status }, { new: true })
-    .populate('owner') // Populate owner to get user details for notification
-    .populate('referredBy'); // Populate referredBy to get user details for notification
+  // Find the entity first to perform checks and then update
+  const entity = await Entity.findById(entityId)
+    .populate({
+      path: 'tables',
+      select: 'table_no occupancy available_seats isAvailable',
+    })
+    .populate({
+      path: 'amenities.amenity',
+      select: '_id type value isVerified',
+    })
+    .populate({
+      path: 'spacetypes.spacetype',
+      select: '_id type value isVerified',
+    })
+    .populate('owner')
+    .populate('referredBy');
 
   if (!entity) {
     return error(res, 404, 'Entity not found');
   }
+
+  if (status === 'Approved') {
+    // --- Perform Checks for Approval ---
+
+    // 1. At least 1 active table
+    const activeTables = entity.tables.filter(table => table.isAvailable);
+    if (activeTables.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one active table.');
+    }
+
+    // 2. At least 1 image in profile
+    if (!entity.images || entity.images.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one profile image.');
+    }
+
+    // 3. Basic profile information (name, email, contact, address, opening/closing times)
+    if (!entity.name || !entity.email || !entity.contact_no || !entity.address) {
+      return error(res, 400, 'Approval failed: Basic profile information (name, email, contact, address) is incomplete.');
+    }
+    if (!entity.opening_time || !entity.closing_time) {
+      return error(res, 400, 'Approval failed: Entity operating hours (opening_time, closing_time) are not set.');
+    }
+
+    // 4. Amenities: at least one verified amenity
+    // Assuming amenity status and verification is on the nested amenity object within the entity
+    const verifiedAmenities = entity.amenities.filter(a => a.status === 'Approved' && a.isVerified);
+    if (verifiedAmenities.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one verified amenity.');
+    }
+
+    // 5. Space Types: at least one verified space type
+    // Assuming spacetype status and verification is on the nested spacetype object within the entity
+    const verifiedSpaceTypes = entity.spacetypes.filter(s => s.status === 'Approved' && s.isVerified);
+    if (verifiedSpaceTypes.length === 0) {
+      return error(res, 400, 'Approval failed: Entity must have at least one verified space type.');
+    }
+
+    // 6. GST details provided and verified (if required - assuming it's always required for approval)
+    if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
+      return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
+    }
+  }
+
+  // If checks pass, or if status is not 'Approved', proceed with the update
+  entity.audit_status = status;
+  await entity.save();
 
   // Send notification to entity owner
   if (entity.owner) {
@@ -1137,6 +1204,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, `Entity status updated to ${status} successfully`, { data: entity });
 });
+
 
 exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
