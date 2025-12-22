@@ -565,13 +565,9 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   if (!newEndDate || !newEndTime) {
     return error(res, 400, 'newEndDate and newEndTime are required');
   }
-  if (!checkRole(req.user?.role, ['professional'])) {
-    return error(res, 403, 'Only working professionals can extend bookings');
-  }
-  const requesterUserId = req.user?.user_id;
 
-  if (!requesterUserId) {
-    return error(res, 401, 'User not authenticated properly');
+  if (!req.user) {
+    return error(res, 401, 'User not found');
   }
 
   const booking = await Booking.findById(bookingId)
@@ -583,11 +579,22 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   }
 
   if (!booking.user_id?._id) {
-    return error(res, 400, 'Booking has no user associated');
+    return error(res, 400, 'Booking has no associated user');
   }
 
-  if (booking.user_id._id.toString() !== requesterUserId.toString()) {
-    return error(res, 403, 'You can only extend your own booking');
+  // Authorization logic
+  const role = req.user.role;
+  const isAdmin = ['admin'].includes(role);
+
+  const isBookingOwner =
+    booking.user_id._id.toString() === req.user.user_id?.toString();
+
+  if (!isAdmin && !isBookingOwner) {
+    return error(
+      res,
+      403,
+      'You are not authorized to extend this booking'
+    );
   }
 
   const status = booking.booking_status?.toUpperCase();
@@ -612,6 +619,12 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   booking.extended_hours = (booking.extended_hours || 0) + hours;
   booking.extra_price = (booking.extra_price || 0) + extraPrice;
   booking.total_price = (booking.total_price || 0) + extraPrice;
+
+  // audit trail
+  booking.extended_by = {
+    user: req.user.user_id,
+    role: req.user.role,
+  };
 
   await booking.save();
 

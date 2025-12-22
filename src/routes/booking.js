@@ -692,7 +692,7 @@ router.get('/bookings', filterBookings);
  * */
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
 
-router.put('/bookings/:bookingId/update-status', extendBookingHours);
+router.put('/bookings/:bookingId/extend', extendBookingHours);
 /**
  * @swagger
  * /bookings/cancel/{bookingId}:
