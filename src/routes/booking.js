@@ -9,6 +9,7 @@ const {
   updateBookingStatus,
   deleteBooking,
   getAllBookings,
+  extendBookingHours,
 } = require('../controllers/booking');
 
 const { validateUserId } = require('../middlewares/validators');
@@ -690,6 +691,8 @@ router.get('/bookings', filterBookings);
   *           curl -X GET "http://localhost:3000/api/bookings/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
+
+router.put('/bookings/:bookingId/extend', extendBookingHours);
 /**
  * @swagger
  * /bookings/cancel/{bookingId}:
