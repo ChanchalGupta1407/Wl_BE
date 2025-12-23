@@ -121,6 +121,7 @@ const formatHighlight = (highlight, isCustom = true) => ({
   label: highlight.label || highlight.name,
   icon: highlight.icon || 'Star',
   color: highlight.color || '#000000',
+  image: highlight.image || null,
   isCustom,
 });
 
@@ -931,6 +932,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
             label: highlight.label?.trim() || highlight.name?.trim() || 'Custom Highlight',
             icon: highlight.icon || 'Star',
             color: highlight.color || '#000000',
+            image: highlight.image || null, 
             isCustom: true,
             entityId: id,
             createdBy: highlight.createdBy || user_id || id,
