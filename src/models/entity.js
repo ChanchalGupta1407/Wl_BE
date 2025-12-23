@@ -432,6 +432,7 @@ const entitySchema = new mongoose.Schema(
         icon: { type: String, required: true },
         color: { type: String },
 
+        image: {type: String, default: null},
         isCustom: { type: Boolean, required: true },
         createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         entityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Entity' },
