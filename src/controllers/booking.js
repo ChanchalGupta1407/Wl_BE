@@ -545,6 +545,95 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing the booking ID in params.
  * @param {object} res - The response object.
  */
+/**
+ * @description Allows ONLY working professionals to extend booking hours
+ * @route PUT /api/bookings/:bookingId/extend
+ * @access Professional users only
+ * @param {object} req - The request object containing the booking ID in params and extendedHours, newEndDate, newEndTime in body.
+ * @param {object} res - The response object.
+ */
+exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
+  const { bookingId } = req.params;
+  const { extendedHours, newEndDate, newEndTime } = req.body;
+
+  const hours = Number(extendedHours);
+
+  if (!hours || hours <= 0) {
+    return error(res, 400, 'extendedHours must be greater than 0');
+  }
+
+  if (!newEndDate || !newEndTime) {
+    return error(res, 400, 'newEndDate and newEndTime are required');
+  }
+
+  if (!req.user) {
+    return error(res, 401, 'User not found');
+  }
+
+  const booking = await Booking.findById(bookingId)
+    .populate('user_id')
+    .populate('entity_id');
+
+  if (!booking) {
+    return error(res, 404, 'Booking not found');
+  }
+
+  if (!booking.user_id?._id) {
+    return error(res, 400, 'Booking has no associated user');
+  }
+
+  // Authorization logic
+  const role = req.user.role;
+  const isAdmin = ['admin'].includes(role);
+
+  const isBookingOwner =
+    booking.user_id._id.toString() === req.user.user_id?.toString();
+
+  if (!isAdmin && !isBookingOwner) {
+    return error(
+      res,
+      403,
+      'You are not authorized to extend this booking'
+    );
+  }
+
+  const status = booking.booking_status?.toUpperCase();
+
+  if (!['CONFIRMED','ACTIVE'].includes(status)) {
+    return error(
+      res,
+      400,
+      'Only active or confirmed bookings can be extended'
+    );
+  }
+
+  if (!booking.entity_id) {
+    return error(res, 400, 'Booking entity not found');
+  }
+
+  const hourlyRate = booking.entity_id.price_per_hour ?? 150;
+  const extraPrice = hourlyRate * hours;
+
+  booking.booking_end_date = new Date(newEndDate);
+  booking.booking_end_time = newEndTime;
+  booking.extended_hours = (booking.extended_hours || 0) + hours;
+  booking.extra_price = (booking.extra_price || 0) + extraPrice;
+  booking.total_price = (booking.total_price || 0) + extraPrice;
+
+  // audit trail
+  booking.extended_by = {
+    user: req.user.user_id,
+    role: req.user.role,
+  };
+
+  await booking.save();
+
+  return success(res, 200, 'Booking extended successfully', {
+    booking,
+    extendedHours: hours,
+    extraPrice,
+  });
+});
 exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
 
