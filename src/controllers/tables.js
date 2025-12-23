@@ -1,12 +1,15 @@
 const Table = require('../models/tables');
 const Entity = require('../models/entity');
-const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.params.entityId;
-  const tablesData = Array.isArray(req.body.tables) ? req.body.tables : [req.body];
+
+  // Normalize payload
+  const tablesData = Array.isArray(req.body.tables)
+    ? req.body.tables
+    : [req.body];
 
   // Entity ID is validated by middleware, just check if it exists
   const entity = await Entity.findById(entity_id);
@@ -14,27 +17,52 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Restaurant not found');
   }
 
-  if (!Array.isArray(tablesData) || tablesData.length === 0) {
-    return error(res, 400, 'Please provide table data.');
+  if (!tablesData.length) {
+    return error(res, 400, 'Please provide table data');
   }
 
   const savedTables = [];
-  for (const tableData of tablesData) {
-    const { table_no, occupancy, isAvailable } = tableData;
+
+  for (let i = 0; i < tablesData.length; i++) {
+    const { table_no, occupancy, isAvailable } = tablesData[i];
+
+    //VALIDATIONS
+    if (!table_no || typeof table_no !== 'string' || !table_no.trim()) {
+      return error(res, 400, `Table number is required at index ${i}`);
+    }
+
+    if (
+      occupancy === undefined ||
+      occupancy === null ||
+      isNaN(Number(occupancy)) ||
+      Number(occupancy) <= 0
+    ) {
+      return error(
+        res,
+        400,
+        `Occupancy must be a number greater than 0 at index ${i}`
+      );
+    }
 
     const newTable = new Table({
-      table_no,
-      occupancy,
+      table_no: table_no.trim(),
+      occupancy: Number(occupancy),
       isAvailable: isAvailable !== undefined ? isAvailable : true,
       entity: entity_id,
     });
+
     const savedTable = await newTable.save();
     savedTables.push(savedTable._id);
   }
   entity.tables.push(...savedTables);
   await entity.save();
-  success(res, 201, 'Tables added successfully!', { data: savedTables });
+
+  return success(res, 201, 'Tables added successfully', {
+    count: savedTables.length,
+    data: savedTables,
+  });
 });
+
 exports.getTables = asyncErrorHandler(async function (req, res) {
   const { entity_id } = req.query;
 
