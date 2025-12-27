@@ -120,6 +120,28 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     );
   }
 
+ const conflictingBooking = await Booking.findOne({
+    entity_id,
+    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+    table_no: { $in: table_no },
+    booking_start_date: { $lte: end },
+    booking_end_date: { $gte: start },
+    $expr: {
+      $and: [
+        { $lt: ['$booking_start_time', booking_end_time] },
+        { $gt: ['$booking_end_time', booking_start_time] },
+      ],
+    },
+  });
+
+  if (conflictingBooking) {
+    return error(
+      res,
+      409,
+      'Selected table is already booked for the chosen time slot'
+    );
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
