@@ -94,7 +94,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
       const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
-      // Find pending transaction first to get finalAmount
       const transaction = await PaymentTransaction.findById(transactionId);
       if (!transaction) throw new Error('Transaction not found');
 
@@ -105,67 +104,35 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const finalAmount =
         transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
 
-      // Ensure table_no is an array of ObjectIds
       let tableNos = [];
       if (bookingData.table_no) {
-        if (typeof bookingData.table_no === 'string') {
-          try {
-            // Attempt to parse string like "['A1']" or "["id1", "id2"]"
-            const parsedTableNos = JSON.parse(bookingData.table_no.replace(/'/g, '"'));
-            if (Array.isArray(parsedTableNos)) {
-              tableNos = parsedTableNos.map((id) => new mongoose.Types.ObjectId(id));
-            } else {
-              // If not an array after parsing, treat as a single table name
-              const table = await Table.findOne({ table_no: bookingData.table_no });
-              if (table) {
-                tableNos = [table._id];
-              } else {
-                throw new Error(`Table with number ${bookingData.table_no} not found.`);
-              }
-            }
-          } catch (parseError) {
-            // If parsing fails, treat as a single table_no (name) and query the Table model
-            const table = await Table.findOne({ table_no: bookingData.table_no });
-            if (table) {
-              tableNos = [table._id];
-            } else {
-              throw new Error(`Table with number ${bookingData.table_no} not found.`);
-            }
-          }
-        } else if (Array.isArray(bookingData.table_no)) {
-          // If it's already an array, convert elements to ObjectId
+        if (Array.isArray(bookingData.table_no)) {
           tableNos = bookingData.table_no.map((id) => new mongoose.Types.ObjectId(id));
-        } else if (mongoose.Types.ObjectId.isValid(bookingData.table_no)) {
-          // If it's a single valid ObjectId string, convert it
+        } else {
           tableNos = [new mongoose.Types.ObjectId(bookingData.table_no)];
         }
       }
 
-      // Handle cases where finalAmount is 0 (fully covered by credits)
       if (finalAmount === 0) {
-        // Skip Razorpay verification and payment fetch
-        if (!transactionId || !bookingData) {
-          throw new Error('Missing required fields for credit-only booking');
-        }
         transaction.status = 'completed';
-        transaction.paymentId = 'CREDIT_ONLY'; // Indicate no external payment ID
-        transaction.razorpaySignature = 'N/A'; // Indicate no signature
+        transaction.paymentId = 'CREDIT_ONLY';
+        transaction.razorpaySignature = 'N/A';
         transaction.finalAmount = 0;
         await transaction.save({ session });
       } else {
-        // Proceed with Razorpay verification for paid amounts
-        if (!orderId || !paymentId || !signature || !transactionId || !bookingData) {
-          throw new Error('Missing required payment verification fields');
+        if (!orderId || !paymentId || !signature) {
+          throw new Error('Missing payment verification fields');
         }
 
-        // Verify Razorpay signature
-        const isSignatureValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
-        if (!isSignatureValid) throw new Error('Invalid payment signature');
+        const isValid = razorpayService.verifyPaymentSignature(
+          orderId,
+          paymentId,
+          signature
+        );
+        if (!isValid) throw new Error('Invalid payment signature');
 
-        // Get payment details
         const payment = await razorpayService.fetchPayment(paymentId);
 
-        // Update transaction details
         transaction.paymentId = paymentId;
         transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
         transaction.razorpaySignature = signature;
@@ -181,10 +148,44 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         };
         await transaction.save({ session });
 
-        if (payment.status !== 'captured') throw new Error('Payment failed - status not captured');
+        if (payment.status !== 'captured') {
+          throw new Error('Payment failed - status not captured');
+        }
       }
 
-      // create booking with correct amounts
+      const toMinutes = (time) => {
+        if (!time) return undefined;
+        const [h, m] = time.split(':').map(Number);
+        return h * 60 + m;
+      };
+
+      const bookingStartMinutes = toMinutes(bookingData.booking_start_time);
+      const bookingEndMinutes = toMinutes(bookingData.booking_end_time);
+
+      if (
+        bookingStartMinutes === undefined ||
+        bookingEndMinutes === undefined ||
+        bookingEndMinutes <= bookingStartMinutes
+      ) {
+        throw new Error('Invalid booking time range');
+      }
+
+      const conflictingBooking = await Booking.findOne({
+        entity_id: bookingData.entity_id,
+        booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+        table_no: { $in: tableNos },
+        booking_start_date: { $lte: new Date(bookingData.booking_end_date) },
+        booking_end_date: { $gte: new Date(bookingData.booking_start_date) },
+        booking_start_minutes: { $lt: bookingEndMinutes },
+        booking_end_minutes: { $gt: bookingStartMinutes },
+      }).session(session);
+
+      if (conflictingBooking) {
+        throw new Error(
+          'This table is already booked for the selected date and time'
+        );
+      }
+
       const bookingDoc = {
         user_id: userId,
         entity_id: bookingData.entity_id,
@@ -195,72 +196,76 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         booking_end_date: bookingData.booking_end_date,
         booking_start_time: bookingData.booking_start_time,
         booking_end_time: bookingData.booking_end_time,
+        booking_start_minutes: bookingStartMinutes,
+        booking_end_minutes: bookingEndMinutes,
         table_no: tableNos,
         no_of_guests: bookingData.no_of_guests,
         booking_purpose: bookingData.booking_purpose,
         booking_status: 'CONFIRMED',
         original_amount: originalAmount,
-        total_price: originalAmount, // Set total_price to originalAmount
+        total_price: originalAmount,
         payment_status: bookingData.payment_status,
         payment_id: transaction._id,
         transactionId: transaction._id,
         points_redeemed: 0,
         redeemPointsValueInINR: redeemPointsValue,
       };
+
       const newBooking = new Booking(bookingDoc);
       await newBooking.save({ session });
-      
       let actualPointsRedeemed = 0;
-      // If points were intended to be redeemed, create a negative CreditPoint entry
+
       if (pointsToRedeem > 0) {
-        // Ensure user has enough credit balance
         const userCreditBalanceResult = await CreditPoint.aggregate([
           { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
           { $group: { _id: null, totalPoints: { $sum: '$points' } } },
         ]).session(session);
 
-        const userCreditBalance = userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
+        const userCreditBalance =
+          userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
 
         if (userCreditBalance < pointsToRedeem) {
           throw new Error('Insufficient credit points for redemption');
         }
 
-        await CreditPoint.create([{
-          userId: userId,
-          points: -pointsToRedeem, // Negative points for redemption
-          source: 'BOOKING_DISCOUNT',
-          sourceId: newBooking._id,
-          onModel: 'Booking',
-          remarks: `Redeemed ${pointsToRedeem} points for booking ${newBooking._id}`,
-          status: 'ACTIVE',
-        }], { session });
-        actualPointsRedeemed = pointsToRedeem; // All intended points are redeemed
-        newBooking.points_redeemed = actualPointsRedeemed; // Update booking with redeemed points
+        await CreditPoint.create(
+          [{
+            userId,
+            points: -pointsToRedeem,
+            source: 'BOOKING_DISCOUNT',
+            sourceId: newBooking._id,
+            onModel: 'Booking',
+            remarks: `Redeemed ${pointsToRedeem} points`,
+            status: 'ACTIVE',
+          }],
+          { session }
+        );
+
+        actualPointsRedeemed = pointsToRedeem;
+        newBooking.points_redeemed = actualPointsRedeemed;
         await newBooking.save({ session });
       }
 
-      // Calculate points earned
-      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0; // Assuming 1 point per 1 unit of currency paid
+      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
 
       if (pointsEarned > 0) {
         await CreditPoint.create(
           [{
-            userId: userId,
+            userId,
             points: pointsEarned,
             source: 'BOOKING_PAYMENT',
             sourceId: newBooking._id,
             onModel: 'Booking',
-            remarks: `Earned ${pointsEarned} points for booking ${newBooking._id}`,
+            remarks: `Earned ${pointsEarned} points`,
             status: 'ACTIVE',
           }],
-          { session },
+          { session }
         );
 
         newBooking.points_earned = pointsEarned;
         await newBooking.save({ session });
       }
 
-      // Update transaction with actual redemption & earned points
       transaction.bookingId = newBooking._id;
       transaction.pointsEarned = pointsEarned;
       transaction.actualPointsRedeemed = actualPointsRedeemed;
@@ -272,59 +277,32 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       return {
         booking: bookingWithDetails,
         transaction: {
-          paymentId: paymentId,
           amount: originalAmount,
-          finalAmount: finalAmount,
+          finalAmount,
           status: transaction.status,
           timestamp: transaction.createdAt,
-          points: {
-            redeemed: actualPointsRedeemed,
-            discount: redeemPointsValue,
-            earned: pointsEarned,
-          },
         },
       };
     });
 
-    if (result) {
-      res.json({
-        success: true,
-        message: 'Payment successful and booking created!',
-        ...result,
-      });
-    } else {
-      throw new Error('Transaction completed but no result returned');
-    }
+    return res.json({
+      success: true,
+      message: 'Payment successful and booking created!',
+      ...result,
+    });
   } catch (error) {
     console.error('Error in verifyPaymentAndCreateBooking:', error);
-
-    let statusCode = 500;
-    let errorCode = 'PAYMENT_PROCESSING_ERROR';
-    let errorMessage = error.message || 'Error processing payment and booking';
-
-    if (error.message.includes('Insufficient points')) {
-      statusCode = 400;
-      errorCode = 'INSUFFICIENT_POINTS';
-    } else if (error.message.includes('Payment failed')) {
-      statusCode = 400;
-      errorCode = 'PAYMENT_FAILED';
-    }
-
-    res.status(statusCode).json({
+    return res.status(400).json({
       success: false,
-      message: errorMessage,
-      code: errorCode,
+      message: error.message,
+      code: 'BOOKING_CONFLICT_OR_PAYMENT_ERROR',
     });
   } finally {
-    if (session) {
-      try {
-        await session.endSession();
-      } catch (sessionError) {
-        console.error('Error ending session:', sessionError);
-      }
-    }
+    await session.endSession();
   }
 });
+
+
 
 // Get transaction history
 exports.getTransactionHistory = async (req, res) => {

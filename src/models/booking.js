@@ -186,6 +186,14 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    booking_start_minutes: {
+  type: Number,
+  required: true,
+},
+booking_end_minutes: {
+  type: Number,
+  required: true,
+},
 
     table_no: [
       {
