@@ -9,6 +9,7 @@ const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const User = require('../models/user');
 const CreditPoint = require('../models/creditpoint');
+const Table = require('../models/tables');
 const dotenv = require('dotenv');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -52,8 +53,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
 
   // Validate booking_type
-  if (!['Weekly', 'Daily'].includes(booking_type)) {
-    return error(res, 400, 'booking_type must be Weekly or Daily');
+  if (!['Weekly', 'Daily', 'Monthly'].includes(booking_type)) {
+    return error(res, 400, 'booking_type must be Weekly, Daily, or Monthly');
   }
 
   // Find entity and enforce Individual booking policy
@@ -86,6 +87,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (booking_type === 'Daily' && diffDays >= 7) {
     return error(res, 400, 'Daily booking must be less than 7 days');
   }
+  // Monthly validation handled in model (28-31 days)
 
   // Validate times HH:MM
   const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
@@ -99,12 +101,42 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const startMin = parseTime(booking_start_time);
   const endMin = parseTime(booking_end_time);
   const durationHours = (endMin - startMin) / 60;
-  const hourlyRate = 150;
+  
   let totalPrice = 0;
-  if (booking_type === 'Weekly') {
-    totalPrice = hourlyRate * durationHours * 7;
-  } else if (booking_type === 'Daily') {
-    totalPrice = hourlyRate * durationHours * diffDays;
+  let pointsToEarn = 0;
+
+  if (booking_type === 'Daily') {
+    let dailyPrice = 0;
+    let dailyPoints = 0;
+
+    if (durationHours <= 2) {
+      // 150 per hour
+      dailyPrice = 150 * durationHours;
+      dailyPoints = dailyPrice; // 100% credit
+    } else if (durationHours >= 4 && durationHours <= 6) {
+      // Day Pass: 250 flat
+      dailyPrice = 250;
+      dailyPoints = 150; // (250 - 100)
+    } else {
+      // 3 hours OR > 6 hours (Standard + Extension)
+      // Base 2 hours = 300
+      // Extension = 49/hr
+      const basePrice = 300; 
+      const extraHours = Math.max(0, durationHours - 2);
+      dailyPrice = basePrice + (extraHours * 49);
+      dailyPoints = 300; // Only first 2 hours give credit
+    }
+    totalPrice = dailyPrice * diffDays;
+    pointsToEarn = dailyPoints * diffDays;
+
+  } else if (booking_type === 'Weekly') {
+    // Week Pass: 1250 flat
+    totalPrice = 1250;
+    pointsToEarn = 450;
+  } else if (booking_type === 'Monthly') {
+    // Monthly Pass: 4500 flat
+    totalPrice = 4500;
+    pointsToEarn = 1250;
   }
   if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
     return error(res, 400, 'booking_end_time must be after booking_start_time');
@@ -141,6 +173,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       original_amount: original_total_price, // Store original total price
       total_price: paid_amount, // Store the actual paid amount after redemption
       points_redeemed: points_redeemed, // Store redeemed points
+      points_earned: pointsToEarn, // Store earned points based on plan rules
       extra_price: 0,
       extended_hours: 0,
       payment_status,
@@ -150,12 +183,26 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     await newBooking.save({ session });
 
-    const pointsAmount = Math.floor(paid_amount); // Credit points earned based on paid_amount
+    // Mark tables as unavailable
+    if (table_no && table_no.length > 0) {
+      await Table.updateMany(
+        { _id: { $in: table_no } },
+        { $set: { isAvailable: false } },
+        { session },
+      );
+    }
+
+    const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
+    if (points_redeemed > 0) {
+      await deductCreditPointsFIFO(user_id, points_redeemed, newBooking._id, 'Booking', session);
+    }
+
+    const pointsAmount = newBooking.points_earned;
 
     if (pointsAmount > 0) {
       const creditPoint = new CreditPoint({
         userId: user_id,
-        booking_id: newBooking._id,
+        bookingId: newBooking._id, // Use bookingId as per model
         amount: paid_amount, // Amount for credit points is the paid amount
         points: pointsAmount,
         status: 'ACTIVE',
@@ -657,14 +704,66 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   booking.booking_status = 'CANCELLED';
   await booking.save();
 
-  // Remove credit points associated with this booking
+  // 1. Return redeemed points to the user
   try {
-    await CreditPoint.deleteMany({
-      userId: req.user.user_id,
-      booking_id: bookingId,
+    const redeemedEntries = await CreditPoint.find({
+      'redemptions.bookingId': bookingId,
     });
+
+    for (const entry of redeemedEntries) {
+      const redemptionIndex = entry.redemptions.findIndex(
+        (r) => r.bookingId.toString() === bookingId.toString(),
+      );
+      if (redemptionIndex > -1) {
+        const redeemedAmount = entry.redemptions[redemptionIndex].points;
+        entry.redeemedPoints -= redeemedAmount;
+        entry.redemptions.splice(redemptionIndex, 1);
+        
+        // If it was fully redeemed, set it back to ACTIVE
+        if (entry.status === 'REDEEMED') {
+          entry.status = 'ACTIVE';
+        }
+        await entry.save();
+      }
+    }
+
+    // Also mark the negative transaction entry as INACTIVE instead of deleting
+    await CreditPoint.updateMany(
+      {
+        userId: req.user.user_id,
+        sourceId: bookingId,
+        points: { $lt: 0 },
+      },
+      { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Redemption Reverted' } }
+    );
+  } catch (redeemError) {
+    console.error('Error returning redeemed points:', redeemError);
+  }
+
+  // 2. Mark credit points earned from this booking as INACTIVE instead of deleting
+  try {
+    await CreditPoint.updateMany(
+      {
+        userId: req.user.user_id,
+        bookingId: bookingId, // Use bookingId as per model
+        points: { $gt: 0 },
+      },
+      { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Points Revoked' } }
+    );
   } catch (creditError) {
-    console.error('Error removing credit points:', creditError);
+    console.error('Error removing earned credit points:', creditError);
+  }
+
+  // 3. Update table availability
+  try {
+    if (booking.table_no && booking.table_no.length > 0) {
+      await Table.updateMany(
+        { _id: { $in: booking.table_no } },
+        { $set: { isAvailable: true } }
+      );
+    }
+  } catch (tableError) {
+    console.error('Error updating table availability:', tableError);
   }
 
   // Notify entity owner about the cancellation
