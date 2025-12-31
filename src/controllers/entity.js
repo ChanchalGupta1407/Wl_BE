@@ -143,7 +143,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     customers,
     images,
     referredBy,
-    keyHighlight,
+    keyHighlights,
     mockReview,
     currentStatus,
     weeklyAvailability,
@@ -191,7 +191,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     images,
     referredBy,
     weeklyAvailability: weeklyAvailability || [],
-    keyHighlight: keyHighlight || [],
+    keyHighlights: keyHighlights || [],
     mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
     currentStatus: currentStatus || 'Closed',
     termsAccepted: true,
@@ -699,10 +699,6 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     })
     .select('+pricePerHour');
 
-  // Entity not found
-  if (!entity) {
-    return error(res, 404, 'Entity not found');
-  }
 
   //  Seat calculation
   let totalAvailableSeats = 0;
@@ -894,6 +890,23 @@ if (!id || !mongoose.Types.ObjectId.isValid(id)) {
     } catch {
       updateData.location = { type: 'Point', coordinates: [75.7873, 26.9124] };
     }
+  }
+
+  if (updateData.keyHighlights && Array.isArray(updateData.keyHighlights)) {
+    updateData.keyHighlights = updateData.keyHighlights.map((kh) => {
+      const item = { ...kh };
+      if (!item._id || (typeof item._id === 'string' && !mongoose.Types.ObjectId.isValid(item._id))) {
+        delete item._id;
+      }
+      return {
+  ...item,
+  name: item.name || item.label || '',
+  label: item.label || item.name || '',
+  icon: item.icon || 'Star',
+  color: item.color || '#000000',
+};
+
+    });
   }
 
   const updatedProfile = await Entity.findByIdAndUpdate(
