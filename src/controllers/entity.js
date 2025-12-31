@@ -337,10 +337,23 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const orConditions = [];
 
     if (search) {
+      // Find matching addresses first
+      const matchingAddresses = await Address.find({
+        $or: [
+          { street: { $regex: search, $options: 'i' } },
+          { city: { $regex: search, $options: 'i' } },
+          { state: { $regex: search, $options: 'i' } },
+          { country: { $regex: search, $options: 'i' } },
+          { pincode: { $regex: search, $options: 'i' } },
+          { formattedAddress: { $regex: search, $options: 'i' } },
+        ],
+      }).select('_id');
+      const addressIds = matchingAddresses.map((addr) => addr._id);
+
       orConditions.push(
         { name: { $regex: search, $options: 'i' } },
         { email: { $regex: search, $options: 'i' } },
-        { 'address.formattedAddress': { $regex: search, $options: 'i' } },
+        { address: { $in: addressIds } },
       );
     }
 
@@ -1120,9 +1133,9 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     }
 
     // 6. GST details provided and verified (if required - assuming it's always required for approval)
-    if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
-      return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
-    }
+    // if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
+    //   return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
+    // }
   }
 
   // If checks pass, or if status is not 'Approved', proceed with the update

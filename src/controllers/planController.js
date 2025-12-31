@@ -48,7 +48,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
   try {
     razorpayPlan = await razorpayService.createPlan({
       period: razorpayPeriod,
-      interval: 1,
+      interval: razorpayPeriod === 'daily' ? 7 : 1,
       item: {
         name: name,
         amount: planPrice * 100,
@@ -191,7 +191,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     try {
       const newRazorpayPlan = await razorpayService.createPlan({
         period: razorpayPeriod,
-        interval: 1,
+        interval: razorpayPeriod === 'daily' ? 7 : 1,
         item: {
           name: name || plan.name,
           amount: (planPrice || plan.planPrice) * 100,

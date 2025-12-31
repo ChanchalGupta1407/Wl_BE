@@ -117,11 +117,20 @@ const activeSubscriptionSchema = new mongoose.Schema(
     nextBillingDate: {
       type: Date,
     },
+    billingType: {
+      type: String,
+      enum: ['recurring', 'one_time'],
+      default: 'recurring',
+    },
     // ID from the payment gateway (e.g., Razorpay) for managing recurring payments
     paymentGatewaySubscriptionId: {
       type: String,
       trim: true,
       index: true,
+    },
+    paymentGatewayOrderId: {
+      type: String,
+      trim: true,
     },
     // Record of the last payment made
     lastPayment: {

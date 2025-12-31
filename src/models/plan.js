@@ -145,6 +145,11 @@ const planSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    billingType: {
+      type: String,
+      enum: ['recurring', 'one_time'],
+      default: 'recurring',
+    },
     razorpay_plan_id: {
       type: String,
     },
