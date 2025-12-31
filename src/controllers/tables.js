@@ -1,5 +1,6 @@
 const Table = require('../models/tables');
 const Entity = require('../models/entity');
+const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 
@@ -101,6 +102,66 @@ exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
     data: tables,
   });
 });
+
+/**
+ * NEW: Get available tables for an entity considering current bookings
+ * This endpoint checks table availability based on active bookings
+ */
+exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
+  const entityId = req.params.entityId;
+  const { date, startTime, endTime } = req.query;
+
+  // Get all tables for this entity
+  const allTables = await Table.find({ entity: entityId, isAvailable: true });
+
+  if (!date || !startTime || !endTime) {
+    // If no date/time provided, return all tables with isAvailable=true
+    const totalSeats = allTables.reduce((sum, table) => sum + (table.occupancy || 0), 0);
+    return success(res, 200, 'All available tables fetched', {
+      availableTables: allTables,
+      availableSeats: totalSeats,
+      totalTables: allTables.length,
+    });
+  }
+
+  // Parse the date to compare with bookings
+  const checkDate = new Date(date);
+  const dateOnly = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate()));
+
+  // Find all confirmed/active bookings for this entity on the specified date and time
+  const bookedTables = await Booking.find({
+    entity_id: entityId,
+    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+    booking_start_date: { $lte: dateOnly },
+    booking_end_date: { $gte: dateOnly },
+    $expr: {
+      $and: [
+        { $lt: ['$booking_start_time', endTime] },
+        { $gt: ['$booking_end_time', startTime] },
+      ],
+    },
+  }).select('table_no');
+
+  // Extract booked table IDs
+  const bookedTableIds = new Set();
+  bookedTables.forEach(booking => {
+    if (Array.isArray(booking.table_no)) {
+      booking.table_no.forEach(tableId => bookedTableIds.add(tableId.toString()));
+    }
+  });
+
+  // Filter out booked tables
+  const availableTables = allTables.filter(table => !bookedTableIds.has(table._id.toString()));
+  const availableSeats = availableTables.reduce((sum, table) => sum + (table.occupancy || 0), 0);
+
+  return success(res, 200, 'Available tables fetched successfully', {
+    availableTables,
+    availableSeats,
+    totalTables: availableTables.length,
+    bookedTablesCount: bookedTableIds.size,
+  });
+});
+
 exports.getTableByNumber = asyncErrorHandler(async (req, res) => {
   const { tableNumber } = req.query;
   if (!tableNumber) {

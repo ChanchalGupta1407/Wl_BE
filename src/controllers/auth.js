@@ -31,7 +31,7 @@ const sendVerification = async (email, token, name) => {
   // eslint-disable-next-line no-useless-catch
   try {
     const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
-    const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
+    const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
     await sendEmail(email, 'Email Verification', 'email_verification', {
       verificationLink,
       logo: process.env.LOGO_URL,
@@ -114,14 +114,14 @@ exports.register = asyncErrorHandler(async (req, res) => {
       isVerified: false, // Default to false for all roles
     });
 
-    const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
-      expiresIn: '2h',
-    });
+    const token = jwt.sign(
+  { id: user._id, email: user.email },
+  process.env.JWT_SECRET,
+  { expiresIn: '2h' }
+);
 
-    const newUser = await user.save({ session });
-
-    // Send verification email to all users
-    await sendVerification(email, token, name);
+const newUser = await user.save({ session });
+await sendVerification(email, token, name);
 
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
@@ -270,11 +270,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
         newEntity.tables.push(defaultTable._id);
         await newEntity.save({ session });
 
-        const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, {
-          expiresIn: '2h',
-        });
-        await sendVerification(email, token);
-
         // Notify new entity manager about entity submission
         await createAndQueueNotification(
           newUser._id,
@@ -343,14 +338,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       newUser.address = savedAddress._id; // Also save to user
       await newUser.save({ session });
 
-      const orgToken = jwt.sign(
-        {
-          id: newUser._id,
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: '2h' },
-      );
-      await sendVerification(email, orgToken);
+     
 
       // Notify new organisation owner about organisation submission
       await createAndQueueNotification(

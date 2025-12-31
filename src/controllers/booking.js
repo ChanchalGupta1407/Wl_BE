@@ -62,22 +62,24 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (!entity) return error(res, 404, 'Entity not found');
 
   if (booking_name === 'Individual' && !entity.allowIndividualBooking) {
-    return error(res, 400, 'This cafe/restaurant does not allow individual bookings');
+    return error(res, 400, 'This entity does not allow individual bookings');
   }
 
   // Parse dates (accept YYYY-MM-DD)
   const startDate = new Date(booking_start_date);
   const endDate = new Date(booking_end_date);
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    return error(res, 400, 'Invalid date format. Use YYYY-MM-DD.');
+  if (isNaN(startDate) || isNaN(endDate)) {
+    return error(res, 400, 'Invalid date format (YYYY-MM-DD)');
   }
 
-  const dateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const start = dateOnly(startDate);
-  const end = dateOnly(endDate);
+  const toDateOnly = (d) =>
+    new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+  const start = toDateOnly(startDate);
+  const end = toDateOnly(endDate);
 
   if (end < start) {
-    return error(res, 400, 'booking_end_date must be on or after booking_start_date');
+    return error(res, 400, 'End date must be after or equal to start date');
   }
 
   const diffDays = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
@@ -87,19 +89,19 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (booking_type === 'Daily' && diffDays >= 7) {
     return error(res, 400, 'Daily booking must be less than 7 days');
   }
-  // Monthly validation handled in model (28-31 days)
+  // Validate time format HH:MM (24-hour)
+  const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-  // Validate times HH:MM
-  const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
   if (!timeRegex.test(booking_start_time) || !timeRegex.test(booking_end_time)) {
-    return error(res, 400, 'Invalid time format. Use HH:MM (24h).');
+    return error(res, 400, 'Time must be in HH:MM (24-hour) format');
   }
-  const parseTime = (t) => {
-    const [hh, mm] = t.split(':').map(Number);
-    return hh * 60 + mm;
+
+  const toMinutes = (time) => {
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + m;
   };
-  const startMin = parseTime(booking_start_time);
-  const endMin = parseTime(booking_end_time);
+  const startMin = toMinutes(booking_start_time);
+  const endMin = toMinutes(booking_end_time);
   const durationHours = (endMin - startMin) / 60;
   
   let totalPrice = 0;
@@ -138,7 +140,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     totalPrice = 4500;
     pointsToEarn = 1250;
   }
-  if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
+  if (endMin <= startMin) {
     return error(res, 400, 'booking_end_time must be after booking_start_time');
   }
 
@@ -149,6 +151,25 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       res,
       400,
       'Invalid payment ID format. Please provide a valid Razorpay payment ID.',
+    );
+  }
+
+  const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
+  const conflictingBooking = await Booking.findOne({
+    entity_id,
+    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+    table_no: { $in: selectedTables },
+    booking_start_date: { $lte: end },
+    booking_end_date: { $gte: start },
+    booking_start_minutes: { $lt: endMin },
+    booking_end_minutes: { $gt: startMin },
+  });
+
+  if (conflictingBooking) {
+    return error(
+      res,
+      409,
+      'Selected table is already booked for this time slot'
     );
   }
 
@@ -166,14 +187,15 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       booking_end_date: end,
       booking_start_time,
       booking_end_time,
-      table_no,
+      booking_start_minutes: startMin,
+      booking_end_minutes: endMin,
+      table_no: selectedTables,
       no_of_guests,
       booking_purpose,
       booking_status: 'CONFIRMED',
-      original_amount: original_total_price, // Store original total price
-      total_price: paid_amount, // Store the actual paid amount after redemption
-      points_redeemed: points_redeemed, // Store redeemed points
-      points_earned: pointsToEarn, // Store earned points based on plan rules
+      original_amount: original_total_price,
+      total_price: paid_amount,
+      points_redeemed,
       extra_price: 0,
       extended_hours: 0,
       payment_status,
@@ -183,47 +205,42 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     await newBooking.save({ session });
 
-    // Mark tables as unavailable
-    if (table_no && table_no.length > 0) {
-      await Table.updateMany(
-        { _id: { $in: table_no } },
-        { $set: { isAvailable: false } },
-        { session },
+    if (paid_amount > 0) {
+      await CreditPoint.create(
+        [
+          {
+            userId: user_id,
+            booking_id: newBooking._id,
+            amount: paid_amount,
+            points: Math.floor(paid_amount),
+            status: 'ACTIVE',
+          },
+        ],
+        { session }
       );
-    }
-
-    const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
-    if (points_redeemed > 0) {
-      await deductCreditPointsFIFO(user_id, points_redeemed, newBooking._id, 'Booking', session);
-    }
-
-    const pointsAmount = newBooking.points_earned;
-
-    if (pointsAmount > 0) {
-      const creditPoint = new CreditPoint({
-        userId: user_id,
-        bookingId: newBooking._id, // Use bookingId as per model
-        amount: paid_amount, // Amount for credit points is the paid amount
-        points: pointsAmount,
-        status: 'ACTIVE',
-      });
-      await creditPoint.save({ session });
     }
 
     await session.commitTransaction();
     session.endSession();
 
-    // Notify owner
-    const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
-    if (entityOwner && entityOwner.owner) {
-      await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
+    const entityOwner = await Entity.findById(entity_id)
+      .select('owner')
+      .populate('owner');
+
+    if (entityOwner?.owner) {
+      await createBookingNotification(
+        newBooking.user_id,
+        entityOwner.owner._id,
+        newBooking._id
+      );
     }
 
-    success(res, 201, 'Booking created successfully', { data: newBooking });
+    return success(res, 201, 'Booking created successfully', {
+      data: newBooking,
+    });
   } catch (err) {
     await session.abortTransaction();
     session.endSession();
-    console.error('Error in booking transaction:', err);
     throw err;
   }
 });
