@@ -230,7 +230,7 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
     ]),
   ]);
 
-  const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
+  const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
   const totalSpent = totalSpentResult.length > 0 ? totalSpentResult[0].totalAmount : 0;
 
   success(res, 200, 'Fetched Dashboard Data for Professional', {

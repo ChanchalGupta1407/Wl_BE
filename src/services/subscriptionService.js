@@ -38,8 +38,8 @@ class SubscriptionService {
       throw new Error('Invalid plan user type.');
     }
 
-    // Only check for Razorpay plan ID if the plan is not free
-    if (plan.planPrice > 0 && !plan.razorpay_plan_id) {
+    // Only check for Razorpay plan ID if the plan is not free and is recurring
+    if (plan.planPrice > 0 && plan.billingType === 'recurring' && !plan.razorpay_plan_id) {
       throw new Error(
         'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
       );
@@ -57,12 +57,34 @@ class SubscriptionService {
         subscriber: subscriberId,
         subscriberType: subscriberType,
         status: 'active',
+        billingType: plan.billingType,
         startDate: new Date(),
         endDate: null, // Or set a default end date for free plans if applicable
         paymentGatewaySubscriptionId: 'FREE_PLAN',
       });
       await newActiveSubscription.save();
       return { subscription: newActiveSubscription, plan: plan };
+    }
+
+    if (plan.billingType === 'one_time') {
+      const razorpayOrder = await razorpayService.createRazorpayOrder(plan.planPrice);
+      
+      const newActiveSubscription = new ActiveSubscription({
+        plan: planId,
+        subscriber: subscriberId,
+        subscriberType: subscriberType,
+        status: 'pending_payment',
+        billingType: 'one_time',
+        paymentGatewayOrderId: razorpayOrder.id,
+      });
+
+      await newActiveSubscription.save();
+
+      return {
+        subscription: newActiveSubscription,
+        razorpayOrder: razorpayOrder,
+        plan: plan,
+      };
     }
 
     const razorpaySubscription = await razorpayService.createSubscription(plan.razorpay_plan_id, {
@@ -75,6 +97,7 @@ class SubscriptionService {
       subscriber: subscriberId,
       subscriberType: subscriberType,
       status: 'pending_payment',
+      billingType: 'recurring',
       paymentGatewaySubscriptionId: razorpaySubscription.id,
     });
 

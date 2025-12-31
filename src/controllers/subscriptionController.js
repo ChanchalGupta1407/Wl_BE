@@ -119,11 +119,10 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
   const subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
-    status: 'active',
   }).populate('plan').sort({ createdAt: -1 });
 
   if (!subscription) {
-    return error(res, 404, 'No active subscription found.');
+    return success(res, 200, 'No active subscription found.', { data: null });
   }
 
   success(res, 200, 'Subscription status fetched successfully', {
@@ -249,10 +248,10 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
  * @access Private
  */
 exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
-  const { razorpay_payment_id, razorpay_subscription_id, razorpay_signature, subscriptionId } = req.body;
+  const { razorpay_payment_id, razorpay_subscription_id, razorpay_order_id, razorpay_signature, subscriptionId } = req.body;
   const redirectUrl = process.env.FRONTEND_URL || 'https://workleisure.in'; // Define redirectUrl
 
-  if (!razorpay_payment_id || !razorpay_subscription_id || !razorpay_signature || !subscriptionId) {
+  if (!razorpay_payment_id || !razorpay_signature || !subscriptionId) {
     return error(res, 400, 'Missing required payment verification fields.');
   }
 
@@ -261,12 +260,25 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Subscription not found.');
   }
 
-  // Verify Razorpay signature for subscription payment
-  const isSignatureValid = razorpayService.verifySubscriptionPaymentSignature(
-    razorpay_payment_id,
-    razorpay_subscription_id,
-    razorpay_signature,
-  );
+  let isSignatureValid = false;
+
+  if (razorpay_subscription_id) {
+    // Verify Razorpay signature for subscription payment
+    isSignatureValid = razorpayService.verifySubscriptionPaymentSignature(
+      razorpay_payment_id,
+      razorpay_subscription_id,
+      razorpay_signature,
+    );
+  } else if (razorpay_order_id) {
+    // Verify Razorpay signature for one-time payment (order)
+    isSignatureValid = razorpayService.verifyPaymentSignature(
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature
+    );
+  } else {
+    return error(res, 400, 'Missing order ID or subscription ID for verification.');
+  }
 
   if (!isSignatureValid) {
     subscription.status = 'failed_payment';
@@ -296,7 +308,8 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
   subscription.status = 'active';
   subscription.paymentDetails = {
     paymentId: razorpay_payment_id,
-    subscriptionId: razorpay_subscription_id,
+    subscriptionId: razorpay_subscription_id || null,
+    orderId: razorpay_order_id || null, // Store orderId if present
     signature: razorpay_signature,
     amount: payment.amount / 100, // Convert from paise
     currency: payment.currency,

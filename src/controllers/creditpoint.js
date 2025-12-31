@@ -79,6 +79,10 @@ const getUserCreditHistory = asyncErrorHandler(async (req, res) => {
   }
 
   const history = await CreditPoint.find({ userId })
+    .populate({
+      path: 'bookingId',
+      select: 'booking_name booking_type booking_start_date booking_end_date total_price',
+    })
     .sort({ createdAt: -1 })
     .lean();
 
