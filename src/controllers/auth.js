@@ -111,16 +111,17 @@ exports.register = asyncErrorHandler(async (req, res) => {
       contact_no,
       profile_img,
       role: userRole,
-      isVerified: false,
+      isVerified: false, // Default to false for all roles
     });
 
-    const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
-      expiresIn: '2h',
-    });
+    const token = jwt.sign(
+  { id: user._id, email: user.email },
+  process.env.JWT_SECRET,
+  { expiresIn: '2h' }
+);
 
-    const newUser = await user.save({ session });
-
-    await sendVerification(email, token,name);
+const newUser = await user.save({ session });
+await sendVerification(email, token, name);
 
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
@@ -235,6 +236,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       try {
         const newEntity = await entity.save({ session });
         newUser.entity_id = newEntity._id;
+        newUser.address = savedAddress._id; // Save address to user as well
         await newUser.save({ session });
 
         if (referralCode) {
@@ -267,11 +269,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
         await defaultTable.save({ session });
         newEntity.tables.push(defaultTable._id);
         await newEntity.save({ session });
-
-        const token = jwt.sign({ id: newUser._id }, process.env.JWT_SECRET, {
-          expiresIn: '2h',
-        });
-        await sendVerification(email, token);
 
         // Notify new entity manager about entity submission
         await createAndQueueNotification(
@@ -338,15 +335,10 @@ exports.register = asyncErrorHandler(async (req, res) => {
       });
 
       const newOrg = await organisation.save({ session });
+      newUser.address = savedAddress._id; // Also save to user
+      await newUser.save({ session });
 
-      const orgToken = jwt.sign(
-        {
-          id: newUser._id,
-        },
-        process.env.JWT_SECRET,
-        { expiresIn: '2h' },
-      );
-      await sendVerification(email, orgToken);
+     
 
       // Notify new organisation owner about organisation submission
       await createAndQueueNotification(
@@ -372,6 +364,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
           { organisationId: newOrg._id.toString() },
         );
       }
+    }
+
+    if (['professional', 'employee'].includes(userRole) && addressObject) {
+      const newAddress = new Address(addressObject);
+      const savedAddress = await newAddress.save({ session });
+      newUser.address = savedAddress._id;
+      await newUser.save({ session });
     }
 
     await session.commitTransaction();
@@ -413,9 +412,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     success(
       res,
       200,
-      userRole === 'professional'
-        ? 'User created successfully. You can now log in.'
-        : 'User created successfully. Please check your email for verification.',
+      'User created successfully. Please check your email for verification.',
       { data: responseBody },
     );
   } catch (err) {
@@ -580,7 +577,7 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
   const userOrganisation = await findUserOrganisation(user._id);
 
   const payload = {
-    id: user._id,
+    user_id: user._id,
     email: user.email,
     role: user.role,
     entity_id: user.entity_id,

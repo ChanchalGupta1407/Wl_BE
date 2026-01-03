@@ -59,8 +59,10 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
   await CreditPoint.create([{
     userId: userId,
     points: -totalDeducted, // Negative to indicate deduction
-    source: 'BOOKING_DISCOUNT', // Or whatever source
+    amount: -totalDeducted, // Monetary value
+    source: 'BOOKING_DISCOUNT',
     sourceId: referenceId,
+    bookingId: onModel === 'Booking' ? referenceId : null,
     onModel: onModel,
     remarks: `Deducted ${totalDeducted} points for transaction ${referenceId}`,
     status: 'REDEEMED', // This is the overall deduction transaction

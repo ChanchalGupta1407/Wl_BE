@@ -8,6 +8,7 @@ const {
   deleteTableById,
   getTableByNumber,
   updateTableForRestaurant,
+  getAvailableTables,
 } = require('../controllers/tables');
 
 // Reusable validators
@@ -180,6 +181,12 @@ router.post(
   '/tables/:entityId',
   [validateRequiredFields(['tables']), validateEntityId('entityId', 'Entity')],
   addTables,
+);
+
+router.get(
+  '/entities/:entityId/available-tables',
+  validateEntityId('entityId', 'Entity'),
+  getAvailableTables
 );
 
 /**

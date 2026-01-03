@@ -15,6 +15,7 @@ const {
   entityVerification,
   getAllEntitiesForAdmin,
   generateEntityQRCode,
+  downloadEntityQRCode,
 } = require('../controllers/entity');
 const { isAdmin } = require('../middlewares/auth');
 
@@ -431,6 +432,35 @@ router.get('/admin/entities/:entityId', validateRestaurantId, getEntityById);
  *           curl -X GET "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/qrcode" -H 'Authorization: Bearer YOUR_JWT_TOKEN' -o entity_qrcode.png
  * */
 router.get('/entities/:entityId/qrcode', validateRestaurantId, generateEntityQRCode);
+
+/**
+ * @swagger
+ * /entities/{entityId}/qrcode/download:
+ *   get:
+ *     summary: Download Entity QR Code
+ *     tags: [Entity Management]
+ *     description: Downloads the QR code for a specific entity as a PNG image.
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID of the entity to download QR code for.
+ *     responses:
+ *       200:
+ *         description: QR code image downloaded successfully.
+ *         content:
+ *           image/png:
+ *             schema:
+ *               type: string
+ *               format: binary
+ *       404:
+ *         description: Entity not found.
+ *       500:
+ *         description: Internal server error.
+ */
+router.get('/entities/:entityId/qrcode/download', validateRestaurantId, downloadEntityQRCode);
 
 /**
  * @swagger
