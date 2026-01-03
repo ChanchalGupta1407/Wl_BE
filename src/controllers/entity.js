@@ -1462,3 +1462,32 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     return error(res, 500, 'Failed to generate QR code');
   }
 });
+
+exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
+  const { entityId } = req.params;
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  try {
+    const frontendBaseUrl = process.env.FRONTEND_URL;
+    const redirectPath = `/send-money/${entityId}`;
+    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
+
+    const qrCodeBuffer = await QRCode.toBuffer(signInUrl, {
+      width: 500,
+      margin: 2,
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=qr-code-${entity.name.replace(/\s+/g, '-').toLowerCase()}.png`,
+    );
+    res.send(qrCodeBuffer);
+  } catch (err) {
+    console.error('Error generating QR code for download:', err);
+    return error(res, 500, 'Failed to generate QR code for download');
+  }
+});
