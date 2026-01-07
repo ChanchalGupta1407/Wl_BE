@@ -19,6 +19,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
+    billingType,
   } = req.body;
 
   const existingPlan = await Plan.findOne({ planId });
@@ -26,47 +27,51 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Plan with this planId already exists.');
   }
 
-  const razorpayPeriodMap = {
-    day: 'daily',
-    week: 'weekly',
-    month: 'monthly',
-    year: 'yearly',
-  };
-
-  // Validate period before normalization
-  if (!period || typeof period !== 'string') {
-    return error(res, 400, 'Invalid period provided for Razorpay plan.');
-  }
-
-  const razorpayPeriod = razorpayPeriodMap[period.toLowerCase()];
-
-  if (!razorpayPeriod) {
-    return error(res, 400, 'Invalid period provided for Razorpay plan.');
-  }
-
   let razorpayPlan;
-  try {
-    razorpayPlan = await razorpayService.createPlan({
-      period: razorpayPeriod,
-      interval: razorpayPeriod === 'daily' ? 7 : 1,
-      item: {
-        name: name,
-        amount: planPrice * 100,
-        currency: 'INR',
-        description: description,
-      },
-      notes: {
-        planId: planId,
-        userType: userType,
-      },
-    });
-  } catch (razorpayError) {
-    console.error('Error creating Razorpay plan:', razorpayError);
-    return error(
-      res,
-      500,
-      'Failed to create plan in Razorpay. Please check plan details and try again.',
-    );
+
+  // Only create Razorpay plan if it is NOT a one-time plan
+  if (billingType !== 'one_time') {
+    const razorpayPeriodMap = {
+      day: 'daily',
+      week: 'weekly',
+      month: 'monthly',
+      year: 'yearly',
+    };
+
+    // Validate period before normalization
+    if (!period || typeof period !== 'string') {
+      return error(res, 400, 'Invalid period provided for Razorpay plan.');
+    }
+
+    const razorpayPeriod = razorpayPeriodMap[period.toLowerCase()];
+
+    if (!razorpayPeriod) {
+      return error(res, 400, 'Invalid period provided for Razorpay plan.');
+    }
+
+    try {
+      razorpayPlan = await razorpayService.createPlan({
+        period: razorpayPeriod,
+        interval: razorpayPeriod === 'daily' ? 7 : 1,
+        item: {
+          name: name,
+          amount: planPrice * 100,
+          currency: 'INR',
+          description: description,
+        },
+        notes: {
+          planId: planId,
+          userType: userType,
+        },
+      });
+    } catch (razorpayError) {
+      console.error('Error creating Razorpay plan:', razorpayError);
+      return error(
+        res,
+        500,
+        'Failed to create plan in Razorpay. Please check plan details and try again.',
+      );
+    }
   }
 
   const plan = await Plan.create({
@@ -81,7 +86,8 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
-    razorpay_plan_id: razorpayPlan.id,
+    billingType,
+    razorpay_plan_id: razorpayPlan ? razorpayPlan.id : undefined,
   });
 
   success(res, 201, 'Plan created successfully', plan);
@@ -158,6 +164,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing,
+    billingType,
   } = req.body;
 
   let plan = await Plan.findById(req.params.id);
@@ -166,13 +173,19 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
+  // Determine if we should interact with Razorpay
+  // We only interact if it's NOT a one_time plan (either existing or new)
+  // If we are changing TO one_time, we might just ignore Razorpay updates?
+  // For simplicity, let's assume we only update Razorpay if the target state is recurring.
+  const isRecurring = (billingType || plan.billingType) !== 'one_time';
+
   const hasRazorpayRelevantChanges =
     (name && name !== plan.name) ||
     (planPrice && planPrice !== plan.planPrice) ||
     (description && description !== plan.description) ||
     (period && period !== plan.period);
 
-  if (hasRazorpayRelevantChanges) {
+  if (isRecurring && hasRazorpayRelevantChanges) {
     console.log('test');
     const razorpayPeriodMap = {
       day: 'daily',
@@ -225,6 +238,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   plan.displayColor = displayColor || plan.displayColor;
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
   plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
+  plan.billingType = billingType || plan.billingType;
 
   await plan.save();
 
