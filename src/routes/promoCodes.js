@@ -110,34 +110,5 @@ router.put('/updatePromoCode/:id', updatePromoCode);
  *         description: Deleted
  */
 router.delete('/deletePromoCode/:id', deletePromoCode);
-/**
- * @swagger
- * /api/promo-codes/entity/{entityId}:
- *   get:
- *     summary: Get promo codes by entity
- *     tags: [PromoCodes]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: entityId
- *         required: true
- *         schema:
- *           type: string
- *         description: Entity ID
- *       - in: query
- *         name: is_active
- *         schema:
- *           type: boolean
- *         description: Filter by active/inactive promo codes
- *     responses:
- *       200:
- *         description: Promo codes fetched successfully
- *       400:
- *         description: Entity ID missing
- *       500:
- *         description: Server error
- */
-router.get('/entity/:entityId', getPromoCodesByEntity);
 
 module.exports = router;
