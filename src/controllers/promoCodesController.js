@@ -167,8 +167,6 @@ export const updatePromoCode = async (req, res) => {
       is_active,
     } = req.body;
   
-
-
     const promo = await PromoCode.findById(id);
 
     if (!promo) {
