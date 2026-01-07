@@ -37,7 +37,20 @@ const promoCodeSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    voucher_image: {
+      type: String,
+      default: null,
+    },
 
+    apply_to_bookings: {
+      type: Boolean,
+      default: false,
+    },
+
+    apply_to_fnb_orders: {
+      type: Boolean,
+      default: false,
+    },
     valid_until: {
       type: Date,
       default: null,

@@ -2,7 +2,16 @@ import PromoCode from '../models/promoCodes.js';
 
 export const createPromoCode = async (req, res) => {
   try {
-    const { entity_id, code, discount_value, max_uses, valid_until } = req.body;
+    const {
+      entity_id,
+      code,
+      discount_value,
+      max_uses,
+      valid_until,
+      apply_to_bookings,
+      apply_to_fnb_orders,
+      voucher_image_url, 
+    } = req.body;
 
     if (!entity_id || !code || !discount_value) {
       return res.status(400).json({
@@ -11,15 +20,28 @@ export const createPromoCode = async (req, res) => {
       });
     }
 
+    let voucherImageUrl = null;
+    if (voucher_image_url) {
+      voucherImageUrl = voucher_image_url;
+    }
+
     const promo = await PromoCode.create({
       entity_id,
       code,
       discount_value,
       max_uses,
       valid_until,
+      apply_to_bookings,
+      apply_to_fnb_orders,
+      voucher_image: voucherImageUrl,
     });
 
-    res.status(201).json({ success: true, data: promo });
+    res.status(201).json({
+      success: true,
+      message: 'Promo code created successfully',
+      data: promo,
+    });
+
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
@@ -27,7 +49,11 @@ export const createPromoCode = async (req, res) => {
         message: 'Promo code already exists for this entity',
       });
     }
-    res.status(500).json({ success: false, message: error.message });
+
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
   }
 };
 
@@ -40,11 +66,21 @@ export const getPromoCodes = async (req, res) => {
     if (is_active !== undefined) filter.is_active = is_active === 'true';
 
     const promos = await PromoCode.find(filter)
+      .populate({
+        path: 'entity_id',
+        select: 'name', 
+      })
       .sort({ createdAt: -1 });
 
-    res.json({ success: true, data: promos });
+    res.json({
+      success: true,
+      data: promos,
+    });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
   }
 };
 
@@ -118,37 +154,42 @@ export const deletePromoCode = async (req, res) => {
 export const updatePromoCode = async (req, res) => {
   try {
     const { id } = req.params;
-    const { code, discount_value, is_active } = req.body;
+    const {
+      entity_id,
+      code,
+      discount_type,
+      discount_value,
+      max_uses,
+      voucher_image_url,
+      apply_to_bookings,
+      apply_to_fnb_orders,
+      valid_until,
+      is_active,
+    } = req.body;
+  
 
-    // Validation
-    if (!code || discount_value === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Promo code and discount value are required',
-      });
-    }
 
     const promo = await PromoCode.findById(id);
 
     if (!promo) {
-      return res.status(404).json({
-        success: false,
-        message: 'Promo code not found',
-      });
+      return res.status(404).json({ success: false, message: 'Promo code not found' });
     }
 
-    // Update only allowed fields
-    promo.code = code.toUpperCase();
-    promo.discount_value = Number(discount_value);
-    promo.is_active = Boolean(is_active);
+    // Update fields if provided (keep existing values otherwise)
+    if (entity_id !== undefined) promo.entity_id = entity_id;
+    if (code !== undefined) promo.code = String(code).toUpperCase().trim();
+    if (discount_type !== undefined) promo.discount_type = discount_type;
+    if (discount_value !== undefined) promo.discount_value = Number(discount_value);
+    if (max_uses !== undefined) promo.max_uses = Number(max_uses);
+    if (voucher_image_url !== undefined) promo.voucher_image = voucher_image_url || null;
+    if (apply_to_bookings !== undefined) promo.apply_to_bookings = Boolean(apply_to_bookings);
+    if (apply_to_fnb_orders !== undefined) promo.apply_to_fnb_orders = Boolean(apply_to_fnb_orders);
+    if (valid_until !== undefined) promo.valid_until = valid_until ? new Date(valid_until) : null;
+    if (is_active !== undefined) promo.is_active = Boolean(is_active);
 
     await promo.save();
 
-    res.json({
-      success: true,
-      message: 'Promo code updated successfully',
-      data: promo,
-    });
+    res.json({ success: true, message: 'Promo code updated successfully', data: promo });
   } catch (error) {
     // Duplicate promo code protection
     if (error.code === 11000) {
@@ -158,6 +199,38 @@ export const updatePromoCode = async (req, res) => {
       });
     }
 
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const getPromoCodesByEntity = async (req, res) => {
+  try {
+    const { entityId } = req.params;
+    const { is_active } = req.query;
+
+    if (!entityId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Entity ID is required',
+      });
+    }
+
+    const filter = { entity_id: entityId };
+
+    if (is_active !== undefined) {
+      filter.is_active = is_active === 'true';
+    }
+
+    const promos = await PromoCode.find(filter).sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      data: promos,
+    });
+  } catch (error) {
     res.status(500).json({
       success: false,
       message: error.message,
