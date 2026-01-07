@@ -126,6 +126,10 @@ const creditPointSchema = new mongoose.Schema(
       index: true,
       default: () => new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
     },
+    source: { type: String },
+    sourceId: { type: mongoose.Schema.Types.ObjectId },
+    onModel: { type: String },
+    remarks: { type: String },
   },
   {
     timestamps: true,

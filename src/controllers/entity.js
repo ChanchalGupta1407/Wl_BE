@@ -143,7 +143,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     customers,
     images,
     referredBy,
-    keyHighlight,
+    keyHighlights,
     mockReview,
     currentStatus,
     weeklyAvailability,
@@ -191,7 +191,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     images,
     referredBy,
     weeklyAvailability: weeklyAvailability || [],
-    keyHighlight: keyHighlight || [],
+    keyHighlights: keyHighlights || [],
     mockReview: mockReview || { rating: 0, totalReviews: 0, reviews: [] },
     currentStatus: currentStatus || 'Closed',
     termsAccepted: true,
@@ -337,10 +337,23 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const orConditions = [];
 
     if (search) {
+      // Find matching addresses first
+      const matchingAddresses = await Address.find({
+        $or: [
+          { street: { $regex: search, $options: 'i' } },
+          { city: { $regex: search, $options: 'i' } },
+          { state: { $regex: search, $options: 'i' } },
+          { country: { $regex: search, $options: 'i' } },
+          { pincode: { $regex: search, $options: 'i' } },
+          { formattedAddress: { $regex: search, $options: 'i' } },
+        ],
+      }).select('_id');
+      const addressIds = matchingAddresses.map((addr) => addr._id);
+
       orConditions.push(
         { name: { $regex: search, $options: 'i' } },
         { email: { $regex: search, $options: 'i' } },
-        { 'address.formattedAddress': { $regex: search, $options: 'i' } },
+        { address: { $in: addressIds } },
       );
     }
 
@@ -658,9 +671,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 });
 
 exports.getEntityById = asyncErrorHandler(async function (req, res) {
-  const entityId = req.params.entityId;
-  if (!entityId) {
-    return error(res, 400, 'Entity ID is required');
+  const { entityId } = req.params;
+  if (!entityId || !mongoose.Types.ObjectId.isValid(entityId)) {
+    return error(res, 400, 'Valid Entity ID is required');
   }
 
   // Pagination for feedback
@@ -699,12 +712,13 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     })
     .select('+pricePerHour');
 
-  // Calculate total available seats and prepare tables data
+
+  //  Seat calculation
   let totalAvailableSeats = 0;
   let totalSeats = 0;
   const tables = [];
 
-  if (entity.tables && entity.tables.length > 0) {
+  if (Array.isArray(entity.tables)) {
     entity.tables.forEach((table) => {
       const occupancy = table.occupancy || 0;
       totalSeats += occupancy; // sum of all seats
@@ -714,59 +728,54 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       tables.push({
         _id: table._id,
         table_no: table.table_no,
-        occupancy: occupancy,
+        occupancy,
         isAvailable: table.isAvailable,
       });
     });
   }
 
-  if (!entity) {
-    return error(res, 404, 'Entity not found');
-  }
-
+  // Admin + Custom Highlights
   const adminHighlights = await KeyHighlight.find({
     entityId,
     referenceId: { $ne: null },
   }).populate('referenceId', '_id name icon');
 
   const keyHighlights = [
-    ...(entity.keyHighlights || []).filter((h) => h.isCustom).map((h) => formatHighlight(h, true)),
+    ...(entity.keyHighlights || [])
+      .filter((h) => h.isCustom)
+      .map((h) => formatHighlight(h, true)),
 
     ...adminHighlights
-      .filter((sel) => sel.referenceId)
-      .map((sel) => ({
-        _id: sel.referenceId._id,
-        id: sel.referenceId._id,
-        name: sel.referenceId.name,
-        label: sel.referenceId.name,
-        icon: sel.referenceId.icon,
+      .filter((h) => h.referenceId)
+      .map((h) => ({
+        _id: h.referenceId._id,
+        id: h.referenceId._id,
+        name: h.referenceId.name,
+        label: h.referenceId.name,
+        icon: h.referenceId.icon,
         color: '#000000',
         isCustom: false,
       })),
   ];
-  // Calculate rating from feedback
+
+  // Rating calculation
   const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
   let totalRating = 0;
   let ratingCount = 0;
 
-  feedbacks.forEach((feedback) => {
-    if (feedback.ratings && typeof feedback.ratings === 'object') {
-      const ratingValues = Object.values(feedback.ratings).filter(
-        (v) => typeof v === 'number' && v > 0,
-      );
-      if (ratingValues.length > 0) {
-        const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
-        totalRating += avgRating;
+  feedbacks.forEach((f) => {
+    if (f.ratings && typeof f.ratings === 'object') {
+      const values = Object.values(f.ratings).filter((v) => typeof v === 'number' && v > 0);
+      if (values.length) {
+        totalRating += values.reduce((a, b) => a + b, 0) / values.length;
         ratingCount++;
       }
     }
   });
 
-  const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
-
   const mockReview = {
     totalReviews: feedbacks.length,
-    rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
+    rating: ratingCount ? parseFloat((totalRating / ratingCount).toFixed(2)) : 0,
     reviews: feedbacks.map((f) => ({
       id: f._id,
       userId: f.userId,
@@ -777,6 +786,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     })),
   };
 
+  //  Final response
   const baseResponse = {
     entity_id: entity._id,
     name: entity.name,
@@ -788,12 +798,13 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     closing_time: entity.closing_time,
     status: entity.status,
     audit_status: entity.audit_status,
-    totalAvailableSeats: totalAvailableSeats,
-    tables: tables,
+    totalSeats,
+    totalAvailableSeats,
+    tables,
     pricePerHour: entity.pricePerHour || 0,
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
-    amenities: entity.amenities.map((a) => ({
+    amenities: (entity.amenities || []).map((a) => ({
       _id: a.amenity?._id,
       type: a.amenity?.type,
       value: a.amenity?.value,
@@ -803,9 +814,9 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       createdAt: a.amenity?.createdAt,
       status: a.status || 'Pending',
       verificationResult: a.verificationResult,
-      imageUrl: a.imageUrl, // Only include actual image URL, no fallback to icon
+      imageUrl: a.imageUrl,
     })),
-    spacetypes: entity.spacetypes.map((s) => ({
+    spacetypes: (entity.spacetypes || []).map((s) => ({
       _id: s.spacetype?._id,
       type: s.spacetype?.type,
       value: s.spacetype?.value,
@@ -815,36 +826,30 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       createdAt: s.spacetype?.createdAt,
       status: s.status || 'Pending',
       verificationResult: s.verificationResult,
-      imageUrl: s.imageUrl, // Only include actual image URL, no fallback to icon
+      imageUrl: s.imageUrl,
     })),
-    gst: entity.gst, // Include the entire GST object
-    Submitted_at: entity.submitted_at?.createdAt || null,
+    gst: entity.gst,
     referredBy: entity.referredBy,
     referredOn: entity.createdAt,
     owner: entity.owner,
-    mockReview: mockReview,
+    mockReview,
+    openingHours: `${entity.opening_time} - ${entity.closing_time}`,
+    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time),
   };
 
-  // Add opening hours to response
-  baseResponse.openingHours = `${entity.opening_time} - ${entity.closing_time}`;
-  baseResponse.totalSeats = totalSeats;
-  baseResponse.totalAvailableSeats = totalAvailableSeats;
-
-  // Add current status based on opening/closing time
-  baseResponse.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
-  success(res, 200, 'Entity fetched', { data: baseResponse });
+  return success(res, 200, 'Entity fetched', { data: baseResponse });
 });
+
 
 exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const { role, user_id, entity_id } = req.user;
   let updateData = { ...req.body };
-  let updatedProfile; // Declare updatedProfile here
 
   if (role.toLowerCase() === 'professional') {
     const updatedUser = await User.findByIdAndUpdate(
       user_id,
       { $set: updateData },
-      { new: true, runValidators: true },
+      { new: true, runValidators: true }
     ).select('-password -otp -otpExpiry -refreshToken');
 
     if (!updatedUser) {
@@ -852,177 +857,103 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     }
 
     return success(res, 200, 'Professional Profile Updated Successfully', {
-      user: {
-        id: updatedUser._id,
-        name: updatedUser.name,
-        email: updatedUser.email,
-        contact_no: updatedUser.contact_no,
-        profile_img: updatedUser.profile_img,
-        role: updatedUser.role,
-        isNewUser: updatedUser.isNewUser,
-        status: updatedUser.status,
-        createdAt: updatedUser.createdAt,
-        updatedAt: updatedUser.updatedAt,
-      },
+      user: updatedUser,
     });
-  } else if (['organisation', 'entity_manager', 'admin', 'referral_partner'].includes(role)) {
-    const id = req.params.entityId || entity_id;
+  }
 
-    if ('isNewUser' in updateData) {
-      const entity = await Entity.findById(id).select('owner');
-      if (!entity) {
-        return error(res, 401, 'Entity not found.');
-      }
-      await User.findByIdAndUpdate(entity.owner, {
-        $set: { isNewUser: req.body.isNewUser },
-      });
-      delete updateData.isNewUser;
+  if (!['organisation', 'entity_manager', 'admin', 'referral_partner'].includes(role)) {
+    return error(res, 403, 'Your role is not allowed to update profile here.');
+  }
+
+ const id = req.params.entityId ?? entity_id;
+
+if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+  return error(res, 400, 'Entity ID is missing or invalid');
+}
+
+
+  // Handle isNewUser flag
+  if ('isNewUser' in updateData) {
+    const entity = await Entity.findById(id).select('owner');
+    if (!entity || !entity.owner) {
+      return error(res, 404, 'Entity or owner not found.');
     }
 
-    // Handle address update separately
-  if (updateData.address && typeof updateData.address === 'object') {
-      let addressDoc = await Address.findOneAndUpdate(
-        { _id: updateData.address._id || new mongoose.Types.ObjectId() }, // Find by _id if available, otherwise create new
-      { ...updateData.address },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
-      updateData.address = addressDoc._id; // Assign the ObjectId of the Address document
+    await User.findByIdAndUpdate(entity.owner, {
+      $set: { isNewUser: updateData.isNewUser },
+    });
+    delete updateData.isNewUser;
+  }
 
-      // Update location based on new address
+  // Address handling
+  if (updateData.address && typeof updateData.address === 'object') {
+    let addressDoc = await Address.findOneAndUpdate(
+      { _id: updateData.address._id || new mongoose.Types.ObjectId() },
+      updateData.address,
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    updateData.address = addressDoc._id;
+
     try {
       const geo = await geocodeAddress(addressDoc.formattedAddress);
-        if (geo && geo.lat !== undefined && geo.lng !== undefined) {
-      updateData.location = {
-        type: 'Point',
-            coordinates: [geo.lng, geo.lat],
-      };
-        } else {
-          updateData.location = {
-            type: 'Point',
-            coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
-          };
-        }
-      } catch (err) {
-        console.error('Geocoding failed for updated address:', err);
-        updateData.location = {
-          type: 'Point',
-          coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
-        };
+      updateData.location = geo
+        ? { type: 'Point', coordinates: [geo.lng, geo.lat] }
+        : { type: 'Point', coordinates: [75.7873, 26.9124] };
+    } catch {
+      updateData.location = { type: 'Point', coordinates: [75.7873, 26.9124] };
     }
   }
 
-    if (req.body.images !== undefined) {
-      updateData.images = req.body.images;
-    }
-    if (Array.isArray(req.body.keyHighlights)) {
-      const highlights = req.body.keyHighlights;
-      const processedHighlights = [];
-      const adminHighlightOps = [];
-
-      for (const highlight of highlights) {
-        const isCustom = !!highlight.isCustom;
-
-        if (isCustom) {
-          processedHighlights.push({
-            _id:
-              highlight._id && mongoose.Types.ObjectId.isValid(highlight._id)
-                ? highlight._id
-          : new mongoose.Types.ObjectId(),
-            name: highlight.name?.trim() || highlight.label?.trim() || 'Custom Highlight',
-            label: highlight.label?.trim() || highlight.name?.trim() || 'Custom Highlight',
-            icon: highlight.icon || 'Star',
-            color: highlight.color || '#000000',
-            image: highlight.image || null, 
-            isCustom: true,
-            entityId: id,
-            createdBy: highlight.createdBy || user_id || id,
-            createdAt: highlight.createdAt || new Date(),
-        updatedAt: new Date(),
-      });
-        } else {
-          const adminHighlightId = highlight.id || highlight._id;
-          if (adminHighlightId) {
-            adminHighlightOps.push(
-              (async () => {
-                const exists = await KeyHighlight.findOne({
-                  entityId: id,
-                  referenceId: adminHighlightId,
-                });
-
-                if (!exists) {
-                  const adminHighlight = await KeyHighlight.findById(adminHighlightId);
-                  if (adminHighlight) {
-                    const newSelection = new KeyHighlight({
-                      name: adminHighlight.name,
-                      icon: adminHighlight.icon,
-                      createdBy: user_id || id,
-                      entityId: id,
-                      referenceId: adminHighlightId,
-                    });
-                    await newSelection.save();
-  }
-                }
-              })(),
-            );
-          }
-
-          processedHighlights.push({
-            id: highlight.id || highlight._id,
-            label: highlight.label || highlight.name || 'Admin Highlight',
-            icon: highlight.icon || 'Star',
-            color: highlight.color || '#000000',
-            isCustom: false,
-          });
-        }
+  if (updateData.keyHighlights && Array.isArray(updateData.keyHighlights)) {
+    updateData.keyHighlights = updateData.keyHighlights.map((kh) => {
+      const item = { ...kh };
+      if (!item._id || (typeof item._id === 'string' && !mongoose.Types.ObjectId.isValid(item._id))) {
+        delete item._id;
       }
+      return {
+  ...item,
+  name: item.name || item.label || '',
+  label: item.label || item.name || '',
+  icon: item.icon || 'Star',
+  color: item.color || '#000000',
+};
 
-      await Promise.all(adminHighlightOps);
-      updateData.keyHighlights = processedHighlights;
-    }
+    });
+  }
 
-  updatedProfile = await Entity.findByIdAndUpdate(
+  const updatedProfile = await Entity.findByIdAndUpdate(
     id,
     { $set: updateData },
-      { new: true, runValidators: true },
+    { new: true, runValidators: true }
   )
     .populate('owner')
     .populate('amenities.amenity')
     .populate('spacetypes.spacetype')
     .populate('tables')
-      .populate('address') // Populate address to return full address object
+    .populate('address')
     .select('+pricePerHour');
 
   if (!updatedProfile) {
     return error(res, 404, 'Entity not found.');
   }
 
-  const entityObj = updatedProfile.toObject();
-  delete entityObj.bookings;
-  delete entityObj.customers;
-
-    // Ensure pricePerHour is included in the response
-    if (updateData.pricePerHour !== undefined) {
-      entityObj.pricePerHour = parseFloat(updateData.pricePerHour);
-    }
-
-  return success(res, 200, 'Entity Updated Successfully', { data: entityObj });
-
-    // Notify entity owner about profile update
-    if (updatedProfile && updatedProfile.owner) {
-      await createAndQueueNotification(
-        updatedProfile.owner._id,
-        NOTIFICATION_TYPES.GENERAL,
-        'entity_profile_updated',
-        { entityName: updatedProfile.name },
-        `Entity Profile Updated for ${updatedProfile.name}`,
-        `Your entity profile for "${updatedProfile.name}" has been updated.`,
-        { entityId: updatedProfile._id.toString() },
-      );
-    }
-  } else {
-    return error(res, 403, 'Your role is not allowed to update profile here.');
+  // SAFE NOTIFICATION
+  if (updatedProfile?.owner?._id) {
+    await createAndQueueNotification(
+      updatedProfile.owner._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'entity_profile_updated',
+      { entityName: updatedProfile.name },
+      `Entity Profile Updated`,
+      `Your entity "${updatedProfile.name}" profile has been updated.`,
+      { entityId: updatedProfile._id.toString() }
+    );
   }
+
+  success(res, 200, 'Entity Updated Successfully', { data: updatedProfile });
 });
+
 
 /**
  * @description Updates the opening and closing times and status for an entity.
@@ -1120,9 +1051,9 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     }
 
     // 6. GST details provided and verified (if required - assuming it's always required for approval)
-    if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
-      return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
-    }
+    // if (!entity.gst || !entity.gst.gstNumber || !entity.gst.fileUrl || entity.gst.status !== 'Approved' || !entity.gst.isVerified) {
+    //   return error(res, 400, 'Approval failed: GST details are incomplete or not verified.');
+    // }
   }
 
   // If checks pass, or if status is not 'Approved', proceed with the update
@@ -1529,5 +1460,34 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     });
   } catch (err) {
     return error(res, 500, 'Failed to generate QR code');
+  }
+});
+
+exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
+  const { entityId } = req.params;
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  try {
+    const frontendBaseUrl = process.env.FRONTEND_URL;
+    const redirectPath = `/send-money/${entityId}`;
+    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
+
+    const qrCodeBuffer = await QRCode.toBuffer(signInUrl, {
+      width: 500,
+      margin: 2,
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=qr-code-${entity.name.replace(/\s+/g, '-').toLowerCase()}.png`,
+    );
+    res.send(qrCodeBuffer);
+  } catch (err) {
+    console.error('Error generating QR code for download:', err);
+    return error(res, 500, 'Failed to generate QR code for download');
   }
 });

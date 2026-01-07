@@ -9,6 +9,7 @@ const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const User = require('../models/user');
 const CreditPoint = require('../models/creditpoint');
+const Table = require('../models/tables');
 const dotenv = require('dotenv');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -52,8 +53,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
 
   // Validate booking_type
-  if (!['Weekly', 'Daily'].includes(booking_type)) {
-    return error(res, 400, 'booking_type must be Weekly or Daily');
+  if (!['Weekly', 'Daily', 'Monthly'].includes(booking_type)) {
+    return error(res, 400, 'booking_type must be Weekly, Daily, or Monthly');
   }
 
   // Find entity and enforce Individual booking policy
@@ -61,22 +62,24 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (!entity) return error(res, 404, 'Entity not found');
 
   if (booking_name === 'Individual' && !entity.allowIndividualBooking) {
-    return error(res, 400, 'This cafe/restaurant does not allow individual bookings');
+    return error(res, 400, 'This entity does not allow individual bookings');
   }
 
   // Parse dates (accept YYYY-MM-DD)
   const startDate = new Date(booking_start_date);
   const endDate = new Date(booking_end_date);
-  if (isNaN(startDate.getTime()) || isNaN(endDate.getTime())) {
-    return error(res, 400, 'Invalid date format. Use YYYY-MM-DD.');
+  if (isNaN(startDate) || isNaN(endDate)) {
+    return error(res, 400, 'Invalid date format (YYYY-MM-DD)');
   }
 
-  const dateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-  const start = dateOnly(startDate);
-  const end = dateOnly(endDate);
+  const toDateOnly = (d) =>
+    new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+  const start = toDateOnly(startDate);
+  const end = toDateOnly(endDate);
 
   if (end < start) {
-    return error(res, 400, 'booking_end_date must be on or after booking_start_date');
+    return error(res, 400, 'End date must be after or equal to start date');
   }
 
   const diffDays = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
@@ -86,27 +89,58 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (booking_type === 'Daily' && diffDays >= 7) {
     return error(res, 400, 'Daily booking must be less than 7 days');
   }
+  // Validate time format HH:MM (24-hour)
+  const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-  // Validate times HH:MM
-  const timeRegex = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
   if (!timeRegex.test(booking_start_time) || !timeRegex.test(booking_end_time)) {
-    return error(res, 400, 'Invalid time format. Use HH:MM (24h).');
+    return error(res, 400, 'Time must be in HH:MM (24-hour) format');
   }
-  const parseTime = (t) => {
-    const [hh, mm] = t.split(':').map(Number);
-    return hh * 60 + mm;
+
+  const toMinutes = (time) => {
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + m;
   };
-  const startMin = parseTime(booking_start_time);
-  const endMin = parseTime(booking_end_time);
+  const startMin = toMinutes(booking_start_time);
+  const endMin = toMinutes(booking_end_time);
   const durationHours = (endMin - startMin) / 60;
-  const hourlyRate = 150;
+  
   let totalPrice = 0;
-  if (booking_type === 'Weekly') {
-    totalPrice = hourlyRate * durationHours * 7;
-  } else if (booking_type === 'Daily') {
-    totalPrice = hourlyRate * durationHours * diffDays;
+  let pointsToEarn = 0;
+
+  if (booking_type === 'Daily') {
+    let dailyPrice = 0;
+    let dailyPoints = 0;
+
+    if (durationHours <= 2) {
+      // 150 per hour
+      dailyPrice = 150 * durationHours;
+      dailyPoints = dailyPrice; // 100% credit
+    } else if (durationHours >= 4 && durationHours <= 6) {
+      // Day Pass: 250 flat
+      dailyPrice = 250;
+      dailyPoints = 150; // (250 - 100)
+    } else {
+      // 3 hours OR > 6 hours (Standard + Extension)
+      // Base 2 hours = 300
+      // Extension = 49/hr
+      const basePrice = 300; 
+      const extraHours = Math.max(0, durationHours - 2);
+      dailyPrice = basePrice + (extraHours * 49);
+      dailyPoints = 300; // Only first 2 hours give credit
+    }
+    totalPrice = dailyPrice * diffDays;
+    pointsToEarn = dailyPoints * diffDays;
+
+  } else if (booking_type === 'Weekly') {
+    // Week Pass: 1250 flat
+    totalPrice = 1250;
+    pointsToEarn = 450;
+  } else if (booking_type === 'Monthly') {
+    // Monthly Pass: 4500 flat
+    totalPrice = 4500;
+    pointsToEarn = 1250;
   }
-  if (parseTime(booking_end_time) <= parseTime(booking_start_time)) {
+  if (endMin <= startMin) {
     return error(res, 400, 'booking_end_time must be after booking_start_time');
   }
 
@@ -117,6 +151,25 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       res,
       400,
       'Invalid payment ID format. Please provide a valid Razorpay payment ID.',
+    );
+  }
+
+  const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
+  const conflictingBooking = await Booking.findOne({
+    entity_id,
+    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+    table_no: { $in: selectedTables },
+    booking_start_date: { $lte: end },
+    booking_end_date: { $gte: start },
+    booking_start_minutes: { $lt: endMin },
+    booking_end_minutes: { $gt: startMin },
+  });
+
+  if (conflictingBooking) {
+    return error(
+      res,
+      409,
+      'Selected table is already booked for this time slot'
     );
   }
 
@@ -134,13 +187,15 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       booking_end_date: end,
       booking_start_time,
       booking_end_time,
-      table_no,
+      booking_start_minutes: startMin,
+      booking_end_minutes: endMin,
+      table_no: selectedTables,
       no_of_guests,
       booking_purpose,
       booking_status: 'CONFIRMED',
-      original_amount: original_total_price, // Store original total price
-      total_price: paid_amount, // Store the actual paid amount after redemption
-      points_redeemed: points_redeemed, // Store redeemed points
+      original_amount: original_total_price,
+      total_price: paid_amount,
+      points_redeemed,
       extra_price: 0,
       extended_hours: 0,
       payment_status,
@@ -150,33 +205,42 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     await newBooking.save({ session });
 
-    const pointsAmount = Math.floor(paid_amount); // Credit points earned based on paid_amount
-
-    if (pointsAmount > 0) {
-      const creditPoint = new CreditPoint({
-        userId: user_id,
-        booking_id: newBooking._id,
-        amount: paid_amount, // Amount for credit points is the paid amount
-        points: pointsAmount,
-        status: 'ACTIVE',
-      });
-      await creditPoint.save({ session });
+    if (paid_amount > 0) {
+      await CreditPoint.create(
+        [
+          {
+            userId: user_id,
+            booking_id: newBooking._id,
+            amount: paid_amount,
+            points: Math.floor(paid_amount),
+            status: 'ACTIVE',
+          },
+        ],
+        { session }
+      );
     }
 
     await session.commitTransaction();
     session.endSession();
 
-    // Notify owner
-    const entityOwner = await Entity.findById(entity_id).select('owner').populate('owner');
-    if (entityOwner && entityOwner.owner) {
-      await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id);
+    const entityOwner = await Entity.findById(entity_id)
+      .select('owner')
+      .populate('owner');
+
+    if (entityOwner?.owner) {
+      await createBookingNotification(
+        newBooking.user_id,
+        entityOwner.owner._id,
+        newBooking._id
+      );
     }
 
-    success(res, 201, 'Booking created successfully', { data: newBooking });
+    return success(res, 201, 'Booking created successfully', {
+      data: newBooking,
+    });
   } catch (err) {
     await session.abortTransaction();
     session.endSession();
-    console.error('Error in booking transaction:', err);
     throw err;
   }
 });
@@ -657,14 +721,66 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   booking.booking_status = 'CANCELLED';
   await booking.save();
 
-  // Remove credit points associated with this booking
+  // 1. Return redeemed points to the user
   try {
-    await CreditPoint.deleteMany({
-      userId: req.user.user_id,
-      booking_id: bookingId,
+    const redeemedEntries = await CreditPoint.find({
+      'redemptions.bookingId': bookingId,
     });
+
+    for (const entry of redeemedEntries) {
+      const redemptionIndex = entry.redemptions.findIndex(
+        (r) => r.bookingId.toString() === bookingId.toString(),
+      );
+      if (redemptionIndex > -1) {
+        const redeemedAmount = entry.redemptions[redemptionIndex].points;
+        entry.redeemedPoints -= redeemedAmount;
+        entry.redemptions.splice(redemptionIndex, 1);
+        
+        // If it was fully redeemed, set it back to ACTIVE
+        if (entry.status === 'REDEEMED') {
+          entry.status = 'ACTIVE';
+        }
+        await entry.save();
+      }
+    }
+
+    // Also mark the negative transaction entry as INACTIVE instead of deleting
+    await CreditPoint.updateMany(
+      {
+        userId: req.user.user_id,
+        sourceId: bookingId,
+        points: { $lt: 0 },
+      },
+      { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Redemption Reverted' } }
+    );
+  } catch (redeemError) {
+    console.error('Error returning redeemed points:', redeemError);
+  }
+
+  // 2. Mark credit points earned from this booking as INACTIVE instead of deleting
+  try {
+    await CreditPoint.updateMany(
+      {
+        userId: req.user.user_id,
+        bookingId: bookingId, // Use bookingId as per model
+        points: { $gt: 0 },
+      },
+      { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Points Revoked' } }
+    );
   } catch (creditError) {
-    console.error('Error removing credit points:', creditError);
+    console.error('Error removing earned credit points:', creditError);
+  }
+
+  // 3. Update table availability
+  try {
+    if (booking.table_no && booking.table_no.length > 0) {
+      await Table.updateMany(
+        { _id: { $in: booking.table_no } },
+        { $set: { isAvailable: true } }
+      );
+    }
+  } catch (tableError) {
+    console.error('Error updating table availability:', tableError);
   }
 
   // Notify entity owner about the cancellation
