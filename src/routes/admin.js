@@ -42,6 +42,11 @@ const {
   getBookingsByTime,
 } = require('../controllers/adminDashboardController');
 
+const {
+  getAllActiveSubscriptions,
+  getSubscriptionById,
+} = require('../controllers/subscriptionController');
+
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
 
@@ -3281,5 +3286,9 @@ router.post('/notifications/send-to-user', sendNotificationToUser);
   *           curl -X POST "http://localhost:3000/api/admin/notifications/send-to-all-professionals" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"title": "New Opportunity", "message": "Exciting new projects are available for professionals."}'
  * */
 router.post('/notifications/send-to-all-professionals', sendNotificationToAllProfessionals);
+
+router.get('/subscriptions', getAllActiveSubscriptions);
+
+router.get('/subscriptions/:id', getSubscriptionById);
 
 module.exports = router;
