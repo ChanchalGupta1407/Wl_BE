@@ -1,5 +1,6 @@
 const Plan = require('../models/plan');
 const ActiveSubscription = require('../models/activeSubscription');
+const CreditPoint = require('../models/creditpoint');
 const User = require('../models/user');
 const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
@@ -351,6 +352,26 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
   if (subscriber) {
     subscriber.activeSubscription = subscription._id;
     await subscriber.save();
+  }
+
+  // Award Credit Points for Professional Users
+  if (subscription.subscriberType === 'User') {
+    let pointsToAdd = 0;
+    if (plan.period === 'day') pointsToAdd = 150;
+    else if (plan.period === 'week') pointsToAdd = 450;
+    else if (plan.period === 'month') pointsToAdd = 1250;
+
+    if (pointsToAdd > 0) {
+      await CreditPoint.create({
+        userId: subscription.subscriber,
+        source: 'SUBSCRIPTION',
+        sourceId: subscription._id,
+        points: pointsToAdd,
+        amount: 0, // 0 amount as it's a bonus/included in subscription
+        status: 'ACTIVE',
+        remarks: `Credits from ${plan.name}`,
+      });
+    }
   }
 
   success(res, 200, 'Subscription activated successfully!', { data: subscription });
