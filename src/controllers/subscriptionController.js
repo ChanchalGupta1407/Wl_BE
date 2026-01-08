@@ -376,3 +376,75 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Subscription activated successfully!', { data: subscription });
 });
+
+exports.getAllActiveSubscriptions = asyncErrorHandler(async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skip = (page - 1) * limit;
+
+  const {
+    status,
+    subscriberType,
+    planId,
+    sortBy,
+    sortOrder,
+  } = req.query;
+  const filter = {};
+
+  if (status) {
+    filter.status = status;
+  }
+
+  if (subscriberType) {
+    filter.subscriberType = subscriberType;
+  }
+
+  if (planId) {
+    filter.plan = planId;
+  }
+  const sort = {};
+  if (sortBy) {
+    sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
+  } else {
+    sort.createdAt = -1;
+  }
+
+  const subscriptions = await ActiveSubscription.find(filter)
+    .populate('plan') 
+    .populate({
+      path: 'subscriber',
+      select: 'name email companyName', 
+    })
+    .sort(sort)
+    .skip(skip)
+    .limit(limit);
+
+  const totalSubscriptions = await ActiveSubscription.countDocuments(filter);
+
+  success(res, 200, 'Active subscriptions fetched successfully', {
+    data: subscriptions,
+    currentPage: page,
+    totalPages: Math.ceil(totalSubscriptions / limit),
+    totalSubscriptions,
+    limit,
+  });
+});
+
+exports.getSubscriptionById = asyncErrorHandler(async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return error(res, 400, 'Invalid subscription ID');
+  }
+  const subscription = await ActiveSubscription.findById(id)
+    .populate('plan')
+    .populate({
+      path: 'subscriber',
+      select: 'name email companyName phone',
+    });
+  if (!subscription) {
+    return error(res, 404, 'Subscription not found');
+  }
+
+  success(res, 200, 'Subscription details fetched successfully', subscription);
+});
