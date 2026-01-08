@@ -1446,34 +1446,7 @@ router.post('/google-login', googleLogin);
  */
 router.get('/getPromoCodes', getPromoCodes);
 
-/**
- * @swagger
- * /api/promo-codes/entity/{entityId}:
- *   get:
- *     summary: Get promo codes by entity
- *     tags: [PromoCodes]
- *     security:
- *       - bearerAuth: []
- *     parameters:
- *       - in: path
- *         name: entityId
- *         required: true
- *         schema:
- *           type: string
- *         description: Entity ID
- *       - in: query
- *         name: is_active
- *         schema:
- *           type: boolean
- *         description: Filter by active/inactive promo codes
- *     responses:
- *       200:
- *         description: Promo codes fetched successfully
- *       400:
- *         description: Entity ID missing
- *       500:
- *         description: Server error
- */
+// Get promo codes for a specific entity
 router.get('/promo-codes/entity/:entityId', getPromoCodesByEntity);
 
 module.exports = router;

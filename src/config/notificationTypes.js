@@ -4,6 +4,7 @@ const NOTIFICATION_TYPES = {
   GENERAL: 'GENERAL',
   INVITATION: 'INVITATION',
   PURCHASE: 'PURCHASE',
+  CREDIT_EXPIRY: 'CREDIT_EXPIRY',
   // Add other notification types here as needed
 };
 

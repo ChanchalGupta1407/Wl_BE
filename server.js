@@ -52,6 +52,7 @@ const adminRoutes = require('./src/routes/admin');
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
+const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -280,3 +281,6 @@ httpServer.listen(process.env.PORT, () => {
 if (process.env.NODE_ENV === 'production') {
   startNotificationWorker();
 }
+
+// Start Scheduled Jobs
+scheduleCreditExpiryCheck();
