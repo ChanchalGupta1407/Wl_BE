@@ -6,6 +6,7 @@ const {
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
+const ActiveSubscription = require('../models/activeSubscription');
 const Entity = require('../models/entity');
 const User = require('../models/user');
 const CreditPoint = require('../models/creditpoint');
@@ -50,6 +51,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     paid_amount, // New field
     durationType, // Add durationType here
   } = req.body;
+
 
 
   // Validate booking_type
@@ -103,6 +105,34 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const startMin = toMinutes(booking_start_time);
   const endMin = toMinutes(booking_end_time);
   const durationHours = (endMin - startMin) / 60;
+
+  let finalAmount = paid_amount;
+  let finalPaymentStatus = payment_status;
+  let finalPaymentId = payment_id;
+
+  // Construct precise booking windows
+  const bookingStartFull = new Date(start.getTime() + startMin * 60000);
+  const bookingEndFull = new Date(end.getTime() + endMin * 60000);
+
+  // Check for Active Subscription that COVERS this booking duration
+  const activeSub = await ActiveSubscription.findOne({
+    subscriber: user_id,
+    status: 'active',
+    startDate: { $lte: bookingStartFull }, // Subscription must start before booking starts
+    endDate: { $gte: bookingEndFull }, // Subscription must end after booking ends
+  }).populate('plan');
+
+  if (activeSub && activeSub.plan) {
+    // If user has a valid subscription (Day/Weekly/Monthly/Yearly), they don't pay for Daily bookings
+    if (
+      ['day', 'week', 'month', 'year'].includes(activeSub.plan.period) &&
+      booking_type === 'Daily'
+    ) {
+      finalAmount = 0;
+      finalPaymentStatus = 'PAID';
+      finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
+    }
+  }
   
   let totalPrice = 0;
   let pointsToEarn = 0;
@@ -146,7 +176,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Validate Razorpay payment ID format
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
-  if (paid_amount > 0 && !razorpayPaymentIdRegex.test(payment_id)) {
+  if (finalAmount > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
     return error(
       res,
       400,
@@ -194,25 +224,25 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       booking_purpose,
       booking_status: 'CONFIRMED',
       original_amount: original_total_price,
-      total_price: paid_amount,
+      total_price: finalAmount,
       points_redeemed,
       extra_price: 0,
       extended_hours: 0,
-      payment_status,
-      payment_id,
+      payment_status: finalPaymentStatus,
+      payment_id: finalPaymentId,
       payment_timestamp: new Date(),
     });
 
     await newBooking.save({ session });
 
-    if (paid_amount > 0) {
+    if (finalAmount > 0) {
       await CreditPoint.create(
         [
           {
             userId: user_id,
             booking_id: newBooking._id,
-            amount: paid_amount,
-            points: Math.floor(paid_amount),
+            amount: finalAmount,
+            points: Math.floor(finalAmount),
             status: 'ACTIVE',
           },
         ],

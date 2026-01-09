@@ -42,6 +42,7 @@ const walletRoutes = require('./src/routes/walletRoutes');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
+const promoCodeRoutes = require('./src/routes/promoCodes');
 const referralRoutes = require('./src/routes/referral');
 const notificationPreferencesRoutes = require('./src/routes/notificationPreferences');
 const triggerTimeRoutes = require('./src/routes/todayTimer');
@@ -51,6 +52,7 @@ const adminRoutes = require('./src/routes/admin');
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
+const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -200,6 +202,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
+app.use('/api', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);
@@ -278,3 +281,6 @@ httpServer.listen(process.env.PORT, () => {
 if (process.env.NODE_ENV === 'production') {
   startNotificationWorker();
 }
+
+// Start Scheduled Jobs
+scheduleCreditExpiryCheck();

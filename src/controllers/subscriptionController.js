@@ -1,5 +1,6 @@
 const Plan = require('../models/plan');
 const ActiveSubscription = require('../models/activeSubscription');
+const CreditPoint = require('../models/creditpoint');
 const User = require('../models/user');
 const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
@@ -353,5 +354,97 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     await subscriber.save();
   }
 
+  // Award Credit Points for Professional Users
+  if (subscription.subscriberType === 'User') {
+    let pointsToAdd = 0;
+    if (plan.period === 'day') pointsToAdd = 150;
+    else if (plan.period === 'week') pointsToAdd = 450;
+    else if (plan.period === 'month') pointsToAdd = 1250;
+
+    if (pointsToAdd > 0) {
+      await CreditPoint.create({
+        userId: subscription.subscriber,
+        source: 'SUBSCRIPTION',
+        sourceId: subscription._id,
+        points: pointsToAdd,
+        amount: 0, // 0 amount as it's a bonus/included in subscription
+        status: 'ACTIVE',
+        remarks: `Credits from ${plan.name}`,
+      });
+    }
+  }
+
   success(res, 200, 'Subscription activated successfully!', { data: subscription });
+});
+
+exports.getAllActiveSubscriptions = asyncErrorHandler(async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skip = (page - 1) * limit;
+
+  const {
+    status,
+    subscriberType,
+    planId,
+    sortBy,
+    sortOrder,
+  } = req.query;
+  const filter = {};
+
+  if (status) {
+    filter.status = status;
+  }
+
+  if (subscriberType) {
+    filter.subscriberType = subscriberType;
+  }
+
+  if (planId) {
+    filter.plan = planId;
+  }
+  const sort = {};
+  if (sortBy) {
+    sort[sortBy] = sortOrder === 'desc' ? -1 : 1;
+  } else {
+    sort.createdAt = -1;
+  }
+
+  const subscriptions = await ActiveSubscription.find(filter)
+    .populate('plan') 
+    .populate({
+      path: 'subscriber',
+      select: 'name email companyName', 
+    })
+    .sort(sort)
+    .skip(skip)
+    .limit(limit);
+
+  const totalSubscriptions = await ActiveSubscription.countDocuments(filter);
+
+  success(res, 200, 'Active subscriptions fetched successfully', {
+    data: subscriptions,
+    currentPage: page,
+    totalPages: Math.ceil(totalSubscriptions / limit),
+    totalSubscriptions,
+    limit,
+  });
+});
+
+exports.getSubscriptionById = asyncErrorHandler(async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return error(res, 400, 'Invalid subscription ID');
+  }
+  const subscription = await ActiveSubscription.findById(id)
+    .populate('plan')
+    .populate({
+      path: 'subscriber',
+      select: 'name email companyName phone',
+    });
+  if (!subscription) {
+    return error(res, 404, 'Subscription not found');
+  }
+
+  success(res, 200, 'Subscription details fetched successfully', subscription);
 });

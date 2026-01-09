@@ -13,6 +13,7 @@ const Referral = require('../models/referral');
 const CreditPoint = require('../models/creditpoint'); // Import CreditPoint model
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
+const nearbyConfig = require('../config/nearbyConfig');
 
 const {
   getEntityTimeStatus,
@@ -26,11 +27,8 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 
-// Default fallback location
-const DEFAULT_LOCATION = {
-  lat: 26.9124,
-  lng: 75.7873,
-};
+// Use configurable default location from nearbyConfig
+const DEFAULT_LOCATION = nearbyConfig.DEFAULT_LOCATION;
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
@@ -274,12 +272,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
 
-    const { lat = DEFAULT_LOCATION.lat, lng = DEFAULT_LOCATION.lng, maxDistance = 5 } = req.query;
-    let searchQuery = {};
+    // Get location params from body (preferred) or query (fallback)
+    const lat = req.body.lat ?? req.query.lat;
+    const lng = req.body.lng ?? req.query.lng;
+    const maxDistance = parseFloat(req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM);
+    const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
-    if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
-      searchQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), parseFloat(maxDistance), true);
-    }
+    // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
+    const hasValidCoordinates = lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng));
+    const applyLocationFilter = nearby && hasValidCoordinates;
 
     const {
       fromDate,
@@ -293,17 +294,10 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       search,
       amenities: amenitiesParam,
       spacetypes: spacetypesParam,
-      spaceType, // New parameter
-      openNow, // New parameter
-      priceRange, // New parameter
+      spaceType,
+      openNow,
+      priceRange,
     } = req.body;
-
-    const countQuery = buildBaseQuery(
-      parseFloat(lng),
-      parseFloat(lat),
-      parseFloat(maxDistance),
-      false,
-    );
 
     const amenities =
       amenitiesParam && typeof amenitiesParam === 'string'
@@ -400,42 +394,130 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const currentHour = currentTime.getHours();
       const currentMinute = currentTime.getMinutes();
       const currentTimeInMinutes = currentHour * 60 + currentMinute;
+      
+      // Get current day name for weeklyAvailability lookup
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const currentDay = days[currentTime.getDay()];
 
+      // Build aggregation expression to check if entity is open now
+      // This checks weeklyAvailability for the current day, with fallback to global times
       query.$expr = {
         $and: [
+          // Check 1: Day is not marked as Closed in weeklyAvailability
+          {
+            $ne: [
+              {
+                $ifNull: [
+                  { $getField: { field: 'status', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
+                  'Open' // Default to Open if not specified
+                ]
+              },
+              'Closed'
+            ]
+          },
+          // Check 2: Current time is >= opening time (using day-specific or global)
           {
             $lte: [
               {
                 $add: [
                   {
                     $multiply: [
-                      { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 0] } },
-                      60,
-                    ],
+                      {
+                        $toInt: {
+                          $arrayElemAt: [
+                            {
+                              $split: [
+                                {
+                                  $ifNull: [
+                                    { $getField: { field: 'open', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
+                                    '$opening_time'
+                                  ]
+                                },
+                                ':'
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      },
+                      60
+                    ]
                   },
-                  { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 1] } },
-                ],
+                  {
+                    $toInt: {
+                      $arrayElemAt: [
+                        {
+                          $split: [
+                            {
+                              $ifNull: [
+                                { $getField: { field: 'open', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
+                                '$opening_time'
+                              ]
+                            },
+                            ':'
+                          ]
+                        },
+                        1
+                      ]
+                    }
+                  }
+                ]
               },
-              currentTimeInMinutes,
-            ],
+              currentTimeInMinutes
+            ]
           },
+          // Check 3: Current time is <= closing time (using day-specific or global)
           {
             $gte: [
               {
                 $add: [
                   {
                     $multiply: [
-                      { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 0] } },
-                      60,
-                    ],
+                      {
+                        $toInt: {
+                          $arrayElemAt: [
+                            {
+                              $split: [
+                                {
+                                  $ifNull: [
+                                    { $getField: { field: 'close', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
+                                    '$closing_time'
+                                  ]
+                                },
+                                ':'
+                              ]
+                            },
+                            0
+                          ]
+                        }
+                      },
+                      60
+                    ]
                   },
-                  { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 1] } },
-                ],
+                  {
+                    $toInt: {
+                      $arrayElemAt: [
+                        {
+                          $split: [
+                            {
+                              $ifNull: [
+                                { $getField: { field: 'close', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
+                                '$closing_time'
+                              ]
+                            },
+                            ':'
+                          ]
+                        },
+                        1
+                      ]
+                    }
+                  }
+                ]
               },
-              currentTimeInMinutes,
-            ],
-          },
-        ],
+              currentTimeInMinutes
+            ]
+          }
+        ]
       };
     }
 
@@ -486,6 +568,18 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       }
     }
 
+    // Apply location filter if nearby is enabled and we have valid coordinates
+    if (applyLocationFilter) {
+      const locationQuery = buildBaseQuery(
+        parseFloat(lng),
+        parseFloat(lat),
+        maxDistance,
+        true
+      );
+      // Merge location query with existing filters
+      Object.assign(query, locationQuery);
+    }
+
     const [entities, total] = await Promise.all([
       Entity.find(query)
         .populate({
@@ -529,7 +623,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     ]);
 
     const formattedEntities = entities.map((entity) => {
-      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
+      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
 
       // ✅ Distance Calculation Added
       let distance = null;
@@ -834,7 +928,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     owner: entity.owner,
     mockReview,
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time),
+    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
@@ -920,6 +1014,56 @@ if (!id || !mongoose.Types.ObjectId.isValid(id)) {
 };
 
     });
+  }
+
+  // Handle amenities - ensure proper structure with just the ID reference
+  if (updateData.amenities && Array.isArray(updateData.amenities)) {
+    // Filter out invalid entries and ensure proper structure
+    const validAmenities = updateData.amenities
+      .filter(a => {
+        // Check if amenity ID exists (either as direct ID or nested object)
+        const amenityId = a.amenity?._id || a.amenity;
+        return amenityId && mongoose.Types.ObjectId.isValid(String(amenityId));
+      })
+      .map(a => ({
+        amenity: a.amenity?._id || a.amenity, // Extract ID if populated object
+        status: a.status || 'Pending',
+        isVerified: a.isVerified || false,
+        imageUrl: a.imageUrl || null,
+        verificationResult: a.verificationResult || '',
+      }));
+    
+    // Only include if we have valid amenities, otherwise remove from update to keep existing
+    if (validAmenities.length > 0) {
+      updateData.amenities = validAmenities;
+    } else {
+      delete updateData.amenities;
+    }
+  }
+
+  // Handle spacetypes - ensure proper structure with just the ID reference
+  if (updateData.spacetypes && Array.isArray(updateData.spacetypes)) {
+    // Filter out invalid entries and ensure proper structure
+    const validSpacetypes = updateData.spacetypes
+      .filter(s => {
+        // Check if spacetype ID exists (either as direct ID or nested object)
+        const spacetypeId = s.spacetype?._id || s.spacetype;
+        return spacetypeId && mongoose.Types.ObjectId.isValid(String(spacetypeId));
+      })
+      .map(s => ({
+        spacetype: s.spacetype?._id || s.spacetype, // Extract ID if populated object
+        status: s.status || 'Pending',
+        isVerified: s.isVerified || false,
+        imageUrl: s.imageUrl || null,
+        verificationResult: s.verificationResult || '',
+      }));
+    
+    // Only include if we have valid spacetypes, otherwise remove from update to keep existing
+    if (validSpacetypes.length > 0) {
+      updateData.spacetypes = validSpacetypes;
+    } else {
+      delete updateData.spacetypes;
+    }
   }
 
   const updatedProfile = await Entity.findByIdAndUpdate(
