@@ -39,6 +39,7 @@ const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
 const walletRoutes = require('./src/routes/walletRoutes');
+const trackRoutes = require('./src/routes/common');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
@@ -197,6 +198,7 @@ app.use(
 );
 
 // Apply authentication middleware to routes that require it
+app.use('/api', trackRoutes);
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);

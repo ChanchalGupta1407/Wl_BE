@@ -1202,6 +1202,11 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   // If checks pass, or if status is not 'Approved', proceed with the update
   entity.audit_status = status;
+  if (status === 'Approved') {
+  entity.activity_status = 'Active';
+} else {
+  entity.activity_status = 'Deactive';
+}
   await entity.save();
 
   // Send notification to entity owner
