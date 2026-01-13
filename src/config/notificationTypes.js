@@ -5,17 +5,20 @@ const NOTIFICATION_TYPES = {
   INVITATION: 'INVITATION',
   PURCHASE: 'PURCHASE',
   CREDIT_EXPIRY: 'CREDIT_EXPIRY',
+  USER_REGISTER: 'USER_REGISTER'
   // Add other notification types here as needed
 };
 
 const NOTIFICATION_MESSAGES = {
   INVITATION_ACCEPTED: 'invitation_accepted', // Template name
   // Add other notification message templates here
+   NEW_USER_REGISTERED: 'new_user_registered',
 };
 
 const NOTIFICATION_TITLES = {
   INVITATION_ACCEPTED: 'Invitation Accepted',
   // Add other notification titles here
+  NEW_USER_REGISTERED: 'New User Registered',
 };
 
 module.exports = {
