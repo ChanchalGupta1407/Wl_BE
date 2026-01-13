@@ -140,7 +140,16 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
 const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const { amount } = req.body;
   const amountInPaise = Math.round(amount * 100); // Convert to cents
-  const entityId = req.user.entity_id; // Assuming req.user.entity_id contains the entity's ID
+  
+  let entityId = req.user.entity_id; 
+
+  if (!entityId) {
+    const userId = req.user.user_id;
+    const entity = await Entity.findOne({ owner: userId });
+    if (entity) {
+      entityId = entity._id;
+    }
+  }
 
   if (!entityId || !amountInPaise || amountInPaise <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
@@ -168,6 +177,26 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     message: 'Cashout request created successfully',
     transaction: walletTransaction,
   });
+});
+
+const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
+  const userId = req.user.user_id;
+
+  // Find entity owned by this user
+  let entityId = req.user.entity_id;
+  if (!entityId) {
+    const entity = await Entity.findOne({ owner: userId });
+    if (!entity) {
+      return error(res, 404, 'Entity not found for this user');
+    }
+    entityId = entity._id;
+  }
+
+  const transactions = await WalletTransaction.find({ entityId })
+    .populate('professionalId', 'name email')
+    .sort({ createdAt: -1 });
+
+  success(res, 200, 'Entity wallet transactions fetched successfully', { data: transactions });
 });
 
 const completeCashout = asyncHandler(async (req, res, next) => {
@@ -255,8 +284,16 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 
   const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 
+  // Fetch Entity Wallet Balance if user is an owner
+  let entityWalletBalance = 0;
+  const entity = await Entity.findOne({ owner: userId });
+  if (entity) {
+    entityWalletBalance = entity.walletBalance || 0;
+  }
+
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,
+    entityWalletBalance: entityWalletBalance,
   });
 });
 
@@ -310,6 +347,14 @@ const getWalletTransactions = asyncHandler(async (req, res) => {
   success(res, 200, 'Wallet transactions fetched successfully', { data: transactions });
 });
 
+const getAllCashoutRequests = asyncHandler(async (req, res) => {
+  const requests = await WalletTransaction.find({ type: 'cashout-request' })
+    .populate('entityId', 'name email walletBalance')
+    .sort({ createdAt: -1 });
+
+  success(res, 200, 'Cashout requests fetched successfully', { data: requests });
+});
+
 const addMoneyToWallet = asyncHandler(async (req, res) => {
   const userId = req.user.user_id;
   const { amount } = req.body; // amount in base unit (e.g., INR)
@@ -356,5 +401,7 @@ module.exports = {
   addPaymentMethod,
   deletePaymentMethod,
   getWalletTransactions,
+  getEntityWalletTransactions,
   addMoneyToWallet,
+  getAllCashoutRequests,
 };
