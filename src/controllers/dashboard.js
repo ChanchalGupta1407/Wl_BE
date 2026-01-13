@@ -155,12 +155,11 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
 
 exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const [totalUsersVisited, totalEntityOnboarded, activeEntity, deactiveEntity, totalBookings, totalVisitorsToday] = await Promise.all([
-    User.countDocuments(),
-    Entity.countDocuments(),
-    Entity.countDocuments({ activity_status: 'Active' }),
-    Entity.countDocuments({ activity_status: 'Deactive' }),
+    User.countDocuments({ role: { $ne: 'admin' } }),
+    Entity.countDocuments({ isDeleted: false }),
+    Entity.countDocuments({ activity_status: 'Active',  isDeleted: false, }),
+    Entity.countDocuments({ activity_status: 'Deactive', isDeleted: false, }),
     Booking.countDocuments(),
-    User.countDocuments({ lastLogin: { $gte: new Date().setHours(0, 0, 0, 0) } }),
   ]);
 
   success(res, 200, 'Fetched Dashboard data for admin', {

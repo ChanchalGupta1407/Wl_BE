@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.0.41",
+  "version": "0.0.44",
   "main": "server.js",
   "scripts": {
     "start": "cross-env NODE_ENV=production node server.js",

@@ -39,6 +39,7 @@ const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
 const walletRoutes = require('./src/routes/walletRoutes');
+const trackRoutes = require('./src/routes/common');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
@@ -48,6 +49,7 @@ const notificationPreferencesRoutes = require('./src/routes/notificationPreferen
 const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
 const adminRoutes = require('./src/routes/admin');
+const supportTicketRoutes = require('./src/routes/supportTicket');
 
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
@@ -197,6 +199,7 @@ app.use(
 );
 
 // Apply authentication middleware to routes that require it
+app.use('/api', trackRoutes);
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);
@@ -221,6 +224,8 @@ app.use('/api', visitorRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 app.use('/api/wallet', walletRoutes);
+app.use('/api', supportTicketRoutes);
+
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);
