@@ -48,6 +48,19 @@ const scheduleCreditExpiryCheck = () => {
           logger.error(`Failed to send expiry notification for credit ${credit._id}:`, notificationError);
         }
       }
+
+      // Automatically mark past-due credits as EXPIRED
+      const expiredUpdateResult = await CreditPoint.updateMany(
+        {
+          status: 'ACTIVE',
+          expiryDate: { $lt: now },
+        },
+        { $set: { status: 'EXPIRED' } }
+      );
+
+      if (expiredUpdateResult.modifiedCount > 0) {
+        logger.info(`Marked ${expiredUpdateResult.modifiedCount} credit entries as EXPIRED.`);
+      }
     } catch (err) {
       logger.error('Error in Credit Point Expiry Cron:', err);
     }
