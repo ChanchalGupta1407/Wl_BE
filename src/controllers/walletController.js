@@ -305,6 +305,43 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
     }
   }
 
+  // If walletBalance is 0, calculate from transactions as fallback
+  if (entityWalletBalance === 0 && entityId) {
+    const transactionSum = await WalletTransaction.aggregate([
+      { 
+        $match: { 
+          entityId: new mongoose.Types.ObjectId(entityId),
+          status: 'completed'
+        } 
+      },
+      {
+        $group: {
+          _id: null,
+          totalPurchases: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'purchase'] }, '$amount', 0]
+            }
+          },
+          totalCashouts: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'cashout-request'] }, '$amount', 0]
+            }
+          }
+        }
+      }
+    ]);
+    
+    if (transactionSum.length > 0) {
+      entityWalletBalance = transactionSum[0].totalPurchases - transactionSum[0].totalCashouts;
+      console.log(`[Wallet] Calculated balance from transactions: purchases=${transactionSum[0].totalPurchases}, cashouts=${transactionSum[0].totalCashouts}, balance=${entityWalletBalance}`);
+      
+      // Sync the calculated balance back to Entity
+      await Entity.findByIdAndUpdate(entityId, { walletBalance: entityWalletBalance });
+    }
+  }
+
+  console.log(`[Wallet] Final entityWalletBalance: ${entityWalletBalance}`);
+
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,
     entityWalletBalance: entityWalletBalance,
