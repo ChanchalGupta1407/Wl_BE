@@ -83,7 +83,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     // Increment entity's walletBalance atomically (re-added)
     await Entity.findByIdAndUpdate(
       entityId,
-      { $inc: { walletBalance: amountInPoints } }, // Increment by points
+      { $inc: { walletBalance: amountInPoints * 100 } }, // Increment by points * 100 (convert to paise)
       { session, new: true },
     );
 
@@ -288,7 +288,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   let entityWalletBalance = 0;
   const entity = await Entity.findOne({ owner: userId });
   if (entity) {
-    entityWalletBalance = entity.walletBalance || 0;
+    entityWalletBalance = (entity.walletBalance || 0) / 100;
   }
 
   success(res, 200, 'Wallet details fetched successfully', {
