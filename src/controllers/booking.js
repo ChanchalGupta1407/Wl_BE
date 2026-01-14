@@ -722,6 +722,21 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
   await booking.save();
 
+  // Create CreditPoint entry for the extra charge
+  if (extraPrice > 0) {
+    await CreditPoint.create({
+      userId: booking.user_id,
+      bookingId: booking._id,
+      source: 'BOOKING_EXTENSION',
+      sourceId: booking._id,
+      onModel: 'Booking',
+      amount: extraPrice,
+      points: Math.floor(extraPrice), // Earning points
+      status: 'ACTIVE',
+      remarks: `Extended booking by ${hours} hours`,
+    });
+  }
+
   return success(res, 200, 'Booking extended successfully', {
     booking,
     extendedHours: hours,
