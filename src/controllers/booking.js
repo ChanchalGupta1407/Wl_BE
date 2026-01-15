@@ -115,18 +115,36 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const bookingEndFull = new Date(end.getTime() + endMin * 60000);
 
   // Check for Active Subscription that COVERS this booking duration
-  const activeSub = await ActiveSubscription.findOne({
+  const activeSubs = await ActiveSubscription.find({
     subscriber: user_id,
     status: 'active',
-    startDate: { $lte: bookingStartFull }, // Subscription must start before booking starts
-    endDate: { $gte: bookingEndFull }, // Subscription must end after booking ends
   }).populate('plan');
 
+  let activeSub = null;
+  
+  // Find a subscription that covers the booking
+  for (const sub of activeSubs) {
+    if (!sub.plan) continue;
+
+    const subStart = new Date(sub.startDate);
+    const subEnd = new Date(sub.endDate);
+
+    // For period plans, align start to beginning of day and end to end of day
+    if (['day', 'week', 'month', 'year'].includes(sub.plan.period)) {
+      subStart.setHours(0, 0, 0, 0);
+      subEnd.setHours(23, 59, 59, 999);
+    }
+
+    if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
+      activeSub = sub;
+      break;
+    }
+  }
+
   if (activeSub && activeSub.plan) {
-    // If user has a valid subscription (Day/Weekly/Monthly/Yearly), they don't pay for Daily bookings
+    // If user has a valid subscription (Day/Weekly/Monthly/Yearly), they don't pay for bookings covered by it
     if (
-      ['day', 'week', 'month', 'year'].includes(activeSub.plan.period) &&
-      booking_type === 'Daily'
+      ['day', 'week', 'month', 'year'].includes(activeSub.plan.period)
     ) {
       finalAmount = 0;
       finalPaymentStatus = 'PAID';
@@ -721,6 +739,21 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   };
 
   await booking.save();
+
+  // Create CreditPoint entry for the extra charge
+  if (extraPrice > 0) {
+    await CreditPoint.create({
+      userId: booking.user_id,
+      bookingId: booking._id,
+      source: 'BOOKING_EXTENSION',
+      sourceId: booking._id,
+      onModel: 'Booking',
+      amount: extraPrice,
+      points: Math.floor(extraPrice), // Earning points
+      status: 'ACTIVE',
+      remarks: `Extended booking by ${hours} hours`,
+    });
+  }
 
   return success(res, 200, 'Booking extended successfully', {
     booking,

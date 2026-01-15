@@ -1,6 +1,6 @@
 const SupportTicket = require('../models/supportTicket');
 const Booking = require('../models/booking');
-const { uploadToS3 } = require('../utils/s3Uploader');
+
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 /**
@@ -8,7 +8,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
  * @route POST /api/support-tickets
  */
 const createSupportTicket = asyncErrorHandler(async (req, res) => {
-  const { category, subject, description, bookingId } = req.body;
+  const { category, subject, description, bookingId, priority } = req.body;
   const userId = req.user.user_id;
 
   // Validate booking if provided
@@ -22,25 +22,17 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  // Handle image uploads
+  // Handle image URLs from frontend
   let imageUrls = [];
-  if (req.files && req.files.images) {
-    const images = Array.isArray(req.files.images) ? req.files.images : [req.files.images];
+  if (req.body.images && Array.isArray(req.body.images)) {
+    imageUrls = req.body.images;
     
     // Limit to 5 images
-    if (images.length > 5) {
+    if (imageUrls.length > 5) {
       return res.status(400).json({
         success: false,
         message: 'Maximum 5 images allowed',
       });
-    }
-
-    // Upload each image to S3
-    for (const image of images) {
-      const result = await uploadToS3(image, 'support-tickets');
-      if (result.success) {
-        imageUrls.push(result.url);
-      }
     }
   }
 
@@ -51,6 +43,7 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
     subject,
     description,
     images: imageUrls,
+    priority: priority || 'MEDIUM',
   });
 
   await ticket.populate('userId', 'name email phone');

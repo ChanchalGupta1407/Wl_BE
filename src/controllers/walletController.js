@@ -12,11 +12,13 @@ const { success, error } = require('../utils/responseHandler');
 
 const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   const { entityId, amount } = req.body;
-  const amountInPoints = Math.round(amount); // Amount is now directly points
+  console.log(`[Wallet] createPurchaseTransaction - amount: ${amount}, entityId: ${entityId}`);
+  const amountInPaise = Math.round(amount * 100); // Convert rupees to paise
+  console.log(`[Wallet] amount in rupees: ${amount}, amountInPaise: ${amountInPaise}`);
 
   const professionalId = req.user.user_id; // Using user_id from req.user as per schema
 
-  if (!entityId || !amountInPoints || amountInPoints <= 0) {
+  if (!entityId || !amountInPaise || amountInPaise <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
   }
 
@@ -36,8 +38,9 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     ]).session(session);
 
     const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+    const professionalCreditBalanceInPaise = professionalCreditBalance * 100; // Convert points to paise for comparison
 
-    if (professionalCreditBalance < amountInPoints) {
+    if (professionalCreditBalanceInPaise < amountInPaise) {
       throw new ErrorHandler('Insufficient credit balance', 400);
     }
 
@@ -47,6 +50,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     }
 
     // Create negative CreditPoint for the professional (spending)
+    const amountInPoints = amountInPaise / 100; // Convert paise back to points for CreditPoint
     await CreditPoint.create(
       [{
         userId: professionalId,
@@ -83,7 +87,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     // Increment entity's walletBalance atomically (re-added)
     await Entity.findByIdAndUpdate(
       entityId,
-      { $inc: { walletBalance: amountInPoints } }, // Increment by points
+      { $inc: { walletBalance: amountInPaise } }, // Increment by paise directly
       { session, new: true },
     );
 
@@ -93,7 +97,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
         {
           professionalId: professionalId,
           entityId: entityId,
-          amount: amountInPoints,
+          amount: amountInPaise, // Store in Paise
           type: 'purchase',
           status: 'completed',
         },
@@ -284,12 +288,59 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 
   const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 
-  // Fetch Entity Wallet Balance if user is an owner
+  // Fetch Entity Wallet Balance if user is an owner or manager
   let entityWalletBalance = 0;
-  const entity = await Entity.findOne({ owner: userId });
-  if (entity) {
-    entityWalletBalance = entity.walletBalance || 0;
+  let entityId = req.user.entity_id;
+  
+  if (!entityId) {
+    const entity = await Entity.findOne({ owner: userId });
+    if (entity) {
+      entityId = entity._id;
+      entityWalletBalance = entity.walletBalance || 0;
+    }
+  } else {
+    const entity = await Entity.findById(entityId);
+    if (entity) {
+      entityWalletBalance = entity.walletBalance || 0;
+    }
   }
+
+  // If walletBalance is 0, calculate from transactions as fallback
+  if (entityWalletBalance === 0 && entityId) {
+    const transactionSum = await WalletTransaction.aggregate([
+      { 
+        $match: { 
+          entityId: new mongoose.Types.ObjectId(entityId),
+          status: 'completed'
+        } 
+      },
+      {
+        $group: {
+          _id: null,
+          totalPurchases: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'purchase'] }, '$amount', 0]
+            }
+          },
+          totalCashouts: {
+            $sum: {
+              $cond: [{ $eq: ['$type', 'cashout-request'] }, '$amount', 0]
+            }
+          }
+        }
+      }
+    ]);
+    
+    if (transactionSum.length > 0) {
+      entityWalletBalance = transactionSum[0].totalPurchases - transactionSum[0].totalCashouts;
+      console.log(`[Wallet] Calculated balance from transactions: purchases=${transactionSum[0].totalPurchases}, cashouts=${transactionSum[0].totalCashouts}, balance=${entityWalletBalance}`);
+      
+      // Sync the calculated balance back to Entity
+      await Entity.findByIdAndUpdate(entityId, { walletBalance: entityWalletBalance });
+    }
+  }
+
+  console.log(`[Wallet] Final entityWalletBalance: ${entityWalletBalance}`);
 
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,

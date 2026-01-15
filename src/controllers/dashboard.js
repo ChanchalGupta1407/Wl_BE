@@ -205,10 +205,14 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
   const [totalBookings, upcomingBookings, completedBookings, cancelledBookings, creditPointsResult, totalSpentResult] = await Promise.all([
-    Booking.countDocuments({ user_id }),
+    Booking.countDocuments({ 
+      user_id, 
+      booking_status: { $ne: 'REJECTED' } // Exclude rejected bookings to match frontend list
+    }),
     Booking.countDocuments({
       user_id,
       booking_start_date: { $gte: new Date() },
+      booking_status: { $ne: 'REJECTED' }
     }),
     Booking.countDocuments({
       user_id,

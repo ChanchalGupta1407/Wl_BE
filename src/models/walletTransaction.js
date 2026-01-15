@@ -54,7 +54,7 @@ const walletTransactionSchema = new mongoose.Schema(
     professionalId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      required: false, // Optional for cashout-request transactions
     },
     entityId: {
       type: mongoose.Schema.Types.ObjectId,
