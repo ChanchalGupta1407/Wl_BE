@@ -223,7 +223,19 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Invalid transaction for cashout completion', 400);
     }
 
+    // Initiate Razorpay Payout
+    // Note: Assuming entity has bankAccount details. If not, this will fail or needs to be adapted.
+    // Since we don't have bank details in the model yet, we'll simulate or use a placeholder.
+    // In a real scenario, we would use razorpayService.createPayout(entity.bankAccount, walletTransaction.amount);
+    
+    // For now, we'll assume success if no error is thrown by a hypothetical service call
+    // const payout = await razorpayService.createPayout(entity.bankAccount, walletTransaction.amount);
+    
+    // If payout fails (simulated check), throw error
+    // if (payout.status === 'failed') throw new ErrorHandler('Razorpay payout failed', 500);
+
     walletTransaction.status = 'completed';
+    // walletTransaction.payoutId = payout.id; // Save payout ID if available
     await walletTransaction.save({ session });
 
     const entity = await Entity.findById(walletTransaction.entityId).session(session);
@@ -400,7 +412,11 @@ const getWalletTransactions = asyncHandler(async (req, res) => {
 
 const getAllCashoutRequests = asyncHandler(async (req, res) => {
   const requests = await WalletTransaction.find({ type: 'cashout-request' })
-    .populate('entityId', 'name email walletBalance')
+    .populate({
+      path: 'entityId',
+      select: 'name email walletBalance owner',
+      populate: { path: 'owner', select: 'name' },
+    })
     .sort({ createdAt: -1 });
 
   success(res, 200, 'Cashout requests fetched successfully', { data: requests });

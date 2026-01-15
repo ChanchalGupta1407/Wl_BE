@@ -95,7 +95,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       })
       .skip(skip)
       .limit(limit)
-      .sort(sort) // <-- add sort here
+      .sort(applyLocationFilter ? {} : sort) // Disable sort if using $near
       .lean(),
     Entity.countDocuments(query),
   ]);
@@ -395,129 +395,114 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const currentMinute = currentTime.getMinutes();
       const currentTimeInMinutes = currentHour * 60 + currentMinute;
       
-      // Get current day name for weeklyAvailability lookup
       const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const currentDay = days[currentTime.getDay()];
 
-      // Build aggregation expression to check if entity is open now
-      // This checks weeklyAvailability for the current day, with fallback to global times
       query.$expr = {
-        $and: [
-          // Check 1: Day is not marked as Closed in weeklyAvailability
-          {
-            $ne: [
+        $let: {
+          vars: {
+            // Safely get the day object, defaulting to empty object if weeklyAvailability is missing
+            daySchedule: {
+              $ifNull: [
+                { $getField: { field: currentDay, input: { $ifNull: ['$weeklyAvailability', {}] } } },
+                {}
+              ]
+            }
+          },
+          in: {
+            $and: [
+              // Check 1: Status is not Closed (default to Open if not specified)
               {
-                $ifNull: [
-                  { $getField: { field: 'status', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
-                  'Open' // Default to Open if not specified
+                $ne: [
+                  { $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Open'] },
+                  'Closed'
                 ]
               },
-              'Closed'
-            ]
-          },
-          // Check 2: Current time is >= opening time (using day-specific or global)
-          {
-            $lte: [
+              // Check 2: Current time >= Open time
               {
-                $add: [
+                $lte: [
                   {
-                    $multiply: [
+                    $add: [
+                      {
+                        $multiply: [
+                          {
+                            $toInt: {
+                              $arrayElemAt: [
+                                {
+                                  $split: [
+                                    { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
+                                    ':'
+                                  ]
+                                },
+                                0
+                              ]
+                            }
+                          },
+                          60
+                        ]
+                      },
                       {
                         $toInt: {
                           $arrayElemAt: [
                             {
                               $split: [
-                                {
-                                  $ifNull: [
-                                    { $getField: { field: 'open', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
-                                    '$opening_time'
-                                  ]
-                                },
+                                { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
                                 ':'
                               ]
                             },
-                            0
+                            1
                           ]
                         }
-                      },
-                      60
+                      }
                     ]
                   },
-                  {
-                    $toInt: {
-                      $arrayElemAt: [
-                        {
-                          $split: [
-                            {
-                              $ifNull: [
-                                { $getField: { field: 'open', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
-                                '$opening_time'
-                              ]
-                            },
-                            ':'
-                          ]
-                        },
-                        1
-                      ]
-                    }
-                  }
+                  currentTimeInMinutes
                 ]
               },
-              currentTimeInMinutes
-            ]
-          },
-          // Check 3: Current time is <= closing time (using day-specific or global)
-          {
-            $gte: [
+              // Check 3: Current time <= Close time
               {
-                $add: [
+                $gte: [
                   {
-                    $multiply: [
+                    $add: [
+                      {
+                        $multiply: [
+                          {
+                            $toInt: {
+                              $arrayElemAt: [
+                                {
+                                  $split: [
+                                    { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
+                                    ':'
+                                  ]
+                                },
+                                0
+                              ]
+                            }
+                          },
+                          60
+                        ]
+                      },
                       {
                         $toInt: {
                           $arrayElemAt: [
                             {
                               $split: [
-                                {
-                                  $ifNull: [
-                                    { $getField: { field: 'close', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
-                                    '$closing_time'
-                                  ]
-                                },
+                                { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
                                 ':'
                               ]
                             },
-                            0
+                            1
                           ]
                         }
-                      },
-                      60
+                      }
                     ]
                   },
-                  {
-                    $toInt: {
-                      $arrayElemAt: [
-                        {
-                          $split: [
-                            {
-                              $ifNull: [
-                                { $getField: { field: 'close', input: { $getField: { field: currentDay, input: '$weeklyAvailability' } } } },
-                                '$closing_time'
-                              ]
-                            },
-                            ':'
-                          ]
-                        },
-                        1
-                      ]
-                    }
-                  }
+                  currentTimeInMinutes
                 ]
-              },
-              currentTimeInMinutes
+              }
             ]
           }
-        ]
+        }
       };
     }
 
@@ -568,8 +553,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       }
     }
 
+    // Prepare countQuery with base filters before adding location specific operators
+    const countQuery = { ...query };
+
     // Apply location filter if nearby is enabled and we have valid coordinates
     if (applyLocationFilter) {
+      // 1. Main Query uses $near (for sorting)
       const locationQuery = buildBaseQuery(
         parseFloat(lng),
         parseFloat(lat),
@@ -578,6 +567,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       );
       // Merge location query with existing filters
       Object.assign(query, locationQuery);
+
+      // 2. Count Query uses $geoWithin (no sorting, supported by countDocuments)
+      const locationCountQuery = buildBaseQuery(
+        parseFloat(lng),
+        parseFloat(lat),
+        maxDistance,
+        false // useNear = false -> uses $geoWithin
+      );
+      Object.assign(countQuery, locationCountQuery);
     }
 
     const [entities, total] = await Promise.all([
@@ -612,17 +610,68 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           },
           options: { sort: { createdAt: -1 } },
         })
+        .populate({
+          path: 'bookings',
+          select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+        })
         .select(
-          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst pricePerHour',
-        ) // Added audit_status to select
-        .sort({ createdAt: -1 })
+          'name email address location opening_time closing_time status amenities spacetypes tables images weeklyAvailability keyHighlights mockReview pricePerHour bookings'
+        )
+        .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
         .skip(skip)
         .limit(limit)
         .lean(),
-      Entity.countDocuments(query),
+      Entity.countDocuments(countQuery),
     ]);
 
-    const formattedEntities = entities.map((entity) => {
+    // Calculate dynamic available seats
+    const currentDateTime = new Date();
+    const processedEntities = entities.map((entity) => {
+      try {
+        // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
+        // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
+        const entityObj = { ...entity };
+
+        let bookedTableIds = new Set();
+        if (entity.bookings && Array.isArray(entity.bookings)) {
+          entity.bookings.forEach((b) => {
+            if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+
+            const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
+            const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
+
+            // Check if current time is within booking range
+            if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+              if (b.table_no && Array.isArray(b.table_no)) {
+                b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+              } else if (b.table_no) {
+                bookedTableIds.add(b.table_no.toString());
+              }
+            }
+          });
+        }
+
+        let dynamicAvailableSeats = 0;
+        if (entity.tables && Array.isArray(entity.tables)) {
+          entity.tables.forEach((table) => {
+            if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+              dynamicAvailableSeats += (table.occupancy || 0);
+            }
+          });
+        }
+
+        entityObj.available_seats = dynamicAvailableSeats;
+        // Remove bookings from response to reduce payload size if not needed
+        delete entityObj.bookings;
+
+        return entityObj;
+      } catch (err) {
+        console.error(`Error processing entity ${entity._id}:`, err);
+        return null; 
+      }
+    }).filter(Boolean); // Filter out any entities that failed processing
+
+    const formattedEntities = processedEntities.map((entity) => { // Changed from entities.map to processedEntities.map
       const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
 
       // ✅ Distance Calculation Added
@@ -798,7 +847,10 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       options: { sort: { createdAt: -1 } },
     })
     .populate('address')
-    .populate('bookings')
+    .populate({
+      path: 'bookings',
+      select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+    })
     .populate('owner')
     .populate({
       path: 'tables',
@@ -812,18 +864,43 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   let totalSeats = 0;
   const tables = [];
 
+  // Calculate dynamic available seats
+  const currentDateTime = new Date();
+  let bookedTableIds = new Set();
+  
+  if (entity.bookings && Array.isArray(entity.bookings)) {
+    entity.bookings.forEach((b) => {
+      if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+      
+      const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
+      const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
+      
+      if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+         if (b.table_no && Array.isArray(b.table_no)) {
+            b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+         } else if (b.table_no) {
+            bookedTableIds.add(b.table_no.toString());
+         }
+      }
+    });
+  }
+
   if (Array.isArray(entity.tables)) {
     entity.tables.forEach((table) => {
       const occupancy = table.occupancy || 0;
       totalSeats += occupancy; // sum of all seats
-      if (table.isAvailable) {
-        totalAvailableSeats += occupancy; // only available ones
+      
+      // Check if table is available AND not currently booked
+      if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+        totalAvailableSeats += occupancy; 
       }
+      
       tables.push({
         _id: table._id,
         table_no: table.table_no,
         occupancy,
         isAvailable: table.isAvailable,
+        isBookedNow: bookedTableIds.has(table._id.toString())
       });
     });
   }
