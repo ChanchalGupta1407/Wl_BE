@@ -1,15 +1,51 @@
-const getEntityTimeStatus = (opening_time, closing_time) => {
+/**
+ * Determine if an entity is currently open based on its operating hours
+ * @param {string} opening_time - Global opening time in HH:MM format
+ * @param {string} closing_time - Global closing time in HH:MM format
+ * @param {Map|Object} weeklyAvailability - Optional day-specific availability
+ * @returns {string} 'Open' or 'Closed'
+ */
+const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = null) => {
   if (!opening_time || !closing_time) return 'Closed';
 
   const now = new Date();
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const currentDay = days[now.getDay()];
+
+  // Default to global open/close times
+  let open = opening_time;
+  let close = closing_time;
+  let dayStatus = 'Open';
+
+  // If weeklyAvailability exists, use day-specific hours
+  if (weeklyAvailability) {
+    let dayInfo = null;
+    
+    // Handle both Map and plain object formats
+    if (typeof weeklyAvailability.get === 'function') {
+      dayInfo = weeklyAvailability.get(currentDay);
+    } else if (typeof weeklyAvailability === 'object') {
+      dayInfo = weeklyAvailability[currentDay];
+    }
+    
+    if (dayInfo) {
+      open = dayInfo.open || opening_time;
+      close = dayInfo.close || closing_time;
+      dayStatus = dayInfo.status || 'Open';
+    }
+  }
+
+  // If day is marked as Closed, return Closed immediately
+  if (dayStatus === 'Closed') return 'Closed';
+
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-  // If stored as Date objects, extract time parts
-  const openDate = new Date(opening_time);
-  const closeDate = new Date(closing_time);
-
-  const openMinutes = openDate.getHours() * 60 + openDate.getMinutes();
-  const closeMinutes = closeDate.getHours() * 60 + closeDate.getMinutes();
+  // Parse HH:MM string format (e.g., "09:00", "18:00")
+  const openParts = open.split(':');
+  const closeParts = close.split(':');
+  
+  const openMinutes = parseInt(openParts[0], 10) * 60 + parseInt(openParts[1] || '0', 10);
+  const closeMinutes = parseInt(closeParts[0], 10) * 60 + parseInt(closeParts[1] || '0', 10);
 
   return currentMinutes >= openMinutes && currentMinutes <= closeMinutes ? 'Open' : 'Closed';
 };
@@ -59,12 +95,9 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance, useNear = true
     };
   }
 
-  // Build and return the base query
-  return {
-    location: locationQuery,
-    activity_status: 'Deactive',
-    audit_status: 'Pending',
-  };
+  // Return only the location query - status filters should be applied separately
+  // This allows the caller to control which entities to include
+  return { location: locationQuery };
 }
 
 export { getEntityTimeStatus, calculateDistance, buildBaseQuery };

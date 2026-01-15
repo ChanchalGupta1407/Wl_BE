@@ -6,6 +6,7 @@ const {
   getUserCreditHistory,   // Added
 } = require('../controllers/creditpoint');
 const { isAdmin } = require('../middlewares/adminAuth');
+const { authorize } = require('../middlewares/auth');
 
 /**
  * @swagger
@@ -156,7 +157,7 @@ router.post('/', isAdmin, createCreditPointEntry); // Updated route and controll
  *         source: |
  *           curl -X GET "http://localhost:3000/api/creditpoint/user/60d0fe4f5311236168a109c1/balance" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
-router.get('/user/:userId/balance', getUserCreditBalance); // Updated route and controller function
+router.get('/user/:userId/balance', authorize(['admin', 'professional', 'individual', 'entity_manager']), getUserCreditBalance); // Updated route and controller function
 
 /**
  * @swagger
@@ -210,6 +211,6 @@ router.get('/user/:userId/balance', getUserCreditBalance); // Updated route and 
  *         source: |
  *           curl -X GET "http://localhost:3000/api/creditpoint/user/60d0fe4f5311236168a109c1/history" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
-router.get('/user/:userId/history', getUserCreditHistory); // New route
+router.get('/user/:userId/history', authorize(['admin', 'professional', 'individual', 'entity_manager']), getUserCreditHistory); // New route
 
 module.exports = router;

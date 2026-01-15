@@ -3,11 +3,9 @@ const User = require('../models/user');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkRole } = require('../utils/validationHelpers');
-
 exports.getVisitorAnalytics = asyncErrorHandler(async (req, res) => {
   const { country, days } = req.query;
   const { user_id, role } = req.user;
-
   if (!checkRole(role, ['admin'])) {
     return error(res, 403, 'Access denied. Only administrators can view visitor analytics.');
   }

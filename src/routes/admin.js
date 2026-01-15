@@ -42,6 +42,11 @@ const {
   getBookingsByTime,
 } = require('../controllers/adminDashboardController');
 
+const {
+  getAllActiveSubscriptions,
+  getSubscriptionById,
+} = require('../controllers/subscriptionController');
+
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
 
@@ -3282,4 +3287,171 @@ router.post('/notifications/send-to-user', sendNotificationToUser);
  * */
 router.post('/notifications/send-to-all-professionals', sendNotificationToAllProfessionals);
 
+router.get('/subscriptions', getAllActiveSubscriptions);
+
+router.get('/subscriptions/:id', getSubscriptionById);
+
+// Support Ticket Management Routes
+const {
+  getAllSupportTickets,
+  getSupportTicketById,
+  updateTicketStatus,
+  respondToTicket,
+} = require('../controllers/supportTicketController');
+
+/**
+ * @swagger
+ * tags:
+ *   name: Admin - Support Tickets
+ *   description: Admin-level operations for managing support tickets
+ */
+
+/**
+ * @swagger
+ * /admin/support-tickets:
+ *   get:
+ *     summary: Get all support tickets (Admin only)
+ *     tags: [Admin - Support Tickets]
+ *     description: Retrieve all support tickets with optional filtering
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [OPEN, IN_PROGRESS, RESOLVED, CLOSED]
+ *         description: Filter by status
+ *       - in: query
+ *         name: priority
+ *         schema:
+ *           type: string
+ *           enum: [LOW, MEDIUM, HIGH]
+ *         description: Filter by priority
+ *       - in: query
+ *         name: category
+ *         schema:
+ *           type: string
+ *           enum: [BOOKING_ISSUE, PAYMENT_DISPUTE, TECHNICAL_ISSUE, OTHER]
+ *         description: Filter by category
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *         description: Search in subject and description
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *     responses:
+ *       200:
+ *         description: List of support tickets
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden
+ */
+router.get('/support-tickets', getAllSupportTickets);
+
+/**
+ * @swagger
+ * /admin/support-tickets/{id}:
+ *   get:
+ *     summary: Get support ticket by ID (Admin only)
+ *     tags: [Admin - Support Tickets]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Support ticket details
+ *       404:
+ *         description: Ticket not found
+ */
+router.get('/support-tickets/:id', getSupportTicketById);
+
+/**
+ * @swagger
+ * /admin/support-tickets/{id}/status:
+ *   put:
+ *     summary: Update ticket status (Admin only)
+ *     tags: [Admin - Support Tickets]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 enum: [OPEN, IN_PROGRESS, RESOLVED, CLOSED]
+ *     responses:
+ *       200:
+ *         description: Status updated successfully
+ *       400:
+ *         description: Invalid status
+ *       404:
+ *         description: Ticket not found
+ */
+router.put('/support-tickets/:id/status', updateTicketStatus);
+
+/**
+ * @swagger
+ * /admin/support-tickets/{id}/respond:
+ *   put:
+ *     summary: Add admin response to ticket (Admin only)
+ *     tags: [Admin - Support Tickets]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - adminResponse
+ *             properties:
+ *               adminResponse:
+ *                 type: string
+ *               status:
+ *                 type: string
+ *                 enum: [OPEN, IN_PROGRESS, RESOLVED, CLOSED]
+ *     responses:
+ *       200:
+ *         description: Response added successfully
+ *       400:
+ *         description: Response is required
+ *       404:
+ *         description: Ticket not found
+ */
+router.put('/support-tickets/:id/respond', respondToTicket);
+
 module.exports = router;
+

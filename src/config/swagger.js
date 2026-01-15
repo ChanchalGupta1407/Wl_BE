@@ -71,6 +71,7 @@ const options = {
     './src/routes/organisation.js',
     './src/routes/payment.js',
     './src/routes/plan.js',
+    './src/routes/promoCodes.js',
     './src/routes/referral.js',
     './src/routes/subscription.js',
     './src/routes/tables.js',

@@ -123,6 +123,29 @@ exports.register = asyncErrorHandler(async (req, res) => {
 const newUser = await user.save({ session });
 await sendVerification(email, token, name);
 
+if (['user', 'professional', 'employee'].includes(userRole)) {
+  const admins = await User.find({ role: 'admin' }).session(session);
+
+  for (const admin of admins) {
+    await createAndQueueNotification(
+      admin._id,                        
+      NOTIFICATION_TYPES.GENERAL,             
+      NOTIFICATION_MESSAGES.NEW_USER_REGISTERED, 
+      {
+        userName: newUser.name,
+        userRole: newUser.role,
+      },
+      NOTIFICATION_TITLES.NEW_USER_REGISTERED, 
+      `${newUser.name} has registered as ${newUser.role}.`,
+      {
+        registeredUserId: newUser._id.toString(),
+        role: newUser.role,
+      },
+      admin
+    );
+  }
+}
+
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
       const invitation = await Invitation.findOne({ email: email, status: 'pending' }).session(
@@ -462,6 +485,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   const isMatch = await bcrypt.compare(password, user.password);
+  // const isMatch = true;
   if (!isMatch) {
     return error(res, 401, 'Incorrect password');
   }

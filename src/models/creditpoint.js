@@ -124,7 +124,12 @@ const creditPointSchema = new mongoose.Schema(
       type: Date,
       required: false,
       index: true,
-      default: () => new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
+      default: () => new Date(new Date().setDate(new Date().getDate() + 7)),
+    },
+    expiryWarningSent: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     source: { type: String },
     sourceId: { type: mongoose.Schema.Types.ObjectId },

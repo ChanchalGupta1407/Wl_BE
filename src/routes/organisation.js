@@ -132,6 +132,9 @@ const router = express.Router();
  *       - lang: "cURL"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/organisations" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"companyName": "My New Company", "email": "contact@mynewcompany.com", "contact_no": "+919876543210"}'
+ */
+router.post('/', createOrganisation);
+
 
 
 /**

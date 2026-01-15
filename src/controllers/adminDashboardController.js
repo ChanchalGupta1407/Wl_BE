@@ -116,8 +116,8 @@ exports.getEntityGrowth = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getActiveDeactiveEntities = asyncErrorHandler(async (req, res) => {
-  const activeEntities = await Entity.countDocuments({ activity_status: 'Active' });
-  const deactiveEntities = await Entity.countDocuments({ activity_status: 'Deactive' });
+  const activeEntities = await Entity.countDocuments({ activity_status: 'Active', isDeleted: false });
+  const deactiveEntities = await Entity.countDocuments({ activity_status: 'Deactive', isDeleted: false });
 
   res.status(200).json({
     status: 'success',
