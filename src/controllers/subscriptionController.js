@@ -9,6 +9,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const subscriptionService = require('../services/subscriptionService');
 const razorpayService = require('../services/razorpayService');
+const ErrorHandler = require('../utils/errorHandler');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -195,52 +196,64 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid subscriber type.');
   }
 
-  const plan = await Plan.findById(planId);
-  if (!plan) {
-    return error(res, 404, 'Plan not found.');
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const plan = await Plan.findById(planId).session(session);
+    if (!plan) {
+      throw new ErrorHandler('Plan not found.', 404);
+    }
+
+    const subscriberModel = mongoose.model(subscriberType);
+    const subscriber = await subscriberModel.findById(subscriberId).session(session);
+    if (!subscriber) {
+      throw new ErrorHandler(`Subscriber of type '${subscriberType}' not found.`, 404);
+    }
+
+    // Deactivate any existing subscription for the subscriber
+    await ActiveSubscription.updateMany(
+      { subscriber: subscriberId, subscriberType: subscriberType },
+      { status: 'cancelled' },
+    ).session(session);
+
+    const now = new Date();
+    const endDate = new Date(now);
+    if (plan.period === 'month') {
+      endDate.setMonth(now.getMonth() + 1);
+    } else if (plan.period === 'year') {
+      endDate.setFullYear(now.getFullYear() + 1);
+    } else {
+      endDate.setDate(now.getDate() + 30); // Default to 30 days
+    }
+
+    const newActiveSubscription = new ActiveSubscription({
+      plan: planId,
+      subscriber: subscriberId,
+      subscriberType: subscriberType,
+      status: 'active',
+      startDate: now,
+      endDate: endDate,
+      nextBillingDate: endDate,
+      paymentGatewaySubscriptionId: `manual_${Date.now()}`,
+    });
+
+    await newActiveSubscription.save({ session });
+
+    subscriber.activeSubscription = newActiveSubscription._id;
+    await subscriber.save({ session });
+
+    await session.commitTransaction();
+    session.endSession();
+
+    return success(res, 200, 'Subscription manually activated successfully', {
+      data: newActiveSubscription,
+    });
+  } catch (err) {
+    await session.abortTransaction();
+    session.endSession();
+    throw err;
   }
-
-  const subscriberModel = mongoose.model(subscriberType);
-  const subscriber = await subscriberModel.findById(subscriberId);
-  if (!subscriber) {
-    return error(res, 404, `Subscriber of type '${subscriberType}' not found.`);
-  }
-
-  // Deactivate any existing subscription for the subscriber
-  await ActiveSubscription.updateMany(
-    { subscriber: subscriberId, subscriberType: subscriberType },
-    { status: 'cancelled' },
-  );
-
-  const now = new Date();
-  const endDate = new Date(now);
-  if (plan.period === 'month') {
-    endDate.setMonth(now.getMonth() + 1);
-  } else if (plan.period === 'year') {
-    endDate.setFullYear(now.getFullYear() + 1);
-  } else {
-    endDate.setDate(now.getDate() + 30); // Default to 30 days
-  }
-
-  const newActiveSubscription = new ActiveSubscription({
-    plan: planId,
-    subscriber: subscriberId,
-    subscriberType: subscriberType,
-    status: 'active',
-    startDate: now,
-    endDate: endDate,
-    nextBillingDate: endDate,
-    paymentGatewaySubscriptionId: `manual_${Date.now()}`,
-  });
-
-  await newActiveSubscription.save();
-
-  subscriber.activeSubscription = newActiveSubscription._id;
-  await subscriber.save();
-
-  success(res, 200, 'Subscription manually activated successfully', {
-    data: newActiveSubscription,
-  });
 });
 
 /**
@@ -256,125 +269,142 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Missing required payment verification fields.');
   }
 
-  const subscription = await ActiveSubscription.findById(subscriptionId);
-  if (!subscription) {
-    return error(res, 404, 'Subscription not found.');
-  }
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  let isSignatureValid = false;
+  try {
+    const subscription = await ActiveSubscription.findById(subscriptionId).session(session);
+    if (!subscription) {
+      throw new ErrorHandler('Subscription not found.', 404);
+    }
 
-  if (razorpay_subscription_id) {
-    // Verify Razorpay signature for subscription payment
-    isSignatureValid = razorpayService.verifySubscriptionPaymentSignature(
-      razorpay_payment_id,
-      razorpay_subscription_id,
-      razorpay_signature,
-    );
-  } else if (razorpay_order_id) {
-    // Verify Razorpay signature for one-time payment (order)
-    isSignatureValid = razorpayService.verifyPaymentSignature(
-      razorpay_order_id,
-      razorpay_payment_id,
-      razorpay_signature
-    );
-  } else {
-    return error(res, 400, 'Missing order ID or subscription ID for verification.');
-  }
+    let isSignatureValid = false;
 
-  if (!isSignatureValid) {
-    subscription.status = 'failed_payment';
-    await subscription.save();
-    return error(res, 400, 'Invalid payment signature.');
-  }
-
-  // Fetch payment details from Razorpay
-  const payment = await razorpayService.fetchPayment(razorpay_payment_id);
-
-  if (payment.status !== 'captured') {
-    if (payment.status === 'authorized') {
-      subscription.status = 'pending_payment'; // Or 'pending_capture' if added to model
-      await subscription.save();
-      return success(res, 202, 'Payment authorized, awaiting capture. Subscription will be activated shortly.', {
-        payment_id: razorpay_payment_id,
-        redirectUrl: `${redirectUrl}/payment_pending?reference=${razorpay_payment_id}`, // Assuming a pending page
-      });
+    if (razorpay_subscription_id) {
+      // Verify Razorpay signature for subscription payment
+      isSignatureValid = razorpayService.verifySubscriptionPaymentSignature(
+        razorpay_payment_id,
+        razorpay_subscription_id,
+        razorpay_signature,
+      );
+    } else if (razorpay_order_id) {
+      // Verify Razorpay signature for one-time payment (order)
+      isSignatureValid = razorpayService.verifyPaymentSignature(
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature
+      );
     } else {
+      throw new ErrorHandler('Missing order ID or subscription ID for verification.', 400);
+    }
+
+    if (!isSignatureValid) {
       subscription.status = 'failed_payment';
-      await subscription.save();
-      return error(res, 400, 'Payment not captured.');
+      await subscription.save({ session });
+      await session.commitTransaction();
+      return error(res, 400, 'Invalid payment signature.');
     }
-  }
 
-  // Update subscription status to active
-  subscription.status = 'active';
-  subscription.paymentDetails = {
-    paymentId: razorpay_payment_id,
-    subscriptionId: razorpay_subscription_id || null,
-    orderId: razorpay_order_id || null, // Store orderId if present
-    signature: razorpay_signature,
-    amount: payment.amount / 100, // Convert from paise
-    currency: payment.currency,
-    method: payment.method,
-    bank: payment.bank,
-    card_id: payment.card_id,
-    created_at: new Date(payment.created_at * 1000),
-  };
+    // Fetch payment details from Razorpay
+    // Note: This is an external call, ideally should be outside transaction or handled gracefully.
+    // Since it's a read operation, it's fine, but if it fails, we abort.
+    const payment = await razorpayService.fetchPayment(razorpay_payment_id);
 
-  // Calculate end date based on plan period
-  const plan = await Plan.findById(subscription.plan);
-  if (!plan) {
-    return error(res, 404, 'Associated plan not found.');
-  }
-
-  const now = new Date();
-  const endDate = new Date(now);
-  if (plan.period === 'month') {
-    endDate.setMonth(now.getMonth() + 1);
-  } else if (plan.period === 'year') {
-    endDate.setFullYear(now.getFullYear() + 1);
-  } else if (plan.period === 'week') {
-    endDate.setDate(now.getDate() + 7);
-  } else if (plan.period === 'day') {
-    endDate.setDate(now.getDate() + 1);
-  } else {
-    endDate.setDate(now.getDate() + 30); // Default to 30 days if period is unknown
-  }
-
-  subscription.startDate = now;
-  subscription.endDate = endDate;
-  subscription.nextBillingDate = endDate; // First next billing date is end of current period
-
-  await subscription.save();
-
-  // Update the subscriber's activeSubscription field
-  const subscriberModel = mongoose.model(subscription.subscriberType);
-  const subscriber = await subscriberModel.findById(subscription.subscriber);
-  if (subscriber) {
-    subscriber.activeSubscription = subscription._id;
-    await subscriber.save();
-  }
-
-  // Award Credit Points for Professional Users
-  if (subscription.subscriberType === 'User') {
-    let pointsToAdd = 0;
-    if (plan.period === 'day') pointsToAdd = 150;
-    else if (plan.period === 'week') pointsToAdd = 450;
-    else if (plan.period === 'month') pointsToAdd = 1250;
-
-    if (pointsToAdd > 0) {
-      await CreditPoint.create({
-        userId: subscription.subscriber,
-        source: 'SUBSCRIPTION',
-        sourceId: subscription._id,
-        points: pointsToAdd,
-        amount: 0, // 0 amount as it's a bonus/included in subscription
-        status: 'ACTIVE',
-        remarks: `Credits from ${plan.name}`,
-      });
+    if (payment.status !== 'captured') {
+      if (payment.status === 'authorized') {
+        subscription.status = 'pending_payment'; // Or 'pending_capture' if added to model
+        await subscription.save({ session });
+        await session.commitTransaction();
+        return success(res, 202, 'Payment authorized, awaiting capture. Subscription will be activated shortly.', {
+          payment_id: razorpay_payment_id,
+          redirectUrl: `${redirectUrl}/payment_pending?reference=${razorpay_payment_id}`, // Assuming a pending page
+        });
+      } else {
+        subscription.status = 'failed_payment';
+        await subscription.save({ session });
+        await session.commitTransaction();
+        return error(res, 400, 'Payment not captured.');
+      }
     }
-  }
 
-  success(res, 200, 'Subscription activated successfully!', { data: subscription });
+    // Update subscription status to active
+    subscription.status = 'active';
+    subscription.paymentDetails = {
+      paymentId: razorpay_payment_id,
+      subscriptionId: razorpay_subscription_id || null,
+      orderId: razorpay_order_id || null, // Store orderId if present
+      signature: razorpay_signature,
+      amount: payment.amount / 100, // Convert from paise
+      currency: payment.currency,
+      method: payment.method,
+      bank: payment.bank,
+      card_id: payment.card_id,
+      created_at: new Date(payment.created_at * 1000),
+    };
+
+    // Calculate end date based on plan period
+    const plan = await Plan.findById(subscription.plan).session(session);
+    if (!plan) {
+      throw new ErrorHandler('Associated plan not found.', 404);
+    }
+
+    const now = new Date();
+    const endDate = new Date(now);
+    if (plan.period === 'month') {
+      endDate.setMonth(now.getMonth() + 1);
+    } else if (plan.period === 'year') {
+      endDate.setFullYear(now.getFullYear() + 1);
+    } else if (plan.period === 'week') {
+      endDate.setDate(now.getDate() + 7);
+    } else if (plan.period === 'day') {
+      endDate.setDate(now.getDate() + 1);
+    } else {
+      endDate.setDate(now.getDate() + 30); // Default to 30 days if period is unknown
+    }
+
+    subscription.startDate = now;
+    subscription.endDate = endDate;
+    subscription.nextBillingDate = endDate; // First next billing date is end of current period
+
+    await subscription.save({ session });
+
+    // Update the subscriber's activeSubscription field
+    const subscriberModel = mongoose.model(subscription.subscriberType);
+    const subscriber = await subscriberModel.findById(subscription.subscriber).session(session);
+    if (subscriber) {
+      subscriber.activeSubscription = subscription._id;
+      await subscriber.save({ session });
+    }
+
+    // Award Credit Points for Professional Users
+    if (subscription.subscriberType === 'User') {
+      let pointsToAdd = 0;
+      if (plan.period === 'day') pointsToAdd = 150;
+      else if (plan.period === 'week') pointsToAdd = 450;
+      else if (plan.period === 'month') pointsToAdd = 1250;
+
+      if (pointsToAdd > 0) {
+        await CreditPoint.create([{
+          userId: subscription.subscriber,
+          source: 'SUBSCRIPTION',
+          sourceId: subscription._id,
+          points: pointsToAdd,
+          amount: 0, // 0 amount as it's a bonus/included in subscription
+          status: 'ACTIVE',
+          remarks: `Credits from ${plan.name}`,
+        }], { session });
+      }
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    return success(res, 200, 'Subscription activated successfully!', { data: subscription });
+  } catch (err) {
+    await session.abortTransaction();
+    session.endSession();
+    throw err;
+  }
 });
 
 exports.getAllActiveSubscriptions = asyncErrorHandler(async (req, res) => {

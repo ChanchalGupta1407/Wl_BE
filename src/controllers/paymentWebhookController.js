@@ -1,4 +1,6 @@
 const ActiveSubscription = require('../models/activeSubscription');
+const WalletTransaction = require('../models/walletTransaction');
+const Entity = require('../models/entity');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const emailService = require('../helper/emailService');
@@ -250,13 +252,70 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Activated',
             'Your subscription has been successfully activated!',
-             { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
+             { planName: subscription.plan ? subscription.plan.name : 'Subscription', year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
           );
         }
       } else {
         console.warn(
           `Webhook Warning: Received 'payment.captured' for unknown or already processed payment ID: ${paymentId}`,
         );
+      }
+      break;
+    }
+
+    // RazorpayX Payout Webhooks
+
+    case 'payout.processed': {
+      const payoutId = payload.payout.entity.id;
+      const walletTransaction = await WalletTransaction.findOne({ payoutId });
+
+      if (walletTransaction) {
+        if (walletTransaction.status !== 'completed') {
+          walletTransaction.status = 'completed';
+          await walletTransaction.save();
+          console.log(`[Webhook] Payout ${payoutId} processed. Transaction ${walletTransaction._id} marked as completed.`);
+        }
+      } else {
+        console.warn(`[Webhook] Received 'payout.processed' for unknown payout ID: ${payoutId}`);
+      }
+      break;
+    }
+
+    case 'payout.failed':
+    case 'payout.reversed': {
+      const payoutId = payload.payout.entity.id;
+      const failureReason = payload.payout.entity.failure_reason || 'Payout reversed';
+      
+      const session = await mongoose.startSession();
+      session.startTransaction();
+
+      try {
+        const walletTransaction = await WalletTransaction.findOne({ payoutId }).session(session);
+
+        if (walletTransaction) {
+          if (walletTransaction.status !== 'failed' && walletTransaction.status !== 'reversed') {
+            walletTransaction.status = event === 'payout.failed' ? 'failed' : 'reversed';
+            walletTransaction.failureReason = failureReason;
+            await walletTransaction.save({ session });
+
+            // Refund the amount to Entity Wallet
+            await Entity.findByIdAndUpdate(
+              walletTransaction.entityId,
+              { $inc: { walletBalance: walletTransaction.amount } },
+              { session }
+            );
+
+            console.log(`[Webhook] Payout ${payoutId} ${event.split('.')[1]}. Transaction ${walletTransaction._id} marked as ${walletTransaction.status} and refunded.`);
+          }
+        } else {
+          console.warn(`[Webhook] Received '${event}' for unknown payout ID: ${payoutId}`);
+        }
+        await session.commitTransaction();
+      } catch (error) {
+        await session.abortTransaction();
+        console.error(`[Webhook] Error processing '${event}' for payout ${payoutId}:`, error);
+      } finally {
+        session.endSession();
       }
       break;
     }

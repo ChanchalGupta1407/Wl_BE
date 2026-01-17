@@ -2118,7 +2118,7 @@ router.put('/audits/gst/:entityId/reject', rejectGstAudit);
  *                   - _id: "60d0fe4f5311236168a109c0"
  *                     user_id: "60d0fe4f5311236168a109c1"
  *                     entity_id: "60d0fe4f5311236168a109c2"
- *                     booking_type: "Daily"
+ *                     booking_type: "Day"
  *                     status: "Confirmed"
  *                   - _id: "60d0fe4f5311236168a109c3"
  *                     user_id: "60d0fe4f5311236168a109c4"
@@ -2217,7 +2217,7 @@ router.get('/bookings', authorize(['admin', 'entity_manager']), getAllBookings);
  *                   _id: "60d0fe4f5311236168a109c0"
  *                   user_id: "60d0fe4f5311236168a109c1"
  *                   entity_id: "60d0fe4f5311236168a109c2"
- *                   booking_type: "Daily"
+ *                   booking_type: "Day"
  *                   status: "Confirmed"
  *       400:
  *         description: Bad Request - Invalid status provided.

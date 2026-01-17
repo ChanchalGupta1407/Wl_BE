@@ -203,7 +203,7 @@ router.post('/create-payment-order', createPaymentOrder);
  *                     _id: "60d0fe4f5311236168a109c0"
  *                     user_id: "60d0fe4f5311236168a109c1"
  *                     entity_id: "60d0fe4f5311236168a109c2"
- *                     booking_type: "Daily"
+ *                     booking_type: "Day"
  *                     booking_name: "Individual"
  *                     durationType: "hourly"
  *                     booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -281,7 +281,7 @@ router.post('/create-payment-order', createPaymentOrder);
  *               bookingDetails: {
  *                 user_id: "60d0fe4f5311236168a109c1",
  *                 entity_id: "60d0fe4f5311236168a109c2",
- *                 booking_type: "Daily",
+ *                 booking_type: "Day",
  *                 booking_name: "Individual",
  *                 durationType: "hourly",
  *                 booking_start_date: "2025-12-01",
