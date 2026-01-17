@@ -58,7 +58,6 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
   });
 });
 
-
 /**
  * Get user's support tickets
  * @route GET /api/support-tickets/user/:userId
@@ -196,7 +195,6 @@ const getAllSupportTickets = asyncErrorHandler(async (req, res) => {
     }, {}),
   });
 });
-
 
 /**
  * Update support ticket status (Admin only)

@@ -98,6 +98,50 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
 });
 
 /**
+ * @description Checks if the authenticated user has any completed bookings pending feedback.
+ * @route GET /api/feedback/pending
+ * @access Private (Professional users)
+ */
+exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+
+  // Find most recent COMPLETED booking
+  const completedBookings = await Booking.find({
+    user_id: userId,
+    booking_status: 'COMPLETED',
+  })
+    .sort({ booking_end_date: -1 })
+    .limit(5)
+    .populate('entity_id', 'name');
+
+  if (!completedBookings.length) {
+    return success(res, 200, 'No pending feedback', { hasPending: false });
+  }
+
+  // Check each booking for existing feedback
+  for (const booking of completedBookings) {
+    const existingFeedback = await Feedback.findOne({ bookingId: booking._id });
+    
+    if (!existingFeedback) {
+      // Found a booking without feedback
+      return success(res, 200, 'Pending feedback found', {
+        hasPending: true,
+        booking: {
+          _id: booking._id,
+          entityName: booking.entity_id?.name || 'Unknown Venue',
+          booking_start_date: booking.booking_start_date,
+          booking_end_date: booking.booking_end_date,
+          booking_type: booking.booking_type,
+        },
+      });
+    }
+  }
+
+  // All recent bookings have feedback
+  success(res, 200, 'No pending feedback', { hasPending: false });
+});
+
+/**
  * Helper function to update entity's average rating
  */
 async function updateEntityRating(entityId) {

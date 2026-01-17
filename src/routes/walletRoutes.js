@@ -10,7 +10,9 @@ const {
   addPaymentMethod,
   deletePaymentMethod,
   getWalletTransactions,
+  getEntityWalletTransactions,
   addMoneyToWallet,
+  getAllCashoutRequests,
 } = require('../controllers/walletController');
 const { authorize } = require('../middlewares/auth');
 
@@ -21,12 +23,14 @@ router.post('/send-to-entity', createPurchaseTransaction);
 router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
 router.post('/cashout-complete', authorize(['admin']), completeCashout);
 router.post('/cashout-reject', authorize(['admin']), rejectCashout);
+router.get('/admin/cashout-requests', authorize(['admin']), getAllCashoutRequests);
 
 router.get('/payment-methods', getPaymentMethods);
 router.post('/payment-methods', addPaymentMethod);
 router.delete('/payment-methods/:id', deletePaymentMethod);
 
 router.get('/transactions', getWalletTransactions);
+router.get('/entity/transactions', authorize(['entity_manager']), getEntityWalletTransactions);
 
 router.post('/add-money', addMoneyToWallet);
 

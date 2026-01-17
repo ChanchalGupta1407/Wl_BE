@@ -6,6 +6,7 @@ const {
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
+const ActiveSubscription = require('../models/activeSubscription');
 const Entity = require('../models/entity');
 const User = require('../models/user');
 const CreditPoint = require('../models/creditpoint');
@@ -50,6 +51,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     paid_amount, // New field
     durationType, // Add durationType here
   } = req.body;
+
 
 
   // Validate booking_type
@@ -103,6 +105,52 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const startMin = toMinutes(booking_start_time);
   const endMin = toMinutes(booking_end_time);
   const durationHours = (endMin - startMin) / 60;
+
+  let finalAmount = paid_amount;
+  let finalPaymentStatus = payment_status;
+  let finalPaymentId = payment_id;
+
+  // Construct precise booking windows
+  const bookingStartFull = new Date(start.getTime() + startMin * 60000);
+  const bookingEndFull = new Date(end.getTime() + endMin * 60000);
+
+  // Check for Active Subscription that COVERS this booking duration
+  const activeSubs = await ActiveSubscription.find({
+    subscriber: user_id,
+    status: 'active',
+  }).populate('plan');
+
+  let activeSub = null;
+  
+  // Find a subscription that covers the booking
+  for (const sub of activeSubs) {
+    if (!sub.plan) continue;
+
+    const subStart = new Date(sub.startDate);
+    const subEnd = new Date(sub.endDate);
+
+    // For period plans, align start to beginning of day and end to end of day
+    if (['day', 'week', 'month', 'year'].includes(sub.plan.period)) {
+      subStart.setHours(0, 0, 0, 0);
+      subEnd.setHours(23, 59, 59, 999);
+    }
+
+    if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
+      activeSub = sub;
+      break;
+    }
+  }
+
+  if (activeSub && activeSub.plan) {
+    // If user has a valid subscription (Day/Weekly/Monthly/Yearly), they don't pay for bookings covered by it
+    if (
+      ['day', 'week', 'month', 'year'].includes(activeSub.plan.period)
+    ) {
+      finalAmount = 0;
+      finalPaymentStatus = 'PAID';
+      finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
+    }
+  }
   
   let totalPrice = 0;
   let pointsToEarn = 0;
@@ -146,7 +194,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Validate Razorpay payment ID format
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
-  if (paid_amount > 0 && !razorpayPaymentIdRegex.test(payment_id)) {
+  if (finalAmount > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
     return error(
       res,
       400,
@@ -194,25 +242,25 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       booking_purpose,
       booking_status: 'CONFIRMED',
       original_amount: original_total_price,
-      total_price: paid_amount,
+      total_price: finalAmount,
       points_redeemed,
       extra_price: 0,
       extended_hours: 0,
-      payment_status,
-      payment_id,
+      payment_status: finalPaymentStatus,
+      payment_id: finalPaymentId,
       payment_timestamp: new Date(),
     });
 
     await newBooking.save({ session });
 
-    if (paid_amount > 0) {
+    if (finalAmount > 0) {
       await CreditPoint.create(
         [
           {
             userId: user_id,
             booking_id: newBooking._id,
-            amount: paid_amount,
-            points: Math.floor(paid_amount),
+            amount: finalAmount,
+            points: Math.floor(finalAmount),
             status: 'ACTIVE',
           },
         ],
@@ -691,6 +739,21 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   };
 
   await booking.save();
+
+  // Create CreditPoint entry for the extra charge
+  if (extraPrice > 0) {
+    await CreditPoint.create({
+      userId: booking.user_id,
+      bookingId: booking._id,
+      source: 'BOOKING_EXTENSION',
+      sourceId: booking._id,
+      onModel: 'Booking',
+      amount: extraPrice,
+      points: Math.floor(extraPrice), // Earning points
+      status: 'ACTIVE',
+      remarks: `Extended booking by ${hours} hours`,
+    });
+  }
 
   return success(res, 200, 'Booking extended successfully', {
     booking,

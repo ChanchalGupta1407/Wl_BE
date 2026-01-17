@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { validateObjectId, validateEntityId } = require('../middlewares/validators');
-const auth = require('../middlewares/auth');
+const { auth } = require('../middlewares/auth');
 const { validateRequiredFields } = require('../utils/validationHelpers');
 
 const {
@@ -10,12 +10,16 @@ const {
   replyToFeedback,
   feedbackCountAndRating,
   getFeedbackByBooking,
+  getPendingFeedback,
 } = require('../controllers/feedback');
 
 // Reusable validators
 const validateBookingId = validateObjectId('bookingId', 'Invalid Booking ID');
 const validateRestaurantId = validateObjectId('entityId', 'Invalid Venue'); // Using the pre-defined entity validator
 const validateFeedbackId = validateObjectId('feedbackId', 'Invalid Feedback ID');
+
+// Check for pending feedback (bookings without feedback)
+router.get('/feedback/pending', auth, getPendingFeedback);
 
 // Submit feedback for a booking
 /**

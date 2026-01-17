@@ -23,6 +23,7 @@ const { getMasterData } = require('../controllers/masterData');
 const { respondToInvitation } = require('../controllers/organisation');
 const { addEnquiry } = require('../controllers/commonController');
 const { applyReferralCode } = require('../controllers/referralController');
+const { getPromoCodes, getPromoCodesByEntity } = require('../controllers/promoCodesController');
 const router = express.Router();
 
 /**
@@ -1423,5 +1424,30 @@ router.post('/referral/apply-code', applyReferralCode);
  *           curl -X POST http://localhost:3000/api/google-login -H 'Content-Type: application/json' -d '{"idToken": "google_id_token_string", "fcmToken": "some_fcm_token_string"}'
  * */
 router.post('/google-login', googleLogin);
+
+/**
+ * @src\config\swagger.js
+ * /api/getPromoCodes:
+ *   get:
+ *     summary: Get promo codes (filterable)
+ *     tags: [Common - Authentication & Public Access]
+ *     parameters:
+ *       - in: query
+ *         name: entity_id
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: is_active
+ *         schema:
+ *           type: boolean
+ *     responses:
+ *       200:
+ *         description: OK
+ */
+router.get('/getPromoCodes', getPromoCodes);
+
+// Get promo codes for a specific entity
+router.get('/promo-codes/entity/:entityId', getPromoCodesByEntity);
+
 
 module.exports = router;

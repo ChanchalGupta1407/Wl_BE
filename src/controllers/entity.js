@@ -13,6 +13,7 @@ const Referral = require('../models/referral');
 const CreditPoint = require('../models/creditpoint'); // Import CreditPoint model
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
+const nearbyConfig = require('../config/nearbyConfig');
 
 const {
   getEntityTimeStatus,
@@ -26,11 +27,8 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 
-// Default fallback location
-const DEFAULT_LOCATION = {
-  lat: 26.9124,
-  lng: 75.7873,
-};
+// Use configurable default location from nearbyConfig
+const DEFAULT_LOCATION = nearbyConfig.DEFAULT_LOCATION;
 
 // Get all entities
 exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
@@ -97,7 +95,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       })
       .skip(skip)
       .limit(limit)
-      .sort(sort) // <-- add sort here
+      .sort(applyLocationFilter ? {} : sort) // Disable sort if using $near
       .lean(),
     Entity.countDocuments(query),
   ]);
@@ -274,12 +272,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
 
-    const { lat = DEFAULT_LOCATION.lat, lng = DEFAULT_LOCATION.lng, maxDistance = 5 } = req.query;
-    let searchQuery = {};
+    // Get location params from body (preferred) or query (fallback)
+    const lat = req.body.lat ?? req.query.lat;
+    const lng = req.body.lng ?? req.query.lng;
+    const maxDistance = parseFloat(req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM);
+    const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
-    if (lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng))) {
-      searchQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), parseFloat(maxDistance), true);
-    }
+    // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
+    const hasValidCoordinates = lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng));
+    const applyLocationFilter = nearby && hasValidCoordinates;
 
     const {
       fromDate,
@@ -293,17 +294,10 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       search,
       amenities: amenitiesParam,
       spacetypes: spacetypesParam,
-      spaceType, // New parameter
-      openNow, // New parameter
-      priceRange, // New parameter
+      spaceType,
+      openNow,
+      priceRange,
     } = req.body;
-
-    const countQuery = buildBaseQuery(
-      parseFloat(lng),
-      parseFloat(lat),
-      parseFloat(maxDistance),
-      false,
-    );
 
     const amenities =
       amenitiesParam && typeof amenitiesParam === 'string'
@@ -400,42 +394,115 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const currentHour = currentTime.getHours();
       const currentMinute = currentTime.getMinutes();
       const currentTimeInMinutes = currentHour * 60 + currentMinute;
+      
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const currentDay = days[currentTime.getDay()];
 
       query.$expr = {
-        $and: [
-          {
-            $lte: [
-              {
-                $add: [
-                  {
-                    $multiply: [
-                      { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 0] } },
-                      60,
-                    ],
-                  },
-                  { $toInt: { $arrayElemAt: [{ $split: ['$opening_time', ':'] }, 1] } },
-                ],
-              },
-              currentTimeInMinutes,
-            ],
+        $let: {
+          vars: {
+            // Safely get the day object, defaulting to empty object if weeklyAvailability is missing
+            daySchedule: {
+              $ifNull: [
+                { $getField: { field: currentDay, input: { $ifNull: ['$weeklyAvailability', {}] } } },
+                {}
+              ]
+            }
           },
-          {
-            $gte: [
+          in: {
+            $and: [
+              // Check 1: Status is not Closed (default to Open if not specified)
               {
-                $add: [
-                  {
-                    $multiply: [
-                      { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 0] } },
-                      60,
-                    ],
-                  },
-                  { $toInt: { $arrayElemAt: [{ $split: ['$closing_time', ':'] }, 1] } },
-                ],
+                $ne: [
+                  { $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Open'] },
+                  'Closed'
+                ]
               },
-              currentTimeInMinutes,
-            ],
-          },
-        ],
+              // Check 2: Current time >= Open time
+              {
+                $lte: [
+                  {
+                    $add: [
+                      {
+                        $multiply: [
+                          {
+                            $toInt: {
+                              $arrayElemAt: [
+                                {
+                                  $split: [
+                                    { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
+                                    ':'
+                                  ]
+                                },
+                                0
+                              ]
+                            }
+                          },
+                          60
+                        ]
+                      },
+                      {
+                        $toInt: {
+                          $arrayElemAt: [
+                            {
+                              $split: [
+                                { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
+                                ':'
+                              ]
+                            },
+                            1
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  currentTimeInMinutes
+                ]
+              },
+              // Check 3: Current time <= Close time
+              {
+                $gte: [
+                  {
+                    $add: [
+                      {
+                        $multiply: [
+                          {
+                            $toInt: {
+                              $arrayElemAt: [
+                                {
+                                  $split: [
+                                    { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
+                                    ':'
+                                  ]
+                                },
+                                0
+                              ]
+                            }
+                          },
+                          60
+                        ]
+                      },
+                      {
+                        $toInt: {
+                          $arrayElemAt: [
+                            {
+                              $split: [
+                                { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
+                                ':'
+                              ]
+                            },
+                            1
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  currentTimeInMinutes
+                ]
+              }
+            ]
+          }
+        }
       };
     }
 
@@ -486,6 +553,31 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       }
     }
 
+    // Prepare countQuery with base filters before adding location specific operators
+    const countQuery = { ...query };
+
+    // Apply location filter if nearby is enabled and we have valid coordinates
+    if (applyLocationFilter) {
+      // 1. Main Query uses $near (for sorting)
+      const locationQuery = buildBaseQuery(
+        parseFloat(lng),
+        parseFloat(lat),
+        maxDistance,
+        true
+      );
+      // Merge location query with existing filters
+      Object.assign(query, locationQuery);
+
+      // 2. Count Query uses $geoWithin (no sorting, supported by countDocuments)
+      const locationCountQuery = buildBaseQuery(
+        parseFloat(lng),
+        parseFloat(lat),
+        maxDistance,
+        false // useNear = false -> uses $geoWithin
+      );
+      Object.assign(countQuery, locationCountQuery);
+    }
+
     const [entities, total] = await Promise.all([
       Entity.find(query)
         .populate({
@@ -518,18 +610,69 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           },
           options: { sort: { createdAt: -1 } },
         })
+        .populate({
+          path: 'bookings',
+          select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+        })
         .select(
-          'name email contact_no address location images status activity_status audit_status opening_time closing_time weeklyAvailability keyHighlights mockReview verification gst pricePerHour',
-        ) // Added audit_status to select
-        .sort({ createdAt: -1 })
+          'name email address location opening_time closing_time status amenities spacetypes tables images weeklyAvailability keyHighlights mockReview pricePerHour bookings'
+        )
+        .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
         .skip(skip)
         .limit(limit)
         .lean(),
-      Entity.countDocuments(query),
+      Entity.countDocuments(countQuery),
     ]);
 
-    const formattedEntities = entities.map((entity) => {
-      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time);
+    // Calculate dynamic available seats
+    const currentDateTime = new Date();
+    const processedEntities = entities.map((entity) => {
+      try {
+        // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
+        // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
+        const entityObj = { ...entity };
+
+        let bookedTableIds = new Set();
+        if (entity.bookings && Array.isArray(entity.bookings)) {
+          entity.bookings.forEach((b) => {
+            if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+
+            const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
+            const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
+
+            // Check if current time is within booking range
+            if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+              if (b.table_no && Array.isArray(b.table_no)) {
+                b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+              } else if (b.table_no) {
+                bookedTableIds.add(b.table_no.toString());
+              }
+            }
+          });
+        }
+
+        let dynamicAvailableSeats = 0;
+        if (entity.tables && Array.isArray(entity.tables)) {
+          entity.tables.forEach((table) => {
+            if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+              dynamicAvailableSeats += (table.occupancy || 0);
+            }
+          });
+        }
+
+        entityObj.available_seats = dynamicAvailableSeats;
+        // Remove bookings from response to reduce payload size if not needed
+        delete entityObj.bookings;
+
+        return entityObj;
+      } catch (err) {
+        console.error(`Error processing entity ${entity._id}:`, err);
+        return null; 
+      }
+    }).filter(Boolean); // Filter out any entities that failed processing
+
+    const formattedEntities = processedEntities.map((entity) => { // Changed from entities.map to processedEntities.map
+      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
 
       // ✅ Distance Calculation Added
       let distance = null;
@@ -704,7 +847,10 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       options: { sort: { createdAt: -1 } },
     })
     .populate('address')
-    .populate('bookings')
+    .populate({
+      path: 'bookings',
+      select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+    })
     .populate('owner')
     .populate({
       path: 'tables',
@@ -718,18 +864,43 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   let totalSeats = 0;
   const tables = [];
 
+  // Calculate dynamic available seats
+  const currentDateTime = new Date();
+  let bookedTableIds = new Set();
+  
+  if (entity.bookings && Array.isArray(entity.bookings)) {
+    entity.bookings.forEach((b) => {
+      if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+      
+      const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
+      const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
+      
+      if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+         if (b.table_no && Array.isArray(b.table_no)) {
+            b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+         } else if (b.table_no) {
+            bookedTableIds.add(b.table_no.toString());
+         }
+      }
+    });
+  }
+
   if (Array.isArray(entity.tables)) {
     entity.tables.forEach((table) => {
       const occupancy = table.occupancy || 0;
       totalSeats += occupancy; // sum of all seats
-      if (table.isAvailable) {
-        totalAvailableSeats += occupancy; // only available ones
+      
+      // Check if table is available AND not currently booked
+      if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+        totalAvailableSeats += occupancy; 
       }
+      
       tables.push({
         _id: table._id,
         table_no: table.table_no,
         occupancy,
         isAvailable: table.isAvailable,
+        isBookedNow: bookedTableIds.has(table._id.toString())
       });
     });
   }
@@ -834,7 +1005,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     owner: entity.owner,
     mockReview,
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time),
+    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
@@ -920,6 +1091,56 @@ if (!id || !mongoose.Types.ObjectId.isValid(id)) {
 };
 
     });
+  }
+
+  // Handle amenities - ensure proper structure with just the ID reference
+  if (updateData.amenities && Array.isArray(updateData.amenities)) {
+    // Filter out invalid entries and ensure proper structure
+    const validAmenities = updateData.amenities
+      .filter(a => {
+        // Check if amenity ID exists (either as direct ID or nested object)
+        const amenityId = a.amenity?._id || a.amenity;
+        return amenityId && mongoose.Types.ObjectId.isValid(String(amenityId));
+      })
+      .map(a => ({
+        amenity: a.amenity?._id || a.amenity, // Extract ID if populated object
+        status: a.status || 'Pending',
+        isVerified: a.isVerified || false,
+        imageUrl: a.imageUrl || null,
+        verificationResult: a.verificationResult || '',
+      }));
+    
+    // Only include if we have valid amenities, otherwise remove from update to keep existing
+    if (validAmenities.length > 0) {
+      updateData.amenities = validAmenities;
+    } else {
+      delete updateData.amenities;
+    }
+  }
+
+  // Handle spacetypes - ensure proper structure with just the ID reference
+  if (updateData.spacetypes && Array.isArray(updateData.spacetypes)) {
+    // Filter out invalid entries and ensure proper structure
+    const validSpacetypes = updateData.spacetypes
+      .filter(s => {
+        // Check if spacetype ID exists (either as direct ID or nested object)
+        const spacetypeId = s.spacetype?._id || s.spacetype;
+        return spacetypeId && mongoose.Types.ObjectId.isValid(String(spacetypeId));
+      })
+      .map(s => ({
+        spacetype: s.spacetype?._id || s.spacetype, // Extract ID if populated object
+        status: s.status || 'Pending',
+        isVerified: s.isVerified || false,
+        imageUrl: s.imageUrl || null,
+        verificationResult: s.verificationResult || '',
+      }));
+    
+    // Only include if we have valid spacetypes, otherwise remove from update to keep existing
+    if (validSpacetypes.length > 0) {
+      updateData.spacetypes = validSpacetypes;
+    } else {
+      delete updateData.spacetypes;
+    }
   }
 
   const updatedProfile = await Entity.findByIdAndUpdate(
@@ -1058,6 +1279,11 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   // If checks pass, or if status is not 'Approved', proceed with the update
   entity.audit_status = status;
+  if (status === 'Approved') {
+  entity.activity_status = 'Active';
+} else {
+  entity.activity_status = 'Deactive';
+}
   await entity.save();
 
   // Send notification to entity owner
@@ -1446,7 +1672,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   const { entityId } = req.params;
 
   try {
-    const frontendBaseUrl = process.env.FRONTEND_URL;
+    const frontendBaseUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
     const redirectPath = `/send-money/${entityId}`;
     const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
 
@@ -1471,7 +1697,7 @@ exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   }
 
   try {
-    const frontendBaseUrl = process.env.FRONTEND_URL;
+    const frontendBaseUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
     const redirectPath = `/send-money/${entityId}`;
     const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
 

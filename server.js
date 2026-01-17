@@ -39,18 +39,22 @@ const conversationRoutes = require('./src/routes/conversation');
 const paymentRoutes = require('./src/routes/payment');
 const bookingRoutes = require('./src/routes/booking');
 const walletRoutes = require('./src/routes/walletRoutes');
+const trackRoutes = require('./src/routes/common');
 
 const menuRoutes = require('./src/routes/menu');
 const masterDataRoutes = require('./src/routes/masterdata');
+const promoCodeRoutes = require('./src/routes/promoCodes');
 const referralRoutes = require('./src/routes/referral');
 const notificationPreferencesRoutes = require('./src/routes/notificationPreferences');
 const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
 const adminRoutes = require('./src/routes/admin');
+const supportTicketRoutes = require('./src/routes/supportTicket');
 
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
+const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -195,11 +199,13 @@ app.use(
 );
 
 // Apply authentication middleware to routes that require it
+app.use('/api', trackRoutes);
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
+app.use('/api', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);
@@ -218,6 +224,8 @@ app.use('/api', visitorRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 app.use('/api/wallet', walletRoutes);
+app.use('/api', supportTicketRoutes);
+
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);
@@ -278,3 +286,6 @@ httpServer.listen(process.env.PORT, () => {
 if (process.env.NODE_ENV === 'production') {
   startNotificationWorker();
 }
+
+// Start Scheduled Jobs
+scheduleCreditExpiryCheck();

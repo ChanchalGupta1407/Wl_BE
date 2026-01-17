@@ -17,7 +17,7 @@ const {
   generateEntityQRCode,
   downloadEntityQRCode,
 } = require('../controllers/entity');
-const { isAdmin } = require('../middlewares/auth');
+
 
 // ------------------- Entity Management Routes ------------------- //
 
