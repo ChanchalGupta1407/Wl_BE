@@ -16,6 +16,7 @@ const {
   getAllEntitiesForAdmin,
   generateEntityQRCode,
   downloadEntityQRCode,
+  getEntityProfile,
 } = require('../controllers/entity');
 
 
@@ -797,6 +798,38 @@ router.delete('/admin/entity/:entityId', validateRestaurantId, deleteEntity);
  *           # Expected 403 Forbidden: {"success":false,"message":"Forbidden - You do not have permission to update this entity's profile"}
  * */
 router.put('/entities/:entityId/profile', validateRestaurantId, updateProfile);
+
+/**
+ * @swagger
+ * /entities/{entityId}/profile:
+ *   get:
+ *     summary: Get entity profile (Protected)
+ *     tags: [Entity Management]
+ *     description: Retrieves full profile details of an entity, including sensitive information like bank details.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID of the entity to retrieve.
+ *     responses:
+ *       200:
+ *         description: Entity profile details.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Entity'
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden
+ *       404:
+ *         description: Entity not found
+ */
+router.get('/entities/:entityId/profile', validateRestaurantId, getEntityProfile);
 
 /**
  * @swagger

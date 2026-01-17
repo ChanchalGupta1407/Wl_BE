@@ -55,6 +55,7 @@ const supportTicketRoutes = require('./src/routes/supportTicket');
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
 const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
+const scheduleBookingCompletion = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -289,3 +290,4 @@ if (process.env.NODE_ENV === 'production') {
 
 // Start Scheduled Jobs
 scheduleCreditExpiryCheck();
+scheduleBookingCompletion();

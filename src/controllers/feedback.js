@@ -82,7 +82,7 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
     );
 
     // Update entity's average rating
-    await updateEntityRating(booking.entity_id);
+    await updateEntityRating(booking.entity_id, session);
 
     // Commit the transaction
     await session.commitTransaction();
@@ -144,7 +144,7 @@ exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
 /**
  * Helper function to update entity's average rating
  */
-async function updateEntityRating(entityId) {
+async function updateEntityRating(entityId, session = null) {
   // Convert entityId to ObjectId if it's a string
   const entityObjectId =
     typeof entityId === 'string' ? new mongoose.Types.ObjectId(entityId) : entityId;
@@ -160,19 +160,23 @@ async function updateEntityRating(entityId) {
         count: { $sum: 1 },
       },
     },
-  ]);
+  ]).session(session);
 
   if (result.length > 0) {
     const { workspaceAvg, foodAvg, overallAvg, count } = result[0];
     const averageRating = (workspaceAvg + foodAvg + overallAvg) / 3;
 
-    await Entity.findByIdAndUpdate(entityObjectId, {
-      averageRating: parseFloat(averageRating.toFixed(1)),
-      feedbackCount: count,
-      'ratings.workspace': parseFloat(workspaceAvg.toFixed(1)),
-      'ratings.food': parseFloat(foodAvg.toFixed(1)),
-      'ratings.overall': parseFloat(overallAvg.toFixed(1)),
-    });
+    await Entity.findByIdAndUpdate(
+      entityObjectId,
+      {
+        averageRating: parseFloat(averageRating.toFixed(1)),
+        feedbackCount: count,
+        'ratings.workspace': parseFloat(workspaceAvg.toFixed(1)),
+        'ratings.food': parseFloat(foodAvg.toFixed(1)),
+        'ratings.overall': parseFloat(overallAvg.toFixed(1)),
+      },
+      { session },
+    );
   }
 }
 

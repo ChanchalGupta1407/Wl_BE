@@ -95,7 +95,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       })
       .skip(skip)
       .limit(limit)
-      .sort(applyLocationFilter ? {} : sort) // Disable sort if using $near
+      .sort(sort)
       .lean(),
     Entity.countDocuments(query),
   ]);
@@ -1011,7 +1011,134 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   return success(res, 200, 'Entity fetched', { data: baseResponse });
 });
 
+exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
+  const { entityId } = req.params;
 
+  const entity = await Entity.findById(entityId)
+    .populate('amenities.amenity')
+    .populate('spacetypes.spacetype');
+
+  if (!entity) {
+    return next(new ErrorHandler('Entity not found', 404));
+  }
+
+  // Check if user is authorized to view this profile
+  // Admin can view any profile. Entity owner/manager can view their own.
+  if (req.user.role !== 'admin' && req.user.entity_id?.toString() !== entityId) {
+    return next(new ErrorHandler('Forbidden - You do not have permission to view this profile', 403));
+  }
+
+  const tables = await Table.find({ entity_id: entity._id });
+  const totalSeats = tables.reduce((acc, table) => acc + table.capacity, 0);
+  const totalAvailableSeats = tables
+    .filter((table) => table.status === 'Available')
+    .reduce((acc, table) => acc + table.capacity, 0);
+
+  // Admin + Custom Highlights
+  const adminHighlights = await KeyHighlight.find({
+    entityId,
+    referenceId: { $ne: null },
+  }).populate('referenceId', '_id name icon');
+
+  const keyHighlights = [
+    ...(entity.keyHighlights || [])
+      .filter((h) => h.isCustom)
+      .map((h) => formatHighlight(h, true)),
+
+    ...adminHighlights
+      .filter((h) => h.referenceId)
+      .map((h) => ({
+        _id: h.referenceId._id,
+        id: h.referenceId._id,
+        name: h.referenceId.name,
+        label: h.referenceId.name,
+        icon: h.referenceId.icon,
+        color: '#000000',
+        isCustom: false,
+      })),
+  ];
+
+  // Rating calculation
+  const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
+  let totalRating = 0;
+  let ratingCount = 0;
+
+  feedbacks.forEach((f) => {
+    if (f.ratings && typeof f.ratings === 'object') {
+      const values = Object.values(f.ratings).filter((v) => typeof v === 'number' && v > 0);
+      if (values.length) {
+        totalRating += values.reduce((a, b) => a + b, 0) / values.length;
+        ratingCount++;
+      }
+    }
+  });
+
+  const mockReview = {
+    totalReviews: feedbacks.length,
+    rating: ratingCount ? parseFloat((totalRating / ratingCount).toFixed(2)) : 0,
+    reviews: feedbacks.map((f) => ({
+      id: f._id,
+      userId: f.userId,
+      feedbackText: f.feedbackText,
+      ratings: f.ratings,
+      createdAt: f.createdAt,
+      replies: f.replies,
+    })),
+  };
+
+  const baseResponse = {
+    entity_id: entity._id,
+    name: entity.name,
+    email: entity.email,
+    contact_no: entity.contact_no,
+    address: entity.address,
+    images: entity.images,
+    opening_time: entity.opening_time,
+    closing_time: entity.closing_time,
+    status: entity.status,
+    audit_status: entity.audit_status,
+    totalSeats,
+    totalAvailableSeats,
+    tables,
+    pricePerHour: entity.pricePerHour || 0,
+    keyHighlights,
+    weeklyAvailability: entity.weeklyAvailability,
+    amenities: (entity.amenities || []).map((a) => ({
+      _id: a.amenity?._id,
+      type: a.amenity?.type,
+      value: a.amenity?.value,
+      description: a.amenity?.description,
+      icon: a.amenity?.icon,
+      isActive: a.amenity?.isActive,
+      createdAt: a.amenity?.createdAt,
+      status: a.status || 'Pending',
+      verificationResult: a.verificationResult,
+      imageUrl: a.imageUrl,
+    })),
+    spacetypes: (entity.spacetypes || []).map((s) => ({
+      _id: s.spacetype?._id,
+      type: s.spacetype?.type,
+      value: s.spacetype?.value,
+      description: s.spacetype?.description,
+      icon: s.spacetype?.icon,
+      isActive: s.spacetype?.isActive,
+      createdAt: s.spacetype?.createdAt,
+      status: s.status || 'Pending',
+      verificationResult: s.verificationResult,
+      imageUrl: s.imageUrl,
+    })),
+    gst: entity.gst,
+    referredBy: entity.referredBy,
+    referredOn: entity.createdAt,
+    owner: entity.owner,
+    mockReview,
+    openingHours: `${entity.opening_time} - ${entity.closing_time}`,
+    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
+    bankDetails: entity.bankDetails, // Included for protected route
+  };
+
+  return success(res, 200, 'Entity profile fetched', { data: baseResponse });
+});
 exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const { role, user_id, entity_id } = req.user;
   let updateData = { ...req.body };

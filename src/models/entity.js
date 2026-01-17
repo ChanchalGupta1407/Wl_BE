@@ -413,6 +413,19 @@ const entitySchema = new mongoose.Schema(
       },
     },
 
+    // Bank Details for Payouts
+    bankDetails: {
+      accountNumber: { type: String, trim: true },
+      ifsc: { type: String, trim: true },
+      beneficiaryName: { type: String, trim: true },
+    },
+
+    // Razorpay Account Details
+    razorpayAccount: {
+      contactId: { type: String, trim: true }, // Razorpay Contact ID
+      fundAccountId: { type: String, trim: true }, // Razorpay Fund Account ID
+    },
+
     location: {
       type: {
         type: String,
