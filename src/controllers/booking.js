@@ -142,7 +142,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }).populate('plan');
 
   let activeSub = null;
-  
+
   // Find a subscription that covers the booking
   for (const sub of activeSubs) {
     if (!sub.plan) continue;
@@ -150,8 +150,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     const subStart = new Date(sub.startDate);
     const subEnd = new Date(sub.endDate);
 
-    // For period plans, align start to beginning of day and end to end of day
-    if (['day', 'week', 'month', 'year'].includes(sub.plan.period)) {
+    // For week, month, and year plans, align start to beginning of day and end to end of day.
+    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
+    if (['week', 'month', 'year'].includes(sub.plan.period)) {
       subStart.setHours(0, 0, 0, 0);
       subEnd.setHours(23, 59, 59, 999);
     }
@@ -172,7 +173,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
     }
   }
-  
+
   let totalPrice = 0;
   let pointsToEarn = 0;
 
@@ -192,7 +193,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       // 3 hours OR > 6 hours (Standard + Extension)
       // Base 2 hours = 300
       // Extension = 49/hr
-      const basePrice = 300; 
+      const basePrice = 300;
       const extraHours = Math.max(0, durationHours - 2);
       dailyPrice = basePrice + (extraHours * 49);
       dailyPoints = 300; // Only first 2 hours give credit
@@ -436,7 +437,7 @@ exports.deleteBooking = asyncErrorHandler(async (req, res) => {
  */
 exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
-  
+
   // Auto-complete expired bookings for this user
   await updateExpiredBookings({ user_id: userId });
 
@@ -480,8 +481,8 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
-   const { userId } = req.params;
-   
+  const { userId } = req.params;
+
   // Auto-complete expired bookings for this user
   await updateExpiredBookings({ user_id: userId });
 
@@ -496,20 +497,20 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   // Type filter
   if (type === 'previous') {
-  filter.booking_end_date = { $lt: today };
-} 
-else if (type === 'active') {
-  // booking is happening today
-  filter.booking_start_date = { $lte: today };
-  filter.booking_end_date = { $gte: today };
-} 
-else if (type === 'upcoming') {
-  // booking starts after today
-  filter.booking_start_date = { $gt: today };
-} 
-else {
-  return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
-}
+    filter.booking_end_date = { $lt: today };
+  }
+  else if (type === 'active') {
+    // booking is happening today
+    filter.booking_start_date = { $lte: today };
+    filter.booking_end_date = { $gte: today };
+  }
+  else if (type === 'upcoming') {
+    // booking starts after today
+    filter.booking_start_date = { $gt: today };
+  }
+  else {
+    return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
+  }
   // Role-based access
   if (checkRole(req.user.role, ['user', 'professional'])) {
     if (String(userId) !== String(req.user.user_id)) {
@@ -837,7 +838,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         const redeemedAmount = entry.redemptions[redemptionIndex].points;
         entry.redeemedPoints -= redeemedAmount;
         entry.redemptions.splice(redemptionIndex, 1);
-        
+
         // If it was fully redeemed, set it back to ACTIVE
         if (entry.status === 'REDEEMED') {
           entry.status = 'ACTIVE';

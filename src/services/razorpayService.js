@@ -48,9 +48,9 @@ class RazorpayService {
     }
   }
 
-  async cancelSubscription(subscriptionId) {
+  async cancelSubscription(subscriptionId, cancelAtCycleEnd = false) {
     try {
-      const subscription = await this.razorpay.subscriptions.cancel(subscriptionId);
+      const subscription = await this.razorpay.subscriptions.cancel(subscriptionId, cancelAtCycleEnd);
       return subscription;
     } catch (error) {
       console.error('Error canceling Razorpay subscription:', error);
