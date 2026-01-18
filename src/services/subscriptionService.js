@@ -122,19 +122,19 @@ class SubscriptionService {
     if (
       subscription.subscriberType === 'User' &&
       user.user_id && // Ensure user.user_id exists for professional users
-      subscription.subscriber.toString() === user.user_id.toString()
+      subscription.subscriber._id.toString() === user.user_id.toString()
     ) {
       isOwner = true;
     } else if (
       subscription.subscriberType === 'Entity' &&
       user.entity_id && // Ensure user.entity_id exists
-      subscription.subscriber.toString() === user.entity_id.toString()
+      subscription.subscriber._id.toString() === user.entity_id.toString()
     ) {
       isOwner = true;
     } else if (
       subscription.subscriberType === 'Organisation' &&
       user.organisation_id && // Ensure user.organisation_id exists
-      subscription.subscriber.toString() === user.organisation_id.toString()
+      subscription.subscriber._id.toString() === user.organisation_id.toString()
     ) {
       isOwner = true;
     }
@@ -148,11 +148,10 @@ class SubscriptionService {
       subscription.paymentGatewaySubscriptionId &&
       subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
     ) {
-      await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
+      await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId, true);
     }
 
-    subscription.status = 'cancelled';
-    subscription.endDate = new Date();
+    subscription.status = 'pending_cancellation';
     await subscription.save();
 
     return subscription;

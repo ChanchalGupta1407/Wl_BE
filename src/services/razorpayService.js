@@ -1,9 +1,19 @@
 const razorpay = require('../controllers/wallets_and_payments/app');
 const crypto = require('crypto');
+const axios = require('axios');
 
 class RazorpayService {
   constructor() {
     this.razorpay = razorpay;
+    // RazorpayX API base URL
+    this.razorpayXBaseUrl = 'https://api.razorpay.com/v1';
+    // Auth header for RazorpayX API
+    this.getAuthHeader = () => {
+      const keyId = process.env.RAZORPAY_KEY_ID;
+      const keySecret = process.env.RAZORPAY_KEY_SECRET;
+      const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+      return `Basic ${auth}`;
+    };
   }
 
   async createPlan(planDetails) {
@@ -38,9 +48,9 @@ class RazorpayService {
     }
   }
 
-  async cancelSubscription(subscriptionId) {
+  async cancelSubscription(subscriptionId, cancelAtCycleEnd = false) {
     try {
-      const subscription = await this.razorpay.subscriptions.cancel(subscriptionId);
+      const subscription = await this.razorpay.subscriptions.cancel(subscriptionId, cancelAtCycleEnd);
       return subscription;
     } catch (error) {
       console.error('Error canceling Razorpay subscription:', error);
@@ -114,6 +124,109 @@ class RazorpayService {
     shasum.update(JSON.stringify(body));
     const digest = shasum.digest('hex');
     return digest === signature;
+  }
+
+  // RazorpayX Payout Methods
+
+  async createContact(name, email, contact, type = 'vendor', referenceId) {
+    try {
+      const contactData = {
+        name,
+        email,
+        contact,
+        type,
+        reference_id: referenceId,
+      };
+      const response = await axios.post(
+        `${this.razorpayXBaseUrl}/contacts`,
+        contactData,
+        {
+          headers: {
+            'Authorization': this.getAuthHeader(),
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error creating Razorpay contact:', error.response?.data || error.message);
+      throw new Error(error.response?.data?.error?.description || error.message);
+    }
+  }
+
+  async createFundAccount(contactId, accountType = 'bank_account', bankAccountDetails) {
+    try {
+      const fundAccountData = {
+        contact_id: contactId,
+        account_type: accountType,
+        bank_account: bankAccountDetails,
+      };
+      const response = await axios.post(
+        `${this.razorpayXBaseUrl}/fund_accounts`,
+        fundAccountData,
+        {
+          headers: {
+            'Authorization': this.getAuthHeader(),
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error creating Razorpay fund account:', error.response?.data || error.message);
+      throw new Error(error.response?.data?.error?.description || error.message);
+    }
+  }
+
+  async createPayout(accountNumber, fundAccountId, amount, currency = 'INR', mode = 'IMPS', purpose = 'payout', queueIfLowBalance = true, referenceId) {
+    try {
+      const payoutData = {
+        account_number: accountNumber,
+        fund_account_id: fundAccountId,
+        amount: amount * 100, // Convert to paise
+        currency,
+        mode,
+        purpose,
+        queue_if_low_balance: queueIfLowBalance,
+        reference_id: referenceId,
+      };
+
+      // Check if we're in test mode (RazorpayX is not available with standard test keys)
+      const isTestMode = process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') || process.env.RAZORPAY_TEST_MODE === 'true';
+      
+      if (isTestMode) {
+        console.log('[RazorpayX] Test mode - simulating payout:', payoutData);
+        // Return a simulated successful payout response
+        return {
+          id: `pout_test_${Date.now()}`,
+          entity: 'payout',
+          fund_account_id: fundAccountId,
+          amount: payoutData.amount,
+          currency: currency,
+          mode: mode,
+          purpose: purpose,
+          status: 'processed', // Simulated as processed
+          reference_id: referenceId,
+          created_at: Math.floor(Date.now() / 1000),
+          test_mode: true,
+        };
+      }
+
+      const response = await axios.post(
+        `${this.razorpayXBaseUrl}/payouts`,
+        payoutData,
+        {
+          headers: {
+            'Authorization': this.getAuthHeader(),
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error creating Razorpay payout:', error.response?.data || error.message);
+      throw new Error(error.response?.data?.error?.description || error.message);
+    }
   }
 }
 

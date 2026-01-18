@@ -130,8 +130,8 @@ const router = express.Router();
  * */
 router.post(
   '/register',
-   recaptchaValidationRules,
-   verifyRecaptcha,
+  recaptchaValidationRules,
+  verifyRecaptcha,
   register,
 );
 

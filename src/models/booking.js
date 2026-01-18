@@ -33,9 +33,9 @@
  *           example: 60d0fe4f5311236168a109c2
  *         booking_type:
  *           type: string
- *           enum: [Weekly, Daily]
- *           description: Type of booking (e.g., Weekly, Daily)
- *           example: Daily
+ *           enum: [Weekly, Day]
+ *           description: Type of booking (e.g., Weekly, Day)
+ *           example: Day
  *         booking_name:
  *           type: string
  *           enum: [Individual, Team]
@@ -156,7 +156,7 @@ const bookingSchema = new mongoose.Schema(
     },
     booking_type: {
       type: String,
-      enum: ['Weekly', 'Daily', 'Monthly'],
+      enum: ['Weekly', 'Day', 'Monthly'],
       required: true,
     },
     booking_name: {
@@ -302,8 +302,8 @@ bookingSchema.pre('save', function (next) {
     if (this.booking_type === 'Weekly' && diffDays !== 7) {
       return next(new Error('Weekly booking must have exactly 7 days range'));
     }
-    if (this.booking_type === 'Daily' && diffDays >= 7) {
-      return next(new Error('Daily booking must be less than 7 days range'));
+    if (this.booking_type === 'Day' && diffDays >= 7) {
+      return next(new Error('Day booking must be less than 7 days range'));
     }
     if (this.booking_type === 'Monthly' && (diffDays < 28 || diffDays > 31)) {
       return next(new Error('Monthly booking must be between 28 and 31 days range'));

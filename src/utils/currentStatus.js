@@ -41,8 +41,16 @@ const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = nu
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   // Parse HH:MM string format (e.g., "09:00", "18:00")
+  if (typeof open !== 'string' || typeof close !== 'string') {
+    return 'Closed';
+  }
+
   const openParts = open.split(':');
   const closeParts = close.split(':');
+
+  if (openParts.length !== 2 || closeParts.length !== 2) {
+    return 'Closed';
+  }
   
   const openMinutes = parseInt(openParts[0], 10) * 60 + parseInt(openParts[1] || '0', 10);
   const closeMinutes = parseInt(closeParts[0], 10) * 60 + parseInt(closeParts[1] || '0', 10);
@@ -100,4 +108,4 @@ function buildBaseQuery(userLongitude, userLatitude, maxDistance, useNear = true
   return { location: locationQuery };
 }
 
-export { getEntityTimeStatus, calculateDistance, buildBaseQuery };
+module.exports = { getEntityTimeStatus, calculateDistance, buildBaseQuery };
