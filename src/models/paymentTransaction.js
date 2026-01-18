@@ -73,7 +73,7 @@
  *         bookingType:
  *           type: string
  *           description: Type of booking
- *           example: Daily
+ *           example: Day
  *         durationType:
  *           type: string
  *           description: Duration type of the booking

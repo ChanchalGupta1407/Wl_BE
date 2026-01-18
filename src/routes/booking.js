@@ -11,6 +11,7 @@ const {
   getAllBookings,
   extendBookingHours,
 } = require('../controllers/booking');
+const { calculateBookingPrice } = require('../controllers/priceController');
 
 const { validateUserId } = require('../middlewares/validators');
 const { validateRequiredFields } = require('../utils/validationHelpers');
@@ -18,6 +19,8 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 const Booking = require('../models/booking');
 
 const router = express.Router();
+
+router.post('/bookings/calculate-price', calculateBookingPrice);
 
 //for validating user access
 const validateUserAccess = async (req, res, next) => {
@@ -127,7 +130,7 @@ const restrictEntities = (req, res, next) => {
  *                   - _id: "60d0fe4f5311236168a109c1"
  *                     user_id: "60d0fe4f5311236168a109c2"
  *                     entity_id: "60d0fe4f5311236168a109c3"
- *                     booking_type: "Daily"
+ *                     booking_type: "Day"
  *                     booking_name: "Individual"
  *                     durationType: "hourly"
  *                     booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -252,7 +255,7 @@ router.get('/users/:userId/all', validateUserId('userId'), validateUserAccess, g
  *                     - _id: "60d0fe4f5311236168a109c1"
  *                       user_id: "60d0fe4f5311236168a109c2"
  *                       entity_id: "60d0fe4f5311236168a109c3"
- *                       booking_type: "Daily"
+ *                       booking_type: "Day"
  *                       booking_name: "Individual"
  *                       durationType: "hourly"
  *                       booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -351,7 +354,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *               value:
  *                 user_id: "60d0fe4f5311236168a109c1"
  *                 entity_id: "60d0fe4f5311236168a109c2"
- *                 booking_type: "Daily"
+ *                 booking_type: "Day"
  *                 booking_name: "Individual"
  *                 durationType: "hourly"
  *                 booking_start_date: "2025-12-01"
@@ -375,7 +378,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *                   _id: "60d0fe4f5311236168a109c1"
  *                   user_id: "60d0fe4f5311236168a109c2"
  *                   entity_id: "60d0fe4f5311236168a109c3"
- *                   booking_type: "Daily"
+ *                   booking_type: "Day"
  *                   booking_name: "Individual"
  *                   durationType: "hourly"
  *                   booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -449,7 +452,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *             body: JSON.stringify({
  *                 user_id: "60d0fe4f5311236168a109c1",
  *                 entity_id: "60d0fe4f5311236168a109c2",
- *                 booking_type: "Daily",
+ *                 booking_type: "Day",
  *                 booking_name: "Individual",
  *                 durationType: "hourly",
  *                 booking_start_date: "2025-12-01",
@@ -468,7 +471,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *         source: |
   *       - lang: "cURL"
   *         source: |
-  *           curl -X POST "http://localhost:3000/api/bookings" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Daily", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150, "payment_id": "pay_abcdef123456"}'
+  *           curl -X POST "http://localhost:3000/api/bookings" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Day", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150, "payment_id": "pay_abcdef123456"}'
  */
 /**
  * @swagger
@@ -494,8 +497,8 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *         name: booking_type
  *         schema:
  *           type: string
- *           enum: [Daily, Hourly, Event]
- *         description: Filter bookings by type (Daily, Hourly, Event).
+ *           enum: [Day, Hourly, Event]
+ *         description: Filter bookings by type (Day, Hourly, Event).
  *       - in: query
  *         name: status
  *         schema:
@@ -529,7 +532,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *                   - _id: "60d0fe4f5311236168a109c1"
  *                     user_id: "60d0fe4f5311236168a109c2"
  *                     entity_id: "60d0fe4f5311236168a109c3"
- *                     booking_type: "Daily"
+ *                     booking_type: "Day"
  *                     booking_name: "Individual"
  *                     durationType: "hourly"
  *                     booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -615,7 +618,7 @@ router.get('/bookings', filterBookings);
  *                   _id: "60d0fe4f5311236168a109c1"
  *                   user_id: "60d0fe4f5311236168a109c2"
  *                   entity_id: "60d0fe4f5311236168a109c3"
- *                   booking_type: "Daily"
+ *                   booking_type: "Day"
  *                   booking_name: "Individual"
  *                   durationType: "hourly"
  *                   booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -722,7 +725,7 @@ router.put('/bookings/:bookingId/extend', extendBookingHours);
  *                   _id: "60d0fe4f5311236168a109c1"
  *                   user_id: "60d0fe4f5311236168a109c2"
  *                   entity_id: "60d0fe4f5311236168a109c3"
- *                   booking_type: "Daily"
+ *                   booking_type: "Day"
  *                   booking_name: "Individual"
  *                   durationType: "hourly"
  *                   booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -847,7 +850,7 @@ router.put('/cancel/:bookingId', restrictEntities, cancelBooking);
  *                   _id: "60d0fe4f5311236168a109c1"
  *                   user_id: "60d0fe4f5311236168a109c2"
  *                   entity_id: "60d0fe4f5311236168a109c3"
- *                   booking_type: "Daily"
+ *                   booking_type: "Day"
  *                   booking_name: "Individual"
  *                   durationType: "hourly"
  *                   booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -1117,7 +1120,7 @@ router.delete('/bookings/:bookingId/delete', deleteBooking);
  *                     - _id: "60d0fe4f5311236168a109c1"
  *                       user_id: "60d0fe4f5311236168a109c2"
  *                       entity_id: "60d0fe4f5311236168a109c3"
- *                       booking_type: "Daily"
+ *                       booking_type: "Day"
  *                       booking_name: "Individual"
  *                       durationType: "hourly"
  *                       booking_start_date: "2025-12-01T00:00:00.000Z"
@@ -1245,7 +1248,7 @@ router.get('/bookings/all', getAllBookings);
  *                     - _id: "60d0fe4f5311236168a109c1"
  *                       user_id: "60d0fe4f5311236168a109c2"
  *                       entity_id: "60d0fe4f5311236168a109c3"
- *                       booking_type: "Daily"
+ *                       booking_type: "Day"
  *                       booking_name: "Individual"
  *                       durationType: "hourly"
  *                       booking_start_date: "2025-12-01T00:00:00.000Z"

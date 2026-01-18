@@ -16,6 +16,7 @@ dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, checkRole } = require('../utils/validationHelpers');
+const ErrorHandler = require('../utils/errorHandler');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -24,6 +25,26 @@ const { validateRequiredFields, checkRole } = require('../utils/validationHelper
  * @param {object} req - The request object containing booking details.
  * @param {object} res - The response object.
  */
+const updateExpiredBookings = async (filter = {}) => {
+  const now = new Date();
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const query = {
+    ...filter,
+    booking_status: 'CONFIRMED',
+    $or: [
+      { booking_end_date: { $lt: today } },
+      {
+        booking_end_date: today,
+        booking_end_minutes: { $lt: currentMinutes },
+      },
+    ],
+  };
+
+  await Booking.updateMany(query, { booking_status: 'COMPLETED' });
+};
+
 exports.addBooking = asyncErrorHandler(async function (req, res) {
   const user = req.user;
 
@@ -55,8 +76,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
 
   // Validate booking_type
-  if (!['Weekly', 'Daily', 'Monthly'].includes(booking_type)) {
-    return error(res, 400, 'booking_type must be Weekly, Daily, or Monthly');
+  if (!['Weekly', 'Day', 'Monthly'].includes(booking_type)) {
+    return error(res, 400, 'booking_type must be Weekly, Day, or Monthly');
   }
 
   // Find entity and enforce Individual booking policy
@@ -88,8 +109,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (booking_type === 'Weekly' && diffDays !== 7) {
     return error(res, 400, 'Weekly booking must be exactly 7 days');
   }
-  if (booking_type === 'Daily' && diffDays >= 7) {
-    return error(res, 400, 'Daily booking must be less than 7 days');
+  if (booking_type === 'Day' && diffDays >= 7) {
+    return error(res, 400, 'Day booking must be less than 7 days');
   }
   // Validate time format HH:MM (24-hour)
   const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -121,7 +142,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }).populate('plan');
 
   let activeSub = null;
-  
+
   // Find a subscription that covers the booking
   for (const sub of activeSubs) {
     if (!sub.plan) continue;
@@ -129,8 +150,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     const subStart = new Date(sub.startDate);
     const subEnd = new Date(sub.endDate);
 
-    // For period plans, align start to beginning of day and end to end of day
-    if (['day', 'week', 'month', 'year'].includes(sub.plan.period)) {
+    // For week, month, and year plans, align start to beginning of day and end to end of day.
+    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
+    if (['week', 'month', 'year'].includes(sub.plan.period)) {
       subStart.setHours(0, 0, 0, 0);
       subEnd.setHours(23, 59, 59, 999);
     }
@@ -151,11 +173,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
     }
   }
-  
+
   let totalPrice = 0;
   let pointsToEarn = 0;
 
-  if (booking_type === 'Daily') {
+  if (booking_type === 'Day') {
     let dailyPrice = 0;
     let dailyPoints = 0;
 
@@ -171,7 +193,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       // 3 hours OR > 6 hours (Standard + Extension)
       // Base 2 hours = 300
       // Extension = 49/hr
-      const basePrice = 300; 
+      const basePrice = 300;
       const extraHours = Math.max(0, durationHours - 2);
       dailyPrice = basePrice + (extraHours * 49);
       dailyPoints = 300; // Only first 2 hours give credit
@@ -320,6 +342,9 @@ exports.getBookingById = asyncErrorHandler(async function (req, res) {
 exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, userId, entityId, status, startDate, endDate } = req.query;
 
+  // Auto-complete expired bookings before fetching
+  await updateExpiredBookings(userId ? { user_id: userId } : {});
+
   let query = {};
   if (userId) {
     query.user_id = userId;
@@ -412,6 +437,10 @@ exports.deleteBooking = asyncErrorHandler(async (req, res) => {
  */
 exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
+
+  // Auto-complete expired bookings for this user
+  await updateExpiredBookings({ user_id: userId });
+
   const { status } = req.query; // Get status from query parameters
   let filter = {};
 
@@ -452,7 +481,11 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
-   const { userId } = req.params;
+  const { userId } = req.params;
+
+  // Auto-complete expired bookings for this user
+  await updateExpiredBookings({ user_id: userId });
+
   const { type = 'upcoming', limit = 10, page = 1 } = req.query;
 
   const currentDate = new Date();
@@ -464,20 +497,20 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   // Type filter
   if (type === 'previous') {
-  filter.booking_end_date = { $lt: today };
-} 
-else if (type === 'active') {
-  // booking is happening today
-  filter.booking_start_date = { $lte: today };
-  filter.booking_end_date = { $gte: today };
-} 
-else if (type === 'upcoming') {
-  // booking starts after today
-  filter.booking_start_date = { $gt: today };
-} 
-else {
-  return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
-}
+    filter.booking_end_date = { $lt: today };
+  }
+  else if (type === 'active') {
+    // booking is happening today
+    filter.booking_start_date = { $lte: today };
+    filter.booking_end_date = { $gte: today };
+  }
+  else if (type === 'upcoming') {
+    // booking starts after today
+    filter.booking_start_date = { $gt: today };
+  }
+  else {
+    return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
+  }
   // Role-based access
   if (checkRole(req.user.role, ['user', 'professional'])) {
     if (String(userId) !== String(req.user.user_id)) {
@@ -682,84 +715,91 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     return error(res, 401, 'User not found');
   }
 
-  const booking = await Booking.findById(bookingId)
-    .populate('user_id')
-    .populate('entity_id');
+  const session = await mongoose.startSession();
+  session.startTransaction();
 
-  if (!booking) {
-    return error(res, 404, 'Booking not found');
-  }
+  try {
+    const booking = await Booking.findById(bookingId)
+      .populate('user_id')
+      .populate('entity_id')
+      .session(session);
 
-  if (!booking.user_id?._id) {
-    return error(res, 400, 'Booking has no associated user');
-  }
+    if (!booking) {
+      throw new ErrorHandler('Booking not found', 404);
+    }
 
-  // Authorization logic
-  const role = req.user.role;
-  const isAdmin = ['admin'].includes(role);
+    if (!booking.user_id?._id) {
+      throw new ErrorHandler('Booking has no associated user', 400);
+    }
 
-  const isBookingOwner =
-    booking.user_id._id.toString() === req.user.user_id?.toString();
+    // Authorization logic
+    const role = req.user.role;
+    const isAdmin = ['admin'].includes(role);
 
-  if (!isAdmin && !isBookingOwner) {
-    return error(
-      res,
-      403,
-      'You are not authorized to extend this booking'
-    );
-  }
+    const isBookingOwner =
+      booking.user_id._id.toString() === req.user.user_id?.toString();
 
-  const status = booking.booking_status?.toUpperCase();
+    if (!isAdmin && !isBookingOwner) {
+      throw new ErrorHandler('You are not authorized to extend this booking', 403);
+    }
 
-  if (!['CONFIRMED','ACTIVE'].includes(status)) {
-    return error(
-      res,
-      400,
-      'Only active or confirmed bookings can be extended'
-    );
-  }
+    const status = booking.booking_status?.toUpperCase();
 
-  if (!booking.entity_id) {
-    return error(res, 400, 'Booking entity not found');
-  }
+    if (!['CONFIRMED', 'ACTIVE'].includes(status)) {
+      throw new ErrorHandler('Only active or confirmed bookings can be extended', 400);
+    }
 
-  const hourlyRate = booking.entity_id.price_per_hour ?? 150;
-  const extraPrice = hourlyRate * hours;
+    if (!booking.entity_id) {
+      throw new ErrorHandler('Booking entity not found', 400);
+    }
 
-  booking.booking_end_date = new Date(newEndDate);
-  booking.booking_end_time = newEndTime;
-  booking.extended_hours = (booking.extended_hours || 0) + hours;
-  booking.extra_price = (booking.extra_price || 0) + extraPrice;
-  booking.total_price = (booking.total_price || 0) + extraPrice;
+    const hourlyRate = booking.entity_id.price_per_hour ?? 150;
+    const extraPrice = hourlyRate * hours;
 
-  // audit trail
-  booking.extended_by = {
-    user: req.user.user_id,
-    role: req.user.role,
-  };
+    booking.booking_end_date = new Date(newEndDate);
+    booking.booking_end_time = newEndTime;
+    booking.extended_hours = (booking.extended_hours || 0) + hours;
+    booking.extra_price = (booking.extra_price || 0) + extraPrice;
+    booking.total_price = (booking.total_price || 0) + extraPrice;
 
-  await booking.save();
+    // audit trail
+    booking.extended_by = {
+      user: req.user.user_id,
+      role: req.user.role,
+    };
 
-  // Create CreditPoint entry for the extra charge
-  if (extraPrice > 0) {
-    await CreditPoint.create({
-      userId: booking.user_id,
-      bookingId: booking._id,
-      source: 'BOOKING_EXTENSION',
-      sourceId: booking._id,
-      onModel: 'Booking',
-      amount: extraPrice,
-      points: Math.floor(extraPrice), // Earning points
-      status: 'ACTIVE',
-      remarks: `Extended booking by ${hours} hours`,
+    await booking.save({ session });
+
+    // Create CreditPoint entry for the extra charge
+    if (extraPrice > 0) {
+      await CreditPoint.create([{
+        userId: booking.user_id,
+        bookingId: booking._id,
+        source: 'BOOKING_EXTENSION',
+        sourceId: booking._id,
+        onModel: 'Booking',
+        amount: extraPrice,
+        points: Math.floor(extraPrice), // Earning points
+        status: 'ACTIVE',
+        remarks: `Extended booking by ${hours} hours`,
+      }], { session });
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    return success(res, 200, 'Booking extended successfully', {
+      booking,
+      extendedHours: hours,
+      extraPrice,
     });
+  } catch (err) {
+    await session.abortTransaction();
+    session.endSession();
+    // Re-throw if it's our custom error, otherwise wrap or let middleware handle
+    // Assuming asyncErrorHandler catches thrown errors
+    throw err;
   }
-
-  return success(res, 200, 'Booking extended successfully', {
-    booking,
-    extendedHours: hours,
-    extraPrice,
-  });
 });
 exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
@@ -798,7 +838,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         const redeemedAmount = entry.redemptions[redemptionIndex].points;
         entry.redeemedPoints -= redeemedAmount;
         entry.redemptions.splice(redemptionIndex, 1);
-        
+
         // If it was fully redeemed, set it back to ACTIVE
         if (entry.status === 'REDEEMED') {
           entry.status = 'ACTIVE';
