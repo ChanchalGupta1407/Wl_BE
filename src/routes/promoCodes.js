@@ -8,6 +8,8 @@ const {
   updatePromoCode,
   getPromoCodesByEntity,
   validatePromoCode,
+  validatePromoCodeForBooking,
+  applyPromoCodeToBooking,
 } = require('../controllers/promoCodesController');
 
 /**
@@ -139,5 +141,71 @@ router.delete('/deletePromoCode/:id', deletePromoCode);
  *         description: Server error
  */
 router.get('/entity/:entityId', getPromoCodesByEntity);
+
+/**
+ * @swagger
+ * /api/promo-codes/validateForBooking:
+ *   post:
+ *     summary: Validate a promo code for booking with specific constraints
+ *     tags: [PromoCodes]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - code
+ *               - user_id
+ *             properties:
+ *               code:
+ *                 type: string
+ *               entity_id:
+ *                 type: string
+ *               user_id:
+ *                 type: string
+ *               duration_hours:
+ *                 type: number
+ *               no_of_guests:
+ *                 type: number
+ *     responses:
+ *       200:
+ *         description: Valid
+ *       400:
+ *         description: Invalid/Expired/Constraints violated
+ *       404:
+ *         description: Not Found
+ */
+router.post('/validateForBooking', validatePromoCodeForBooking);
+
+/**
+ * @swagger
+ * /api/promo-codes/applyToBooking:
+ *   post:
+ *     summary: Apply promo code to a booking (record usage)
+ *     tags: [PromoCodes]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - promo_code_id
+ *               - user_id
+ *             properties:
+ *               promo_code_id:
+ *                 type: string
+ *               user_id:
+ *                 type: string
+ *               booking_id:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Applied successfully
+ *       404:
+ *         description: Promo code not found
+ */
+router.post('/applyToBooking', applyPromoCodeToBooking);
 
 module.exports = router;

@@ -318,6 +318,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     }
 
     const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
+    query.audit_status = { $ne: 'Pending' }; // Exclude pending entities from public view by default
 
     if (fromDate || toDate) {
       query.createdAt = {};
