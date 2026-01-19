@@ -3,6 +3,7 @@ const PaymentTransaction = require('../models/paymentTransaction');
 const Booking = require('../models/booking');
 const CreditPoint = require('../models/creditpoint');
 const Table = require('../models/tables');
+const PromoCode = require('../models/promoCodes');
 const razorpayService = require('../services/razorpayService');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
@@ -186,6 +187,70 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         );
       }
 
+      if (conflictingBooking) {
+        throw new Error(
+          'This table is already booked for the selected date and time'
+        );
+      }
+
+      // --- Promo Code Logic Start ---
+      let appliedPromo = null;
+      if (bookingData.promo_code) {
+        // Find promo code
+        const promoQuery = {
+          code: String(bookingData.promo_code).toUpperCase().trim(),
+          is_active: true,
+        };
+
+        // Check global first, then entity-specific
+        appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true }).session(session);
+        if (!appliedPromo) {
+          appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id: bookingData.entity_id, is_global: false }).session(session);
+        }
+
+        if (!appliedPromo) {
+          throw new Error('Promo code not found or invalid');
+        }
+
+        // Validate basics
+        if (!appliedPromo.apply_to_bookings) {
+          throw new Error('Promo code not applicable to bookings');
+        }
+        if (appliedPromo.valid_until && appliedPromo.valid_until < new Date()) {
+          throw new Error('Promo code expired');
+        }
+        if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
+          throw new Error('Promo code usage limit reached');
+        }
+
+        // Special config checks
+        if (appliedPromo.special_promo_config?.is_special) {
+          // Additional checks can be added here if needed (e.g. role check), 
+          // but we assume price calculation already checked most eligibility.
+          // However, one_time_per_user MUST be checked here to prevent race conditions/bypass.
+
+          if (appliedPromo.special_promo_config.one_time_per_user) {
+            const hasUsed = appliedPromo.used_by_users.some(
+              (u) => u.user_id.toString() === userId.toString()
+            );
+            if (hasUsed) {
+              throw new Error('You have already used this promo code');
+            }
+          }
+        }
+
+        // Increment Usage
+        appliedPromo.current_uses += 1;
+        if (appliedPromo.special_promo_config?.one_time_per_user) {
+          appliedPromo.used_by_users.push({
+            user_id: userId,
+            used_at: new Date(),
+          });
+        }
+        await appliedPromo.save({ session });
+      }
+      // --- Promo Code Logic End ---
+
       const bookingDoc = {
         user_id: userId,
         entity_id: bookingData.entity_id,
@@ -209,6 +274,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         transactionId: transaction._id,
         points_redeemed: 0,
         redeemPointsValueInINR: redeemPointsValue,
+        promo_code: appliedPromo ? appliedPromo.code : null,
+        promo_code_id: appliedPromo ? appliedPromo._id : null,
       };
 
       const newBooking = new Booking(bookingDoc);
