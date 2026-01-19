@@ -187,13 +187,13 @@ const bookingSchema = new mongoose.Schema(
       required: true,
     },
     booking_start_minutes: {
-  type: Number,
-  required: true,
-},
-booking_end_minutes: {
-  type: Number,
-  required: true,
-},
+      type: Number,
+      required: true,
+    },
+    booking_end_minutes: {
+      type: Number,
+      required: true,
+    },
 
     table_no: [
       {
@@ -244,6 +244,22 @@ booking_end_minutes: {
       type: Number,
       default: 0,
     },
+
+    // Promo code tracking
+    promo_code_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PromoCode',
+      required: false,
+    },
+    promo_code: {
+      type: String,
+      required: false,
+    },
+    promo_discount_amount: {
+      type: Number,
+      default: 0,
+    },
+
     payment_status: {
       type: String,
       enum: ['PAID', 'paid_with_credits'],

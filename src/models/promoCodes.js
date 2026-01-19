@@ -1,11 +1,20 @@
-import mongoose from 'mongoose';
+const mongoose = require('mongoose');
 
 const promoCodeSchema = new mongoose.Schema(
   {
+    // For global promos (like ISTART), entity_id can be null
     entity_id: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',
-      required: true,
+      required: false,
+      default: null,
+    },
+
+    // Global promo flag (for platform-wide promos like ISTART)
+    is_global: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
 
     code: {
@@ -17,7 +26,7 @@ const promoCodeSchema = new mongoose.Schema(
 
     discount_type: {
       type: String,
-      enum: ['percentage'],
+      enum: ['percentage', 'fixed_amount', 'free_hours'],
       default: 'percentage',
     },
 
@@ -37,6 +46,28 @@ const promoCodeSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+
+    // For free_hours promo type (like ISTART)
+    free_hours_value: {
+      type: Number,
+      default: 0,
+    },
+
+    // Special promo configuration (for ISTART)
+    special_promo_config: {
+      is_special: { type: Boolean, default: false },
+      one_time_per_user: { type: Boolean, default: false },
+      max_booking_hours: { type: Number, default: null },
+      max_guests: { type: Number, default: null },
+    },
+
+    // Track which users have used this promo (for one_time_per_user enforcement)
+    used_by_users: [{
+      user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      used_at: { type: Date, default: Date.now },
+      booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking' },
+    }],
+
     voucher_image: {
       type: String,
       default: null,
@@ -67,4 +98,4 @@ const promoCodeSchema = new mongoose.Schema(
 // Prevent duplicate promo code per entity
 promoCodeSchema.index({ code: 1, entity_id: 1 }, { unique: true });
 
-export default mongoose.model('PromoCode', promoCodeSchema);
+module.exports = mongoose.model('PromoCode', promoCodeSchema);

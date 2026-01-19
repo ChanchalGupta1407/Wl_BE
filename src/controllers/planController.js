@@ -186,7 +186,6 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     (period && period !== plan.period);
 
   if (isRecurring && hasRazorpayRelevantChanges) {
-    console.log('test');
     const razorpayPeriodMap = {
       day: 'daily',
       week: 'weekly',
