@@ -8,7 +8,7 @@ const cookieParser = require('cookie-parser');
 const http = require('http'); // For creating HTTP server for Socket.io
 const { Server } = require('socket.io'); // Socket.io server
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+// const rateLimit = require('express-rate-limit');
 const basicAuth = require('express-basic-auth');
 
 // Database connection utility
@@ -104,13 +104,13 @@ app.use(fileUpload()); // Enable express-fileupload middleware for handling file
 app.use(helmet());
 
 // Apply rate limiting to all requests
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
-});
-app.use(limiter);
+// const limiter = rateLimit({
+//   windowMs: 15 * 60 * 1000, // 15 minutes
+//   max: 100, // Limit each IP to 100 requests per windowMs
+//   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+//   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+// });
+// app.use(limiter);
 
 // Connect to MongoDB database
 connectDB();
