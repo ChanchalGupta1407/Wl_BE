@@ -204,6 +204,7 @@ const UserSchema = new mongoose.Schema(
       type: String,
       trim: true,
       unique: true,
+      sparse: true,
     },
     address: {
       type: mongoose.Schema.Types.ObjectId,
