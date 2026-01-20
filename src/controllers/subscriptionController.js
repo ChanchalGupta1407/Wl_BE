@@ -118,10 +118,15 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Cannot determine subscription status for your role.');
   }
 
-  const subscription = await ActiveSubscription.findOne({
+  let subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
   }).populate('plan').sort({ createdAt: -1 });
+
+  if (subscription && subscription.status === 'active' && subscription.endDate < new Date()) {
+    subscription.status = 'expired';
+    await subscription.save();
+  }
 
   if (!subscription) {
     return success(res, 200, 'No active subscription found.', { data: null });
@@ -223,6 +228,10 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
       endDate.setMonth(now.getMonth() + 1);
     } else if (plan.period === 'year') {
       endDate.setFullYear(now.getFullYear() + 1);
+    } else if (plan.period === 'week') {
+      endDate.setDate(now.getDate() + 7);
+    } else if (plan.period === 'day') {
+      endDate.setDate(now.getDate() + 1);
     } else {
       endDate.setDate(now.getDate() + 30); // Default to 30 days
     }
@@ -440,10 +449,10 @@ exports.getAllActiveSubscriptions = asyncErrorHandler(async (req, res) => {
   }
 
   const subscriptions = await ActiveSubscription.find(filter)
-    .populate('plan') 
+    .populate('plan')
     .populate({
       path: 'subscriber',
-      select: 'name email companyName', 
+      select: 'name email companyName',
     })
     .sort(sort)
     .skip(skip)

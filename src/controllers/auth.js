@@ -770,18 +770,22 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
 
 
 
+const admin = require('../config/firebaseAdmin');
+
 //Google Login 
 exports.googleLogin = asyncErrorHandler(async (req, res) => {
-  const { idToken, email, name, photoURL, fcmToken } = req.body;
+  const { idToken, fcmToken } = req.body;
 
   if (!idToken) {
     return error(res, 400, 'ID token is required');
   }
 
   try {
-    // Verify the Firebase ID token (you need Firebase Admin SDK for this)
-    // If you don't have Firebase Admin SDK set up, skip verification for now
-    // but ADD IT LATER for security
+    // Verify the Firebase ID token
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const email = decodedToken.email;
+    const name = decodedToken.name;
+    const photoURL = decodedToken.picture;
     
     let userEmail = email.toLowerCase();
     

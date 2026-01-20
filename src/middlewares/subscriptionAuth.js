@@ -45,6 +45,7 @@ const checkFeature = (requiredFeature) => {
         subscriber: subscriberId,
         subscriberType: subscriberType,
         status: 'active',
+        endDate: { $gt: new Date() },
       }).populate('plan');
 
       if (!subscription || !subscription.plan) {

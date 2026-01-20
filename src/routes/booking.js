@@ -11,6 +11,7 @@ const {
   getAllBookings,
   extendBookingHours,
 } = require('../controllers/booking');
+const { calculateBookingPrice } = require('../controllers/priceController');
 
 const { validateUserId } = require('../middlewares/validators');
 const { validateRequiredFields } = require('../utils/validationHelpers');
@@ -18,6 +19,8 @@ const { validateRequiredFields } = require('../utils/validationHelpers');
 const Booking = require('../models/booking');
 
 const router = express.Router();
+
+router.post('/bookings/calculate-price', calculateBookingPrice);
 
 //for validating user access
 const validateUserAccess = async (req, res, next) => {
