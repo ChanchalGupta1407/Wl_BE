@@ -129,7 +129,7 @@ const supportTicketSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['professional', 'entity_manager', 'admin'],
+      enum: ['professional', 'entity_manager', 'admin' , 'referral_partner' ,'organisation' ],
       required: true,
     },
 
