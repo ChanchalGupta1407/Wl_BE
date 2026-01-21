@@ -11,7 +11,7 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
   const { category, subject, description, bookingId, priority, role } = req.body;
   const userId = req.user.user_id;
 
-  const allowedRoles = ['booking', 'entity', 'admin'];
+  const allowedRoles = ['entity_manager', 'professional', 'admin'];
   if (!role || !allowedRoles.includes(role)) {
     return res.status(400).json({
       success: false,
