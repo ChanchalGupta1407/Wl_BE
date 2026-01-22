@@ -8,10 +8,17 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
  * @route POST /api/support-tickets
  */
 const createSupportTicket = asyncErrorHandler(async (req, res) => {
-  const { category, subject, description, bookingId, priority } = req.body;
+  const { category, subject, description, bookingId, priority, role } = req.body;
   const userId = req.user.user_id;
 
-  // Validate booking if provided
+  const allowedRoles = ['entity_manager', 'professional', 'admin'];
+  if (!role || !allowedRoles.includes(role)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid or missing role',
+    });
+  }
+
   if (bookingId) {
     const booking = await Booking.findOne({ _id: bookingId, user_id: userId });
     if (!booking) {
@@ -22,18 +29,15 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  // Handle image URLs from frontend
   let imageUrls = [];
-  if (req.body.images && Array.isArray(req.body.images)) {
-    imageUrls = req.body.images;
-    
-    // Limit to 5 images
-    if (imageUrls.length > 5) {
+  if (Array.isArray(req.body.images)) {
+    if (req.body.images.length > 5) {
       return res.status(400).json({
         success: false,
         message: 'Maximum 5 images allowed',
       });
     }
+    imageUrls = req.body.images;
   }
 
   const ticket = await SupportTicket.create({
@@ -44,12 +48,8 @@ const createSupportTicket = asyncErrorHandler(async (req, res) => {
     description,
     images: imageUrls,
     priority: priority || 'MEDIUM',
+    role,
   });
-
-  await ticket.populate('userId', 'name email phone');
-  if (ticket.bookingId) {
-    await ticket.populate('bookingId');
-  }
 
   res.status(201).json({
     success: true,
@@ -164,17 +164,18 @@ const getAllSupportTickets = asyncErrorHandler(async (req, res) => {
     ];
   }
 
-  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const skip = (page - 1) * limit;
+
   const tickets = await SupportTicket.find(query)
+    .select('category subject description role status priority createdAt userId bookingId') // ✅ role added
     .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(parseInt(limit))
+    .skip(Number(skip))
+    .limit(Number(limit))
     .populate('userId', 'name email phone')
     .populate('bookingId', 'booking_start_date booking_end_date booking_status');
 
   const total = await SupportTicket.countDocuments(query);
 
-  // Get counts by status for dashboard
   const statusCounts = await SupportTicket.aggregate([
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
@@ -183,10 +184,10 @@ const getAllSupportTickets = asyncErrorHandler(async (req, res) => {
     success: true,
     data: tickets,
     pagination: {
-      page: parseInt(page),
-      limit: parseInt(limit),
+      page: Number(page),
+      limit: Number(limit),
       total,
-      pages: Math.ceil(total / parseInt(limit)),
+      pages: Math.ceil(total / limit),
     },
     statusCounts: statusCounts.reduce((acc, item) => {
       acc[item._id] = item.count;
