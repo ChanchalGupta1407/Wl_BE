@@ -13,7 +13,9 @@ const {
 const {
   markNotificationAsOpened,
   getUserNotifications,
+  clearUserNotifications
 } = require('../controllers/notificationController');
+
 
 const userRouter = express.Router();
 
@@ -854,5 +856,7 @@ userRouter.put(
   validateNotificationId,
   markNotificationAsOpened
 );
+userRouter.delete('/profile/notifications/clear', clearUserNotifications);
+
 
 module.exports = userRouter;
