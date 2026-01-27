@@ -667,7 +667,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email: email.toLowerCase() });
 
   if (!user) {
-     return error(res, 401, 'User not found. Please provide a valid email address.');
+     return error(res, 400, 'User not found. Please provide a valid email address.');
   }
 
   if (!user.isVerified) {
