@@ -17,20 +17,14 @@ const markNotificationAsOpened = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id; // Assuming user ID is available from authentication middleware
 
   const notification = await Notification.findOneAndUpdate(
-    { _id: notificationId, userId: userId, opened: false },
-    { opened: true },
+    { _id: notificationId, userId },
+    { $set: { opened: true } },
     { new: true },
   );
 
   if (!notification) {
-    // If notification is not found, or already opened, or doesn't belong to the user
-    return error(res, 404, 'Notification not found or already opened.');
+    return error(res, 404, 'Notification not found.');
   }
-
-  logger.info(`Notification ${notificationId} marked as opened by user ${userId}.`);
-
-  // TODO: Integrate with analytics platform here (e.g., Google Analytics)
-  // Example: analyticsService.trackNotificationOpen(userId, notificationId, notification.type);
 
   success(res, 200, 'Notification marked as opened successfully.', {
     body: notification,
@@ -50,7 +44,7 @@ const getUserNotifications = asyncErrorHandler(async (req, res) => {
   const filter = { userId: userId }; // Initialize filter with userId
 
   if (readStatus !== undefined) {
-    filter.read = readStatus === 'true';
+    filter.opened = readStatus === 'true';
   }
 
   const notifications = await Notification.find(filter)
@@ -119,9 +113,18 @@ const sendNotificationToAllProfessionals = asyncErrorHandler(async (req, res) =>
   success(res, 200, 'Notifications sent to all professionals');
 });
 
+const clearUserNotifications = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+
+  await Notification.deleteMany({ userId });
+
+  success(res, 200, 'All notifications cleared successfully.');
+});
+
 module.exports = {
   markNotificationAsOpened,
   getUserNotifications,
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
+  clearUserNotifications,
 };

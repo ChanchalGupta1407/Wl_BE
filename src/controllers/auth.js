@@ -120,31 +120,31 @@ exports.register = asyncErrorHandler(async (req, res) => {
   { expiresIn: '2h' }
 );
 
-const newUser = await user.save({ session });
-await sendVerification(email, token, name);
+    const newUser = await user.save({ session });
+    await sendVerification(email, token, name);
 
-if (['user', 'professional', 'employee'].includes(userRole)) {
-  const admins = await User.find({ role: 'admin' }).session(session);
+    if (['user', 'professional', 'employee'].includes(userRole)) {
+      const admins = await User.find({ role: 'admin' }).session(session);
 
-  for (const admin of admins) {
-    await createAndQueueNotification(
-      admin._id,                        
-      NOTIFICATION_TYPES.GENERAL,             
-      NOTIFICATION_MESSAGES.NEW_USER_REGISTERED, 
-      {
-        userName: newUser.name,
-        userRole: newUser.role,
-      },
-      NOTIFICATION_TITLES.NEW_USER_REGISTERED, 
-      `${newUser.name} has registered as ${newUser.role}.`,
-      {
-        registeredUserId: newUser._id.toString(),
-        role: newUser.role,
-      },
+      for (const admin of admins) {
+        await createAndQueueNotification(
+          admin._id,
+          NOTIFICATION_TYPES.GENERAL,
+          NOTIFICATION_MESSAGES.NEW_USER_REGISTERED,
+          {
+            userName: newUser.name,
+            userRole: newUser.role,
+          },
+          NOTIFICATION_TITLES.NEW_USER_REGISTERED,
+          `${newUser.name} has registered as ${newUser.role}.`,
+          {
+            registeredUserId: newUser._id.toString(),
+            role: newUser.role,
+          },
       admin
-    );
-  }
-}
+        );
+      }
+    }
 
     // Handle invitation if user registered via an invitation link
     if (invitedCompanyName) {
@@ -660,29 +660,34 @@ exports.logout = asyncErrorHandler(async (req, res) => {
 exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const { email } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['email']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  if (!email || typeof email !== 'string' || !email.trim()) {
+    return error(res, 400, 'Email is required');
   }
 
-  let user = await User.findOne({ email });
+  const user = await User.findOne({ email: email.toLowerCase() });
+
   if (!user) {
-    return error(res, 401, 'User not found. Please provide a valid email address.');
+     return error(res, 400, 'User not found. Please provide a valid email address.');
   }
 
-  const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-    expiresIn: '15m',
-  });
+  if (!user.isVerified) {
+    return error(res, 403, 'Please verify your email before resetting your password');
+  }
 
-  const frontendBaseUrl = process.env.FRONTEND_URL;
-  const resetLink = `${frontendBaseUrl}/resetPassword?token=${token}`;
-  await sendEmail(email, resetLink, {
+  const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '15m' });
+
+  const resetLink = `${process.env.FRONTEND_URL}/resetPassword?token=${encodeURIComponent(token)}`;
+
+  await sendEmail(email, 'Reset your password', 'email_password_reset', {
+    resetLink,
+    name: user.name,
     logo: process.env.LOGO_URL,
     roundLogo: process.env.ROUND_LOGO,
   });
 
-  success(res, 200, 'Password reset link sent to your email.');
+  return success(res, 200, 'Password reset link sent to your email');
 });
+
 /**
  * @description Verifies the validity of a password reset token provided by the user.
  * @route POST /api/auth/verify-reset-token
@@ -772,7 +777,7 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
 
 const admin = require('../config/firebaseAdmin');
 
-//Google Login 
+//Google Login
 exports.googleLogin = asyncErrorHandler(async (req, res) => {
   const { idToken, fcmToken } = req.body;
 
@@ -786,12 +791,12 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     const email = decodedToken.email;
     const name = decodedToken.name;
     const photoURL = decodedToken.picture;
-    
+
     let userEmail = email.toLowerCase();
-    
+
     // Find or create user
     let user = await User.findOne({ email: userEmail });
-    
+
     if (!user) {
       // Create new user with Google auth
       user = await User.create({
@@ -810,11 +815,11 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       if (!user.isVerified) {
         user.isVerified = true; // Auto-verify if logging in via Google
       }
-      
+
       if (user.status === 'Block') {
         return error(res, 401, 'User is blocked. Please contact support.');
       }
-      
+
       // Update photo if available
       if (photoURL && !user.photoURL) {
         user.photoURL = photoURL;

@@ -137,6 +137,15 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const bookingStartFull = new Date(start.getTime() + startMin * 60000);
   const bookingEndFull = new Date(end.getTime() + endMin * 60000);
 
+  const now = new Date();
+  const CUTOFF_MINUTES = 15;
+
+  const cutoffTime = new Date(bookingStartFull.getTime() - CUTOFF_MINUTES * 60 * 1000);
+
+  if (now >= cutoffTime) {
+    return error(res, 400, 'Booking must be made at least 15 minutes before the start time');
+  }
+
   // Helper to calculate price for a single person based on duration
   const calculateStandardPrice = (hours) => {
     if (hours < 3) {
@@ -210,7 +219,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       } else {
         // If there is an amount to pay, payment status depends on if they paid?
         // For now, if paid_amount matches finalAmount we assume it's handled, or we set it to pending/expected?
-        // The request usually comes with payment_id if paid. 
+        // The request usually comes with payment_id if paid.
         // If finalAmount > 0 and no payment_id/status, it might be unpaid.
         // But here we are just calculating the 'TOTAL_PRICE' that SHOULD be charged.
         // Note: The existing logic accepted 'paid_amount' from body. We should ideally enforce our calculated amount.
@@ -218,8 +227,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       }
 
     } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-      // Assuming other plans cover everything fully? 
-      // User prompt only specified Day Pass restrictions. 
+      // Assuming other plans cover everything fully?
+      // User prompt only specified Day Pass restrictions.
       // Keeping existing behavior for others:
       finalAmount = 0;
       finalPaymentStatus = 'PAID';
@@ -338,7 +347,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         return error(res, 403, 'Promo code only for professionals');
       }
       if (activeSub) {
-        // Note: activeSub was derived earlier. If they have a sub that covers this, 
+        // Note: activeSub was derived earlier. If they have a sub that covers this,
         // usually price is 0 anyway, but logic says "no stacking".
         return error(res, 400, 'Cannot combine promo code with active subscription');
       }
@@ -353,8 +362,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       }
     }
 
-    // Calculate/Verify Price (Optional safety check - assuming FE sent correct total_price, 
-    // but good to rectify finalAmount if needed). 
+    // Calculate/Verify Price (Optional safety check - assuming FE sent correct total_price,
+    // but good to rectify finalAmount if needed).
     // For now, we trust FE slightly but let's record the usage.
 
     // We update usage LATER inside the transaction or right before save?
@@ -375,7 +384,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
           user_id,
           used_at: new Date(),
           // booking_id will be available after save? No, we need it now or update later.
-          // We can generate ID or just leave booking_id null for now, OR update it after. 
+          // We can generate ID or just leave booking_id null for now, OR update it after.
           // Better: push now, we don't strictly need booking_id for the check, just user_id.
           // We can assume new Booking ID.
         });
@@ -413,8 +422,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     if (appliedPromo && appliedPromo.special_promo_config?.one_time_per_user) {
       // Update the used_by_users entry with actual booking ID if we want strict linking
-      // But we just pushed to array. 
-      // To be precise, we can find the element we just pushed? 
+      // But we just pushed to array.
+      // To be precise, we can find the element we just pushed?
       // Or simpler: just let it track user_id.
       // If we really want booking_id in promo usage, we'd need to do it after creation or assign _id manually.
       // Let's stick to user_id tracking for now which is the core requirement.
@@ -462,11 +471,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }
 });
 /**
-* @description Retrieves a single booking by its unique ID.
-* @route GET /api/bookings/:bookingId
-* @param {object} req - The request object containing the booking ID in params.
-* @param {object} res - The response object.
-*/
+ * @description Retrieves a single booking by its unique ID.
+ * @route GET /api/bookings/:bookingId
+ * @param {object} req - The request object containing the booking ID in params.
+ * @param {object} res - The response object.
+ */
 exports.getBookingById = asyncErrorHandler(async function (req, res) {
   const bookingId = req.params.bookingId;
 
@@ -920,15 +929,15 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     // Create CreditPoint entry for the extra charge
     if (extraPrice > 0) {
       await CreditPoint.create([{
-        userId: booking.user_id,
-        bookingId: booking._id,
-        source: 'BOOKING_EXTENSION',
-        sourceId: booking._id,
-        onModel: 'Booking',
-        amount: extraPrice,
-        points: Math.floor(extraPrice), // Earning points
-        status: 'ACTIVE',
-        remarks: `Extended booking by ${hours} hours`,
+            userId: booking.user_id,
+            bookingId: booking._id,
+            source: 'BOOKING_EXTENSION',
+            sourceId: booking._id,
+            onModel: 'Booking',
+            amount: extraPrice,
+            points: Math.floor(extraPrice), // Earning points
+            status: 'ACTIVE',
+            remarks: `Extended booking by ${hours} hours`,
       }], { session });
     }
 
