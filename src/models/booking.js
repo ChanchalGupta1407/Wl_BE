@@ -277,6 +277,10 @@ const bookingSchema = new mongoose.Schema(
       type: String,
       enum: ['confirmed'],
     },
+    isReminderSent: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
