@@ -434,7 +434,7 @@ const entitySchema = new mongoose.Schema(
       },
       coordinates: {
         type: [Number],
-        required: false,
+         required: false,
       },
     },
     keyHighlights: [
