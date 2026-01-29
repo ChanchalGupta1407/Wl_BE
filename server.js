@@ -57,6 +57,7 @@ const { startNotificationWorker } = require('./src/workers/notificationWorker');
 const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
 const scheduleBookingCompletion = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
 const scheduleSubscriptionExpiryCheck = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
+const scheduleBookingReminder = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -293,3 +294,4 @@ if (process.env.NODE_ENV === 'production') {
 scheduleCreditExpiryCheck();
 scheduleBookingCompletion();
 scheduleSubscriptionExpiryCheck();
+scheduleBookingReminder();
