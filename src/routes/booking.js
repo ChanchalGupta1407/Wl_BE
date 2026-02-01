@@ -10,6 +10,7 @@ const {
   deleteBooking,
   getAllBookings,
   extendBookingHours,
+  rescheduleBooking,
 } = require('../controllers/booking');
 const { calculateBookingPrice } = require('../controllers/priceController');
 
@@ -696,6 +697,7 @@ router.get('/bookings', filterBookings);
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
 
 router.put('/bookings/:bookingId/extend', extendBookingHours);
+router.put('/bookings/:bookingId/reschedule', rescheduleBooking);
 /**
  * @swagger
  * /bookings/cancel/{bookingId}:
