@@ -1,10 +1,15 @@
 const Notification = require('../models/notification');
-// const { sendNotificationDirectly } = require('../utils/queue'); // REMOVE THIS LINE
+const { sendNotificationDirectly } = require('../utils/queue'); // Import for direct processing
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const logger = require('../utils/logger');
 const { renderTemplate } = require('../utils/templateService');
 const { snsClient, NOTIFICATION_SNS_TOPIC_ARN } = require('../config/aws'); // Import SNS client and ARN
 const { PublishCommand } = require('@aws-sdk/client-sns'); // Import PublishCommand
+const mongoose = require('mongoose'); // For ObjectId conversion
+
+// Environment flag to bypass SNS/SQS and send notifications directly
+// Set USE_DIRECT_NOTIFICATIONS=true in .env for local development
+const USE_DIRECT_NOTIFICATIONS = process.env.USE_DIRECT_NOTIFICATIONS === 'true';
 
 const createAndQueueNotification = async (
   userId,
@@ -20,25 +25,26 @@ const createAndQueueNotification = async (
   emailTemplateData = {},
 ) => {
   try {
-        const newNotification = await Notification.create({
-          userId: userId,
-          type: type,
-          message: fcmBody, 
-          bookingId: bookingId,
-          // Initialize deliveryStatus to PENDING or appropriate status
-          deliveryStatus: {
-            fcm: { status: 'PENDING', response: null },
-            email: { status: 'PENDING', response: null },
-            socket: { status: 'PENDING', response: null },
-          },
-        });
-    
-        // 2. Prepare message for SNS
-        const snsMessage = {
-          notificationId: newNotification._id.toString(), // Convert ObjectId to string
-          userId: userId.toString(), // Convert ObjectId to string
-          type: type,
-          message: fcmBody,       fcmTitle: fcmTitle,
+    const newNotification = await Notification.create({
+      userId: userId,
+      type: type,
+      message: fcmBody, 
+      bookingId: bookingId,
+      // Initialize deliveryStatus to PENDING or appropriate status
+      deliveryStatus: {
+        fcm: { status: 'PENDING', response: null },
+        email: { status: 'PENDING', response: null },
+        socket: { status: 'PENDING', response: null },
+      },
+    });
+
+    // Prepare notification data
+    const notificationData = {
+      notificationId: newNotification._id.toString(),
+      userId: userId.toString(),
+      type: type,
+      message: fcmBody,
+      fcmTitle: fcmTitle,
       fcmBody: fcmBody,
       fcmData: fcmData,
       emailSubject: emailSubject,
@@ -46,10 +52,31 @@ const createAndQueueNotification = async (
       emailTemplateData: emailTemplateData,
     };
 
-    // 3. Publish message to SNS Topic
+    // LOCAL DEVELOPMENT: Bypass SNS/SQS and send directly
+    if (USE_DIRECT_NOTIFICATIONS) {
+      logger.info(`[LOCAL MODE] Sending notification directly (bypassing SNS/SQS) for user ${userId}`);
+      
+      // Send notification directly without going through SNS/SQS
+      // Use setImmediate to not block the current request
+      setImmediate(async () => {
+        try {
+          await sendNotificationDirectly({
+            ...notificationData,
+            notificationId: new mongoose.Types.ObjectId(notificationData.notificationId),
+            userId: new mongoose.Types.ObjectId(notificationData.userId),
+          });
+        } catch (directError) {
+          logger.error(`[LOCAL MODE] Error sending notification directly:`, directError);
+        }
+      });
+
+      return newNotification;
+    }
+
+    // PRODUCTION: Publish message to SNS Topic
     const publishParams = {
       TopicArn: NOTIFICATION_SNS_TOPIC_ARN,
-      Message: JSON.stringify(snsMessage),
+      Message: JSON.stringify(notificationData),
       MessageAttributes: {
         notificationType: {
           DataType: 'String',
@@ -63,7 +90,7 @@ const createAndQueueNotification = async (
     };
 
     await snsClient.send(new PublishCommand(publishParams));
-    // logger.info(`Notification published to SNS for user ${userId}: ${message}`);
+    logger.info(`Notification published to SNS for user ${userId}`);
     return newNotification;
   } catch (error) {
     logger.error('Error in createAndQueueNotification:', error);
