@@ -1095,7 +1095,94 @@ exports.deleteBooking = asyncErrorHandler(async function (req, res) {
     return error(res, 404, 'Booking not found');
   }
 
+
   success(res, 200, 'Booking deleted successfully', {
     booking: deletedBooking,
   });
+});
+
+/**
+ * @description Reschedules a booking to a new time slot, maintaining the same duration.
+ * @route PUT /api/bookings/:bookingId/reschedule
+ * @param {object} req - The request object containing bookingId and new dates/times.
+ * @param {object} res - The response object.
+ */
+exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
+  const { bookingId } = req.params;
+  const {
+    booking_start_date,
+    booking_end_date,
+    booking_start_time,
+    booking_end_time,
+  } = req.body;
+  const user = req.user;
+
+  const booking = await Booking.findById(bookingId);
+  if (!booking) return error(res, 404, 'Booking not found');
+
+  if (booking.user_id.toString() !== user.user_id.toString()) {
+    return error(res, 403, 'Access denied');
+  }
+
+  const status = booking.booking_status.toUpperCase();
+  if (['CANCELLED', 'COMPLETED', 'REJECTED'].includes(status)) {
+    return error(res, 400, 'Cannot reschedule a completed or cancelled booking');
+  }
+
+  const toMinutes = (time) => {
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + m;
+  };
+
+  if(!booking_start_time || !booking_end_time) {
+     return error(res, 400, 'Start and End time are required');
+  }
+
+  if (toMinutes(booking_end_time) <= toMinutes(booking_start_time)) {
+    return error(res, 400, 'End time must be after start time');
+  }
+
+  const oldStartMin = toMinutes(booking.booking_start_time);
+  const oldEndMin = toMinutes(booking.booking_end_time);
+  const oldDurationMinutes = oldEndMin - oldStartMin;
+
+  const newStartMin = toMinutes(booking_start_time);
+  const newEndMin = toMinutes(booking_end_time);
+  const newDurationMinutes = newEndMin - newStartMin;
+
+  if (Math.abs(newDurationMinutes - oldDurationMinutes) > 1) { 
+    return error(res, 400, 'Rescheduling must maintain the original booking duration.');
+  }
+
+  const start = new Date(booking_start_date);
+  const end = new Date(booking_end_date);
+
+  // Check Availability for the EXISTING table(s)
+  // Logic: exclude THIS booking from conflicts, check overlap
+  const selectedTables = booking.table_no; 
+  
+  const conflictingBooking = await Booking.findOne({
+    _id: { $ne: bookingId },
+    entity_id: booking.entity_id,
+    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+    table_no: { $in: selectedTables },
+    booking_start_date: { $lte: end },
+    booking_end_date: { $gte: start },
+    booking_start_minutes: { $lt: newEndMin },
+    booking_end_minutes: { $gt: newStartMin },
+  });
+
+  if (conflictingBooking) {
+    return error(res, 409, 'The current table is not available for this time slot. Please choose another time.');
+  }
+
+  booking.booking_start_date = start;
+  booking.booking_end_date = end;
+  booking.booking_start_time = booking_start_time;
+  booking.booking_end_time = booking_end_time;
+  booking.booking_start_minutes = newStartMin;
+  booking.booking_end_minutes = newEndMin;
+
+  await booking.save();
+  success(res, 200, 'Booking rescheduled successfully', { data: booking });
 });
