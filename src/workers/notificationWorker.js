@@ -6,19 +6,20 @@ const { sendNotificationDirectly } = require('../utils/queue'); // Keep the orig
 const Notification = require('../models/notification'); // Import Notification model for status updates
 const mongoose = require('mongoose'); // For ObjectId conversion
 
-const POLL_INTERVAL_SECONDS = 5; // How often to poll SQS
+const LONG_POLL_WAIT_SECONDS = 20; // Maximum long polling wait (AWS max is 20 seconds)
 const MAX_MESSAGES = 10; // Max messages to retrieve per poll
 const VISIBILITY_TIMEOUT_SECONDS = 300; // 5 minutes - time messages are invisible in queue while processing
+const ERROR_RETRY_DELAY_MS = 5000; // Wait 5 seconds before retrying after an error
 
 const startNotificationWorker = () => {
-  logger.info('Notification worker started, polling SQS...');
+  logger.info('Notification worker started, polling SQS with long polling (20s wait)...');
 
   const pollMessages = async () => {
     try {
       const receiveParams = {
         QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
         MaxNumberOfMessages: MAX_MESSAGES,
-        WaitTimeSeconds: POLL_INTERVAL_SECONDS, // Long polling
+        WaitTimeSeconds: LONG_POLL_WAIT_SECONDS, // Long polling - waits up to 20 seconds for messages
         VisibilityTimeout: VISIBILITY_TIMEOUT_SECONDS,
       };
 
@@ -72,10 +73,13 @@ const startNotificationWorker = () => {
           }
         }
       }
+      // Immediately poll again - long polling handles the wait internally
+      // No need for setTimeout when there are no messages, SQS already waited 20 seconds
+      setImmediate(pollMessages);
     } catch (sqsError) {
       logger.error('Error polling SQS queue:', sqsError);
-    } finally {
-      setTimeout(pollMessages, POLL_INTERVAL_SECONDS * 1000); // Poll again after interval
+      // Only delay on errors to prevent hammering SQS during transient failures
+      setTimeout(pollMessages, ERROR_RETRY_DELAY_MS);
     }
   };
 
