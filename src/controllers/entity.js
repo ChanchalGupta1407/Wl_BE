@@ -288,7 +288,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
     // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
-    const hasValidCoordinates = lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng));
+    const hasValidCoordinates =
+  lat !== undefined &&
+  lng !== undefined &&
+  lat !== null &&
+  lng !== null &&
+  !isNaN(parseFloat(lat)) &&
+  !isNaN(parseFloat(lng));
+
     const applyLocationFilter = nearby && hasValidCoordinates;
 
     const {
