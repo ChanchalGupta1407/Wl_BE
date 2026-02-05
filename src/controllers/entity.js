@@ -212,23 +212,20 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
       coordinates: [location.lng, location.lat],
     };
   } else {
-    try {
-      const geo = await geocodeAddress(address);
-      if (geo && geo.lat !== undefined && geo.lng !== undefined) {
-        newEntity.location = {
-          type: 'Point',
-          coordinates: [geo.lng, geo.lat],
-        };
-      } else {
-        newEntity.location = {
-          type: 'Point',
-          coordinates: [75.7873, 26.9124],
-        };
-      }
-    } catch (err) {
+    // Try to geocode from address
+    const geo = await geocodeAddress(address);
+    if (geo && geo.lat !== undefined && geo.lng !== undefined) {
       newEntity.location = {
         type: 'Point',
-        coordinates: [75.7873, 26.9124],
+        coordinates: [geo.lng, geo.lat],
+      };
+    } else {
+      // Use default location from config to avoid 2dsphere index error
+      // Entity will appear at default location but can be filtered out if needed
+      console.warn(`Could not determine location for entity: ${name}. Using default location.`);
+      newEntity.location = {
+        type: 'Point',
+        coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
       };
     }
   }
@@ -288,7 +285,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
     // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
-    const hasValidCoordinates = lat && lng && !isNaN(parseFloat(lat)) && !isNaN(parseFloat(lng));
+    const hasValidCoordinates =
+  lat !== undefined &&
+  lng !== undefined &&
+  lat !== null &&
+  lng !== null &&
+  !isNaN(parseFloat(lat)) &&
+  !isNaN(parseFloat(lng));
+
     const applyLocationFilter = nearby && hasValidCoordinates;
 
     const {
@@ -338,8 +342,10 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       if (toDate) query.createdAt.$lte = new Date(toDate);
     }
 
-    if (opening_time) query.opening_time = { $lte: opening_time };
-    if (closing_time) query.closing_time = { $gte: closing_time };
+    // NOTE: These filters use top-level opening_time/closing_time which can conflict with weeklyAvailability
+    // The openNow filter already handles time-based filtering correctly using weeklyAvailability
+    // if (opening_time) query.opening_time = { $lte: opening_time };
+    // if (closing_time) query.closing_time = { $gte: closing_time };
 
     const orConditions = [];
 
@@ -374,7 +380,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const auditStatuses = ['Pending', 'Approved', 'Rejected', 'Accepted'];
 
       if (operationalStatuses.includes(status)) {
-        query.status = status;
+        // NOTE: Top-level status field can conflict with weeklyAvailability per-day status
+        // The openNow filter correctly checks weeklyAvailability.{day}.status
+        // query.status = status; // Disabled to avoid conflict
       } else if (auditStatuses.includes(status)) {
         query.audit_status = status;
       }
@@ -478,12 +486,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     if (openNow) {
       const currentTime = new Date();
-      const currentHour = currentTime.getHours();
-      const currentMinute = currentTime.getMinutes();
+      // Convert to IST (UTC+5:30) for accurate comparison with entity local times
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const istTime = new Date(currentTime.getTime() + istOffset);
+
+      const currentHour = istTime.getUTCHours();
+      const currentMinute = istTime.getUTCMinutes();
       const currentTimeInMinutes = currentHour * 60 + currentMinute;
 
       const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const currentDay = days[currentTime.getDay()];
+      const currentDay = days[istTime.getUTCDay()];
 
       query.$and = query.$and || [];
 
@@ -1233,11 +1245,13 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
 
     try {
       const geo = await geocodeAddress(addressDoc.formattedAddress);
-      updateData.location = geo
-        ? { type: 'Point', coordinates: [geo.lng, geo.lat] }
-        : { type: 'Point', coordinates: [75.7873, 26.9124] };
-    } catch {
-      updateData.location = { type: 'Point', coordinates: [75.7873, 26.9124] };
+      if (geo) {
+        updateData.location = { type: 'Point', coordinates: [geo.lng, geo.lat] };
+      }
+      // If geo is null, don't update location - keep existing
+    } catch (err) {
+      console.warn('Geocoding failed during entity update:', err.message);
+      // Don't set fake coordinates on error
     }
   }
 
