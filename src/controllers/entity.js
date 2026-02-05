@@ -486,12 +486,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     if (openNow) {
       const currentTime = new Date();
-      const currentHour = currentTime.getHours();
-      const currentMinute = currentTime.getMinutes();
+      // Convert to IST (UTC+5:30) for accurate comparison with entity local times
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const istTime = new Date(currentTime.getTime() + istOffset);
+
+      const currentHour = istTime.getUTCHours();
+      const currentMinute = istTime.getUTCMinutes();
       const currentTimeInMinutes = currentHour * 60 + currentMinute;
 
       const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const currentDay = days[currentTime.getDay()];
+      const currentDay = days[istTime.getUTCDay()];
 
       query.$and = query.$and || [];
 
