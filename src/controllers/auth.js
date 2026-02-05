@@ -17,6 +17,7 @@ const {
 } = require('../config/notificationTypes');
 const Table = require('../models/tables');
 const mongoose = require('mongoose');
+const nearbyConfig = require('../config/nearbyConfig');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, checkRequiredFields } = require('../utils/validationHelpers');
@@ -247,10 +248,10 @@ exports.register = asyncErrorHandler(async (req, res) => {
           coordinates: [parseFloat(location.lng), parseFloat(location.lat)],
         };
       } else {
-        // Fallback location (Jaipur)
+        // Use default location to avoid 2dsphere index error
         entityData.location = {
           type: 'Point',
-          coordinates: [75.7873, 26.9124],
+          coordinates: [nearbyConfig.DEFAULT_LOCATION.lng, nearbyConfig.DEFAULT_LOCATION.lat],
         };
       }
 
