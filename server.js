@@ -57,6 +57,7 @@ const { startNotificationWorker } = require('./src/workers/notificationWorker');
 const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
 const scheduleBookingCompletion = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
 const scheduleSubscriptionExpiryCheck = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
+const scheduleBookingReminder = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -284,12 +285,17 @@ httpServer.listen(process.env.PORT, () => {
   console.log(`Server running on port ${process.env.PORT}`); // Log server start for confirmation
 });
 
-// Start the notification worker
-if (process.env.NODE_ENV === 'production') {
+// Start the notification worker (only when NOT using direct notifications)
+// In local dev with USE_DIRECT_NOTIFICATIONS=true, notifications are sent directly without SQS
+if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
   startNotificationWorker();
+  console.log('SQS Notification Worker started');
+} else {
+  console.log('[LOCAL MODE] SQS Worker disabled - using direct notifications');
 }
 
 // Start Scheduled Jobs
 scheduleCreditExpiryCheck();
 scheduleBookingCompletion();
 scheduleSubscriptionExpiryCheck();
+scheduleBookingReminder();

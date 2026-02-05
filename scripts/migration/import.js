@@ -43,13 +43,94 @@ require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 const connectDB = require('../../src/database/db'); // Adjust path as necessary
 
 // Configuration for unique keys for upserting
+// IMPORTANT: Please verify these unique keys before running the import.
+// These are best guesses and might need adjustment based on your data model.
 const uniqueKeys = {
+  activeSubscription: ['subscriber', 'subscriberType', 'plan'],
+  address: ['formattedAddress'],
+  'bank-details': ['accountNumber'],
+  booking: ['payment_id'],
+  conversation: ['participants'],
+  creditpoint: ['userId', 'sourceId'],
+  enquirySchema: ['email', 'message'],
+  entity: ['name', 'owner'],
+  feedback: ['userId', 'bookingId'],
+  invitation: ['token'],
+  keyhiglights: ['name', 'entityId'],
   masterData: ['type', 'value'],
+  Menu: ['entity', 'name'],
+  message: ['conversation', 'sender', 'content'],
+  notification: ['userId', 'type', 'message'],
+  organisation: ['companyName'],
+  paymentMethod: ['user', 'cardType', 'last4', 'expirationMonth', 'expirationYear'],
+  paymentTransaction: ['orderId'],
   plan: ['planId'],
+  promoCodes: ['code', 'entity_id'],
+  referral: ['referrer', 'referredEntity'],
+  reply: ['feedbackId', 'replyText'],
+  supportTicket: ['userId', 'category', 'subject', 'description'],
+  tables: ['entity'],
+  transaction: ['referral_partner_id', 'amount', 'transactionType', 'description'],
   user: ['email'],
-  // Add other models and their unique keys here
-  // e.g., 'booking': ['bookingId']
+  walletTransaction: ['professionalId', 'entityId', 'amount', 'type', 'payoutId'],
 };
+
+// Function to preprocess items before upserting
+async function preProcessItem(modelName, item, tableMap) {
+  if (modelName === 'booking' && item.table_no) {
+    let tableNos = item.table_no;
+    // Check if table_no is a string that needs parsing (e.g., "[ 'A1' ]")
+    if (typeof tableNos === 'string') {
+      try {
+        // Attempt to parse the string as a JavaScript array literal
+        // This is a bit hacky but can handle common array-like string formats
+        tableNos = eval(tableNos);
+        if (!Array.isArray(tableNos)) {
+          throw new Error('Parsed value is not an array');
+        }
+      } catch (parseError) {
+        console.warn(`Could not parse table_no string "${item.table_no}" for booking. Skipping transformation.`, parseError);
+        // If parsing fails, try to treat the string as a single table_no
+        tableNos = [item.table_no];
+      }
+    }
+
+    if (Array.isArray(tableNos)) {
+      const tableObjectIds = [];
+      for (const tNo of tableNos) {
+        const tableObjectId = tableMap.get(tNo);
+        if (tableObjectId) {
+          tableObjectIds.push(tableObjectId);
+        } else {
+          console.warn(`Table number "${tNo}" not found in Table model for booking ${item.payment_id}. Skipping this table.`);
+        }
+      }
+      item.table_no = tableObjectIds;
+    }
+  }
+
+  if (modelName === 'user' && item.workLocation) {
+    if (!mongoose.Types.ObjectId.isValid(item.workLocation)) {
+      console.warn(`User ${item.email}: Invalid workLocation "${item.workLocation}". Attempting to find by pincode...`);
+      try {
+        const Address = require('../../src/models/address');
+        const address = await Address.findOne({ pincode: item.workLocation });
+        if (address) {
+          console.log(`User ${item.email}: Found address ${address._id} for pincode ${item.workLocation}.`);
+          item.workLocation = address._id;
+        } else {
+          console.warn(`User ${item.email}: No address found for pincode "${item.workLocation}". Setting workLocation to null.`);
+          item.workLocation = null;
+        }
+      } catch (err) {
+        console.error(`User ${item.email}: Error looking up address for pincode "${item.workLocation}":`, err);
+        item.workLocation = null;
+      }
+    }
+  }
+  // Add other model-specific preprocessing here
+  return item;
+}
 
 const importData = async (mongoUri, modelNames) => {
   if (!modelNames || modelNames.length === 0) {
@@ -57,10 +138,26 @@ const importData = async (mongoUri, modelNames) => {
     process.exit(1);
   }
 
+  // Map to store table_no (string) to Table ObjectId mapping
+  let tableMap = new Map();
+
   try {
     await connectDB(mongoUri);
     console.log('Connected to MongoDB for data import.');
 
+    // Pre-populate tableMap if 'booking' model is being imported
+    if (modelNames.includes('booking')) {
+      try {
+        const TableModel = require(path.join('../../src/models', 'tables'));
+        const tables = await TableModel.find({}).lean();
+        tables.forEach(table => {
+          tableMap.set(table.table_no, table._id);
+        });
+        console.log(`Pre-populated table map with ${tableMap.size} entries.`);
+      } catch (tableError) {
+        console.warn('Could not pre-populate table map (Table model not found or error fetching tables):', tableError.message);
+      }
+    }
     const dataDir = path.join(__dirname, 'data');
 
     for (const modelName of modelNames) {
@@ -80,12 +177,14 @@ const importData = async (mongoUri, modelNames) => {
         const Model = require(path.join('../../src/models', modelName));
         const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
 
-        for (const item of data) {
+        for (let item of data) {
           const query = {};
           for (const key of keys) {
             query[key] = item[key];
           }
 
+          // Preprocess item before upserting
+          item = await preProcessItem(modelName, item, tableMap);
           delete item._id;
           await Model.findOneAndUpdate(query, item, {
             upsert: true,

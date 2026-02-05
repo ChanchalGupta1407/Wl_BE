@@ -163,4 +163,20 @@ module.exports = {
   createBookingNotification,
   notifyBookingStatusChange,
   sendGeneralNotification,
+  sendBookingReminder,
 };
+
+async function sendBookingReminder(booking) {
+  const entityName = booking.entity_id ? booking.entity_id.business_name : 'WorkLeisure';
+  
+  await createAndQueueNotification(
+    booking.user_id._id || booking.user_id,
+    'BOOKING_REMINDER',
+    'booking_reminder',
+    { entityName },
+    'Booking Reminder',
+    `Your booking at ${entityName} starts in 15 minutes.`,
+    { bookingId: booking._id.toString() },
+    booking._id
+  );
+}
