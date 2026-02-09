@@ -50,6 +50,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
+        isNewUser: user.isNewUser,
         entity: {
           entity_id: entity._id,
           entity_name: entity.name,
