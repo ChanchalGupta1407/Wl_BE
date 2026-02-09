@@ -505,6 +505,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     role: user.role,
     entity_id: user.entity_id,
     organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,     
   };
 
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {

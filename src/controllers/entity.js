@@ -26,6 +26,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
+const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
 
 // Use configurable default location from nearbyConfig
 const DEFAULT_LOCATION = nearbyConfig.DEFAULT_LOCATION;
@@ -1065,6 +1066,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   const { entityId } = req.params;
 
   const entity = await Entity.findById(entityId)
+    .populate('address') 
     .populate('amenities.amenity')
     .populate('spacetypes.spacetype');
 
@@ -1135,7 +1137,6 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
       replies: f.replies,
     })),
   };
-
   const baseResponse = {
     entity_id: entity._id,
     name: entity.name,
@@ -1350,8 +1351,9 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       { entityId: updatedProfile._id.toString() }
     );
   }
-
+ await checkAndMarkOnboardingComplete(updatedProfile);
   success(res, 200, 'Entity Updated Successfully', { data: updatedProfile });
+ 
 });
 
 
@@ -1572,7 +1574,7 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
-
+await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
 
@@ -1610,7 +1612,7 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
-
+await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
 
