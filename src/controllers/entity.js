@@ -1454,7 +1454,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     // 0. Check onboarding payment status
     const paymentStatus = entity.onboardingPayment?.status;
     if (paymentStatus !== 'completed' && paymentStatus !== 'waived') {
-      return error(res, 400, 'Approval failed: Onboarding payment is pending. Entity must complete the ₹1000 onboarding fee payment before approval.');
+      return error(res, 400, 'Approval failed: Onboarding payment is pending. Entity must complete the onboarding fee payment before approval.');
     }
 
     // 1. At least 1 active table
@@ -1947,7 +1947,7 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
 
   const entity = await Entity.findById(entityId).populate('owner');
   if (!entity) {
-    return error(res, 404, 'Entity not found');
+    return error(res, 400, 'Entity not found');
   }
 
   // Check if payment is already completed or waived
@@ -2058,7 +2058,7 @@ exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
 
   const entity = await Entity.findById(entityId);
   if (!entity) {
-    return error(res, 404, 'Entity not found');
+    return error(res, 400, 'Entity not found');
   }
 
   if (entity.onboardingPayment?.status === 'completed') {
