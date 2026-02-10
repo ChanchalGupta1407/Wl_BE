@@ -14,6 +14,8 @@ const CreditPoint = require('../models/creditpoint'); // Import CreditPoint mode
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const nearbyConfig = require('../config/nearbyConfig');
+const razorpayService = require('../services/razorpayService');
+const referralConfig = require('../config/referral');
 
 const {
   getEntityTimeStatus,
@@ -1186,6 +1188,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     bankDetails: entity.bankDetails, // Included for protected route
+    onboardingPayment: entity.onboardingPayment,
   };
 
   return success(res, 200, 'Entity profile fetched', { data: baseResponse });
@@ -1418,6 +1421,12 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   if (status === 'Approved') {
     // --- Perform Checks for Approval ---
+
+    // 0. Check onboarding payment status
+    const paymentStatus = entity.onboardingPayment?.status;
+    if (paymentStatus !== 'completed' && paymentStatus !== 'waived') {
+      return error(res, 400, 'Approval failed: Onboarding payment is pending. Entity must complete the ₹1000 onboarding fee payment before approval.');
+    }
 
     // 1. At least 1 active table
     const activeTables = entity.tables.filter(table => table.isAvailable);
@@ -1897,4 +1906,145 @@ exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     console.error('Error generating QR code for download:', err);
     return error(res, 500, 'Failed to generate QR code for download');
   }
+});
+
+/**
+ * @description Creates a Razorpay order for entity onboarding payment.
+ * @route POST /api/entity/:entityId/onboarding-payment/create
+ * @access Private (Entity Owner/Manager or Admin)
+ */
+exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+
+  const entity = await Entity.findById(entityId).populate('owner');
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  // Check if payment is already completed or waived
+  if (entity.onboardingPayment?.status === 'completed') {
+    return error(res, 400, 'Onboarding payment already completed');
+  }
+  if (entity.onboardingPayment?.status === 'waived') {
+    return error(res, 400, 'Onboarding payment has been waived');
+  }
+
+  // Get the onboarding fee from config
+  const onboardingFee = referralConfig.commission.onboardingFee || 1000;
+
+  try {
+    // Create Razorpay order
+    const order = await razorpayService.createRazorpayOrder(onboardingFee, 'INR');
+
+    // Store order ID in entity
+    entity.onboardingPayment = {
+      ...entity.onboardingPayment,
+      status: 'pending',
+      orderId: order.id,
+      amount: onboardingFee,
+    };
+    await entity.save();
+
+    success(res, 200, 'Onboarding payment order created', {
+      data: {
+        orderId: order.id,
+        amount: order.amount, // Amount in paise
+        currency: order.currency,
+        entityId: entity._id,
+        entityName: entity.name,
+      },
+    });
+  } catch (err) {
+    console.error('Error creating onboarding payment order:', err);
+    return error(res, 500, 'Failed to create payment order');
+  }
+});
+
+/**
+ * @description Verifies the onboarding payment and updates entity status.
+ * @route POST /api/entity/:entityId/onboarding-payment/verify
+ * @access Private (Entity Owner/Manager or Admin)
+ */
+exports.verifyOnboardingPayment = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+  const { orderId, paymentId, signature } = req.body;
+
+  if (!orderId || !paymentId || !signature) {
+    return error(res, 400, 'Missing required payment verification fields');
+  }
+
+  const entity = await Entity.findById(entityId).populate('owner');
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  // Verify stored order ID matches
+  if (entity.onboardingPayment?.orderId !== orderId) {
+    return error(res, 400, 'Order ID mismatch');
+  }
+
+  // Verify payment signature
+  const isSignatureValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+  if (!isSignatureValid) {
+    return error(res, 400, 'Invalid payment signature');
+  }
+
+  // Update entity onboarding payment status
+  entity.onboardingPayment.status = 'completed';
+  entity.onboardingPayment.paymentId = paymentId;
+  entity.onboardingPayment.paidAt = new Date();
+  await entity.save();
+
+  // Send notification to entity owner
+  if (entity.owner) {
+    await createAndQueueNotification(
+      entity.owner._id,
+      NOTIFICATION_TYPES.GENERAL,
+      'onboarding_payment_completed',
+      { entityName: entity.name, amount: entity.onboardingPayment.amount },
+      'Onboarding Payment Successful!',
+      `Your onboarding payment of ₹${entity.onboardingPayment.amount} for "${entity.name}" has been received.`,
+      { entityId: entity._id.toString() }
+    );
+  }
+
+  success(res, 200, 'Onboarding payment verified successfully', {
+    entityId: entity._id,
+    paymentStatus: 'completed',
+    paidAt: entity.onboardingPayment.paidAt,
+  });
+});
+
+/**
+ * @description Admin can waive the onboarding fee for an entity.
+ * @route POST /api/admin/entity/:entityId/onboarding-payment/waive
+ * @access Private (Admin only)
+ */
+exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+
+  if (req.user.role !== 'admin') {
+    return error(res, 403, 'Only admins can waive onboarding payment');
+  }
+
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  if (entity.onboardingPayment?.status === 'completed') {
+    return error(res, 400, 'Cannot waive: Payment already completed');
+  }
+
+  entity.onboardingPayment = {
+    ...entity.onboardingPayment,
+    status: 'waived',
+    paidAt: new Date(),
+  };
+  await entity.save();
+
+  success(res, 200, 'Onboarding payment waived successfully', {
+    entityId: entity._id,
+    paymentStatus: 'waived',
+  });
 });

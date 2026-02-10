@@ -8,6 +8,6 @@ module.exports = {
     // This will be used if the percentage is not set or is 0.
     fixedAmount: 100,
     // The total onboarding fee collected from the entity.
-    onboardingFee: 500,
+    onboardingFee: 1000,
   },
 };
