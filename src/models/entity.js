@@ -464,6 +464,19 @@ const entitySchema = new mongoose.Schema(
     referralId: { type: mongoose.Schema.Types.ObjectId, ref: 'Referral', default: null },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
 
+    // Onboarding Payment Tracking
+    onboardingPayment: {
+      status: {
+        type: String,
+        enum: ['pending', 'completed', 'waived'],
+        default: 'pending',
+      },
+      orderId: { type: String }, // Razorpay order ID
+      paymentId: { type: String }, // Razorpay payment ID
+      amount: { type: Number, default: 1000 }, // Amount in INR
+      paidAt: { type: Date },
+    },
+
     isDeleted: {
       type: Boolean,
       default: false,

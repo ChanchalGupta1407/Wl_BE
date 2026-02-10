@@ -116,10 +116,9 @@ exports.register = asyncErrorHandler(async (req, res) => {
     });
 
     const token = jwt.sign(
-  { id: user._id, email: user.email },
-  process.env.JWT_SECRET,
-  { expiresIn: '2h' }
-);
+      { id: user._id, email: user.email },
+      process.env.JWT_SECRET
+    );
 
     const newUser = await user.save({ session });
     await sendVerification(email, token, name);

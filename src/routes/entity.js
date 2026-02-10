@@ -17,6 +17,9 @@ const {
   generateEntityQRCode,
   downloadEntityQRCode,
   getEntityProfile,
+  createOnboardingPaymentOrder,
+  verifyOnboardingPayment,
+  waiveOnboardingPayment,
 } = require('../controllers/entity');
 
 
@@ -583,6 +586,99 @@ router.get('/entities/:entityId/qrcode/download', validateRestaurantId, download
  *           curl -X PUT "http://localhost:3000/api/admin/entity/status/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"status": "Rejected"}'
  * */
 router.put('/admin/entity/status/:entityId', validateRestaurantId, approveRejectEntity);
+
+// ------------------- Onboarding Payment Routes ------------------- //
+
+/**
+ * @swagger
+ * /entity/{entityId}/onboarding-payment/create:
+ *   post:
+ *     summary: Create onboarding payment order
+ *     tags: [Entity Management]
+ *     description: Creates a Razorpay order for the entity's onboarding fee (₹1000).
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID of the entity
+ *     responses:
+ *       200:
+ *         description: Payment order created successfully
+ *       400:
+ *         description: Payment already completed or waived
+ *       404:
+ *         description: Entity not found
+ */
+router.post('/entity/:entityId/onboarding-payment/create', validateRestaurantId, createOnboardingPaymentOrder);
+
+/**
+ * @swagger
+ * /entity/{entityId}/onboarding-payment/verify:
+ *   post:
+ *     summary: Verify onboarding payment
+ *     tags: [Entity Management]
+ *     description: Verifies Razorpay payment signature and updates onboarding payment status.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID of the entity
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [orderId, paymentId, signature]
+ *             properties:
+ *               orderId: { type: string }
+ *               paymentId: { type: string }
+ *               signature: { type: string }
+ *     responses:
+ *       200:
+ *         description: Payment verified successfully
+ *       400:
+ *         description: Invalid payment signature or order mismatch
+ *       404:
+ *         description: Entity not found
+ */
+router.post('/entity/:entityId/onboarding-payment/verify', validateRestaurantId, verifyOnboardingPayment);
+
+/**
+ * @swagger
+ * /admin/entity/{entityId}/onboarding-payment/waive:
+ *   post:
+ *     summary: Waive onboarding payment (Admin only)
+ *     tags: [Entity Management]
+ *     description: Admin can waive the onboarding fee for an entity.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ID of the entity
+ *     responses:
+ *       200:
+ *         description: Payment waived successfully
+ *       400:
+ *         description: Payment already completed
+ *       403:
+ *         description: Admin only
+ *       404:
+ *         description: Entity not found
+ */
+router.post('/admin/entity/:entityId/onboarding-payment/waive', validateRestaurantId, waiveOnboardingPayment);
 
 /**
  * @swagger
