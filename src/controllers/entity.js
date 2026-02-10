@@ -1203,6 +1203,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     bankDetails: entity.bankDetails, // Included for protected route
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
   };
 
   return success(res, 200, 'Entity profile fetched', { data: baseResponse });
