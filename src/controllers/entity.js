@@ -29,6 +29,13 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
+const { encryptWifi } = require('../utils/wifiCrypto');
+const isEncryptedWifi = (val) => {
+  if (!val) return false;
+  const parts = val.split(':');
+  return parts.length === 2 && parts[0].length === 32;
+};
+
 
 // Use configurable default location from nearbyConfig
 const DEFAULT_LOCATION = nearbyConfig.DEFAULT_LOCATION;
@@ -150,6 +157,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     weeklyAvailability,
     location,
     termsAccepted,
+    wifi,
   } = req.body;
 
   if (role === 'referral_partner') {
@@ -198,6 +206,13 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     termsAccepted: true,
     termsAcceptedAt: new Date(),
     allowIndividualBooking,
+    wifi:
+      wifi?.ssid || wifi?.password
+        ? {
+            ssid: wifi.ssid || '',
+            password: wifi.password ? encryptWifi(wifi.password) : '',
+          }
+        : undefined,
   });
 
   if (role === 'referral_partner') {
@@ -289,12 +304,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
     const hasValidCoordinates =
-  lat !== undefined &&
-  lng !== undefined &&
-  lat !== null &&
-  lng !== null &&
-  !isNaN(parseFloat(lat)) &&
-  !isNaN(parseFloat(lng));
+      lat !== undefined &&
+      lng !== undefined &&
+      lat !== null &&
+      lng !== null &&
+      !isNaN(parseFloat(lat)) &&
+      !isNaN(parseFloat(lng));
 
     const applyLocationFilter = nearby && hasValidCoordinates;
 
@@ -1068,7 +1083,9 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   const { entityId } = req.params;
 
   const entity = await Entity.findById(entityId)
-    .populate('address') 
+    .select('+wifi')
+
+    .populate('address')
     .populate('amenities.amenity')
     .populate('spacetypes.spacetype');
 
@@ -1189,6 +1206,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     bankDetails: entity.bankDetails, // Included for protected route
     onboardingPayment: entity.onboardingPayment,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
   };
 
   return success(res, 200, 'Entity profile fetched', { data: baseResponse });
@@ -1325,6 +1343,17 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       delete updateData.spacetypes;
     }
   }
+  // Encrypt wifi password if updating
+if (updateData?.wifi) {
+  updateData.wifi = {
+    ssid: updateData.wifi.ssid || '',
+    password: updateData.wifi.password
+      ? isEncryptedWifi(updateData.wifi.password)
+        ? updateData.wifi.password
+        : encryptWifi(updateData.wifi.password)
+      : '',
+  };
+}
 
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
@@ -1354,7 +1383,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       { entityId: updatedProfile._id.toString() }
     );
   }
- await checkAndMarkOnboardingComplete(updatedProfile);
+  await checkAndMarkOnboardingComplete(updatedProfile);
   success(res, 200, 'Entity Updated Successfully', { data: updatedProfile });
  
 });
@@ -1583,7 +1612,7 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
-await checkAndMarkOnboardingComplete(entity);
+  await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
 
@@ -1621,7 +1650,7 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
-await checkAndMarkOnboardingComplete(entity);
+  await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
 

@@ -6,8 +6,11 @@ const { createAndQueueNotification } = require('../services/notificationService'
 const logger = require('../utils/logger'); // Import the logger
 const { sendNotificationDirectly } = require('../utils/queue'); // Import sendNotificationDirectly
 const Notification = require('../models/notification'); // Import Notification model
+const { sendEmail } = require('../helper/emailService');
+const { getWifiCredentials } = require('../services/wifiService');
 // notification function
-const sendNotification = async (userId, fcmToken, title, body, data = {}) => { // Added userId
+const sendNotification = async (userId, fcmToken, title, body, data = {}) => {
+  // Added userId
   const MAX_RETRIES = 3;
   let attempts = 0;
 
@@ -30,10 +33,14 @@ const sendNotification = async (userId, fcmToken, title, body, data = {}) => { /
       );
 
       // Check for specific Firebase errors indicating an invalid token
-      if (error.code === 'messaging/invalid-registration-token' ||
-          error.code === 'messaging/registration-token-not-registered' ||
-          error.code === 'messaging/unregistered') {
-        logger.warn(`Invalid FCM token detected for user ${userId} (${fcmToken}). Setting user's fcmToken to null.`);
+      if (
+        error.code === 'messaging/invalid-registration-token' ||
+        error.code === 'messaging/registration-token-not-registered' ||
+        error.code === 'messaging/unregistered'
+      ) {
+        logger.warn(
+          `Invalid FCM token detected for user ${userId} (${fcmToken}). Setting user's fcmToken to null.`,
+        );
         // Update user's fcmToken to null in the database
         await User.findByIdAndUpdate(userId, { fcmToken: null });
       }
@@ -104,7 +111,8 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
 const notifyProfessionals = async (professionals, title, body) => {
   try {
     for (const prof of professionals) {
-      await sendNotification(prof._id, prof.fcmToken, title, body, { // Added prof._id
+      await sendNotification(prof._id, prof.fcmToken, title, body, {
+        // Added prof._id
         msg: `Hi ${prof.name}, a new offer has been posted: ${title}`,
       });
     }
@@ -112,8 +120,6 @@ const notifyProfessionals = async (professionals, title, body) => {
     console.error(err.message);
   }
 };
-
-
 
 async function sendGeneralNotification(
   userId,
@@ -167,16 +173,65 @@ module.exports = {
 };
 
 async function sendBookingReminder(booking) {
-  const entityName = booking.entity_id ? booking.entity_id.business_name : 'WorkLeisure';
-  
-  await createAndQueueNotification(
-    booking.user_id._id || booking.user_id,
-    'BOOKING_REMINDER',
-    'booking_reminder',
-    { entityName },
-    'Booking Reminder',
-    `Your booking at ${entityName} starts in 15 minutes.`,
-    { bookingId: booking._id.toString() },
-    booking._id
-  );
+  try {
+    const user = booking.user_id;
+    const entity = booking.entity_id;
+    const bookingTimeFormatted = new Date(
+      `1970-01-01T${booking.booking_start_time}:00`,
+    ).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    const bookingDateFormatted = new Date(booking.booking_start_date).toLocaleDateString('en-GB');
+
+    const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
+
+    await createAndQueueNotification(
+      user?._id || user,
+      'BOOKING_REMINDER',
+      'booking_reminder',
+      { entityName },
+      'Booking Reminder',
+      `Your booking at ${entityName} starts in 15 minutes.`,
+      { bookingId: booking._id.toString() },
+      booking._id,
+    );
+
+    try {
+      const wifi = await getWifiCredentials(entity._id);
+
+      const lat = entity?.location?.coordinates?.[1];
+      const lng = entity?.location?.coordinates?.[0];
+
+      let googleMapLink = null;
+
+      if (lat !== undefined && lng !== undefined) {
+        googleMapLink = `https://www.google.com/maps?q=${lat},${lng}`;
+      }
+
+      if (user?.email && wifi?.ssid && wifi?.password) {
+        await sendEmail(
+          user.email,
+          `Reminder: Your booking at ${entityName} starts soon`,
+          'bookingReminderWifi',
+          {
+            name: user.name,
+            entityName,
+            bookingTimeFormatted,
+            bookingDateFormatted,
+            wifiSSID: wifi.ssid,
+            wifiPassword: wifi.password,
+            googleMapLink,
+          },
+        );
+      }
+    } catch (wifiErr) {
+      console.error('WiFi reminder email failed:', wifiErr);
+    }
+  } catch (error) {
+    console.error('Reminder notification error:', error);
+    throw error;
+  }
 }
