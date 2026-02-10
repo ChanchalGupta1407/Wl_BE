@@ -28,7 +28,7 @@ const ErrorHandler = require('../utils/errorHandler');
  */
 const updateExpiredBookings = async (filter = {}) => {
   const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   const query = {
