@@ -86,7 +86,16 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
 exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
-  const user = await User.findById(userId).select('-password');
+ const user = await User.findById(userId)
+  .select('-password')
+  .populate({
+  path: 'entity_id',
+  select: 'name address',
+  populate: {
+    path: 'address',
+    select: 'formattedAddress',
+  },
+  });
 
   if (!user) {
     return error(res, 404, 'User not found.');
@@ -240,7 +249,15 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
 
   const [users, totalUsers] = await Promise.all([
     User.find(query)
-      .populate('entity_id', 'name address contact_no owner')
+      .populate({
+  path: 'entity_id',
+  select: 'name address contact_no owner',
+  populate: {
+    path: 'address',
+    select: 'formattedAddress street city state pincode country',
+  },
+})
+
       .populate('referredBy', 'name email')
       .sort({ createdAt: -1 })   // ⬅️ Added sorting (newest first)
       .skip(skip)
@@ -258,7 +275,10 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     role: user.role,
     isBlocked: user.isBlocked,
     entity_name: user.entity_id?.name || '',
-    entity_address: user.entity_id?.address || '',
+    entity_address:
+    user.entity_id?.address?.formattedAddress ||
+    user.entity_id?.address?.street ||
+    '',
     referredBy: user.referredBy
       ? {
         id: user.referredBy._id,
