@@ -28,7 +28,7 @@ const ErrorHandler = require('../utils/errorHandler');
  */
 const updateExpiredBookings = async (filter = {}) => {
   const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   const query = {
@@ -177,9 +177,14 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     // For week, month, and year plans, align start to beginning of day and end to end of day.
     // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
+    // For week, month, and year plans, align start to beginning of day and end to end of day.
+    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
     if (['week', 'month', 'year'].includes(sub.plan.period)) {
       subStart.setHours(0, 0, 0, 0);
       subEnd.setHours(23, 59, 59, 999);
+    } else if (sub.plan.period === 'day') {
+      // For day pass, allow retroactive booking for the purchase day
+      subStart.setHours(0, 0, 0, 0);
     }
 
     if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {

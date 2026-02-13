@@ -9,26 +9,37 @@ const scheduleBookingReminder = () => {
     // logger.info('Running Booking Reminder Cron Job...');
     try {
       const now = new Date();
-      const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+
+      const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
-      const targetMinutes = currentMinutes + 15;
+      const targetMinutesStart = currentMinutes + 14;
+      const targetMinutesEnd = currentMinutes + 16;
+
 
       const query = {
         booking_status: 'CONFIRMED',
-        booking_start_date: today,
-        booking_start_minutes: targetMinutes,
-        isReminderSent: false, // Ensure we haven't sent it already
+        booking_start_date: {
+          $gte: startOfDay,
+          $lt: endOfDay,
+        },
+        booking_start_minutes: {
+          $gte: targetMinutesStart,
+          $lte: targetMinutesEnd,
+        },
+        isReminderSent: false,
       };
 
       const bookings = await Booking.find(query).populate('user_id entity_id');
 
       if (bookings.length > 0) {
         logger.info(`Found ${bookings.length} bookings for 15-minute reminder.`);
-        
+
         for (const booking of bookings) {
           try {
             await sendBookingReminder(booking);
-            
+
             booking.isReminderSent = true;
             await booking.save();
             logger.info(`Reminder sent for booking ${booking._id}`);
