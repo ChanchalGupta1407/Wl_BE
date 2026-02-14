@@ -142,6 +142,18 @@ const activeSubscriptionSchema = new mongoose.Schema(
     trialEndDate: {
       type: Date,
     },
+    // Proration tracking for plan changes
+    proratedCredit: {
+      amount: { type: Number, default: 0 },
+      fromPlan: { type: mongoose.Schema.Types.ObjectId, ref: 'Plan' },
+      calculatedAt: { type: Date },
+      remainingDays: { type: Number },
+      applied: { type: Boolean, default: false },
+    },
+    previousPlan: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Plan',
+    },
   },
   { timestamps: true },
 );

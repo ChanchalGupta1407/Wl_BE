@@ -211,8 +211,8 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
     }),
     Booking.countDocuments({
       user_id,
-      booking_start_date: { $gte: new Date() },
-      booking_status: { $ne: 'REJECTED' }
+      booking_start_date: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+      booking_status: { $nin: ['CANCELLED', 'COMPLETED'] }
     }),
     Booking.countDocuments({
       user_id,

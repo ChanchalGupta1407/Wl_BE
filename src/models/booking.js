@@ -281,6 +281,34 @@ const bookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    // Refund tracking
+    refund_amount: {
+      type: Number,
+      default: 0,
+    },
+    refund_type: {
+      type: String,
+      enum: ['payment_method', 'credits', 'none'],
+      default: 'none',
+    },
+    refund_percentage: {
+      type: Number,
+      default: 0,
+    },
+    refund_status: {
+      type: String,
+      enum: ['none', 'pending', 'processed', 'failed'],
+      default: 'none',
+    },
+    refund_id: {
+      type: String,
+      required: false,
+    },
+    cancelled_at: {
+      type: Date,
+      required: false,
+    },
   },
   { timestamps: true },
 );
