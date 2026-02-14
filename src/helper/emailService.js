@@ -20,7 +20,10 @@ const sendEmail = async (to, subject, templateName, templateData = {}) => {
 
   while (attempts < MAX_RETRIES) {
     try {
-      const htmlContent = await renderTemplate(templateName, templateData);
+      // Use LOGO_URL from environment variables
+      const LOGO_URL = process.env.LOGO_URL; 
+      const dataWithLogo = { ...templateData, logo: LOGO_URL };
+      const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
       const mailOptions = {
         from: {

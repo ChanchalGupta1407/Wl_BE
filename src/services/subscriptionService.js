@@ -210,46 +210,84 @@ class SubscriptionService {
       throw new Error('New plan not found or is not active.');
     }
 
+    // --- Proration Calculation ---
+    const oldPlan = subscription.plan; // Already populated
+    let proratedCredit = 0;
+    let remainingDays = 0;
+
+    if (subscription.startDate && subscription.endDate && oldPlan?.planPrice > 0) {
+      const now = new Date();
+      const endDate = new Date(subscription.endDate);
+      const startDate = new Date(subscription.startDate);
+
+      if (endDate > now) {
+        // Calculate total days in the billing cycle
+        const totalDays = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
+        remainingDays = Math.max(0, Math.ceil((endDate - now) / (1000 * 60 * 60 * 24)));
+
+        // Remaining value of the old plan
+        proratedCredit = Math.round((oldPlan.planPrice / totalDays) * remainingDays);
+      }
+    }
+
     // Cancel the old subscription on Razorpay
     if (subscription.paymentGatewaySubscriptionId && subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
       await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
     }
 
     // Create a new subscription on Razorpay with the new plan
-    const razorpaySubscription = await razorpayService.createSubscription(newPlan.razorpay_plan_id, {
+    const razorpayOptions = {
       customer_notify: 1,
       total_count: 360,
-    });
+      notes: {},
+    };
+
+    // Pass proration info as Razorpay notes for reference
+    if (proratedCredit > 0) {
+      razorpayOptions.notes.prorated_credit = proratedCredit;
+      razorpayOptions.notes.previous_plan = oldPlan.name;
+      razorpayOptions.notes.remaining_days = remainingDays;
+    }
+
+    const razorpaySubscription = await razorpayService.createSubscription(
+      newPlan.razorpay_plan_id,
+      razorpayOptions,
+    );
 
     // Update the subscription in the local database
+    subscription.previousPlan = oldPlan._id;
     subscription.plan = newPlanId;
     subscription.status = 'pending_payment';
     subscription.paymentGatewaySubscriptionId = razorpaySubscription.id;
+
+    // Store proration credit
+    if (proratedCredit > 0) {
+      subscription.proratedCredit = {
+        amount: proratedCredit,
+        fromPlan: oldPlan._id,
+        calculatedAt: new Date(),
+        remainingDays: remainingDays,
+        applied: false,
+      };
+    }
+
     await subscription.save();
 
-    // Send email notification
-    let subscriberEmail;
-    if (subscription.subscriberType === 'User') {
-      subscriberEmail = subscription.subscriber.email;
-    } else if (subscription.subscriberType === 'Entity') {
-      subscriberEmail = subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
-    } else if (subscription.subscriberType === 'Organisation') {
-      subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
-    }
-
-    if (subscriberEmail) {
-      await emailService.sendEmail(
-        subscriberEmail,
-        'Subscription Plan Changed',
-        'subscriptionPlanChange', // Use the generic template name
-        { planName: newPlan.name, year: new Date().getFullYear() ,logo: process.env.LOGO_URL,roundLogo: process.env.ROUND_LOGO }, // Pass data to the template
-      );
-    }
+    // NOTE: Email notification is NOT sent here because the subscription is still
+    // in 'pending_payment' status. The confirmation email is sent from the
+    // 'subscription.charged' webhook handler after Razorpay confirms payment.
 
     return {
       subscription: subscription,
       razorpaySubscription: razorpaySubscription,
       plan: newPlan,
+      proration: {
+        credit: proratedCredit,
+        remainingDays: remainingDays,
+        previousPlan: oldPlan.name,
+        newPlanPrice: newPlan.planPrice,
+        effectivePrice: Math.max(0, newPlan.planPrice - proratedCredit),
+      },
     };
   }
 }

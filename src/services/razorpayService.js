@@ -126,6 +126,27 @@ class RazorpayService {
     return digest === signature;
   }
 
+  /**
+   * Create a refund for a captured payment.
+   * @param {string} paymentId - The Razorpay payment ID to refund
+   * @param {number} amount - Amount to refund in rupees (partial or full). If omitted, full refund.
+   * @param {object} [notes] - Optional notes for the refund
+   * @returns {Promise<object>} Razorpay refund object
+   */
+  async createRefund(paymentId, amount, notes = {}) {
+    try {
+      const refundOptions = { notes };
+      if (amount) {
+        refundOptions.amount = Math.round(amount * 100); // Convert to paise
+      }
+      const refund = await this.razorpay.payments.refund(paymentId, refundOptions);
+      return refund;
+    } catch (error) {
+      console.error('Error creating Razorpay refund:', error);
+      throw error;
+    }
+  }
+
   // RazorpayX Payout Methods
 
   async createContact(name, email, contact, type = 'vendor', referenceId) {
