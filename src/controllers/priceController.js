@@ -89,6 +89,12 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     payableAmount = Math.round(duration * 49 * ratio);
   } else {
     payableAmount = getPrice(entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time);
+
+    // Apply guest multiplier for day bookings (getPrice returns per-person rate)
+    const guests = Number(no_of_guests) || 1;
+    if (bookingType === 'day' && guests > 1) {
+      payableAmount = payableAmount * guests;
+    }
   }
 
   originalAmount = payableAmount;
