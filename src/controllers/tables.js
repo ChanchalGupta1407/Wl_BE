@@ -3,6 +3,7 @@ const Entity = require('../models/entity');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.params.entityId;
@@ -57,6 +58,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   }
   entity.tables.push(...savedTables);
   await entity.save();
+  await checkAndMarkOnboardingComplete(entity);
 
   return success(res, 201, 'Tables added successfully', {
     count: savedTables.length,

@@ -335,6 +335,12 @@ const entitySchema = new mongoose.Schema(
       set: (v) => Math.round(v * 100) / 100,
     },
 
+    wifi: {
+  ssid: { type: String },
+  password: { type: String, select: false }
+},
+
+
     feedback: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -434,7 +440,7 @@ const entitySchema = new mongoose.Schema(
       },
       coordinates: {
         type: [Number],
-         required: false,
+        required: false,
       },
     },
     keyHighlights: [
@@ -445,7 +451,7 @@ const entitySchema = new mongoose.Schema(
         icon: { type: String, required: true },
         color: { type: String },
 
-        image: {type: String, default: null},
+        image: { type: String, default: null },
         isCustom: { type: Boolean, required: true },
         createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         entityId: { type: mongoose.Schema.Types.ObjectId, ref: 'Entity' },
@@ -458,6 +464,19 @@ const entitySchema = new mongoose.Schema(
     referralId: { type: mongoose.Schema.Types.ObjectId, ref: 'Referral', default: null },
     submitted_at: { type: mongoose.Schema.Types.ObjectId, ref: 'Audit' },
 
+    // Onboarding Payment Tracking
+    onboardingPayment: {
+      status: {
+        type: String,
+        enum: ['pending', 'completed', 'waived'],
+        default: 'pending',
+      },
+      orderId: { type: String }, // Razorpay order ID
+      paymentId: { type: String }, // Razorpay payment ID
+      amount: { type: Number, default: 1000 }, // Amount in INR
+      paidAt: { type: Date },
+    },
+
     isDeleted: {
       type: Boolean,
       default: false,
@@ -465,6 +484,19 @@ const entitySchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+entitySchema.set('toJSON', {
+  transform: function (doc, ret) {
+    delete ret.wifi;
+    return ret;
+  },
+});
+
+entitySchema.set('toObject', {
+  transform: function (doc, ret) {
+    delete ret.wifi;
+    return ret;
+  },
+});
 
 entitySchema.index({ location: '2dsphere' });
 

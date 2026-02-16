@@ -18,6 +18,9 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, checkRole } = require('../utils/validationHelpers');
 const ErrorHandler = require('../utils/errorHandler');
+const razorpayService = require('../services/razorpayService');
+const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
+const PaymentTransaction = require('../models/paymentTransaction');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -28,7 +31,7 @@ const ErrorHandler = require('../utils/errorHandler');
  */
 const updateExpiredBookings = async (filter = {}) => {
   const now = new Date();
-  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   const query = {
@@ -177,9 +180,14 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     // For week, month, and year plans, align start to beginning of day and end to end of day.
     // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
+    // For week, month, and year plans, align start to beginning of day and end to end of day.
+    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
     if (['week', 'month', 'year'].includes(sub.plan.period)) {
       subStart.setHours(0, 0, 0, 0);
       subEnd.setHours(23, 59, 59, 999);
+    } else if (sub.plan.period === 'day') {
+      // For day pass, allow retroactive booking for the purchase day
+      subStart.setHours(0, 0, 0, 0);
     }
 
     if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
@@ -436,7 +444,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         [
           {
             userId: user_id,
-            booking_id: newBooking._id,
+            bookingId: newBooking._id,
+            source: 'BOOKING',
+            sourceId: newBooking._id,
+            onModel: 'Booking',
             amount: finalAmount,
             points: Math.floor(finalAmount),
             status: 'ACTIVE',
@@ -959,6 +970,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 });
 exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
+  const { refund_type = 'credits' } = req.body; // 'payment_method' or 'credits'
 
   // Only professionals can cancel their own bookings
   if (!checkRole(req.user.role, ['professional'])) {
@@ -968,7 +980,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const booking = await Booking.findOne({
     _id: bookingId,
     user_id: req.user.user_id,
-  }).populate('entity_id', 'owner name'); // Populate entity name for notification
+  }).populate('entity_id', 'owner name');
   if (!booking) {
     return error(res, 404, 'Booking not found or not owned by this user');
   }
@@ -977,8 +989,82 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Booking is already canceled');
   }
 
+  // --- Calculate Refund ---
+  const { refundPercentage, label: refundLabel, hoursBefore } = getRefundPercentage(
+    booking.booking_start_date,
+    booking.booking_start_time,
+  );
+
+  // The paid amount is total_price minus any points redeemed value
+  // Note: points_redeemed is the number of points. Assuming 1 point = 1 unit currency for now.
+  const paidAmount = Math.max(0, booking.total_price - (booking.points_redeemed || 0));
+  const refundAmount = Math.round((paidAmount * refundPercentage) / 100);
+
   booking.booking_status = 'CANCELLED';
+  booking.cancelled_at = new Date();
+  booking.refund_percentage = refundPercentage;
+  booking.refund_amount = refundAmount;
+  booking.refund_type = refundAmount > 0 ? refund_type : 'none';
+  booking.refund_status = refundAmount > 0 ? 'pending' : 'none';
+
   await booking.save();
+
+  // --- Process Refund ---
+  if (refundAmount > 0) {
+    try {
+      if (refund_type === 'payment_method') {
+        // Refund via Razorpay — need the original payment ID
+        const transaction = await PaymentTransaction.findById(booking.transactionId);
+        if (transaction && transaction.paymentId && transaction.paymentId !== 'CREDIT_ONLY') {
+          const refund = await razorpayService.createRefund(
+            transaction.paymentId,
+            refundAmount,
+            { booking_id: bookingId, reason: 'Booking cancellation' },
+          );
+          booking.refund_id = refund.id;
+          booking.refund_status = 'processed';
+          await booking.save();
+        } else {
+          // Fallback to credits if no valid Razorpay payment found
+          const fallbackCredit = getCreditRefundAmount(paidAmount);
+          await CreditPoint.create({
+            userId: req.user.user_id,
+            points: fallbackCredit.creditAmount,
+            amount: fallbackCredit.creditAmount,
+            source: 'CANCELLATION_REFUND',
+            sourceId: booking._id,
+            onModel: 'Booking',
+            remarks: `Refund of ₹${fallbackCredit.creditAmount} as credits (${fallbackCredit.label})`,
+            status: 'ACTIVE',
+          });
+          booking.refund_type = 'credits';
+          booking.refund_amount = fallbackCredit.creditAmount;
+          booking.refund_status = 'processed';
+          await booking.save();
+        }
+      } else {
+        // Refund as credit points — use tiered credit amount
+        const creditTier = getCreditRefundAmount(paidAmount);
+        await CreditPoint.create({
+          userId: req.user.user_id,
+          points: creditTier.creditAmount,
+          amount: creditTier.creditAmount,
+          source: 'CANCELLATION_REFUND',
+          sourceId: booking._id,
+          onModel: 'Booking',
+          remarks: `Refund of ₹${creditTier.creditAmount} as credits (${creditTier.label})`,
+          status: 'ACTIVE',
+        });
+        booking.refund_amount = creditTier.creditAmount;
+        booking.refund_status = 'processed';
+        await booking.save();
+      }
+    } catch (refundError) {
+      console.error('Error processing refund:', refundError);
+      booking.refund_status = 'failed';
+      await booking.save();
+    }
+  }
 
   // 1. Return redeemed points to the user
   try {
@@ -1017,12 +1103,17 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   }
 
   // 2. Mark credit points earned from this booking as INACTIVE instead of deleting
+  // Use $or to match both old records (with wrong field name) and new ones
   try {
     await CreditPoint.updateMany(
       {
         userId: req.user.user_id,
-        bookingId: bookingId, // Use bookingId as per model
+        $or: [
+          { bookingId: bookingId },
+          { sourceId: bookingId },
+        ],
         points: { $gt: 0 },
+        source: { $ne: 'CANCELLATION_REFUND' }, // Don't deactivate the refund credit we just created
       },
       { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Points Revoked' } }
     );
@@ -1058,27 +1149,44 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
 
   // Notify the user who cancelled the booking (confirmation)
   try {
+    const refundMsg = refundAmount > 0
+      ? ` A refund of ₹${refundAmount} (${refundPercentage}%) will be ${refund_type === 'payment_method' ? 'returned to your payment method' : 'added as credits'}.`
+      : ' No refund is applicable for this cancellation.';
+
     await createAndQueueNotification(
       req.user.user_id,
       NOTIFICATION_TYPES.BOOKING,
-      'booking_cancelled_customer', // A new template might be needed for this
+      'booking_cancelled_customer',
       {
         entityName: booking.entity_id.name,
         bookingId: booking._id.toString(),
       },
       `Your booking at ${booking.entity_id.name} has been cancelled`,
-      `Your booking for ${booking.entity_id.name} has been successfully cancelled.`,
+      `Your booking for ${booking.entity_id.name} has been successfully cancelled.${refundMsg}`,
       {
         bookingId: booking._id.toString(),
         status: 'CANCELLED',
         entityName: booking.entity_id.name,
+        refundAmount,
+        refundPercentage,
+        refundType: refund_type,
       },
     );
   } catch (notificationError) {
     console.error('Error sending cancellation confirmation to user:', notificationError);
   }
 
-  success(res, 200, 'Booking canceled successfully', { data: booking });
+  success(res, 200, 'Booking canceled successfully', {
+    data: booking,
+    refund: {
+      amount: refundAmount,
+      percentage: refundPercentage,
+      type: refundAmount > 0 ? refund_type : 'none',
+      status: booking.refund_status,
+      policy: refundLabel,
+      hoursBefore: hoursBefore,
+    },
+  });
 });
 /**
  * @description Deletes a booking by its ID. This is a hard delete and should be used with caution.

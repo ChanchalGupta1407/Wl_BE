@@ -6,6 +6,9 @@ const Table = require('../models/tables');
 const PromoCode = require('../models/promoCodes');
 const razorpayService = require('../services/razorpayService');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { sendEmail } = require('../helper/emailService');
+const User = require('../models/user');
+const Entity = require('../models/entity');
 
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
@@ -339,7 +342,40 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       transaction.redeemPointsValueInINR = redeemPointsValue;
       await transaction.save({ session });
 
-      const bookingWithDetails = await Booking.findById(newBooking._id);
+      const bookingWithDetails = await Booking.findById(newBooking._id).session(session);
+
+//  ADD EMAIL HERE
+try {
+  const user = await User.findById(newBooking.user_id).session(session);
+  const entity = await Entity.findById(newBooking.entity_id).session(session);
+
+  const bookingTimeFormatted = new Date(
+    `1970-01-01T${newBooking.booking_start_time}:00`
+  ).toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+
+  const bookingDateFormatted = new Date(newBooking.booking_start_date)
+    .toLocaleDateString('en-GB');
+
+  await sendEmail(
+    user.email,
+    'Booking Confirmed ',
+    'bookingCreatedConfirmation',
+    {
+      name: user.name,
+      entityName: entity?.business_name || entity?.name || 'WorkLeisure',
+      bookingTime: bookingTimeFormatted,
+      bookingDate: bookingDateFormatted
+    }
+  );
+
+} catch (emailErr) {
+  console.error('Booking confirmation email failed:', emailErr);
+}
+
 
       return {
         booking: bookingWithDetails,

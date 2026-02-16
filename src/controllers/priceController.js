@@ -89,24 +89,93 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     payableAmount = Math.round(duration * 49 * ratio);
   } else {
     payableAmount = getPrice(entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time);
+
+    // Apply guest multiplier for day bookings (getPrice returns per-person rate)
+    const guests = Number(no_of_guests) || 1;
+    if (bookingType === 'day' && guests > 1) {
+      payableAmount = payableAmount * guests;
+    }
   }
 
   originalAmount = payableAmount;
 
   // Apply subscription discount
-  const subscription = await Subscription.findOne({
-    user: userId,
+  // Check for Active Subscription that COVERS this booking duration
+  const activeSubs = await Subscription.find({
+    subscriber: userId,
     status: 'active',
-  });
+  }).populate('plan');
+
+  let activeSub = null;
+  const startDate = new Date(booking_start_date);
+  const endDate = new Date(booking_end_date);
+  const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
+  const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
+  
+  // Construct precise booking windows matches booking.js logic
+  const bookingStartFull = new Date(startDate.getTime() + startMin * 60000);
+  const bookingEndFull = new Date(endDate.getTime() + endMin * 60000);
+
+  // Find a subscription that covers the booking
+  for (const sub of activeSubs) {
+    if (!sub.plan) continue;
+
+    const subStart = new Date(sub.startDate);
+    const subEnd = new Date(sub.endDate);
+
+    // For week, month, and year plans, align start to beginning of day and end to end of day.
+    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
+    if (['week', 'month', 'year'].includes(sub.plan.period)) {
+      subStart.setHours(0, 0, 0, 0);
+      subEnd.setHours(23, 59, 59, 999);
+    } else if (sub.plan.period === 'day') {
+      // For day pass, allow retroactive booking for the purchase day
+      subStart.setHours(0, 0, 0, 0);
+    }
+
+    if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
+      activeSub = sub;
+      break;
+    }
+  }
 
   let hasActiveSubscription = false;
-  if (subscription) {
+  if (activeSub && activeSub.plan) {
     hasActiveSubscription = true;
-    const plan = subscription.plan;
-    const coverage = plan.coverage.find(c => c.entityType === entity.entity_type);
-    if (coverage) {
-      const discount = (payableAmount * coverage.discountPercentage) / 100;
-      payableAmount -= discount;
+    
+    if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
+      // Day Pass Specific Logic
+      // Max 2 people covered. Max 6 hours per covered person.
+      let calculatedAmount = 0;
+      const guests = no_of_guests || 1;
+      const durationHours = duration;
+
+      for (let i = 1; i <= guests; i++) {
+        if (i <= 2) {
+          // Covered Person
+          if (durationHours > 6) {
+             // Calculate extra hours price
+             // Using simple logic from booking.js:
+             calculatedAmount += (durationHours - 6) * 49;
+          }
+          // <= 6 hours is free (covered)
+        } else {
+          // Extra Person - Full Charge
+          // We need a helper for standard price per person, similar to booking.js
+          const calculateStandardPrice = (hours) => {
+            if (hours < 3) return hours * 149;
+            if (hours < 6) return hours * 49;
+            if (hours === 6) return 250;
+            return 250 + ((hours - 6) * 49);
+          };
+          calculatedAmount += calculateStandardPrice(durationHours);
+        }
+      }
+      payableAmount = calculatedAmount;
+
+    } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
+       // Full coverage for these plans as per booking.js
+       payableAmount = 0;
     }
   }
 

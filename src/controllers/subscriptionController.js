@@ -118,11 +118,37 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Cannot determine subscription status for your role.');
   }
 
-  let subscription = await ActiveSubscription.findOne({
+  // Fetch all active subscriptions, sorted by latest first
+  const activeSubscriptions = await ActiveSubscription.find({
     subscriber: subscriberId,
     subscriberType: subscriberType,
+    status: 'active',
   }).populate('plan').sort({ createdAt: -1 });
 
+  let subscription = null;
+
+  // Iterate to find the first valid (non-expired) active subscription
+  for (const sub of activeSubscriptions) {
+    if (sub.endDate < new Date()) {
+      // Found a stale 'active' subscription, mark it as expired
+      sub.status = 'expired';
+      await sub.save();
+    } else {
+      // Found a valid active subscription
+      subscription = sub;
+      break; // Stop at the most recent valid one
+    }
+  }
+
+  // If no valid active subscription found, get the latest one (any status)
+  if (!subscription) {
+    subscription = await ActiveSubscription.findOne({
+      subscriber: subscriberId,
+      subscriberType: subscriberType,
+    }).populate('plan').sort({ createdAt: -1 });
+  }
+  
+  // Double check if the fallback subscription is active but expired (edge case race condition)
   if (subscription && subscription.status === 'active' && subscription.endDate < new Date()) {
     subscription.status = 'expired';
     await subscription.save();

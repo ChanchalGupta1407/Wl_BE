@@ -116,10 +116,9 @@ exports.register = asyncErrorHandler(async (req, res) => {
     });
 
     const token = jwt.sign(
-  { id: user._id, email: user.email },
-  process.env.JWT_SECRET,
-  { expiresIn: '2h' }
-);
+      { id: user._id, email: user.email },
+      process.env.JWT_SECRET
+    );
 
     const newUser = await user.save({ session });
     await sendVerification(email, token, name);
@@ -505,6 +504,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     role: user.role,
     entity_id: user.entity_id,
     organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,     
   };
 
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
