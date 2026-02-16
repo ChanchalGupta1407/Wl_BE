@@ -677,7 +677,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 
   const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '15m' });
 
-  const resetLink = `${process.env.FRONTEND_URL}/resetPassword?token=${encodeURIComponent(token)}`;
+  const resetLink = `${process.env.FRONTEND_URL}reset-password?token=${encodeURIComponent(token)}`;
 
   await sendEmail(email, 'Reset your password', 'email_password_reset', {
     resetLink,

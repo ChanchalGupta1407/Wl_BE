@@ -86,22 +86,27 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
 exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
- const user = await User.findById(userId)
-  .select('-password')
-  .populate({
-  path: 'entity_id',
-  select: 'name address',
-  populate: {
-    path: 'address',
-    select: 'formattedAddress',
-  },
-  });
+  const user = await User.findById(userId)
+    .select('-password')
+    .populate('address')
+    .populate('workLocation')
+    .populate({
+      path: 'entity_id',
+      select: 'name address',
+      populate: {
+        path: 'address',
+        select: 'formattedAddress street city state pincode country',
+      },
+    })
+    .lean();
 
   if (!user) {
     return error(res, 404, 'User not found.');
   }
 
-  success(res, 200, 'User details fetched successfully', { data: { user } });
+  return success(res, 200, 'User details fetched successfully', {
+    data: { user }
+  });
 });
 
 exports.searchUsers = asyncErrorHandler(async (req, res) => {
