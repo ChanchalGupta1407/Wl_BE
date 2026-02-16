@@ -698,9 +698,10 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
   const { token } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['token']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  const missingFields = checkRequiredFields(req.body, ['token']);
+  if (missingFields.length > 0) {
+    const errorMsg = `Missing required fields: ${missingFields.join(', ')}`;
+    return error(res, 400, errorMsg);
   }
 
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
@@ -717,9 +718,10 @@ exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
 exports.resetPassword = asyncErrorHandler(async (req, res) => {
   const { token, newPassword } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['token', 'newPassword']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  const missingFields = checkRequiredFields(req.body, ['token', 'newPassword']);
+  if (missingFields.length > 0) {
+    const errorMsg = `Missing required fields: ${missingFields.join(', ')}`;
+    return error(res, 400, errorMsg);
   }
 
   let decoded;
