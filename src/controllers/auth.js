@@ -141,7 +141,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             registeredUserId: newUser._id.toString(),
             role: newUser.role,
           },
-      admin
+          admin
         );
       }
     }
@@ -361,7 +361,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       newUser.address = savedAddress._id; // Also save to user
       await newUser.save({ session });
 
-     
+
 
       // Notify new organisation owner about organisation submission
       await createAndQueueNotification(
@@ -504,7 +504,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     role: user.role,
     entity_id: user.entity_id,
     organisationId: userOrganisation ? userOrganisation._id : null,
-    isNewUser: user.isNewUser,     
+    isNewUser: user.isNewUser,
   };
 
   const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
@@ -668,7 +668,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email: email.toLowerCase() });
 
   if (!user) {
-     return error(res, 400, 'User not found. Please provide a valid email address.');
+    return error(res, 400, 'User not found. Please provide a valid email address.');
   }
 
   if (!user.isVerified) {
@@ -698,14 +698,54 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 exports.verifyResetToken = asyncErrorHandler(async (req, res) => {
   const { token } = req.body;
 
-  const validationError = validateRequiredFields(req.body, ['token']);
-  if (validationError) {
-    return error(res, 400, validationError);
+  const missingFields = checkRequiredFields(req.body, ['token']);
+  if (missingFields.length > 0) {
+    const errorMsg = `Missing required fields: ${missingFields.join(', ')}`;
+    return error(res, 400, errorMsg);
   }
 
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
   success(res, 200, 'Token is valid.', { userId: decoded.id });
+});
+
+/**
+ * @description Resets the user's password using a valid reset token.
+ * @route POST /api/auth/reset-password
+ * @param {object} req - The request object containing the token and newPassword.
+ * @param {object} res - The response object.
+ */
+exports.resetPassword = asyncErrorHandler(async (req, res) => {
+  const { token, newPassword } = req.body;
+
+  const missingFields = checkRequiredFields(req.body, ['token', 'newPassword']);
+  if (missingFields.length > 0) {
+    const errorMsg = `Missing required fields: ${missingFields.join(', ')}`;
+    return error(res, 400, errorMsg);
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return error(res, 400, 'Invalid or expired token');
+  }
+
+  const user = await User.findById(decoded.id);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return error(res, 400, 'New password must be at least 6 characters long');
+  }
+
+  const hashedPassword = await bcrypt.hash(newPassword, 10);
+  user.password = hashedPassword;
+  user.refreshToken = null; // Invalidate sessions
+  await user.save();
+
+  success(res, 200, 'Password reset successfully');
 });
 /**
  * @description Verifies a user's email address using a token sent to their email during registration.
