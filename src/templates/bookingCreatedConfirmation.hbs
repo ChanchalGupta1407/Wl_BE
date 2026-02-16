@@ -1,89 +1,63 @@
-<!DOCTYPE html>
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td align="center">
+      <!-- Main Card -->
+      <table width="600" cellpadding="0" cellspacing="0"
+        style="background:#ffffff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.08); overflow:hidden;">
 
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <title>Booking Confirmed</title>
-</head>
+        <!-- Header -->
+        <tr>
+          <td style="background:linear-gradient(#0d9488); padding:28px; color:white;">
+            <h2 style="margin:0; font-weight:600;">Booking Confirmed ✅</h2>
+            <p style="margin:6px 0 0 0; opacity:0.9;">We’re excited to host you</p>
+          </td>
+        </tr>
 
-<body style="margin:0; padding:0; background-color:#f4f6f9; font-family:Arial, sans-serif;">
+        <!-- Body -->
+        <tr>
+          <td style="padding:30px; color:#333333;">
 
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f6f9; padding:30px 0;">
-    <tr>
-      <td align="center">
+            <p style="font-size:16px; margin-top:0;">
+              Hello <strong style="font-size:medium; font-weight:600;">{{name}}</strong>,
+            </p>
 
-```
-    <!-- Main Card -->
-    <table width="600" cellpadding="0" cellspacing="0"
-      style="background:#ffffff; border-radius:12px; box-shadow:0 4px 20px rgba(0,0,0,0.08); overflow:hidden;">
+            <p style="font-size:15px; line-height:1.6;">
+              Your booking has been successfully confirmed. Below are your booking details:
+            </p>
 
-      <!-- Header -->
-      <tr>
-        <td style="background:linear-gradient(#0d9488); padding:28px; color:white;">
-          <h2 style="margin:0; font-weight:600;">Booking Confirmed ✅</h2>
-          <p style="margin:6px 0 0 0; opacity:0.9;">We’re excited to host you</p>
-        </td>
-      </tr>
+            <!-- Booking Details Box -->
+            <table width="100%" cellpadding="0" cellspacing="0"
+              style="margin:20px 0; border:1px solid #eee; border-radius:10px; overflow:hidden;">
 
-      <!-- Body -->
-      <tr>
-        <td style="padding:30px; color:#333333;">
+              <tr style="background:#fafafa;">
+                <td style="padding:14px; font-weight:600;">Workspace</td>
+                <td style="padding:14px; font-size:medium; font-weight:600; color: #0d9488;">{{entityName}}</td>
+              </tr>
 
-          <p style="font-size:16px; margin-top:0;">
-            Hello <strong style="font-size:medium; font-weight:600;">{{name}}</strong>,
-          </p>
+              <tr>
+                <td style="padding:14px; font-weight:600;">Date</td>
+                <td style="padding:14px; font-weight:600;">{{bookingDate}}</td>
+              </tr>
 
-          <p style="font-size:15px; line-height:1.6;">
-            Your booking has been successfully confirmed. Below are your booking details:
-          </p>
+              <tr style="background:#fafafa;">
+                <td style="padding:14px; font-weight:600;">Time</td>
+                <td style="padding:14px; font-weight:600;">{{bookingTime}}</td>
+              </tr>
 
-          <!-- Booking Details Box -->
-          <table width="100%" cellpadding="0" cellspacing="0"
-            style="margin:20px 0; border:1px solid #eee; border-radius:10px; overflow:hidden;">
+            </table>
 
-            <tr style="background:#fafafa;">
-              <td style="padding:14px; font-weight:600;">Workspace</td>
-              <td style="padding:14px; font-size:medium; font-weight:600; color: #0d9488;">{{entityName}}</td>
-            </tr>
+            <p style="font-size:15px; line-height:1.6;">
+              We look forward to hosting you. If you need any help, feel free to reach out to us.
+            </p>
 
-            <tr>
-              <td style="padding:14px; font-weight:600;">Date</td>
-              <td style="padding:14px; font-weight:600;">{{bookingDate}}</td>
-            </tr>
+            <p style="margin-top:30px;">
+              Thank you,<br/>
+              <strong>WorkLeisure Team</strong>
+            </p>
 
-            <tr style="background:#fafafa;">
-              <td style="padding:14px; font-weight:600;">Time</td>
-              <td style="padding:14px; font-weight:600;">{{bookingTime}}</td>
-            </tr>
-
-          </table>
-
-          <p style="font-size:15px; line-height:1.6;">
-            We look forward to hosting you. If you need any help, feel free to reach out to us.
-          </p>
-
-          <p style="margin-top:30px;">
-            Thank you,<br/>
-            <strong>WorkLeisure Team</strong>
-          </p>
-
-        </td>
-      </tr>
-
-      <!-- Footer -->
-      <tr>
-        <td style="background:#f8f9fc; padding:20px; text-align:center; font-size:12px; color:#777;">
-          © {{year}} WorkLeisure. All rights reserved.
-        </td>
-      </tr>
-
-    </table>
-
-  </td>
-</tr>
-```
-
-  </table>
-
-</body>
-</html>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
