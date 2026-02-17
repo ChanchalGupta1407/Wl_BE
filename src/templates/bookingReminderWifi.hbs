@@ -1,87 +1,160 @@
-<div style="padding: 0 20px;">
-  <!-- Header Title -->
-  <div style="text-align: center; padding-bottom: 20px;">
-    <h2 style="margin:0; color:#0f766e;">Your Booking Starts Soon</h2>
-    <p style="margin:6px 0 0; color:#64748b; font-size:14px;">
-      Please find your booking and WiFi details below
-    </p>
-  </div>
+<div
+  style="
+    margin: 0;
+    padding-top: 30px;
+    background: #e8f5f1;
+    font-family: Arial, Helvetica, sans-serif;
+  "
+>
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
 
-  <!-- Greeting -->
-  <div style="padding-bottom:18px; color:#334155; font-size:16px;">
-    Hello <strong style="font-weight:600;">{{name}}</strong>,
-  </div>
+  <!-- LOGO -->
+ <tr>
+<td align="center" style="padding:20px 0 10px 0;">
+<table width="110" height="110" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td align="center">
+<img src="{{roundLogo}}" width="100" style="display:block;" />
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td align="center" style="padding: 0px 20px 40px 20px">
 
-  <!-- Booking Details -->
-  <table width="100%" cellpadding="0" cellspacing="0"
-    style="background:#f0fdf4; border-radius:10px; padding:18px; border:1px solid #0d9488; margin-bottom: 18px;">
-    <tr>
-      <td style="padding:6px 0; color:#475569;">
-        <strong>Workspace:</strong> 
-        <strong style="font-weight:600; color:#0d9488">{{entityName}}</strong> 
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:6px 0; color:#475569;">
-        <strong>Date:</strong> 
-        <strong style="font-weight:600;">{{bookingDateFormatted}}</strong>  
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:6px 0; color:#475569;">
-        <strong>Time:</strong> {{bookingTimeFormatted}}  
-      </td>
-    </tr>
-  </table>
+<!-- Card -->
+<table
+  width="560"
+  cellpadding="0"
+  cellspacing="0"
+  border="0"
+  style="
+    background: #ffffff;
+    border-radius: 16px;
+    padding: 0px 25px;
+    border: 1px solid #ffffff;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.12);
+  "
+>
 
-  <!-- Location -->
-  <table width="100%" cellpadding="0" cellspacing="0"
-    style="background:#f0fdf4; border-radius:10px; padding:18px; border:1px solid #0d9488; margin-bottom: 18px;">
-    <tr>
-      <td style="font-size:16px; font-weight:bold; padding-bottom:10px;">
-        Location
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:6px 0;">
-        Tap below to open directions
-      </td>
-    </tr>
-    <tr>
-      <td style="padding-top:12px;">
-        <a href="{{googleMapLink}}"
-          style="display:inline-block; background:#0d9488; color:#ffffff; padding:10px 20px; border-radius:8px; text-decoration:none; font-weight:bold; font-size:14px;">
-          Open in Google Maps
-        </a>
-      </td>
-    </tr>
-  </table>
+<!-- Title -->
+<tr>
+<td style="font-size:20px;color:#20B08E;font-weight:bold;text-align:center;padding-top:25px;padding-bottom:8px;">
+Your Booking Starts Soon
+</td>
+</tr>
 
-  <!-- WiFi -->
-  <table width="100%" cellpadding="0" cellspacing="0"
-    style="background:#ecfeff; border-radius:10px; padding:18px; border:1px solid #a5f3fc; margin-bottom: 18px;">
-    <tr>
-      <td style="font-size:16px; font-weight:bold; padding-bottom:10px;">
+<tr>
+<td style="text-align:center;color:#6b7280;font-size:14px;padding-bottom:20px;">
+Please find your booking and WiFi details below
+</td>
+</tr>
+
+<!-- Greeting -->
+<tr>
+<td style="font-size:18px;color:#0b5846;font-weight:bold;text-align:left;padding-bottom:12px;">
+Hello {{name}},
+</td>
+</tr>
+
+<!-- Booking Details Box -->
+<tr>
+<td style="padding-top:10px;">
+<table width="100%" cellpadding="0" cellspacing="0"
+  style="border:1px solid #eee;border-radius:10px;overflow:hidden;">
+
+<tr style="background:#fafafa;">
+<td style="padding:14px;font-weight:600;">Workspace</td>
+<td style="padding:14px;font-weight:600;color:#20B08E;">
+{{entityName}}
+</td>
+</tr>
+
+<tr>
+<td style="padding:14px;font-weight:600;">Date</td>
+<td style="padding:14px;font-weight:600;">{{bookingDateFormatted}}</td>
+</tr>
+
+<tr style="background:#fafafa;">
+<td style="padding:14px;font-weight:600;">Time</td>
+<td style="padding:14px;font-weight:600;">{{bookingTimeFormatted}}</td>
+</tr>
+
+</table>
+</td>
+</tr>
+
+<!-- Location Box -->
+<tr>
+<td style="padding-top:20px;">
+<table width="100%" cellpadding="0" cellspacing="0"
+  style="border:1px solid #eee;border-radius:10px;overflow:hidden;">
+
+<tr style="background:#fafafa;">
+<td style="padding:14px;font-weight:600;">Location</td>
+<td style="padding:14px;">
+Tap below to open directions
+</td>
+</tr>
+
+<tr>
+<td colspan="2" align="center" style="padding:18px;">
+<a href="{{googleMapLink}}"
+style="background:#20B08E;color:#ffffff;padding:10px 22px;border-radius:8px;text-decoration:none;font-weight:bold;font-size:14px;display:inline-block;">
+Open in Google Maps
+</a>
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+
+<!-- WiFi Box -->
+<tr>
+<td style="padding-top:20px;">
+<table width="100%" cellpadding="0" cellspacing="0"
+  style="border:1px solid #eee;border-radius:10px;overflow:hidden;">
+  <tr>
+      <td style="font-size:16px; font-weight:bold; padding-bottom:10px; padding:14px;">
         WiFi Details
       </td>
     </tr>
-    <tr>
-      <td style="padding:6px 0; ">
-        <strong>SSID:</strong> 
-        <span style="color:#0d9488;">{{wifiSSID}}</span>
-      </td>
-    </tr>
-    <tr>
-      <td style="padding:6px 0; color:#0d9488;">
-        <strong>Password:</strong> 
-        <span style="color:#0d9488;">{{wifiPassword}}</span>
-      </td>
-    </tr>
-  </table>
 
-  <!-- Closing -->
-  <div style="text-align: center; padding-top:10px; font-size:14px; color:#64748b;">
-    Enjoy your session ✨<br/>
-    <strong>WorkLeisure Team</strong>
-  </div>
+<tr style="background:#fafafa;">
+<td style="padding:14px;font-weight:600;">SSID</td>
+<td style="padding:14px;color:#20B08E;font-weight:600;">
+{{wifiSSID}}
+</td>
+</tr>
+
+<tr>
+<td style="padding:14px;font-weight:600;">Password</td>
+<td style="padding:14px;color:#20B08E;font-weight:600;">
+{{wifiPassword}}
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+
+<!-- Closing -->
+<tr>
+<td style="text-align:center;padding-top:25px;font-size:14px;color:#6b7280;">
+Enjoy your session ✨
+</td>
+</tr>
+
+<tr>
+<td style="font-size:15px;font-weight:bold;text-align:center;padding-top:6px;padding-bottom:30px;">
+WorkLeisure Team
+</td>
+</tr>
+
+</table>
+</td>
+</tr>
+</table>
 </div>
