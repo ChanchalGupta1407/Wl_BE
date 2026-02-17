@@ -4,6 +4,7 @@ const {
   login,
   forgetPassword,
   verifyResetToken,
+  resetPassword,
   verifyEmail,
   googleLogin,
 } = require('../controllers/auth');
@@ -388,6 +389,71 @@ router.post('/forget_password', forgetPassword);
  *           curl -X POST http://localhost:3000/api/verify_token -H 'Content-Type: application/json' -d '{"token": "some_long_reset_token", "newPassword": "NewSecurePassword123"}'
  * */
 router.post('/verify_token', verifyResetToken);
+
+/**
+ * @swagger
+ * /reset-password:
+ *   post:
+ *     summary: Reset password
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Resets the user's password using a valid reset token.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *               - newPassword
+ *             properties:
+ *               token: { type: string, description: "Password reset token" }
+ *               newPassword: { type: string, format: password, example: "NewSecurePassword123" }
+ *     responses:
+ *       200:
+ *         description: Password reset successfully.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: "Password reset successfully" }
+ *       400:
+ *         description: Bad Request - Invalid or expired token.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InvalidToken:
+ *                 value:
+ *                   success: false
+ *                   message: Invalid or expired token
+ *       404:
+ *         description: User not found.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               UserNotFound:
+ *                 value:
+ *                   success: false
+ *                   message: User not found
+ *       500:
+ *         description: Internal server error
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/Error'
+ *             examples:
+ *               InternalServerError:
+ *                 value:
+ *                   success: false
+ *                   message: Internal server error
+ * */
+router.post('/reset-password', resetPassword);
 
 /**
  * @swagger
