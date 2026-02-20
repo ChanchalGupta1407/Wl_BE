@@ -554,7 +554,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     .populate('user_id', 'name email contact_no')
     .populate({
       path: 'entity_id',
-      select: 'name address',
+      select: 'name address weeklyAvailability pricePerHour',
       populate: {
         path: 'address',
         select: 'formattedAddress',
@@ -618,7 +618,7 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate('entity_id', 'name address weeklyAvailability pricePerHour')
     .limit(parseInt(limit))
     .skip((page - 1) * limit)
     .sort(sortOption);
@@ -841,6 +841,25 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
     if (!booking.entity_id) {
       throw new ErrorHandler('Booking entity not found', 400);
+    }
+
+    // Validate extension doesn't exceed workspace working hours
+    const entityData = booking.entity_id;
+    const bookingDay = new Date(newEndDate);
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = days[bookingDay.getDay()];
+    const daySchedule = entityData.weeklyAvailability?.[dayName];
+
+    if (daySchedule && daySchedule.status === 'Closed') {
+      throw new ErrorHandler(`Workspace is closed on ${dayName}`, 400);
+    }
+
+    const closingTime = daySchedule?.close || entityData.closing_time;
+    if (closingTime && newEndTime > closingTime) {
+      throw new ErrorHandler(
+        `Extended end time (${newEndTime}) exceeds workspace closing time (${closingTime})`,
+        400
+      );
     }
 
     const hourlyRate = booking.entity_id.price_per_hour ?? 150;

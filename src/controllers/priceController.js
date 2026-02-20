@@ -4,7 +4,7 @@ const Entity = require('../models/entity');
 const Subscription = require('../models/activeSubscription');
 const User = require('../models/user');
 const PromoCode = require('../models/promoCodes');
-const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { calculateFinalBookingPrice, getActiveSubscriptionForBooking } = require('../services/pricingService');
 
 const getPrice = (entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time) => {
   // Deprecated: Logic moved to PricingService
@@ -30,11 +30,54 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
 
   let payableAmount;
   let originalAmount;
+  let pricingResult;
 
   if (isExtension) {
     const pricePerHour = entity.pricePerHour || 150;
     const ratio = pricePerHour / 150;
-    payableAmount = Math.round(duration * 49 * ratio);
+    const extensionBasePrice = Math.round(duration * 49 * ratio);
+
+    // Check if extension is covered by an active subscription
+    const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
+    const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
+    const startDate = new Date(booking_start_date);
+    const endDate = new Date(booking_end_date);
+    const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const sDate = toDateOnly(startDate);
+    const eDate = toDateOnly(endDate);
+    const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
+    const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
+
+    const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
+
+    if (activeSub && activeSub.plan) {
+      if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
+        // Full coverage — extension is free
+        payableAmount = 0;
+      } else if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
+        // Day pass: calculate total booking hours (start to new end)
+        const totalBookingHours = Math.ceil((bookingEndFull - bookingStartFull) / (1000 * 60 * 60));
+        const guests = no_of_guests || 1;
+        let calculatedAmount = 0;
+        for (let i = 1; i <= guests; i++) {
+          if (i <= 2) {
+            if (totalBookingHours > 6) {
+              calculatedAmount += (totalBookingHours - 6) * 49;
+            }
+          } else {
+            calculatedAmount += extensionBasePrice;
+          }
+        }
+        payableAmount = calculatedAmount;
+      } else {
+        payableAmount = extensionBasePrice;
+      }
+      pricingResult = { activeSubscription: activeSub };
+    } else {
+      payableAmount = extensionBasePrice;
+    }
+
+    originalAmount = extensionBasePrice;
   } else {
     // Calculate duration in hours based on time slots (consistent with booking.js)
     const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
@@ -55,7 +98,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
 
     // Call PricingService
-    const pricingResult = await calculateFinalBookingPrice(
+    pricingResult = await calculateFinalBookingPrice(
       userId,
       bookingType,
       bookingStartFull,
