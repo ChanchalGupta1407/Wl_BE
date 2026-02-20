@@ -262,7 +262,7 @@ const bookingSchema = new mongoose.Schema(
 
     payment_status: {
       type: String,
-      enum: ['PAID', 'paid_with_credits'],
+      enum: ['PAID', 'paid_with_credits', 'waiver_by_promo'],
     },
     payment_id: {
       type: String,

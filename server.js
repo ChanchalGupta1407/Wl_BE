@@ -50,14 +50,15 @@ const triggerTimeRoutes = require('./src/routes/todayTimer');
 const visitorRoutes = require('./src/routes/visitor');
 const adminRoutes = require('./src/routes/admin');
 const supportTicketRoutes = require('./src/routes/supportTicket');
+const cronRoutes = require('./src/routes/cron');
 
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
-const scheduleCreditExpiryCheck = require('./src/cron/creditExpiryCron'); // Import Cron Job
-const scheduleBookingCompletion = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
-const scheduleSubscriptionExpiryCheck = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
-const scheduleBookingReminder = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
+const { scheduleCreditExpiryCheck } = require('./src/cron/creditExpiryCron'); // Import Cron Job
+const { scheduleBookingCompletion } = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
+const { scheduleSubscriptionExpiryCheck } = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
+const { scheduleBookingReminder } = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -228,6 +229,7 @@ app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api', supportTicketRoutes);
+app.use('/api/cron', cronRoutes);
 
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares

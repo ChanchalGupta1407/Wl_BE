@@ -149,7 +149,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
     verificationLink,
     logo: process.env.LOGO_URL,
     roundLogo: process.env.ROUND_LOGO
-  });
+  }, { isTransactional: true });
 
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
     body: organisation,
@@ -1159,7 +1159,7 @@ const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   // 4. Send a new verification email
   const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
   const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO });
+  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO }, { isTransactional: true });
 
   // 5. Optionally, update employee's isVerified status to false if it was true
   // This ensures they have to re-verify if their status was somehow set to true without actual verification
