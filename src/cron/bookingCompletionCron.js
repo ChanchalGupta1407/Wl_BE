@@ -1,9 +1,8 @@
 const cron = require('node-cron');
 const Booking = require('../models/booking');
 
-const scheduleBookingCompletion = () => {
-  // Run every hour at minute 0
-  cron.schedule('0 * * * *', async () => {
+
+const runBookingCompletion = async () => {
     console.log('Running Booking Completion Cron Job...');
     try {
       const now = new Date();
@@ -24,10 +23,18 @@ const scheduleBookingCompletion = () => {
 
       const result = await Booking.updateMany(query, { booking_status: 'COMPLETED' });
       console.log(`Booking Completion Cron: Updated ${result.modifiedCount} bookings to COMPLETED.`);
+      return result;
     } catch (error) {
       console.error('Error in Booking Completion Cron:', error);
+      throw error;
     }
-  });
 };
 
-module.exports = scheduleBookingCompletion;
+const scheduleBookingCompletion = () => {
+  // Run every hour at minute 0
+  cron.schedule('0 * * * *', runBookingCompletion);
+};
+
+module.exports = { scheduleBookingCompletion, runBookingCompletion };
+
+

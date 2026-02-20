@@ -4,63 +4,11 @@ const Entity = require('../models/entity');
 const Subscription = require('../models/activeSubscription');
 const User = require('../models/user');
 const PromoCode = require('../models/promoCodes');
+const { calculateFinalBookingPrice, getActiveSubscriptionForBooking } = require('../services/pricingService');
 
 const getPrice = (entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time) => {
-  let price = 0;
-  const getDayOfWeek = (date) => {
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    return days[new Date(date).getDay()];
-  };
-
-  const calculateOpenHours = (start, end, open, close) => {
-    const openTime = new Date(`1970-01-01T${open}`);
-    const closeTime = new Date(`1970-01-01T${close}`);
-    const bookingStartTime = new Date(`1970-01-01T${start}`);
-    const bookingEndTime = new Date(`1970-01-01T${end}`);
-
-    const effectiveStartTime = new Date(Math.max(openTime, bookingStartTime));
-    const effectiveEndTime = new Date(Math.min(closeTime, bookingEndTime));
-
-    if (effectiveEndTime <= effectiveStartTime) {
-      return 0;
-    }
-
-    return (effectiveEndTime - effectiveStartTime) / (1000 * 60 * 60);
-  };
-
-  const calculateRate = (rawHours) => {
-    const hours = Math.ceil(rawHours);
-    if (hours <= 2) return hours * 149;
-    if (hours < 6) return hours * 49;
-    if (hours === 6) return 250;
-    return 250 + ((hours - 6) * 49);
-  };
-
-  if (bookingType === 'weekly' || bookingType === 'monthly') {
-    let totalOpenHours = 0;
-    const currentDate = new Date(booking_start_date);
-    const endDate = new Date(booking_end_date);
-
-    while (currentDate <= endDate) {
-      const dayOfWeek = getDayOfWeek(currentDate);
-      const availability = entity.weeklyAvailability.get(dayOfWeek);
-
-      if (availability && availability.status === 'Open') {
-        totalOpenHours += calculateOpenHours(booking_start_time, booking_end_time, availability.open, availability.close);
-      }
-      currentDate.setDate(currentDate.getDate() + 1);
-    }
-    price = entity.pricePerHour * totalOpenHours;
-  } else {
-    // Day Booking
-    const dayOfWeek = getDayOfWeek(booking_start_date);
-    const availability = entity.weeklyAvailability.get(dayOfWeek);
-    if (availability && availability.status === 'Open') {
-      const openHours = calculateOpenHours(booking_start_time, booking_end_time, availability.open, availability.close);
-      price = calculateRate(openHours);
-    }
-  }
-  return price;
+  // Deprecated: Logic moved to PricingService
+  return 0;
 };
 
 exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
@@ -82,102 +30,106 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
 
   let payableAmount;
   let originalAmount;
+  let pricingResult;
 
   if (isExtension) {
     const pricePerHour = entity.pricePerHour || 150;
     const ratio = pricePerHour / 150;
-    payableAmount = Math.round(duration * 49 * ratio);
-  } else {
-    payableAmount = getPrice(entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time);
+    const extensionBasePrice = Math.round(duration * 49 * ratio);
 
-    // Apply guest multiplier for day bookings (getPrice returns per-person rate)
-    const guests = Number(no_of_guests) || 1;
-    if (bookingType === 'day' && guests > 1) {
-      payableAmount = payableAmount * guests;
-    }
-  }
+    // Check if extension is covered by an active subscription
+    const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
+    const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
+    const startDate = new Date(booking_start_date);
+    const endDate = new Date(booking_end_date);
+    const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const sDate = toDateOnly(startDate);
+    const eDate = toDateOnly(endDate);
+    const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
+    const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
 
-  originalAmount = payableAmount;
+    const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
 
-  // Apply subscription discount
-  // Check for Active Subscription that COVERS this booking duration
-  const activeSubs = await Subscription.find({
-    subscriber: userId,
-    status: 'active',
-  }).populate('plan');
-
-  let activeSub = null;
-  const startDate = new Date(booking_start_date);
-  const endDate = new Date(booking_end_date);
-  const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
-  const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
-  
-  // Construct precise booking windows matches booking.js logic
-  const bookingStartFull = new Date(startDate.getTime() + startMin * 60000);
-  const bookingEndFull = new Date(endDate.getTime() + endMin * 60000);
-
-  // Find a subscription that covers the booking
-  for (const sub of activeSubs) {
-    if (!sub.plan) continue;
-
-    const subStart = new Date(sub.startDate);
-    const subEnd = new Date(sub.endDate);
-
-    // For week, month, and year plans, align start to beginning of day and end to end of day.
-    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
-    if (['week', 'month', 'year'].includes(sub.plan.period)) {
-      subStart.setHours(0, 0, 0, 0);
-      subEnd.setHours(23, 59, 59, 999);
-    } else if (sub.plan.period === 'day') {
-      // For day pass, allow retroactive booking for the purchase day
-      subStart.setHours(0, 0, 0, 0);
-    }
-
-    if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
-      activeSub = sub;
-      break;
-    }
-  }
-
-  let hasActiveSubscription = false;
-  if (activeSub && activeSub.plan) {
-    hasActiveSubscription = true;
-    
-    if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
-      // Day Pass Specific Logic
-      // Max 2 people covered. Max 6 hours per covered person.
-      let calculatedAmount = 0;
-      const guests = no_of_guests || 1;
-      const durationHours = duration;
-
-      for (let i = 1; i <= guests; i++) {
-        if (i <= 2) {
-          // Covered Person
-          if (durationHours > 6) {
-             // Calculate extra hours price
-             // Using simple logic from booking.js:
-             calculatedAmount += (durationHours - 6) * 49;
+    if (activeSub && activeSub.plan) {
+      if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
+        // Full coverage — extension is free
+        payableAmount = 0;
+      } else if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
+        // Day pass: calculate total booking hours (start to new end)
+        const totalBookingHours = Math.ceil((bookingEndFull - bookingStartFull) / (1000 * 60 * 60));
+        const guests = no_of_guests || 1;
+        let calculatedAmount = 0;
+        for (let i = 1; i <= guests; i++) {
+          if (i <= 2) {
+            if (totalBookingHours > 6) {
+              calculatedAmount += (totalBookingHours - 6) * 49;
+            }
+          } else {
+            calculatedAmount += extensionBasePrice;
           }
-          // <= 6 hours is free (covered)
-        } else {
-          // Extra Person - Full Charge
-          // We need a helper for standard price per person, similar to booking.js
-          const calculateStandardPrice = (hours) => {
-            if (hours < 3) return hours * 149;
-            if (hours < 6) return hours * 49;
-            if (hours === 6) return 250;
-            return 250 + ((hours - 6) * 49);
-          };
-          calculatedAmount += calculateStandardPrice(durationHours);
         }
+        payableAmount = calculatedAmount;
+      } else {
+        payableAmount = extensionBasePrice;
       }
-      payableAmount = calculatedAmount;
-
-    } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-       // Full coverage for these plans as per booking.js
-       payableAmount = 0;
+      pricingResult = { activeSubscription: activeSub };
+    } else {
+      payableAmount = extensionBasePrice;
     }
+
+    originalAmount = extensionBasePrice;
+  } else {
+    // Calculate duration in hours based on time slots (consistent with booking.js)
+    const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
+    const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
+    const durationHours = (endMin - startMin) / 60;
+
+    // Construct dates for subscription check
+    const startDate = new Date(booking_start_date);
+    const endDate = new Date(booking_end_date);
+    
+    // Calculate DiffDays for multi-day multiplier
+    const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    const sDate = toDateOnly(startDate);
+    const eDate = toDateOnly(endDate);
+    const diffDays = Math.round((eDate - sDate) / (24 * 60 * 60 * 1000)) + 1;
+
+    const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
+    const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
+
+    // Call PricingService
+    pricingResult = await calculateFinalBookingPrice(
+      userId,
+      bookingType,
+      bookingStartFull,
+      bookingEndFull,
+      durationHours,
+      no_of_guests
+    );
+
+    payableAmount = pricingResult.finalAmount;
+    let baseAmount = pricingResult.basePrice;
+
+    // Apply multiplier for multi-day 'Day' bookings to match booking.js logic
+    if (bookingType === 'Day' && diffDays > 1) {
+       payableAmount = payableAmount * diffDays;
+       baseAmount = baseAmount * diffDays;
+    }
+    
+    // Set originalAmount (base price before discounts)
+    originalAmount = baseAmount;
   }
+  
+  if (isExtension && !originalAmount) {
+     originalAmount = payableAmount;
+  }
+
+  // Derive hasActiveSubscription from pricingResult (if available)
+  // For extensions, we might not have pricingResult, so default to false or check separately if needed.
+  // However, extensions usually imply an active booking, but not necessarily a subscription that covers it 
+  // (unless the original booking was covered). 
+  // For now, to fix the specific error, we'll default to false if not present.
+  const hasActiveSubscription = typeof pricingResult !== 'undefined' && pricingResult.activeSubscription ? true : false;
 
   // Promo code handling
   let promoApplied = null;

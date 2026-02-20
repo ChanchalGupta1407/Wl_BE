@@ -8,55 +8,24 @@ const { sendNotificationDirectly } = require('../utils/queue'); // Import sendNo
 const Notification = require('../models/notification'); // Import Notification model
 const { sendEmail } = require('../helper/emailService');
 const { getWifiCredentials } = require('../services/wifiService');
-// notification function
-const sendNotification = async (userId, fcmToken, title, body, data = {}) => {
-  // Added userId
-  const MAX_RETRIES = 3;
-  let attempts = 0;
 
-  while (attempts < MAX_RETRIES) {
-    try {
-      const message = {
-        token: fcmToken,
-        notification: { title, body },
-        data,
-      };
+const { sendNotification } = require('../utils/fcmSender');
 
-      const response = await admin.messaging().send(message);
-      logger.info(`FCM notification sent successfully to ${fcmToken} (attempt ${attempts + 1})`);
-      return response; // Notification sent successfully, exit function
-    } catch (error) {
-      attempts++;
-      logger.error(
-        `Error sending FCM notification to ${fcmToken} (attempt ${attempts}/${MAX_RETRIES}):`,
-        JSON.stringify(error, Object.getOwnPropertyNames(error)), // Log the full error object
-      );
 
-      // Check for specific Firebase errors indicating an invalid token
-      if (
-        error.code === 'messaging/invalid-registration-token' ||
-        error.code === 'messaging/registration-token-not-registered' ||
-        error.code === 'messaging/unregistered'
-      ) {
-        logger.warn(
-          `Invalid FCM token detected for user ${userId} (${fcmToken}). Setting user's fcmToken to null.`,
-        );
-        // Update user's fcmToken to null in the database
-        await User.findByIdAndUpdate(userId, { fcmToken: null });
-      }
 
-      if (attempts < MAX_RETRIES) {
-        const delay = 1000 * Math.pow(2, attempts - 1); // Exponential backoff: 1s, 2s, 4s
-        logger.info(`Retrying FCM notification to ${fcmToken} in ${delay / 1000} seconds...`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
-      }
-    }
-  }
-  // If all retries fail, re-throw the last error
-  throw new Error(`Failed to send FCM notification to ${fcmToken} after ${MAX_RETRIES} attempts.`);
-};
+async function createBookingNotification(customerId, entityOwnerId, bookingId, bookingDetails = {}) {
+  const {
+    customerName = 'Customer',
+    ownerName = 'Owner',
+    entityName = 'Workspace',
+    bookingDate = '',
+    bookingTime = '',
+    guests = 1,
+    bookingType = 'Day',
+    amount = 0,
+  } = bookingDetails;
 
-async function createBookingNotification(customerId, entityOwnerId, bookingId) {
+  // Notify the customer (in-app + email)
   await createAndQueueNotification(
     customerId,
     Booking,
@@ -66,8 +35,18 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId) {
     'Your booking has been created.',
     { bookingId: bookingId.toString() },
     bookingId,
+    // Email params for the customer
+    `Booking Confirmed – ${entityName}`,
+    'bookingCreatedConfirmation',
+    {
+      name: customerName,
+      entityName,
+      bookingDate,
+      bookingTime,
+    },
   );
 
+  // Notify the entity owner (in-app + email)
   return await createAndQueueNotification(
     entityOwnerId,
     Booking,
@@ -77,6 +56,19 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId) {
     'You have a new booking.',
     { bookingId: bookingId.toString(), customerId: customerId.toString() },
     bookingId,
+    // Email params for the owner
+    `New Booking Received – ${customerName}`,
+    'new_booking_owner_email',
+    {
+      ownerName,
+      customerName,
+      entityName,
+      bookingDate,
+      bookingTime,
+      guests,
+      bookingType,
+      amount,
+    },
   );
 }
 

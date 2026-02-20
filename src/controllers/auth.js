@@ -38,7 +38,7 @@ const sendVerification = async (email, token, name) => {
       logo: process.env.LOGO_URL,
       roundLogo: process.env.ROUND_LOGO,
       name: name,
-    });
+    }, { isTransactional: true });
   } catch (err) {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
@@ -684,7 +684,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     name: user.name,
     logo: process.env.LOGO_URL,
     roundLogo: process.env.ROUND_LOGO,
-  });
+  }, { isTransactional: true });
 
   return success(res, 200, 'Password reset link sent to your email');
 });

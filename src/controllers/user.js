@@ -159,49 +159,57 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 
   // Handle Address (single)
   if (address) {
-    const { _id, street, city, state, pincode, country } = address;
-    const addressFields = { street, city, state, pincode, country };
+  const { street, city, state, pincode, country } = address;
+  const addressFields = { street, city, state, pincode, country };
 
-    const isAddressEmpty = Object.values(addressFields).every((value) => !value);
+  const isAddressEmpty = Object.values(addressFields).every((value) => !value);
 
-    if (isAddressEmpty) {
-      updateData.address = null;
+  if (isAddressEmpty) {
+    updateData.address = null;
+  } else {
+    const existingUser = await User.findById(userId);
+    let userAddress = existingUser?.address
+      ? await Address.findById(existingUser.address)
+      : null;
+
+    if (userAddress) {
+      Object.assign(userAddress, addressFields);
+      await userAddress.save();
     } else {
-      let userAddress = await Address.findById(req.user.address);
-      if (userAddress) {
-        Object.assign(userAddress, addressFields);
-        await userAddress.save();
-      } else {
-        userAddress = await Address.create(addressFields);
-      }
-      updateData.address = userAddress._id;
+      userAddress = await Address.create(addressFields);
     }
+    updateData.address = userAddress._id;
+  }
   } else if (req.user.address) {
     updateData.address = null;
   }
 
   // Handle Work Location (similar logic as address)
-  if (workLocation) {
-    const { street, city, state, pincode, country } = workLocation;
-    const workLocationFields = { street, city, state, pincode, country };
+if (workLocation) {
+  const { street, city, state, pincode, country } = workLocation;
+  const workLocationFields = { street, city, state, pincode, country };
 
     // Check if all work location fields are empty
-    const isWorkLocationEmpty = Object.values(workLocationFields).every((value) => !value);
+  const isWorkLocationEmpty = Object.values(workLocationFields).every((value) => !value);
 
-    if (isWorkLocationEmpty) {
+  if (isWorkLocationEmpty) {
       updateData.workLocation = null; // Set workLocation to null if all fields are empty
-    } else {
-      let userWorkLocation = await Address.findById(req.user.workLocation);
-      if (userWorkLocation) {
+  } else {
+    const existingUser = await User.findById(userId);
+    let userWorkLocation = existingUser?.workLocation
+      ? await Address.findById(existingUser.workLocation)
+      : null;
+
+    if (userWorkLocation) {
         // Update existing work location
-        Object.assign(userWorkLocation, workLocationFields);
-        await userWorkLocation.save();
-      } else {
+      Object.assign(userWorkLocation, workLocationFields);
+      await userWorkLocation.save();
+    } else {
         // Create new work location
-        userWorkLocation = await Address.create(workLocationFields);
-      }
-      updateData.workLocation = userWorkLocation._id;
+      userWorkLocation = await Address.create(workLocationFields);
     }
+    updateData.workLocation = userWorkLocation._id;
+  }
   } else if (req.user.workLocation) {
     // If workLocation is not provided in req.body but user has an existing workLocation, set it to null
     updateData.workLocation = null;
