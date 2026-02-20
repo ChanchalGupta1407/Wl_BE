@@ -5,8 +5,8 @@ const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const logger = require('../utils/logger');
 
 // Schedule: Run every day at 9:00 AM
-const scheduleCreditExpiryCheck = () => {
-  cron.schedule('0 9 * * *', async () => {
+
+const runCreditExpiryCheck = async () => {
     logger.info('Running Credit Point Expiry Check...');
 
     try {
@@ -61,10 +61,18 @@ const scheduleCreditExpiryCheck = () => {
       if (expiredUpdateResult.modifiedCount > 0) {
         logger.info(`Marked ${expiredUpdateResult.modifiedCount} credit entries as EXPIRED.`);
       }
+      return { expiringCount: expiringCredits.length, expiredCount: expiredUpdateResult.modifiedCount };
     } catch (err) {
       logger.error('Error in Credit Point Expiry Cron:', err);
+      throw err;
     }
-  });
 };
 
-module.exports = scheduleCreditExpiryCheck;
+// Schedule: Run every day at 9:00 AM
+const scheduleCreditExpiryCheck = () => {
+  cron.schedule('0 9 * * *', runCreditExpiryCheck);
+};
+
+module.exports = { scheduleCreditExpiryCheck, runCreditExpiryCheck };
+
+

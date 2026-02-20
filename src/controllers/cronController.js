@@ -1,0 +1,69 @@
+const { runBookingCompletion } = require('../cron/bookingCompletionCron');
+const { runBookingReminder } = require('../cron/bookingReminderCron');
+const { runCreditExpiryCheck } = require('../cron/creditExpiryCron');
+const { runSubscriptionExpiryCheck } = require('../cron/subscriptionExpiryCron');
+
+const cronJobs = [
+  {
+    id: 'bookingCompletion',
+    name: 'Booking Completion',
+    description: 'Marks bookings as COMPLETED if they have ended.',
+    schedule: '0 * * * * (Every Hour)',
+  },
+  {
+    id: 'bookingReminder',
+    name: 'Booking Reminder',
+    description: 'Sends reminders for bookings starting in ~15 minutes.',
+    schedule: '* * * * * (Every Minute)',
+  },
+  {
+    id: 'creditExpiry',
+    name: 'Credit Point Expiry',
+    description: 'Warns users of expiring credits and marks expired ones.',
+    schedule: '0 9 * * * (Daily 9AM)',
+  },
+  {
+    id: 'subscriptionExpiry',
+    name: 'Subscription Expiry',
+    description: 'Marks active subscriptions as expired if end date passed.',
+    schedule: '0 * * * * (Every Hour)',
+  },
+];
+
+const listCrons = (req, res) => {
+  res.status(200).json({ success: true, data: cronJobs });
+};
+
+const triggerCron = async (req, res) => {
+  const { cronId } = req.body;
+
+  try {
+    let result;
+    switch (cronId) {
+      case 'bookingCompletion':
+        result = await runBookingCompletion();
+        break;
+      case 'bookingReminder':
+        result = await runBookingReminder();
+        break;
+      case 'creditExpiry':
+        result = await runCreditExpiryCheck();
+        break;
+      case 'subscriptionExpiry':
+        result = await runSubscriptionExpiryCheck();
+        break;
+      default:
+        return res.status(400).json({ success: false, message: 'Invalid Cron ID' });
+    }
+
+    res.status(200).json({ success: true, message: `Cron ${cronId} triggered successfully.`, result });
+  } catch (error) {
+    console.error(`Error triggering cron ${cronId}:`, error);
+    res.status(500).json({ success: false, message: 'Failed to trigger cron job.', error: error.message });
+  }
+};
+
+module.exports = {
+  listCrons,
+  triggerCron,
+};

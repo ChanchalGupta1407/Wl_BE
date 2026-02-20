@@ -14,25 +14,74 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const sendEmail = async (to, subject, templateName, templateData = {}) => {
+/**
+ * Strips HTML tags and decodes common entities to produce a plain-text version.
+ * This plain-text fallback is critical for deliverability on Yahoo/Outlook.
+ */
+const htmlToPlainText = (html) => {
+  return html
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '') // Remove style blocks
+    .replace(/<br\s*\/?>/gi, '\n') // <br> → newline
+    .replace(/<\/p>/gi, '\n\n') // </p> → double newline
+    .replace(/<\/tr>/gi, '\n') // </tr> → newline
+    .replace(/<\/td>/gi, ' ') // </td> → space
+    .replace(/<\/div>/gi, '\n') // </div> → newline
+    .replace(/<a[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gi, '$2 ($1)') // links → text (url)
+    .replace(/<[^>]+>/g, '') // Strip remaining HTML tags
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\n{3,}/g, '\n\n') // Collapse excessive newlines
+    .trim();
+};
+
+/**
+ * Sends an email with both HTML and plain-text versions for maximum deliverability.
+ * @param {string} to - Recipient email address
+ * @param {string} subject - Email subject line
+ * @param {string} templateName - Name of the Handlebars template to use
+ * @param {object} templateData - Data to inject into the template
+ * @param {object} [options={}] - Additional options
+ * @param {boolean} [options.isTransactional=false] - If true, skips promotional headers
+ * @param {string} [options.replyTo] - Optional reply-to address override
+ */
+const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
+  const { isTransactional = false, replyTo } = options;
 
   while (attempts < MAX_RETRIES) {
     try {
       // Use LOGO_URL from environment variables
-      const LOGO_URL = process.env.LOGO_URL; 
-      const dataWithLogo = { ...templateData, logo: LOGO_URL };
+      const LOGO_URL = process.env.LOGO_URL;
+      const dataWithLogo = { ...templateData, logo: LOGO_URL, isTransactional };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
+
+      // Generate a plain-text fallback from the HTML content
+      const plainTextContent = htmlToPlainText(htmlContent);
 
       const mailOptions = {
         from: {
-          name: 'Workleisure Accounts Management',
+          name: 'Workleisure',
           address: process.env.EMAIL_USER,
         },
         to: to,
         subject: subject,
         html: htmlContent,
+        text: plainTextContent, // Plain-text fallback for spam filter compliance
+        replyTo: replyTo || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        headers: {
+          'X-Mailer': 'Workleisure Mailer',
+          ...(isTransactional
+            ? { 'X-Priority': '1' } // High priority for transactional emails
+            : {
+                'List-Unsubscribe': `<mailto:${process.env.EMAIL_USER}?subject=unsubscribe>`,
+                Precedence: 'bulk',
+              }),
+        },
       };
 
       await transporter.sendMail(mailOptions);

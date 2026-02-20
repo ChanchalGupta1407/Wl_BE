@@ -21,6 +21,7 @@ const ErrorHandler = require('../utils/errorHandler');
 const razorpayService = require('../services/razorpayService');
 const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
 const PaymentTransaction = require('../models/paymentTransaction');
+const { calculateFinalBookingPrice } = require('../services/pricingService');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -149,140 +150,44 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'Booking must be made at least 15 minutes before the start time');
   }
 
-  // Helper to calculate price for a single person based on duration
-  const calculateStandardPrice = (hours) => {
-    if (hours < 3) {
-      return hours * 149;
-    } else if (hours < 6) {
-      return hours * 49;
-    } else if (hours === 6) {
-      return 250;
-    } else {
-      // > 6 hours
-      return 250 + ((hours - 6) * 49);
-    }
-  };
+  // Calculate Price & Check Subscription via PricingService
+  const pricingResult = await calculateFinalBookingPrice(
+    user_id,
+    booking_type,
+    bookingStartFull,
+    bookingEndFull,
+    durationHours,
+    no_of_guests
+  );
 
-  // Check for Active Subscription that COVERS this booking duration
-  const activeSubs = await ActiveSubscription.find({
-    subscriber: user_id,
-    status: 'active',
-  }).populate('plan');
+  finalAmount = pricingResult.finalAmount;
+  activeSub = pricingResult.activeSubscription;
 
-  let activeSub = null;
-
-  // Find a subscription that covers the booking
-  for (const sub of activeSubs) {
-    if (!sub.plan) continue;
-
-    const subStart = new Date(sub.startDate);
-    const subEnd = new Date(sub.endDate);
-
-    // For week, month, and year plans, align start to beginning of day and end to end of day.
-    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
-    // For week, month, and year plans, align start to beginning of day and end to end of day.
-    // For 'day' passes, we use the exact 24-hour window to ensure they expire on time.
-    if (['week', 'month', 'year'].includes(sub.plan.period)) {
-      subStart.setHours(0, 0, 0, 0);
-      subEnd.setHours(23, 59, 59, 999);
-    } else if (sub.plan.period === 'day') {
-      // For day pass, allow retroactive booking for the purchase day
-      subStart.setHours(0, 0, 0, 0);
-    }
-
-    if (bookingStartFull >= subStart && bookingEndFull <= subEnd) {
-      activeSub = sub;
-      break;
-    }
+  // Handle multi-day 'Day' bookings
+  if (booking_type === 'Day' && diffDays > 1) {
+    finalAmount = finalAmount * diffDays;
   }
 
-  // If payment status is provided, respect it, otherwise default to PENDING (unless sub covers it)
-  // But strictly we should calculate the amount.
-
-  if (activeSub && activeSub.plan) {
-    // If user has a valid subscription
-    if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
-      // Day Pass Specific Logic
-      // Max 2 people covered. Max 6 hours per covered person.
-      let calculatedAmount = 0;
-      const guests = no_of_guests || 1;
-
-      for (let i = 1; i <= guests; i++) {
-        if (i <= 2) {
-          // Covered Person
-          if (durationHours > 6) {
-            calculatedAmount += (durationHours - 6) * 49;
-          }
-          // <= 6 hours is free (covered)
-        } else {
-          // Extra Person - Full Charge
-          calculatedAmount += calculateStandardPrice(durationHours);
-        }
-      }
-
-      finalAmount = calculatedAmount;
-      if (finalAmount === 0) {
-        finalPaymentStatus = 'PAID';
-        finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
-      } else {
-        // If there is an amount to pay, payment status depends on if they paid?
-        // For now, if paid_amount matches finalAmount we assume it's handled, or we set it to pending/expected?
-        // The request usually comes with payment_id if paid.
-        // If finalAmount > 0 and no payment_id/status, it might be unpaid.
-        // But here we are just calculating the 'TOTAL_PRICE' that SHOULD be charged.
-        // Note: The existing logic accepted 'paid_amount' from body. We should ideally enforce our calculated amount.
-        // But to be safe and minimally invasive, we update finalAmount.
-      }
-
-    } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-      // Assuming other plans cover everything fully?
-      // User prompt only specified Day Pass restrictions.
-      // Keeping existing behavior for others:
-      finalAmount = 0;
-      finalPaymentStatus = 'PAID';
-      finalPaymentId = `SUBSCRIPTION_${activeSub._id}`;
-    }
+  // Update Payment Status if fully covered by subscription
+  if (pricingResult.paymentStatus === 'PAID') {
+    finalPaymentStatus = 'PAID';
+    finalPaymentId = pricingResult.paymentId;
   }
 
-  // Calculate standard total price (for reference or if no sub)
+  // Calculate standard total price (for reference or points)
   let totalPrice = 0;
   let pointsToEarn = 0;
 
   if (booking_type === 'Day') {
-    const singlePersonPrice = calculateStandardPrice(durationHours);
-    const guests = no_of_guests || 1;
-    // Standard price without subscription
-    const dailyPrice = singlePersonPrice * guests;
-
-    // Points logic:
-    // Existing logic was: 100% for first 2 hours (150/hr), reduced for others?
-    // Let's adapt to new pricing roughly:
-    // If < 3 hours (149/hr), full points?
-    // If 3-6 hours (49/hr), maybe full points too?
-    // User didn't specify points logic update, but "formulas are updated".
-    // I will simplify points to = price for now as safe default, or keep ratio similar to before if possible.
-    // Previous: 150(2h)=300pts. 250(6h)=150pts.
-    // optimizing for 'spending'.
-    // Let's just set points = dailyPrice for simplicity unless specified.
-
-    totalPrice = dailyPrice * diffDays;
-    pointsToEarn = totalPrice; // Simplified
-
-    // If NO active subscription found (or not covering this), finalAmount should be totalPrice
-    if (!activeSub) {
-      finalAmount = totalPrice;
-    }
-
+    // pricingResult.basePrice is for one day duration
+    totalPrice = pricingResult.basePrice * diffDays;
+    pointsToEarn = totalPrice; 
   } else if (booking_type === 'Weekly') {
-    // Week Pass: 1250 flat
     totalPrice = 1250;
     pointsToEarn = 450;
-    if (!activeSub) finalAmount = 1250;
   } else if (booking_type === 'Monthly') {
-    // Monthly Pass: 4500 flat
     totalPrice = 4500;
     pointsToEarn = 1250;
-    if (!activeSub) finalAmount = 4500;
   }
   if (endMin <= startMin) {
     return error(res, 400, 'booking_end_time must be after booking_start_time');
@@ -461,14 +366,32 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     session.endSession();
 
     const entityOwner = await Entity.findById(entity_id)
-      .select('owner')
+      .select('owner name business_name')
       .populate('owner');
 
     if (entityOwner?.owner) {
+      // Fetch customer name for the email
+      const customer = await User.findById(user_id).select('name').lean();
+
+      const bookingDateFormatted = new Date(start).toLocaleDateString('en-IN', {
+        day: '2-digit', month: 'short', year: 'numeric',
+      });
+      const bookingTimeStr = `${booking_start_time} - ${booking_end_time}`;
+
       await createBookingNotification(
         newBooking.user_id,
         entityOwner.owner._id,
-        newBooking._id
+        newBooking._id,
+        {
+          customerName: customer?.name || 'Customer',
+          ownerName: entityOwner.owner.name || 'Owner',
+          entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
+          bookingDate: bookingDateFormatted,
+          bookingTime: bookingTimeStr,
+          guests: no_of_guests || 1,
+          bookingType: booking_type,
+          amount: finalAmount,
+        }
       );
     }
 
@@ -631,7 +554,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     .populate('user_id', 'name email contact_no')
     .populate({
       path: 'entity_id',
-      select: 'name address',
+      select: 'name address weeklyAvailability pricePerHour',
       populate: {
         path: 'address',
         select: 'formattedAddress',
@@ -695,7 +618,7 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address')
+    .populate('entity_id', 'name address weeklyAvailability pricePerHour')
     .limit(parseInt(limit))
     .skip((page - 1) * limit)
     .sort(sortOption);
@@ -918,6 +841,25 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
     if (!booking.entity_id) {
       throw new ErrorHandler('Booking entity not found', 400);
+    }
+
+    // Validate extension doesn't exceed workspace working hours
+    const entityData = booking.entity_id;
+    const bookingDay = new Date(newEndDate);
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const dayName = days[bookingDay.getDay()];
+    const daySchedule = entityData.weeklyAvailability?.[dayName];
+
+    if (daySchedule && daySchedule.status === 'Closed') {
+      throw new ErrorHandler(`Workspace is closed on ${dayName}`, 400);
+    }
+
+    const closingTime = daySchedule?.close || entityData.closing_time;
+    if (closingTime && newEndTime > closingTime) {
+      throw new ErrorHandler(
+        `Extended end time (${newEndTime}) exceeds workspace closing time (${closingTime})`,
+        400
+      );
     }
 
     const hourlyRate = booking.entity_id.price_per_hour ?? 150;

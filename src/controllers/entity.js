@@ -752,8 +752,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       ) {
         const [entityLng, entityLat] = entity.location.coordinates;
         distance = calculateDistance(
-          parseFloat(entityLng),
           parseFloat(entityLat),
+          parseFloat(entityLng),
           parseFloat(lat),
           parseFloat(lng),
           true,
@@ -1452,10 +1452,10 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     // --- Perform Checks for Approval ---
 
     // 0. Check onboarding payment status
-    const paymentStatus = entity.onboardingPayment?.status;
-    if (paymentStatus !== 'completed' && paymentStatus !== 'waived') {
-      return error(res, 400, 'Approval failed: Onboarding payment is pending. Entity must complete the onboarding fee payment before approval.');
-    }
+    // const paymentStatus = entity.onboardingPayment?.status;
+    // if (paymentStatus !== 'completed' && paymentStatus !== 'waived') {
+    //   return error(res, 400, 'Approval failed: Onboarding payment is pending. Entity must complete the onboarding fee payment before approval.');
+    // }
 
     // 1. At least 1 active table
     const activeTables = entity.tables.filter(table => table.isAvailable);
