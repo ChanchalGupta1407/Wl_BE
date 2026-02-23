@@ -13,13 +13,17 @@ const {
   getEntityWalletTransactions,
   addMoneyToWallet,
   getAllCashoutRequests,
+  createSendMoneyOrder,
+  verifySendMoneyPayment,
 } = require('../controllers/walletController');
 const { authorize } = require('../middlewares/auth');
 
 
 router.get('/details', getWalletDetails);
 router.post('/purchase', createPurchaseTransaction);
-router.post('/send-to-entity', createPurchaseTransaction);
+router.post('/send-to-entity', createPurchaseTransaction); // legacy
+router.post('/send-money/create-order', createSendMoneyOrder);
+router.post('/send-money/verify', verifySendMoneyPayment);
 router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
 router.post('/cashout-complete', authorize(['admin']), completeCashout);
 router.post('/cashout-reject', authorize(['admin']), rejectCashout);

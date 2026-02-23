@@ -141,6 +141,166 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     return next(error);
   }
 });
+const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
+  const { entityId, amount, pointsToRedeem = 0 } = req.body;
+  const professionalId = req.user.user_id;
+
+  if (!entityId || !amount || amount <= 0) {
+    return next(new ErrorHandler('Please provide valid entityId and amount', 400));
+  }
+
+  const amountInPaise = Math.round(amount * 100);
+  const redeemPointsValue = Math.min(pointsToRedeem, amount);
+  const redeemPointsValueInPaise = Math.round(redeemPointsValue * 100);
+  const finalAmountInPaise = Math.max(0, amountInPaise - redeemPointsValueInPaise);
+
+  let order;
+  let transactionStatus = 'pending';
+
+  if (finalAmountInPaise > 0) {
+    order = await razorpayService.createRazorpayOrder(finalAmountInPaise, 'INR');
+  } else {
+    order = {
+      id: `order_free_${Date.now()}`,
+      amount: 0,
+      currency: 'INR',
+      status: 'captured',
+    };
+  }
+
+  const walletTransaction = await WalletTransaction.create({
+    professionalId: professionalId,
+    entityId: entityId,
+    amount: amountInPaise,
+    type: 'purchase',
+    status: transactionStatus,
+  });
+
+  res.status(200).json({
+    success: true,
+    order,
+    transactionId: walletTransaction._id,
+    finalAmount: finalAmountInPaise / 100,
+    redeemPointsValue,
+  });
+});
+
+const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
+  const { orderId, paymentId, signature, transactionId, pointsToRedeem = 0 } = req.body;
+  const professionalId = req.user.user_id;
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const walletTransaction = await WalletTransaction.findById(transactionId).session(session);
+    if (!walletTransaction) throw new ErrorHandler('Transaction not found', 404);
+
+    if (walletTransaction.status === 'completed') {
+       throw new ErrorHandler('Transaction already completed', 400);
+    }
+
+    const entityId = walletTransaction.entityId;
+    const amountInPaise = walletTransaction.amount;
+    const amountInPoints = amountInPaise / 100;
+    
+    const redeemPointsValue = Math.min(pointsToRedeem, amountInPoints);
+    const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
+
+    if (finalAmountInPaise === 0) {
+      walletTransaction.status = 'completed';
+    } else {
+      if (!orderId || !paymentId || !signature) {
+        throw new ErrorHandler('Missing payment verification fields', 400);
+      }
+      const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+      if (!isValid) throw new ErrorHandler('Invalid payment signature', 400);
+      
+      const payment = await razorpayService.fetchPayment(paymentId);
+      if (payment.status !== 'captured') {
+         throw new ErrorHandler('Payment failed', 400);
+      }
+      walletTransaction.status = 'completed';
+    }
+
+    const professionalUser = await User.findById(professionalId).session(session);
+    const entity = await Entity.findById(entityId).session(session);
+
+    if (redeemPointsValue > 0) {
+      const professionalCreditResult = await CreditPoint.aggregate([
+        { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+      ]).session(session);
+      const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+
+      if (professionalCreditBalance < redeemPointsValue) {
+        throw new ErrorHandler('Insufficient credit balance', 400);
+      }
+
+      await CreditPoint.create([{
+        userId: professionalId,
+        points: -redeemPointsValue,
+        source: 'PURCHASE',
+        sourceId: entityId,
+        onModel: 'Entity',
+        remarks: `Spent ${redeemPointsValue} points at ${entity.name}`,
+        status: 'ACTIVE',
+      }], { session });
+    }
+
+    if (entity.owner) {
+      await CreditPoint.create([{
+        userId: entity.owner,
+        points: amountInPoints,
+        source: 'PURCHASE',
+        sourceId: entityId,
+        onModel: 'Entity',
+        remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+        status: 'ACTIVE',
+      }], { session });
+    }
+
+    await Entity.findByIdAndUpdate(
+      entityId,
+      { $inc: { walletBalance: amountInPaise } },
+      { session, new: true }
+    );
+
+    await walletTransaction.save({ session });
+    await session.commitTransaction();
+    session.endSession();
+
+    await createAndQueueNotification(
+      professionalId,
+      NOTIFICATION_TYPES.PURCHASE,
+      'purchase_success_professional',
+      { amount: amountInPoints, entityName: entity.name },
+      'Payment Successful',
+      `You have successfully paid ${amountInPoints} to ${entity.name}.`
+    );
+
+    if (entity.owner) {
+      await createAndQueueNotification(
+        entity.owner,
+        NOTIFICATION_TYPES.PURCHASE,
+        'purchase_success_entity',
+        { amount: amountInPoints, professionalName: professionalUser.name },
+        'Payment Received',
+        `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`
+      );
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Payment completed successfully',
+      transaction: walletTransaction,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
+  }
+});
 
 const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const { amount } = req.body;
@@ -526,4 +686,6 @@ module.exports = {
   getEntityWalletTransactions,
   addMoneyToWallet,
   getAllCashoutRequests,
+  createSendMoneyOrder,
+  verifySendMoneyPayment,
 };

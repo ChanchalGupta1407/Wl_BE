@@ -86,7 +86,8 @@ const whitelist = [
 ];
 const corsOptions = {
   origin: function (origin, callback) {
-    if (!origin || whitelist.includes(origin)) {
+    // Allow whitelist, no origin (postman/mobile), and local network IPs (e.g. 192.168.*)
+    if (!origin || whitelist.includes(origin) || origin.startsWith('http://192.168.')) {
       callback(null, true);
     } else {
       callback(null, false);
