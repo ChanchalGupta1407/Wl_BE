@@ -158,7 +158,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
   let transactionStatus = 'pending';
 
   if (finalAmountInPaise > 0) {
-    order = await razorpayService.createRazorpayOrder(finalAmountInPaise, 'INR');
+    order = await razorpayService.createRazorpayOrder(finalAmountInPaise / 100, 'INR');
   } else {
     order = {
       id: `order_free_${Date.now()}`,
@@ -334,6 +334,48 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     return next(new ErrorHandler('Please add bank details to your entity profile before requesting cashout', 400));
   }
 
+  // Frequency Validation
+  if (entity.cashoutFrequency && entity.cashoutFrequency !== 'Manual') {
+    if (entity.lastCashoutDate) {
+      const now = new Date();
+      const lastDate = new Date(entity.lastCashoutDate);
+      const diffTime = Math.abs(now - lastDate);
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      let requiredDays = 0;
+      if (entity.cashoutFrequency === 'Weekly') requiredDays = 7;
+      else if (entity.cashoutFrequency === 'Biweekly') requiredDays = 14;
+      else if (entity.cashoutFrequency === 'Monthly') requiredDays = 30;
+
+      if (diffDays < requiredDays) {
+        return next(
+          new ErrorHandler(
+            `You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
+            400
+          )
+        );
+      }
+    }
+  }
+
+  // Pending Balance Validation
+  const pendingRequests = await WalletTransaction.aggregate([
+    {
+      $match: {
+        entityId: new mongoose.Types.ObjectId(entityId),
+        type: 'cashout-request',
+        status: 'pending',
+      },
+    },
+    { $group: { _id: null, totalPending: { $sum: '$amount' } } },
+  ]);
+
+  const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
+  
+  if (entity.walletBalance - totalPendingAmount < amountInPaise) {
+    return next(new ErrorHandler('Insufficient wallet balance considering your pending cashout requests', 400));
+  }
+
   const walletTransaction = await WalletTransaction.create({
     professionalId: null,
     entityId,
@@ -454,10 +496,13 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     walletTransaction.payoutId = payoutResponse.id;
     await walletTransaction.save({ session });
 
-    // Decrement entity's walletBalance atomically
+    // Decrement entity's walletBalance atomically and update lastCashoutDate
     await Entity.findByIdAndUpdate(
       walletTransaction.entityId,
-      { $inc: { walletBalance: -walletTransaction.amount } },
+      { 
+        $inc: { walletBalance: -walletTransaction.amount },
+        $set: { lastCashoutDate: new Date() }
+      },
       { session, new: true },
     );
 
@@ -518,17 +563,23 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   // Fetch Entity Wallet Balance if user is an owner or manager
   let entityWalletBalance = 0;
   let entityId = req.user.entity_id;
+  let cashoutFrequency = 'Manual';
+  let lastCashoutDate = null;
   
   if (!entityId) {
     const entity = await Entity.findOne({ owner: userId });
     if (entity) {
       entityId = entity._id;
       entityWalletBalance = entity.walletBalance || 0;
+      cashoutFrequency = entity.cashoutFrequency;
+      lastCashoutDate = entity.lastCashoutDate;
     }
   } else {
     const entity = await Entity.findById(entityId);
     if (entity) {
       entityWalletBalance = entity.walletBalance || 0;
+      cashoutFrequency = entity.cashoutFrequency;
+      lastCashoutDate = entity.lastCashoutDate;
     }
   }
 
@@ -572,6 +623,8 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,
     entityWalletBalance: entityWalletBalance,
+    cashoutFrequency,
+    lastCashoutDate,
   });
 });
 

@@ -73,7 +73,7 @@ class RazorpayService {
   async createRazorpayOrder(amount, currency = 'INR') {
     try {
       const options = {
-        amount: amount * 100, // Convert to paise
+        amount: Math.round(amount * 100), // Convert to paise
         currency: currency,
         receipt: `receipt_${Date.now()}`,
       };
@@ -204,7 +204,7 @@ class RazorpayService {
       const payoutData = {
         account_number: accountNumber,
         fund_account_id: fundAccountId,
-        amount: amount * 100, // Convert to paise
+        amount: Math.round(amount * 100), // Convert to paise
         currency,
         mode,
         purpose,
