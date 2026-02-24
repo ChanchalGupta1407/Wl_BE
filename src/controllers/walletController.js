@@ -141,6 +141,166 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     return next(error);
   }
 });
+const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
+  const { entityId, amount, pointsToRedeem = 0 } = req.body;
+  const professionalId = req.user.user_id;
+
+  if (!entityId || !amount || amount <= 0) {
+    return next(new ErrorHandler('Please provide valid entityId and amount', 400));
+  }
+
+  const amountInPaise = Math.round(amount * 100);
+  const redeemPointsValue = Math.min(pointsToRedeem, amount);
+  const redeemPointsValueInPaise = Math.round(redeemPointsValue * 100);
+  const finalAmountInPaise = Math.max(0, amountInPaise - redeemPointsValueInPaise);
+
+  let order;
+  let transactionStatus = 'pending';
+
+  if (finalAmountInPaise > 0) {
+    order = await razorpayService.createRazorpayOrder(finalAmountInPaise / 100, 'INR');
+  } else {
+    order = {
+      id: `order_free_${Date.now()}`,
+      amount: 0,
+      currency: 'INR',
+      status: 'captured',
+    };
+  }
+
+  const walletTransaction = await WalletTransaction.create({
+    professionalId: professionalId,
+    entityId: entityId,
+    amount: amountInPaise,
+    type: 'purchase',
+    status: transactionStatus,
+  });
+
+  res.status(200).json({
+    success: true,
+    order,
+    transactionId: walletTransaction._id,
+    finalAmount: finalAmountInPaise / 100,
+    redeemPointsValue,
+  });
+});
+
+const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
+  const { orderId, paymentId, signature, transactionId, pointsToRedeem = 0 } = req.body;
+  const professionalId = req.user.user_id;
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const walletTransaction = await WalletTransaction.findById(transactionId).session(session);
+    if (!walletTransaction) throw new ErrorHandler('Transaction not found', 404);
+
+    if (walletTransaction.status === 'completed') {
+       throw new ErrorHandler('Transaction already completed', 400);
+    }
+
+    const entityId = walletTransaction.entityId;
+    const amountInPaise = walletTransaction.amount;
+    const amountInPoints = amountInPaise / 100;
+    
+    const redeemPointsValue = Math.min(pointsToRedeem, amountInPoints);
+    const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
+
+    if (finalAmountInPaise === 0) {
+      walletTransaction.status = 'completed';
+    } else {
+      if (!orderId || !paymentId || !signature) {
+        throw new ErrorHandler('Missing payment verification fields', 400);
+      }
+      const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+      if (!isValid) throw new ErrorHandler('Invalid payment signature', 400);
+      
+      const payment = await razorpayService.fetchPayment(paymentId);
+      if (payment.status !== 'captured') {
+         throw new ErrorHandler('Payment failed', 400);
+      }
+      walletTransaction.status = 'completed';
+    }
+
+    const professionalUser = await User.findById(professionalId).session(session);
+    const entity = await Entity.findById(entityId).session(session);
+
+    if (redeemPointsValue > 0) {
+      const professionalCreditResult = await CreditPoint.aggregate([
+        { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+      ]).session(session);
+      const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+
+      if (professionalCreditBalance < redeemPointsValue) {
+        throw new ErrorHandler('Insufficient credit balance', 400);
+      }
+
+      await CreditPoint.create([{
+        userId: professionalId,
+        points: -redeemPointsValue,
+        source: 'PURCHASE',
+        sourceId: entityId,
+        onModel: 'Entity',
+        remarks: `Spent ${redeemPointsValue} points at ${entity.name}`,
+        status: 'ACTIVE',
+      }], { session });
+    }
+
+    if (entity.owner) {
+      await CreditPoint.create([{
+        userId: entity.owner,
+        points: amountInPoints,
+        source: 'PURCHASE',
+        sourceId: entityId,
+        onModel: 'Entity',
+        remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+        status: 'ACTIVE',
+      }], { session });
+    }
+
+    await Entity.findByIdAndUpdate(
+      entityId,
+      { $inc: { walletBalance: amountInPaise } },
+      { session, new: true }
+    );
+
+    await walletTransaction.save({ session });
+    await session.commitTransaction();
+    session.endSession();
+
+    await createAndQueueNotification(
+      professionalId,
+      NOTIFICATION_TYPES.PURCHASE,
+      'purchase_success_professional',
+      { amount: amountInPoints, entityName: entity.name },
+      'Payment Successful',
+      `You have successfully paid ${amountInPoints} to ${entity.name}.`
+    );
+
+    if (entity.owner) {
+      await createAndQueueNotification(
+        entity.owner,
+        NOTIFICATION_TYPES.PURCHASE,
+        'purchase_success_entity',
+        { amount: amountInPoints, professionalName: professionalUser.name },
+        'Payment Received',
+        `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`
+      );
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Payment completed successfully',
+      transaction: walletTransaction,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(error);
+  }
+});
 
 const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const { amount } = req.body;
@@ -172,6 +332,48 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
   // Check if entity has bank details
   if (!entity.bankDetails || !entity.bankDetails.accountNumber || !entity.bankDetails.ifsc) {
     return next(new ErrorHandler('Please add bank details to your entity profile before requesting cashout', 400));
+  }
+
+  // Frequency Validation
+  if (entity.cashoutFrequency && entity.cashoutFrequency !== 'Manual') {
+    if (entity.lastCashoutDate) {
+      const now = new Date();
+      const lastDate = new Date(entity.lastCashoutDate);
+      const diffTime = Math.abs(now - lastDate);
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+      let requiredDays = 0;
+      if (entity.cashoutFrequency === 'Weekly') requiredDays = 7;
+      else if (entity.cashoutFrequency === 'Biweekly') requiredDays = 14;
+      else if (entity.cashoutFrequency === 'Monthly') requiredDays = 30;
+
+      if (diffDays < requiredDays) {
+        return next(
+          new ErrorHandler(
+            `You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
+            400
+          )
+        );
+      }
+    }
+  }
+
+  // Pending Balance Validation
+  const pendingRequests = await WalletTransaction.aggregate([
+    {
+      $match: {
+        entityId: new mongoose.Types.ObjectId(entityId),
+        type: 'cashout-request',
+        status: 'pending',
+      },
+    },
+    { $group: { _id: null, totalPending: { $sum: '$amount' } } },
+  ]);
+
+  const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
+  
+  if (entity.walletBalance - totalPendingAmount < amountInPaise) {
+    return next(new ErrorHandler('Insufficient wallet balance considering your pending cashout requests', 400));
   }
 
   const walletTransaction = await WalletTransaction.create({
@@ -294,10 +496,13 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     walletTransaction.payoutId = payoutResponse.id;
     await walletTransaction.save({ session });
 
-    // Decrement entity's walletBalance atomically
+    // Decrement entity's walletBalance atomically and update lastCashoutDate
     await Entity.findByIdAndUpdate(
       walletTransaction.entityId,
-      { $inc: { walletBalance: -walletTransaction.amount } },
+      { 
+        $inc: { walletBalance: -walletTransaction.amount },
+        $set: { lastCashoutDate: new Date() }
+      },
       { session, new: true },
     );
 
@@ -358,17 +563,23 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   // Fetch Entity Wallet Balance if user is an owner or manager
   let entityWalletBalance = 0;
   let entityId = req.user.entity_id;
+  let cashoutFrequency = 'Manual';
+  let lastCashoutDate = null;
   
   if (!entityId) {
     const entity = await Entity.findOne({ owner: userId });
     if (entity) {
       entityId = entity._id;
       entityWalletBalance = entity.walletBalance || 0;
+      cashoutFrequency = entity.cashoutFrequency;
+      lastCashoutDate = entity.lastCashoutDate;
     }
   } else {
     const entity = await Entity.findById(entityId);
     if (entity) {
       entityWalletBalance = entity.walletBalance || 0;
+      cashoutFrequency = entity.cashoutFrequency;
+      lastCashoutDate = entity.lastCashoutDate;
     }
   }
 
@@ -412,6 +623,8 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,
     entityWalletBalance: entityWalletBalance,
+    cashoutFrequency,
+    lastCashoutDate,
   });
 });
 
@@ -526,4 +739,6 @@ module.exports = {
   getEntityWalletTransactions,
   addMoneyToWallet,
   getAllCashoutRequests,
+  createSendMoneyOrder,
+  verifySendMoneyPayment,
 };

@@ -1198,6 +1198,8 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
       imageUrl: s.imageUrl,
     })),
     gst: entity.gst,
+    cashoutFrequency: entity.cashoutFrequency,
+    lastCashoutDate: entity.lastCashoutDate,
     referredBy: entity.referredBy,
     referredOn: entity.createdAt,
     owner: entity.owner,
