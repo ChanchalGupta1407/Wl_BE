@@ -1,0 +1,336 @@
+const FoodOrder = require('../models/FoodOrder');
+const Menu = require('../models/Menu');
+const Entity = require('../models/entity');
+const Booking = require('../models/booking');
+const User = require('../models/user');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
+const {
+  notifyFoodOrderPlaced,
+  notifyFoodOrderStatusUpdate,
+  notifyFoodOrderCancelled,
+} = require('../helper/notificationHelper');
+
+// ─── PLACE ORDER ──────────────────────────────────────────────────────────────
+
+exports.placeOrder = asyncErrorHandler(async (req, res) => {
+  const {
+    entityId, bookingId, items, orderType,
+    specialInstructions, paymentMethod, creditsToUse = 0,
+  } = req.body;
+  const userId = req.user.user_id;
+
+  // Validate entity
+  const entity = await Entity.findById(entityId);
+  if (!entity) return error(res, 404, 'Entity not found.');
+
+  // Validate booking if provided
+  if (bookingId) {
+    const booking = await Booking.findOne({
+      _id: bookingId,
+      user_id: userId,
+      entity_id: entityId,
+      booking_status: 'CONFIRMED',
+    });
+    if (!booking) {
+      return error(res, 400, 'No active confirmed booking found for this entity.');
+    }
+  }
+
+  // Validate items and calculate totals
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    return error(res, 400, 'Order must contain at least one item.');
+  }
+
+  const menuItemIds = items.map((i) => i.menuItemId);
+  const menuItems = await Menu.find({
+    _id: { $in: menuItemIds },
+    entity: entityId,
+    isAvailable: true,
+  });
+
+  const menuMap = {};
+  menuItems.forEach((mi) => { menuMap[mi._id.toString()] = mi; });
+
+  // Build order items with price snapshots
+  let totalAmount = 0;
+  const orderItems = [];
+
+  for (const item of items) {
+    const menuItem = menuMap[item.menuItemId];
+    if (!menuItem) {
+      return error(res, 400, `Menu item ${item.menuItemId} is not available.`);
+    }
+
+    let itemPrice = menuItem.price;
+
+    // Calculate customization extras
+    const customizationEntries = [];
+    if (item.customizations && Array.isArray(item.customizations)) {
+      for (const cust of item.customizations) {
+        const group = menuItem.customizations?.find((g) => g.name === cust.groupName);
+        if (group) {
+          const selectedOptions = [];
+          for (const sel of cust.selected || []) {
+            const opt = group.options.find((o) => o.label === sel);
+            if (opt) {
+              itemPrice += opt.extraPrice;
+              selectedOptions.push({ label: opt.label, extraPrice: opt.extraPrice });
+            }
+          }
+          customizationEntries.push({ groupName: cust.groupName, selected: selectedOptions });
+        }
+      }
+    }
+
+    const qty = Math.max(1, parseInt(item.quantity) || 1);
+    const subtotal = itemPrice * qty;
+    totalAmount += subtotal;
+
+    orderItems.push({
+      menuItem: menuItem._id,
+      name: menuItem.name,
+      price: itemPrice,
+      quantity: qty,
+      customizations: customizationEntries,
+      subtotal,
+    });
+  }
+
+  // Handle credits
+  let creditsUsed = 0;
+  let finalAmount = totalAmount;
+
+  if (creditsToUse > 0 && (paymentMethod === 'credits' || paymentMethod === 'partial')) {
+    const user = await User.findById(userId);
+    const availableCredits = user?.creditPoints?.balance || 0;
+    creditsUsed = Math.min(creditsToUse, availableCredits, totalAmount);
+    finalAmount = totalAmount - creditsUsed;
+  }
+
+  // Determine final payment method
+  let resolvedPaymentMethod = paymentMethod;
+  if (finalAmount === 0) {
+    resolvedPaymentMethod = 'credits';
+  } else if (creditsUsed > 0 && finalAmount > 0) {
+    resolvedPaymentMethod = 'partial';
+  }
+
+  // Create the order
+  const order = new FoodOrder({
+    customer: userId,
+    entity: entityId,
+    booking: bookingId || null,
+    items: orderItems,
+    totalAmount,
+    creditsUsed,
+    finalAmount,
+    status: 'PLACED',
+    paymentStatus: finalAmount === 0 ? 'PAID' : 'PENDING',
+    paymentMethod: resolvedPaymentMethod,
+    orderType: orderType || 'dine-in',
+    specialInstructions: specialInstructions || '',
+  });
+
+  await order.save();
+
+  // Deduct credits if used
+  if (creditsUsed > 0) {
+    await User.findByIdAndUpdate(userId, {
+      $inc: { 'creditPoints.balance': -creditsUsed },
+    });
+  }
+
+  const populated = await FoodOrder.findById(order._id)
+    .populate('customer', 'name email')
+    .populate('entity', 'name')
+    .populate('booking', 'booking_start_date booking_end_date');
+
+  // Send notification to entity owner
+  try {
+    const entityDoc = await Entity.findById(entityId).populate('owner', '_id name');
+    const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
+    if (ownerId) {
+      const customer = await User.findById(userId, 'name');
+      await notifyFoodOrderPlaced(ownerId, {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        customerName: customer?.name || 'Customer',
+        entityName: entityDoc?.name || 'Workspace',
+        itemCount: orderItems.length,
+        totalAmount: order.finalAmount,
+      });
+    }
+  } catch (notifErr) {
+    console.error('Food order notification error:', notifErr);
+  }
+
+  success(res, 201, 'Food order placed successfully', { order: populated });
+});
+
+// ─── GET ORDER BY ID ──────────────────────────────────────────────────────────
+
+exports.getOrderById = asyncErrorHandler(async (req, res) => {
+  const order = await FoodOrder.findById(req.params.id)
+    .populate('customer', 'name email contact_no')
+    .populate('entity', 'name')
+    .populate('booking', 'booking_start_date booking_end_date booking_start_time booking_end_time')
+    .populate('items.menuItem', 'image');
+
+  if (!order) return error(res, 404, 'Order not found.');
+  success(res, 200, 'Order fetched successfully', { order });
+});
+
+// ─── GET ENTITY ORDERS (Entity Manager Dashboard) ─────────────────────────────
+
+exports.getEntityOrders = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+  const { status, page = 1, limit = 20 } = req.query;
+
+  const query = { entity: entityId };
+  if (status) query.status = status;
+
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const [orders, total] = await Promise.all([
+    FoodOrder.find(query)
+      .populate('customer', 'name email contact_no')
+      .populate('booking', 'table_no booking_start_time')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parseInt(limit)),
+    FoodOrder.countDocuments(query),
+  ]);
+
+  // Also get counts by status for dashboard widgets
+  const statusCounts = await FoodOrder.aggregate([
+    { $match: { entity: require('mongoose').Types.ObjectId(entityId) } },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+
+  const counts = {};
+  statusCounts.forEach((s) => { counts[s._id] = s.count; });
+
+  success(res, 200, 'Entity orders fetched successfully', {
+    orders,
+    statusCounts: counts,
+    pagination: { total, page: parseInt(page), limit: parseInt(limit), totalPages: Math.ceil(total / parseInt(limit)) },
+  });
+});
+
+// ─── GET MY ORDERS (Customer) ─────────────────────────────────────────────────
+
+exports.getMyOrders = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { status, page = 1, limit = 10 } = req.query;
+
+  const query = { customer: userId };
+  if (status) query.status = status;
+
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const [orders, total] = await Promise.all([
+    FoodOrder.find(query)
+      .populate('entity', 'name images')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parseInt(limit)),
+    FoodOrder.countDocuments(query),
+  ]);
+
+  success(res, 200, 'Your orders fetched successfully', {
+    orders,
+    pagination: { total, page: parseInt(page), limit: parseInt(limit), totalPages: Math.ceil(total / parseInt(limit)) },
+  });
+});
+
+// ─── UPDATE ORDER STATUS ──────────────────────────────────────────────────────
+
+exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
+  const { status, estimatedReadyTime } = req.body;
+  const order = await FoodOrder.findById(req.params.id);
+
+  if (!order) return error(res, 404, 'Order not found.');
+
+  // Store previous status for transition validation
+  order._previousStatus = order.status;
+  order.status = status;
+
+  if (status === 'DELIVERED') {
+    order.completedAt = new Date();
+    order.paymentStatus = 'PAID';
+  }
+
+  if (estimatedReadyTime) {
+    order.estimatedReadyTime = new Date(estimatedReadyTime);
+  }
+
+  await order.save();
+
+  const populated = await FoodOrder.findById(order._id)
+    .populate('customer', 'name email')
+    .populate('entity', 'name');
+
+  // Send notification to customer
+  try {
+    const entityDoc = await Entity.findById(order.entity).select('name');
+    await notifyFoodOrderStatusUpdate(order.customer, {
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      entityName: entityDoc?.name || 'Workspace',
+      newStatus: status,
+      estimatedReadyTime: order.estimatedReadyTime,
+    });
+  } catch (notifErr) {
+    console.error('Food order status notification error:', notifErr);
+  }
+
+  success(res, 200, `Order status updated to ${status}`, { order: populated });
+});
+
+// ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
+
+exports.cancelOrder = asyncErrorHandler(async (req, res) => {
+  const { reason } = req.body;
+  const order = await FoodOrder.findById(req.params.id);
+
+  if (!order) return error(res, 404, 'Order not found.');
+
+  if (['READY', 'DELIVERED', 'CANCELLED'].includes(order.status)) {
+    return error(res, 400, `Cannot cancel an order that is ${order.status.toLowerCase()}.`);
+  }
+
+  order._previousStatus = order.status;
+  order.status = 'CANCELLED';
+  order.cancelledAt = new Date();
+  order.cancellationReason = reason || '';
+
+  // Refund credits if used
+  if (order.creditsUsed > 0) {
+    await User.findByIdAndUpdate(order.customer, {
+      $inc: { 'creditPoints.balance': order.creditsUsed },
+    });
+    order.refundAmount = order.creditsUsed;
+    order.refundStatus = 'processed';
+  }
+
+  await order.save();
+
+  // Send cancellation notifications
+  try {
+    const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
+    const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
+    const customer = await User.findById(order.customer, 'name');
+    if (ownerId) {
+      await notifyFoodOrderCancelled(order.customer, ownerId, {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        entityName: entityDoc?.name || 'Workspace',
+        customerName: customer?.name || 'Customer',
+        reason: reason || '',
+      });
+    }
+  } catch (notifErr) {
+    console.error('Food order cancellation notification error:', notifErr);
+  }
+
+  success(res, 200, 'Order cancelled successfully', { order });
+});

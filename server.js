@@ -42,6 +42,7 @@ const walletRoutes = require('./src/routes/walletRoutes');
 const trackRoutes = require('./src/routes/common');
 
 const menuRoutes = require('./src/routes/menu');
+const foodOrderRoutes = require('./src/routes/foodOrder');
 const masterDataRoutes = require('./src/routes/masterdata');
 const promoCodeRoutes = require('./src/routes/promoCodes');
 const referralRoutes = require('./src/routes/referral');
@@ -226,6 +227,7 @@ app.use('/api', uploadDoc);
 app.use('/api', creditRoutes);
 app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
+app.use('/api', foodOrderRoutes);
 app.use('/api', masterDataRoutes);
 app.use('/api/referral', referralRoutes);
 app.use('/api/organisations', organisationRoutes);

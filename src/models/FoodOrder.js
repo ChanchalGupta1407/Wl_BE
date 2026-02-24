@@ -1,0 +1,153 @@
+const mongoose = require('mongoose');
+
+const foodOrderItemSchema = new mongoose.Schema(
+  {
+    menuItem: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Menu',
+      required: true,
+    },
+    // Snapshots at order time (in case menu changes later)
+    name: { type: String, required: true },
+    price: { type: Number, required: true, min: 0 },
+    quantity: { type: Number, required: true, min: 1 },
+    customizations: [
+      {
+        groupName: String,
+        selected: [
+          {
+            label: String,
+            extraPrice: { type: Number, default: 0 },
+          },
+        ],
+      },
+    ],
+    subtotal: { type: Number, required: true, min: 0 },
+  },
+  { _id: true },
+);
+
+const foodOrderSchema = new mongoose.Schema(
+  {
+    orderNumber: {
+      type: String,
+      unique: true,
+      required: true,
+    },
+
+    customer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+    },
+
+    entity: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Entity',
+      required: true,
+    },
+
+    // Optional link to an active booking
+    booking: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Booking',
+      default: null,
+    },
+
+    items: {
+      type: [foodOrderItemSchema],
+      required: true,
+      validate: {
+        validator: (v) => v.length > 0,
+        message: 'Order must contain at least one item.',
+      },
+    },
+
+    // Pricing
+    totalAmount: { type: Number, required: true, min: 0 },
+    creditsUsed: { type: Number, default: 0, min: 0 },
+    discountAmount: { type: Number, default: 0, min: 0 },
+    finalAmount: { type: Number, required: true, min: 0 },
+
+    // Order lifecycle
+    status: {
+      type: String,
+      enum: ['PLACED', 'CONFIRMED', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'],
+      default: 'PLACED',
+    },
+
+    // Payment
+    paymentStatus: {
+      type: String,
+      enum: ['PENDING', 'PAID', 'REFUNDED'],
+      default: 'PENDING',
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['razorpay', 'wallet', 'credits', 'partial', 'complementary'],
+    },
+    paymentId: { type: String },
+
+    // Order type
+    orderType: {
+      type: String,
+      enum: ['dine-in', 'takeaway'],
+      default: 'dine-in',
+    },
+
+    specialInstructions: { type: String, trim: true, maxlength: 500 },
+
+    // Timing
+    estimatedReadyTime: { type: Date },
+    completedAt: { type: Date },
+    cancelledAt: { type: Date },
+    cancellationReason: { type: String, trim: true },
+
+    // Refund tracking
+    refundAmount: { type: Number, default: 0 },
+    refundStatus: {
+      type: String,
+      enum: ['none', 'pending', 'processed', 'failed'],
+      default: 'none',
+    },
+  },
+  { timestamps: true },
+);
+
+// Indexes
+foodOrderSchema.index({ customer: 1, createdAt: -1 });
+foodOrderSchema.index({ entity: 1, status: 1, createdAt: -1 });
+foodOrderSchema.index({ booking: 1 });
+
+// Auto-generate order number before validation
+foodOrderSchema.pre('validate', async function (next) {
+  if (!this.orderNumber) {
+    const timestamp = Date.now().toString(36).toUpperCase();
+    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+    this.orderNumber = `WL-FO-${timestamp}-${random}`;
+  }
+  next();
+});
+
+// Status transition validation
+foodOrderSchema.pre('save', function (next) {
+  if (this.isModified('status') && !this.isNew) {
+    const validTransitions = {
+      PLACED: ['CONFIRMED', 'CANCELLED'],
+      CONFIRMED: ['PREPARING', 'CANCELLED'],
+      PREPARING: ['READY'],
+      READY: ['DELIVERED'],
+      DELIVERED: [],
+      CANCELLED: [],
+    };
+
+    const previousStatus = this._previousStatus;
+    if (previousStatus && !validTransitions[previousStatus]?.includes(this.status)) {
+      return next(new Error(`Invalid status transition from ${previousStatus} to ${this.status}`));
+    }
+  }
+  next();
+});
+
+const FoodOrder = mongoose.model('FoodOrder', foodOrderSchema);
+module.exports = FoodOrder;

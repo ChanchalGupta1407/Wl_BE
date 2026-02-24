@@ -2,6 +2,7 @@ require('dotenv').config();
 const admin = require('firebase-admin');
 const User = require('../models/user');
 const { Booking, Accepted, Rejected } = require('../constants');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
 const logger = require('../utils/logger'); // Import the logger
 const { sendNotificationDirectly } = require('../utils/queue'); // Import sendNotificationDirectly
@@ -162,6 +163,9 @@ module.exports = {
   notifyBookingStatusChange,
   sendGeneralNotification,
   sendBookingReminder,
+  notifyFoodOrderPlaced,
+  notifyFoodOrderStatusUpdate,
+  notifyFoodOrderCancelled,
 };
 
 async function sendBookingReminder(booking) {
@@ -227,3 +231,139 @@ async function sendBookingReminder(booking) {
     throw error;
   }
 }
+
+// ─── FOOD ORDER NOTIFICATIONS ─────────────────────────────────────────────────
+
+const FOOD_STATUS_LABELS = {
+  PLACED: 'placed',
+  CONFIRMED: 'confirmed',
+  PREPARING: 'being prepared',
+  READY: 'ready for pickup',
+  DELIVERED: 'delivered',
+  CANCELLED: 'cancelled',
+};
+
+/**
+ * Notify entity owner when a new food order is placed
+ */
+async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
+  const {
+    orderId,
+    orderNumber = '',
+    customerName = 'Customer',
+    entityName = 'your workspace',
+    itemCount = 0,
+    totalAmount = 0,
+  } = orderDetails;
+
+  // Notify entity owner (real-time + push + in-app)
+  await createAndQueueNotification(
+    entityOwnerId,
+    NOTIFICATION_TYPES.FOOD_ORDER,
+    'food_order_placed_owner',
+    { customerName, orderNumber, itemCount, totalAmount },
+    '🔔 New Food Order!',
+    `${customerName} placed an order (${itemCount} item${itemCount !== 1 ? 's' : ''}) — ₹${totalAmount}`,
+    {
+      orderId: orderId?.toString(),
+      orderNumber,
+      type: 'food_order_new',
+    },
+    null, // no bookingId
+    `New Food Order #${orderNumber} – ${entityName}`,
+    'food_order_placed_owner_email',
+    {
+      ownerName: 'Owner',
+      customerName,
+      orderNumber,
+      itemCount,
+      totalAmount,
+      entityName,
+    },
+  );
+}
+
+/**
+ * Notify customer when their food order status changes
+ */
+async function notifyFoodOrderStatusUpdate(customerId, orderDetails = {}) {
+  const {
+    orderId,
+    orderNumber = '',
+    entityName = 'Workspace',
+    newStatus = 'CONFIRMED',
+    estimatedReadyTime = null,
+  } = orderDetails;
+
+  const statusLabel = FOOD_STATUS_LABELS[newStatus] || newStatus.toLowerCase();
+
+  let fcmBody = `Your order #${orderNumber} at ${entityName} is ${statusLabel}.`;
+  if (newStatus === 'READY') {
+    fcmBody = `🎉 Your order #${orderNumber} at ${entityName} is ready for pickup!`;
+  } else if (newStatus === 'PREPARING' && estimatedReadyTime) {
+    const eta = new Date(estimatedReadyTime).toLocaleTimeString('en-IN', {
+      hour: '2-digit', minute: '2-digit', hour12: true,
+    });
+    fcmBody = `👨‍🍳 Your order #${orderNumber} is being prepared. Estimated ready by ${eta}.`;
+  }
+
+  await createAndQueueNotification(
+    customerId,
+    NOTIFICATION_TYPES.FOOD_ORDER,
+    'food_order_status_customer',
+    { orderNumber, newStatus: statusLabel, entityName },
+    'Order Update',
+    fcmBody,
+    {
+      orderId: orderId?.toString(),
+      orderNumber,
+      newStatus,
+      type: 'food_order_update',
+    },
+  );
+}
+
+/**
+ * Notify on food order cancellation (both parties)
+ */
+async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails = {}) {
+  const {
+    orderId,
+    orderNumber = '',
+    entityName = 'Workspace',
+    customerName = 'Customer',
+    cancelledBy = 'customer', // 'customer' or 'entity'
+    reason = '',
+  } = orderDetails;
+
+  // Notify customer
+  await createAndQueueNotification(
+    customerId,
+    NOTIFICATION_TYPES.FOOD_ORDER,
+    'food_order_cancelled_customer',
+    { orderNumber, entityName, reason },
+    'Order Cancelled',
+    `Your order #${orderNumber} at ${entityName} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`,
+    {
+      orderId: orderId?.toString(),
+      orderNumber,
+      type: 'food_order_cancelled',
+    },
+  );
+
+  // Notify entity owner
+  await createAndQueueNotification(
+    entityOwnerId,
+    NOTIFICATION_TYPES.FOOD_ORDER,
+    'food_order_cancelled_owner',
+    { orderNumber, customerName, reason },
+    'Order Cancelled',
+    `Order #${orderNumber} from ${customerName} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`,
+    {
+      orderId: orderId?.toString(),
+      orderNumber,
+      type: 'food_order_cancelled',
+    },
+  );
+}
+
