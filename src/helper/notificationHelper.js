@@ -179,7 +179,9 @@ async function sendBookingReminder(booking) {
     const bookingDateFormatted = new Date(booking.booking_start_date).toLocaleDateString('en-GB');
 
     const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
+    const customerName = user?.name || 'Professional';
 
+    // 1. Notify the customer (in-app)
     await createAndQueueNotification(
       user?._id || user,
       'BOOKING_REMINDER',
@@ -191,6 +193,40 @@ async function sendBookingReminder(booking) {
       booking._id,
     );
 
+    // 2. Notify the entity owner (in-app + email)
+    try {
+      const Entity = require('../models/entity');
+      const entityDoc = await Entity.findById(entity._id || entity)
+        .select('owner name business_name')
+        .populate('owner');
+
+      if (entityDoc?.owner) {
+        await createAndQueueNotification(
+          entityDoc.owner._id,
+          'BOOKING_REMINDER',
+          'booking_reminder',
+          { entityName },
+          'Upcoming Booking Reminder',
+          `A booking by ${customerName} at ${entityName} starts in 15 minutes.`,
+          { bookingId: booking._id.toString(), customerId: (user?._id || user).toString() },
+          booking._id,
+          // Email params for the entity owner
+          `Reminder: Booking at ${entityName} starts soon`,
+          'booking_reminder_owner_email',
+          {
+            ownerName: entityDoc.owner.name || 'Owner',
+            customerName,
+            entityName,
+            bookingDate: bookingDateFormatted,
+            bookingTime: bookingTimeFormatted,
+          },
+        );
+      }
+    } catch (ownerErr) {
+      console.error('Entity owner reminder notification failed:', ownerErr);
+    }
+
+    // 3. Send WiFi details email to the customer
     try {
       const wifi = await getWifiCredentials(entity._id);
 

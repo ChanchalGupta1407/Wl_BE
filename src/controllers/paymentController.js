@@ -9,6 +9,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { sendEmail } = require('../helper/emailService');
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const { createBookingNotification } = require('../helper/notificationHelper');
 
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
@@ -344,37 +345,71 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       const bookingWithDetails = await Booking.findById(newBooking._id).session(session);
 
-//  ADD EMAIL HERE
-try {
-  const user = await User.findById(newBooking.user_id).session(session);
-  const entity = await Entity.findById(newBooking.entity_id).session(session);
+      //  ADD EMAIL HERE
+      try {
+        const user = await User.findById(newBooking.user_id).session(session);
+        const entity = await Entity.findById(newBooking.entity_id).session(session);
 
-  const bookingTimeFormatted = new Date(
-    `1970-01-01T${newBooking.booking_start_time}:00`
-  ).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
+        const bookingTimeFormatted = new Date(
+          `1970-01-01T${newBooking.booking_start_time}:00`
+        ).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+        });
 
-  const bookingDateFormatted = new Date(newBooking.booking_start_date)
-    .toLocaleDateString('en-GB');
+        const bookingDateFormatted = new Date(newBooking.booking_start_date)
+          .toLocaleDateString('en-GB');
 
-  await sendEmail(
-    user.email,
-    'Booking Confirmed ',
-    'bookingCreatedConfirmation',
-    {
-      name: user.name,
-      entityName: entity?.business_name || entity?.name || 'WorkLeisure',
-      bookingTime: bookingTimeFormatted,
-      bookingDate: bookingDateFormatted
-    }
-  );
+        await sendEmail(
+          user.email,
+          'Booking Confirmed ',
+          'bookingCreatedConfirmation',
+          {
+            name: user.name,
+            entityName: entity?.business_name || entity?.name || 'WorkLeisure',
+            bookingTime: bookingTimeFormatted,
+            bookingDate: bookingDateFormatted
+          }
+        );
 
-} catch (emailErr) {
-  console.error('Booking confirmation email failed:', emailErr);
-}
+      } catch (emailErr) {
+        console.error('Booking confirmation email failed:', emailErr);
+      }
+
+      // Notify entity owner (in-app + email)
+      try {
+        const entityDoc = await Entity.findById(newBooking.entity_id)
+          .select('owner name business_name')
+          .populate('owner')
+          .session(session);
+
+        if (entityDoc?.owner) {
+          const customer = await User.findById(newBooking.user_id).select('name').lean().session(session);
+
+          const bookingDateStr = new Date(newBooking.booking_start_date)
+            .toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+          const bookingTimeStr = `${newBooking.booking_start_time} - ${newBooking.booking_end_time}`;
+
+          await createBookingNotification(
+            newBooking.user_id,
+            entityDoc.owner._id,
+            newBooking._id,
+            {
+              customerName: customer?.name || 'Customer',
+              ownerName: entityDoc.owner.name || 'Owner',
+              entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
+              bookingDate: bookingDateStr,
+              bookingTime: bookingTimeStr,
+              guests: newBooking.no_of_guests || 1,
+              bookingType: newBooking.booking_type,
+              amount: finalAmount,
+            }
+          );
+        }
+      } catch (ownerNotifErr) {
+        console.error('Entity owner booking notification failed:', ownerNotifErr);
+      }
 
 
       return {
