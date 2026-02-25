@@ -179,7 +179,9 @@ async function sendBookingReminder(booking) {
     const bookingDateFormatted = new Date(booking.booking_start_date).toLocaleDateString('en-GB');
 
     const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
+    const customerName = user?.name || 'Professional';
 
+    // 1. Notify the customer (in-app)
     await createAndQueueNotification(
       user?._id || user,
       'BOOKING_REMINDER',
@@ -191,8 +193,47 @@ async function sendBookingReminder(booking) {
       booking._id,
     );
 
+    // 2. Notify the entity owner (in-app + email)
     try {
-      const wifi = await getWifiCredentials(entity._id);
+      const Entity = require('../models/entity');
+      const entityDoc = await Entity.findById(entity._id || entity)
+        .select('owner name business_name')
+        .populate('owner');
+
+      if (entityDoc?.owner) {
+        await createAndQueueNotification(
+          entityDoc.owner._id,
+          'BOOKING_REMINDER',
+          'booking_reminder',
+          { entityName },
+          'Upcoming Booking Reminder',
+          `A booking by ${customerName} at ${entityName} starts in 15 minutes.`,
+          { bookingId: booking._id.toString(), customerId: (user?._id || user).toString() },
+          booking._id,
+          // Email params for the entity owner
+          `Reminder: Booking at ${entityName} starts soon`,
+          'booking_reminder_owner_email',
+          {
+            ownerName: entityDoc.owner.name || 'Owner',
+            customerName,
+            entityName,
+            bookingDate: bookingDateFormatted,
+            bookingTime: bookingTimeFormatted,
+          },
+        );
+      }
+    } catch (ownerErr) {
+      console.error('Entity owner reminder notification failed:', ownerErr);
+    }
+
+    // 3. Send reminder email to the customer (with WiFi if available, basic otherwise)
+    try {
+      let wifi = null;
+      try {
+        wifi = await getWifiCredentials(entity._id);
+      } catch (wifiErr) {
+        // WiFi not configured for this entity, continue with basic template
+      }
 
       const lat = entity?.location?.coordinates?.[1];
       const lng = entity?.location?.coordinates?.[0];
@@ -203,24 +244,41 @@ async function sendBookingReminder(booking) {
         googleMapLink = `https://www.google.com/maps?q=${lat},${lng}`;
       }
 
-      if (user?.email && wifi?.ssid && wifi?.password) {
-        await sendEmail(
-          user.email,
-          `Reminder: Your booking at ${entityName} starts soon`,
-          'bookingReminderWifi',
-          {
-            name: user.name,
-            entityName,
-            bookingTimeFormatted,
-            bookingDateFormatted,
-            wifiSSID: wifi.ssid,
-            wifiPassword: wifi.password,
-            googleMapLink,
-          },
-        );
+      if (user?.email) {
+        if (wifi?.ssid && wifi?.password) {
+          // Send email with WiFi details
+          await sendEmail(
+            user.email,
+            `Reminder: Your booking at ${entityName} starts soon`,
+            'bookingReminderWifi',
+            {
+              name: user.name,
+              entityName,
+              bookingTimeFormatted,
+              bookingDateFormatted,
+              wifiSSID: wifi.ssid,
+              wifiPassword: wifi.password,
+              googleMapLink,
+            },
+          );
+        } else {
+          // Send basic reminder email (no WiFi)
+          await sendEmail(
+            user.email,
+            `Reminder: Your booking at ${entityName} starts soon`,
+            'bookingReminderBasic',
+            {
+              name: user.name,
+              entityName,
+              bookingTimeFormatted,
+              bookingDateFormatted,
+              googleMapLink,
+            },
+          );
+        }
       }
-    } catch (wifiErr) {
-      console.error('WiFi reminder email failed:', wifiErr);
+    } catch (emailErr) {
+      console.error('Reminder email failed:', emailErr);
     }
   } catch (error) {
     console.error('Reminder notification error:', error);
