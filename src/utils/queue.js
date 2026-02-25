@@ -110,11 +110,12 @@ const sendNotificationDirectly = async ({
 
   const userPreferences = targetUser.notificationPreferences;
 
-  // Check if user wants to receive this type of notification
+  // Check if user has EXPLICITLY opted out of this notification type.
+  // Default is opt-in: missing/undefined types are treated as enabled.
   if (
     userPreferences &&
     userPreferences.notificationTypes &&
-    !userPreferences.notificationTypes[type.toLowerCase()]
+    userPreferences.notificationTypes[type.toLowerCase()] === false
   ) {
     logger.info(
       `User ${userId} has opted out of notification type '${type}'. Skipping job ${jobId}.`,
@@ -218,7 +219,7 @@ const sendNotificationDirectly = async ({
         emailSubject,
         emailTemplateName,
         emailTemplateData,
-        { logo: process.env.LOGO_URL , roundLogo: process.env.ROUND_LOGO },
+        { logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
       );
       notificationDoc.deliveryStatus.email = { status: 'SENT', response: emailResponse };
       logger.info(`Email sent for job ${jobId} to user ${userId}`);
