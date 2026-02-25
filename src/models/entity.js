@@ -432,6 +432,13 @@ const entitySchema = new mongoose.Schema(
       fundAccountId: { type: String, trim: true }, // Razorpay Fund Account ID
     },
 
+    cashoutFrequency: {
+      type: String,
+      enum: ['Manual', 'Weekly', 'Biweekly', 'Monthly'],
+      default: 'Manual',
+    },
+    lastCashoutDate: { type: Date, default: null },
+
     location: {
       type: {
         type: String,
