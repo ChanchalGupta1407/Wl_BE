@@ -209,9 +209,9 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     wifi:
       wifi?.ssid || wifi?.password
         ? {
-            ssid: wifi.ssid || '',
-            password: wifi.password ? encryptWifi(wifi.password) : '',
-          }
+          ssid: wifi.ssid || '',
+          password: wifi.password ? encryptWifi(wifi.password) : '',
+        }
         : undefined,
   });
 
@@ -430,7 +430,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const [yyyy, mm, dd] = selectedDate.split('-').map(Number);
       const dateObj = new Date(yyyy, mm - 1, dd);
 
-      const days = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const selectedDay = days[dateObj.getDay()];
 
 
@@ -464,7 +464,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
                 {
                   $ne: [
                     {
-                       $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
+                      $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
                     },
                     'Closed',
                   ],
@@ -538,7 +538,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
                 {
                   $ne: [
                     {
-                       $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
+                      $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
                     },
                     'Closed',
                   ],
@@ -694,48 +694,48 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     // Calculate dynamic available seats
     const currentDateTime = new Date();
     const processedEntities = entities.map((entity) => {
-        try {
-          // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
-          // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
-          const entityObj = { ...entity };
+      try {
+        // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
+        // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
+        const entityObj = { ...entity };
 
-          let bookedTableIds = new Set();
-          if (entity.bookings && Array.isArray(entity.bookings)) {
-            entity.bookings.forEach((b) => {
+        let bookedTableIds = new Set();
+        if (entity.bookings && Array.isArray(entity.bookings)) {
+          entity.bookings.forEach((b) => {
             if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
 
             const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
             const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
 
-              // Check if current time is within booking range
-              if (currentDateTime >= bStart && currentDateTime <= bEnd) {
-                if (b.table_no && Array.isArray(b.table_no)) {
+            // Check if current time is within booking range
+            if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+              if (b.table_no && Array.isArray(b.table_no)) {
                 b.table_no.forEach(id => bookedTableIds.add(id.toString()));
-                } else if (b.table_no) {
-                  bookedTableIds.add(b.table_no.toString());
-                }
+              } else if (b.table_no) {
+                bookedTableIds.add(b.table_no.toString());
               }
-            });
-          }
-
-          let dynamicAvailableSeats = 0;
-          if (entity.tables && Array.isArray(entity.tables)) {
-            entity.tables.forEach((table) => {
-              if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
-              dynamicAvailableSeats += (table.occupancy || 0);
-              }
-            });
-          }
-
-          entityObj.available_seats = dynamicAvailableSeats;
-          // Remove bookings from response to reduce payload size if not needed
-          delete entityObj.bookings;
-
-          return entityObj;
-        } catch (err) {
-          console.error(`Error processing entity ${entity._id}:`, err);
-          return null;
+            }
+          });
         }
+
+        let dynamicAvailableSeats = 0;
+        if (entity.tables && Array.isArray(entity.tables)) {
+          entity.tables.forEach((table) => {
+            if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+              dynamicAvailableSeats += (table.occupancy || 0);
+            }
+          });
+        }
+
+        entityObj.available_seats = dynamicAvailableSeats;
+        // Remove bookings from response to reduce payload size if not needed
+        delete entityObj.bookings;
+
+        return entityObj;
+      } catch (err) {
+        console.error(`Error processing entity ${entity._id}:`, err);
+        return null;
+      }
     }).filter(Boolean); // Filter out any entities that failed processing
 
     const formattedEntities = processedEntities.map((entity) => { // Changed from entities.map to processedEntities.map
@@ -794,8 +794,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         })),
       };
 
+      // Extract labeled lat/lng from GeoJSON coordinates [lng, lat]
+      const entityLat = entity.location?.coordinates?.[1] ?? null;
+      const entityLng = entity.location?.coordinates?.[0] ?? null;
+
       return {
         location: entity.location,
+        latitude: entityLat,
+        longitude: entityLng,
         _id: entity._id,
         name: entity.name,
         address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
@@ -814,13 +820,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         amenities: (entity.amenities || []).map((a) => ({
           amenity: a.amenity
             ? {
-                _id: a.amenity._id,
-                type: a.amenity.type,
-                value: a.amenity.value,
-                description: a.amenity.description,
-                icon: a.amenity.icon,
-                isActive: a.amenity.isActive,
-              }
+              _id: a.amenity._id,
+              type: a.amenity.type,
+              value: a.amenity.value,
+              description: a.amenity.description,
+              icon: a.amenity.icon,
+              isActive: a.amenity.isActive,
+            }
             : null,
           status: a.status || 'Pending',
           isVerified: a.isVerified || false,
@@ -831,13 +837,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         spacetypes: (entity.spacetypes || []).map((s) => ({
           spacetype: s.spacetype
             ? {
-                _id: s.spacetype._id,
-                type: s.spacetype.type,
-                value: s.spacetype.value,
-                description: s.spacetype.description,
-                icon: s.spacetype.icon,
-                isActive: s.spacetype.isActive,
-              }
+              _id: s.spacetype._id,
+              type: s.spacetype.type,
+              value: s.spacetype.value,
+              description: s.spacetype.description,
+              icon: s.spacetype.icon,
+              isActive: s.spacetype.isActive,
+            }
             : null,
           status: s.status || 'Pending',
           imageUrl: s.imageUrl || null,
@@ -944,7 +950,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
       if (currentDateTime >= bStart && currentDateTime <= bEnd) {
         if (b.table_no && Array.isArray(b.table_no)) {
-            b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+          b.table_no.forEach(id => bookedTableIds.add(id.toString()));
         } else if (b.table_no) {
           bookedTableIds.add(b.table_no.toString());
         }
@@ -1032,6 +1038,9 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     contact_no: entity.contact_no,
     address: entity.address,
     location: entity.location,
+    // Labeled lat/lng extracted from GeoJSON coordinates [lng, lat]
+    latitude: entity.location?.coordinates?.[1] ?? null,
+    longitude: entity.location?.coordinates?.[0] ?? null,
     images: entity.images,
     opening_time: entity.opening_time,
     closing_time: entity.closing_time,
@@ -1346,16 +1355,16 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     }
   }
   // Encrypt wifi password if updating
-if (updateData?.wifi) {
-  updateData.wifi = {
-    ssid: updateData.wifi.ssid || '',
-    password: updateData.wifi.password
-      ? isEncryptedWifi(updateData.wifi.password)
-        ? updateData.wifi.password
-        : encryptWifi(updateData.wifi.password)
-      : '',
-  };
-}
+  if (updateData?.wifi) {
+    updateData.wifi = {
+      ssid: updateData.wifi.ssid || '',
+      password: updateData.wifi.password
+        ? isEncryptedWifi(updateData.wifi.password)
+          ? updateData.wifi.password
+          : encryptWifi(updateData.wifi.password)
+        : '',
+    };
+  }
 
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
@@ -1387,7 +1396,7 @@ if (updateData?.wifi) {
   }
   await checkAndMarkOnboardingComplete(updatedProfile);
   success(res, 200, 'Entity Updated Successfully', { data: updatedProfile });
- 
+
 });
 
 

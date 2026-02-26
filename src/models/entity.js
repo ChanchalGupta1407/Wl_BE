@@ -336,9 +336,9 @@ const entitySchema = new mongoose.Schema(
     },
 
     wifi: {
-  ssid: { type: String },
-  password: { type: String, select: false }
-},
+      ssid: { type: String },
+      password: { type: String, select: false }
+    },
 
 
     feedback: [
@@ -439,6 +439,10 @@ const entitySchema = new mongoose.Schema(
     },
     lastCashoutDate: { type: Date, default: null },
 
+    // GeoJSON location for 2dsphere geospatial queries
+    // IMPORTANT: GeoJSON coordinates are stored as [longitude, latitude]
+    // This is the OPPOSITE of Google Maps' (lat, lng) convention.
+    // When reading: coordinates[0] = longitude, coordinates[1] = latitude
     location: {
       type: {
         type: String,
@@ -446,7 +450,7 @@ const entitySchema = new mongoose.Schema(
         default: 'Point',
       },
       coordinates: {
-        type: [Number],
+        type: [Number], // [longitude, latitude] — GeoJSON standard
         required: false,
       },
     },
