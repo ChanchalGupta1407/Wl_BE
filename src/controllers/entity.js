@@ -352,7 +352,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     }
 
     const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
-    query.audit_status = { $ne: 'Pending' }; // Exclude pending entities from public view by default
+    query.audit_status = 'Approved'; // Exclude pending and rejected entities from public view by default
 
     if (fromDate || toDate) {
       query.createdAt = {};
@@ -1083,6 +1083,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     mockReview,
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
+    onboardingPayment: entity.onboardingPayment,
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
