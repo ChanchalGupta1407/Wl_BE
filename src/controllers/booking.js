@@ -892,13 +892,14 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       );
     }
 
-    const { paid_amount } = req.body;
+    const { paid_amount, payment_method, paymentId, points_redeemed } = req.body;
     let extraPrice = 0;
+    let pointsToDeduct = Number(points_redeemed) || 0;
 
     // Primarily rely on the true paid_amount passed from frontend payment completion.
-    // Ensure we accurately only reward credit points equivalent to the real money spent.
     if (paid_amount !== undefined && paid_amount !== null) {
-      extraPrice = Number(paid_amount);
+      // The true cost of the extension is the cash paid PLUS the points redeemed
+      extraPrice = Number(paid_amount) + pointsToDeduct;
     } else {
       // Safe fallback: check active subs properly.
       const { getActiveSubscriptionForBooking } = require('../services/pricingService');
@@ -942,24 +943,61 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     booking.extra_price = (booking.extra_price || 0) + extraPrice;
     booking.total_price = (booking.total_price || 0) + extraPrice;
 
+    if (payment_method) {
+      if (payment_method === 'CREDIT_ONLY') booking.payment_status = 'paid_with_credits';
+      else if (payment_method === 'SUBSCRIPTION') booking.payment_status = 'waiver_by_subscription';
+      else if (payment_method === 'RAZORPAY') booking.payment_status = 'PAID';
+    }
+
+    if (paymentId) {
+      booking.payment_id = paymentId;
+    }
+
     // audit trail
     booking.extended_by = {
       user: req.user.user_id,
       role: req.user.role,
     };
 
+    if (pointsToDeduct > 0) {
+      const userCreditBalanceResult = await CreditPoint.aggregate([
+        { $match: { userId: new mongoose.Types.ObjectId(req.user.user_id), status: 'ACTIVE' } },
+        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+      ]).session(session);
+
+      const userCreditBalance =
+        userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
+
+      if (userCreditBalance < pointsToDeduct) {
+        throw new ErrorHandler('Insufficient credit points for redemption', 400);
+      }
+
+      await CreditPoint.create([{
+        userId: booking.user_id,
+        points: -pointsToDeduct,
+        source: 'BOOKING_DISCOUNT',
+        sourceId: booking._id,
+        onModel: 'Booking',
+        remarks: `Redeemed ${pointsToDeduct} points for extension`,
+        status: 'ACTIVE',
+      }], { session });
+
+      booking.points_redeemed = (booking.points_redeemed || 0) + pointsToDeduct;
+    }
+
     await booking.save({ session });
 
     // Create CreditPoint entry ONLY for actual monetary expenditure
-    if (extraPrice > 0) {
+    const actualPaidAmount = extraPrice - pointsToDeduct;
+    if (actualPaidAmount > 0) {
       await CreditPoint.create([{
         userId: booking.user_id,
         bookingId: booking._id,
         source: 'BOOKING_EXTENSION',
         sourceId: booking._id,
         onModel: 'Booking',
-        amount: extraPrice,
-        points: Math.floor(extraPrice), // Earning points
+        amount: actualPaidAmount,
+        points: Math.floor(actualPaidAmount), // Earning points
         status: 'ACTIVE',
         remarks: `Extended booking by ${hours} hours`,
       }], { session });
