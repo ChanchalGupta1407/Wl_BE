@@ -35,7 +35,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   if (isExtension) {
     const pricePerHour = entity.pricePerHour || 150;
     const ratio = pricePerHour / 150;
-    const extensionBasePrice = Math.round(duration * 49 * ratio);
+    const extensionBasePrice = Math.round(Math.ceil(duration) * 49 * ratio);
 
     // Check if extension is covered by an active subscription
     const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
@@ -87,7 +87,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     // Construct dates for subscription check
     const startDate = new Date(booking_start_date);
     const endDate = new Date(booking_end_date);
-    
+
     // Calculate DiffDays for multi-day multiplier
     const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
     const sDate = toDateOnly(startDate);
@@ -112,16 +112,16 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
 
     // Apply multiplier for multi-day 'Day' bookings to match booking.js logic
     if (bookingType === 'Day' && diffDays > 1) {
-       payableAmount = payableAmount * diffDays;
-       baseAmount = baseAmount * diffDays;
+      payableAmount = payableAmount * diffDays;
+      baseAmount = baseAmount * diffDays;
     }
-    
+
     // Set originalAmount (base price before discounts)
     originalAmount = baseAmount;
   }
-  
+
   if (isExtension && !originalAmount) {
-     originalAmount = payableAmount;
+    originalAmount = payableAmount;
   }
 
   // Derive hasActiveSubscription from pricingResult (if available)
