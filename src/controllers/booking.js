@@ -12,6 +12,7 @@ const User = require('../models/user');
 const CreditPoint = require('../models/creditpoint');
 const Table = require('../models/tables');
 const PromoCode = require('../models/promoCodes');
+const Feedback = require('../models/feedback');
 const dotenv = require('dotenv');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -130,16 +131,22 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     return h * 60 + m;
   };
   const startMin = toMinutes(booking_start_time);
-  const endMin = toMinutes(booking_end_time);
+  let endMin = toMinutes(booking_end_time);
+
+  // If time crosses midnight on a single day booking
+  if (endMin <= startMin && booking_type === 'Day') {
+    endMin += 24 * 60;
+  }
+
   const durationHours = (endMin - startMin) / 60;
 
   let finalAmount = paid_amount;
   let finalPaymentStatus = payment_status;
   let finalPaymentId = payment_id;
 
-  // Construct precise booking windows
+  // Construct precise booking windows incorporating any midnight rollover
   const bookingStartFull = new Date(start.getTime() + startMin * 60000);
-  const bookingEndFull = new Date(end.getTime() + endMin * 60000);
+  const bookingEndFull = new Date(start.getTime() + endMin * 60000);
 
   const now = new Date();
   const CUTOFF_MINUTES = 15;
@@ -181,7 +188,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (booking_type === 'Day') {
     // pricingResult.basePrice is for one day duration
     totalPrice = pricingResult.basePrice * diffDays;
-    pointsToEarn = totalPrice; 
+    pointsToEarn = totalPrice;
   } else if (booking_type === 'Weekly') {
     totalPrice = 1250;
     pointsToEarn = 450;
@@ -189,6 +196,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     totalPrice = 4500;
     pointsToEarn = 1250;
   }
+
   if (endMin <= startMin) {
     return error(res, 400, 'booking_end_time must be after booking_start_time');
   }
@@ -562,7 +570,18 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     })
     .sort({ booking_start_date: 1, booking_start_time: 1 });
 
-  success(res, 200, "User's bookings fetched", { data: userBookings });
+  const bookingsWithFeedback = await Promise.all(
+    userBookings.map(async (booking) => {
+      const bObj = booking.toObject();
+      if (bObj.booking_status === 'COMPLETED') {
+        const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
+        bObj.hasFeedback = !!feedbackExists;
+      }
+      return bObj;
+    })
+  );
+
+  success(res, 200, "User's bookings fetched", { data: bookingsWithFeedback });
 });
 /**
  * @description Retrieves bookings for a user, categorized as 'upcoming' or 'previous', with pagination and role-based access control.
@@ -625,8 +644,19 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const totalBookings = await Booking.countDocuments(filter);
 
-  success(res, 200, bookings.length ? `Fetched ${type} bookings` : 'No record found', {
-    data: bookings,
+  const bookingsWithFeedback = await Promise.all(
+    bookings.map(async (booking) => {
+      const bObj = booking.toObject();
+      if (bObj.booking_status === 'COMPLETED') {
+        const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
+        bObj.hasFeedback = !!feedbackExists;
+      }
+      return bObj;
+    })
+  );
+
+  success(res, 200, bookingsWithFeedback.length ? `Fetched ${type} bookings` : 'No record found', {
+    data: bookingsWithFeedback,
     totalPages: Math.ceil(totalBookings / limit),
     currentPage: parseInt(page),
   });
@@ -862,11 +892,52 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       );
     }
 
-    const hourlyRate = booking.entity_id.price_per_hour ?? 150;
-    const extraPrice = hourlyRate * hours;
+    const { paid_amount } = req.body;
+    let extraPrice = 0;
+
+    // Primarily rely on the true paid_amount passed from frontend payment completion.
+    // Ensure we accurately only reward credit points equivalent to the real money spent.
+    if (paid_amount !== undefined && paid_amount !== null) {
+      extraPrice = Number(paid_amount);
+    } else {
+      // Safe fallback: check active subs properly.
+      const { getActiveSubscriptionForBooking } = require('../services/pricingService');
+      const startMin = booking.booking_start_minutes || (Number(booking.booking_start_time.split(':')[0]) * 60 + Number(booking.booking_start_time.split(':')[1]));
+      const newEndMin = Number(newEndTime.split(':')[0]) * 60 + Number(newEndTime.split(':')[1]);
+
+      const sDate = new Date(Date.UTC(booking.booking_start_date.getUTCFullYear(), booking.booking_start_date.getUTCMonth(), booking.booking_start_date.getUTCDate()));
+      const eDate = new Date(Date.UTC(new Date(newEndDate).getUTCFullYear(), new Date(newEndDate).getUTCMonth(), new Date(newEndDate).getUTCDate()));
+      const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
+      const bookingEndFull = new Date(eDate.getTime() + newEndMin * 60000);
+
+      const activeSub = await getActiveSubscriptionForBooking(booking.user_id._id, bookingStartFull, bookingEndFull);
+      const pricePerHour = entityData.pricePerHour || 150;
+      const extensionBasePrice = Math.round(hours * 49 * (pricePerHour / 150));
+
+      if (activeSub && activeSub.plan) {
+        if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
+          extraPrice = 0;
+        } else if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
+          extraPrice = hours * 49; // Simple diff approximation 
+        } else {
+          extraPrice = extensionBasePrice;
+        }
+      } else {
+        extraPrice = extensionBasePrice;
+      }
+    }
 
     booking.booking_end_date = new Date(newEndDate);
     booking.booking_end_time = newEndTime;
+
+    // Safely update booking_end_minutes for table availability calculations
+    const [eh, em] = newEndTime.split(':').map(Number);
+    let revisedEndMin = eh * 60 + em;
+    if (revisedEndMin <= (booking.booking_start_minutes || 0) && booking.booking_type === 'Day') {
+      revisedEndMin += 24 * 60;
+    }
+    booking.booking_end_minutes = revisedEndMin;
+
     booking.extended_hours = (booking.extended_hours || 0) + hours;
     booking.extra_price = (booking.extra_price || 0) + extraPrice;
     booking.total_price = (booking.total_price || 0) + extraPrice;
@@ -879,18 +950,18 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
     await booking.save({ session });
 
-    // Create CreditPoint entry for the extra charge
+    // Create CreditPoint entry ONLY for actual monetary expenditure
     if (extraPrice > 0) {
       await CreditPoint.create([{
-            userId: booking.user_id,
-            bookingId: booking._id,
-            source: 'BOOKING_EXTENSION',
-            sourceId: booking._id,
-            onModel: 'Booking',
-            amount: extraPrice,
-            points: Math.floor(extraPrice), // Earning points
-            status: 'ACTIVE',
-            remarks: `Extended booking by ${hours} hours`,
+        userId: booking.user_id,
+        bookingId: booking._id,
+        source: 'BOOKING_EXTENSION',
+        sourceId: booking._id,
+        onModel: 'Booking',
+        amount: extraPrice,
+        points: Math.floor(extraPrice), // Earning points
+        status: 'ACTIVE',
+        remarks: `Extended booking by ${hours} hours`,
       }], { session });
     }
 
@@ -1184,8 +1255,8 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
     return h * 60 + m;
   };
 
-  if(!booking_start_time || !booking_end_time) {
-     return error(res, 400, 'Start and End time are required');
+  if (!booking_start_time || !booking_end_time) {
+    return error(res, 400, 'Start and End time are required');
   }
 
   if (toMinutes(booking_end_time) <= toMinutes(booking_start_time)) {
@@ -1200,7 +1271,7 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
   const newEndMin = toMinutes(booking_end_time);
   const newDurationMinutes = newEndMin - newStartMin;
 
-  if (Math.abs(newDurationMinutes - oldDurationMinutes) > 1) { 
+  if (Math.abs(newDurationMinutes - oldDurationMinutes) > 1) {
     return error(res, 400, 'Rescheduling must maintain the original booking duration.');
   }
 
@@ -1209,8 +1280,8 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
 
   // Check Availability for the EXISTING table(s)
   // Logic: exclude THIS booking from conflicts, check overlap
-  const selectedTables = booking.table_no; 
-  
+  const selectedTables = booking.table_no;
+
   const conflictingBooking = await Booking.findOne({
     _id: { $ne: bookingId },
     entity_id: booking.entity_id,
