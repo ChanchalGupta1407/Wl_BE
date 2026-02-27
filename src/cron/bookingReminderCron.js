@@ -9,7 +9,10 @@ const runBookingReminder = async () => {
   try {
     const now = new Date();
 
-    // Convert to IST (UTC + 5:30) regardless of server timezone
+    // Note: The Node server natively runs in UTC now. 
+    // We explicitly convert 'now' to IST (+05:30) because the database stores `booking_start_minutes` 
+    // as an integer matching the local Indian clock time (e.g. 10:00 AM = 600 minutes).
+    // The cron needs to query these Indian-Time-based integers.
     const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
     const istNow = new Date(now.getTime() + IST_OFFSET_MS);
 
@@ -25,9 +28,9 @@ const runBookingReminder = async () => {
     ));
     const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000 - 1);
 
-    // Range for 15 minutes before start
-    const targetMinutesStart = currentMinutes + 14;
-    const targetMinutesEnd = currentMinutes + 16;
+    // Range for dynamic reminders (Any booking starting from right now up to 15 mins away)
+    const targetMinutesStart = currentMinutes;
+    const targetMinutesEnd = currentMinutes + 15;
 
     const query = {
       booking_status: 'CONFIRMED',
@@ -47,11 +50,15 @@ const runBookingReminder = async () => {
     const bookings = await Booking.find(query).populate('user_id entity_id');
 
     if (bookings.length > 0) {
-      logger.info(`Found ${bookings.length} bookings for 15-minute reminder.`);
+      logger.info(`Found ${bookings.length} bookings for dynamic reminder.`);
 
       for (const booking of bookings) {
         try {
-          await sendBookingReminder(booking);
+          // Calculate dynamically how many minutes are exactly left
+          let minutesLeft = booking.booking_start_minutes - currentMinutes;
+          if (minutesLeft < 0) minutesLeft = 0; // fallback just in case of weird cross-day timing
+
+          await sendBookingReminder(booking, minutesLeft);
 
           booking.isReminderSent = true;
           await booking.save();

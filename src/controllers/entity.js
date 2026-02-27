@@ -929,7 +929,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       path: 'tables',
       select: 'table_no occupancy isAvailable',
     })
-    .select('+pricePerHour');
+    .select('+pricePerHour +wifi');
 
 
   //  Seat calculation
@@ -1084,6 +1084,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     onboardingPayment: entity.onboardingPayment,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
