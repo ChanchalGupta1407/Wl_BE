@@ -71,6 +71,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       user: userId,
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
       redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
+      bookingData: bookingData, // Store for recovery cron
     });
 
     res.json({
@@ -430,6 +431,27 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     });
   } catch (error) {
     console.error('Error in verifyPaymentAndCreateBooking:', error);
+
+    // If payment was captured but booking creation failed, mark for recovery
+    try {
+      const { transactionId, paymentId } = req.body;
+      if (transactionId && paymentId && paymentId !== 'CREDIT_ONLY') {
+        const transaction = await PaymentTransaction.findById(transactionId);
+        if (transaction && transaction.status === 'pending' && !transaction.bookingId) {
+          // Verify with Razorpay that payment was actually captured
+          const payment = await razorpayService.fetchPayment(paymentId).catch(() => null);
+          if (payment && payment.status === 'captured') {
+            transaction.status = 'payment_captured_booking_failed';
+            transaction.paymentId = paymentId;
+            await transaction.save();
+            console.error(`[CRITICAL] Payment ${paymentId} captured but booking failed. Transaction ${transactionId} marked for recovery.`);
+          }
+        }
+      }
+    } catch (recoveryMarkErr) {
+      console.error('Failed to mark transaction for recovery:', recoveryMarkErr);
+    }
+
     return res.status(400).json({
       success: false,
       message: error.message,

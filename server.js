@@ -59,6 +59,8 @@ const { scheduleCreditExpiryCheck } = require('./src/cron/creditExpiryCron'); //
 const { scheduleBookingCompletion } = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
 const { scheduleSubscriptionExpiryCheck } = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
 const { scheduleBookingReminder } = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
+const { schedulePaymentRecovery } = require('./src/cron/paymentRecoveryCron'); // Import Payment Recovery Cron
+const { scheduleSubscriptionRecovery } = require('./src/cron/subscriptionRecoveryCron'); // Import Subscription Recovery Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -88,8 +90,8 @@ const corsOptions = {
   origin: function (origin, callback) {
     // Allow whitelist, no origin (postman/mobile), and local network IPs ONLY if in development
     if (
-      !origin || 
-      whitelist.includes(origin) || 
+      !origin ||
+      whitelist.includes(origin) ||
       (process.env.NODE_ENV === 'development' && origin.startsWith('http://192.168.'))
     ) {
       callback(null, true);
@@ -306,3 +308,5 @@ scheduleCreditExpiryCheck();
 scheduleBookingCompletion();
 scheduleSubscriptionExpiryCheck();
 scheduleBookingReminder();
+schedulePaymentRecovery();
+scheduleSubscriptionRecovery();
