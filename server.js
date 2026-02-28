@@ -61,6 +61,7 @@ const { scheduleSubscriptionExpiryCheck } = require('./src/cron/subscriptionExpi
 const { scheduleBookingReminder } = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
 const { schedulePaymentRecovery } = require('./src/cron/paymentRecoveryCron'); // Import Payment Recovery Cron
 const { scheduleSubscriptionRecovery } = require('./src/cron/subscriptionRecoveryCron'); // Import Subscription Recovery Cron
+const { scheduleWalletTransactionExpiry } = require('./src/cron/walletTransactionExpiryCron'); // Import Wallet Transaction Recovery Cron
 
 // Utility imports
 const uploadDoc = require('./src/utils/uploadDocument'); // Utility for document uploads
@@ -310,3 +311,4 @@ scheduleSubscriptionExpiryCheck();
 scheduleBookingReminder();
 schedulePaymentRecovery();
 scheduleSubscriptionRecovery();
+scheduleWalletTransactionExpiry();

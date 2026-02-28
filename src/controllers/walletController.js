@@ -84,7 +84,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       console.warn(`Entity ${entity.name} (ID: ${entityId}) has no owner to receive credit points.`);
       // Depending on business logic, this might be an error or points could go to a 'system' user
     }
-    
+
     // Increment entity's walletBalance atomically (re-added)
     await Entity.findByIdAndUpdate(
       entityId,
@@ -174,6 +174,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     amount: amountInPaise,
     type: 'purchase',
     status: transactionStatus,
+    orderId: order?.id || null,
   });
 
   res.status(200).json({
@@ -197,13 +198,13 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     if (!walletTransaction) throw new ErrorHandler('Transaction not found', 404);
 
     if (walletTransaction.status === 'completed') {
-       throw new ErrorHandler('Transaction already completed', 400);
+      throw new ErrorHandler('Transaction already completed', 400);
     }
 
     const entityId = walletTransaction.entityId;
     const amountInPaise = walletTransaction.amount;
     const amountInPoints = amountInPaise / 100;
-    
+
     const redeemPointsValue = Math.min(pointsToRedeem, amountInPoints);
     const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
 
@@ -215,10 +216,10 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       }
       const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
       if (!isValid) throw new ErrorHandler('Invalid payment signature', 400);
-      
+
       const payment = await razorpayService.fetchPayment(paymentId);
       if (payment.status !== 'captured') {
-         throw new ErrorHandler('Payment failed', 400);
+        throw new ErrorHandler('Payment failed', 400);
       }
       walletTransaction.status = 'completed';
     }
@@ -305,8 +306,8 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
 const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const { amount } = req.body;
   const amountInPaise = Math.round(amount * 100); // Convert to cents
-  
-  let entityId = req.user.entity_id; 
+
+  let entityId = req.user.entity_id;
 
   if (!entityId) {
     const userId = req.user.user_id;
@@ -371,7 +372,7 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
   ]);
 
   const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
-  
+
   if (entity.walletBalance - totalPendingAmount < amountInPaise) {
     return next(new ErrorHandler('Insufficient wallet balance considering your pending cashout requests', 400));
   }
@@ -438,7 +439,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
 
     // Double check balance
     if (entity.walletBalance < walletTransaction.amount) {
-       throw new ErrorHandler('Insufficient wallet balance', 400);
+      throw new ErrorHandler('Insufficient wallet balance', 400);
     }
 
     // 1. Create/Get Contact
@@ -452,7 +453,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
         entity._id.toString()
       );
       contactId = contactResponse.id;
-      
+
       // Update Entity with Contact ID (outside this transaction or part of it? Part of it is safer)
       await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.contactId': contactId }, { session });
     }
@@ -470,7 +471,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
         }
       );
       fundAccountId = fundAccountResponse.id;
-      
+
       await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.fundAccountId': fundAccountId }, { session });
     }
 
@@ -478,7 +479,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     // Note: Razorpay Payouts are usually asynchronous.
     // We will set status to 'processing' and deduct balance immediately.
     // If it fails later (webhook), we refund.
-    
+
     // We need to use the account number from our config or let Razorpay pick the default.
     // Assuming we are using the primary account attached to the API key.
     const payoutResponse = await razorpayService.createPayout(
@@ -499,7 +500,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     // Decrement entity's walletBalance atomically and update lastCashoutDate
     await Entity.findByIdAndUpdate(
       walletTransaction.entityId,
-      { 
+      {
         $inc: { walletBalance: -walletTransaction.amount },
         $set: { lastCashoutDate: new Date() }
       },
@@ -565,7 +566,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   let entityId = req.user.entity_id;
   let cashoutFrequency = 'Manual';
   let lastCashoutDate = null;
-  
+
   if (!entityId) {
     const entity = await Entity.findOne({ owner: userId });
     if (entity) {
@@ -586,11 +587,11 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   // If walletBalance is 0, calculate from transactions as fallback
   if (entityWalletBalance === 0 && entityId) {
     const transactionSum = await WalletTransaction.aggregate([
-      { 
-        $match: { 
+      {
+        $match: {
           entityId: new mongoose.Types.ObjectId(entityId),
           status: 'completed'
-        } 
+        }
       },
       {
         $group: {
@@ -608,11 +609,11 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
         }
       }
     ]);
-    
+
     if (transactionSum.length > 0) {
       entityWalletBalance = transactionSum[0].totalPurchases - transactionSum[0].totalCashouts;
       console.log(`[Wallet] Calculated balance from transactions: purchases=${transactionSum[0].totalPurchases}, cashouts=${transactionSum[0].totalCashouts}, balance=${entityWalletBalance}`);
-      
+
       // Sync the calculated balance back to Entity
       await Entity.findByIdAndUpdate(entityId, { walletBalance: entityWalletBalance });
     }

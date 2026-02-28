@@ -80,6 +80,10 @@ const walletTransactionSchema = new mongoose.Schema(
       enum: ['pending', 'processing', 'completed', 'failed', 'rejected', 'reversed'],
       default: 'pending',
     },
+    orderId: {
+      type: String,
+      trim: true,
+    },
     payoutId: {
       type: String,
       trim: true,
