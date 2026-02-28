@@ -9,13 +9,14 @@ const mongoose = require('mongoose');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { success, error } = require('../utils/responseHandler');
+const logger = require('../utils/logger');
 
 const razorpayService = require('../services/razorpayService'); // Import Razorpay Service
 const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   const { entityId, amount } = req.body;
-  console.log(`[Wallet] createPurchaseTransaction - amount: ${amount}, entityId: ${entityId}`);
+  logger.info('[Wallet] createPurchaseTransaction - amount: %s, entityId: %s', amount, entityId);
   const amountInPaise = Math.round(amount * 100); // Convert rupees to paise
-  console.log(`[Wallet] amount in rupees: ${amount}, amountInPaise: ${amountInPaise}`);
+  logger.info('[Wallet] amount in rupees: %s, amountInPaise: %s', amount, amountInPaise);
 
   const professionalId = req.user.user_id; // Using user_id from req.user as per schema
 
@@ -81,7 +82,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
         { session },
       );
     } else {
-      console.warn(`Entity ${entity.name} (ID: ${entityId}) has no owner to receive credit points.`);
+      logger.warn('Entity %s (ID: %s) has no owner to receive credit points.', entity.name, entityId);
       // Depending on business logic, this might be an error or points could go to a 'system' user
     }
 
@@ -520,7 +521,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     await session.abortTransaction();
     session.endSession();
     // If Razorpay error, we might want to log it specifically
-    console.error('Cashout Error:', error);
+    logger.error('Cashout Error: %O', error);
     return next(new ErrorHandler(error.message || 'Cashout failed', 500));
   }
 });
@@ -612,14 +613,14 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 
     if (transactionSum.length > 0) {
       entityWalletBalance = transactionSum[0].totalPurchases - transactionSum[0].totalCashouts;
-      console.log(`[Wallet] Calculated balance from transactions: purchases=${transactionSum[0].totalPurchases}, cashouts=${transactionSum[0].totalCashouts}, balance=${entityWalletBalance}`);
+      logger.info('[Wallet] Calculated balance from transactions: purchases=%s, cashouts=%s, balance=%s', transactionSum[0].totalPurchases, transactionSum[0].totalCashouts, entityWalletBalance);
 
       // Sync the calculated balance back to Entity
       await Entity.findByIdAndUpdate(entityId, { walletBalance: entityWalletBalance });
     }
   }
 
-  console.log(`[Wallet] Final entityWalletBalance: ${entityWalletBalance}`);
+  logger.info('[Wallet] Final entityWalletBalance: %s', entityWalletBalance);
 
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,

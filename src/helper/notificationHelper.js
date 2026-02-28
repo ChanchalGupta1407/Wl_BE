@@ -109,7 +109,7 @@ const notifyProfessionals = async (professionals, title, body) => {
       });
     }
   } catch (err) {
-    console.error(err.message);
+    logger.error('notifyProfessionals Error: %s', err.message);
   }
 };
 
@@ -168,15 +168,14 @@ async function sendBookingReminder(booking) {
   try {
     const user = booking.user_id;
     const entity = booking.entity_id;
-    const bookingTimeFormatted = new Date(
-      `1970-01-01T${booking.booking_start_time}:00`,
-    ).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
+    const bookingTimeFormatted = booking.starts_at
+      .toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
 
-    const bookingDateFormatted = new Date(booking.booking_start_date).toLocaleDateString('en-GB');
+    const bookingDateFormatted = booking.starts_at.toLocaleDateString('en-GB');
 
     const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
     const customerName = user?.name || 'Professional';
@@ -223,7 +222,7 @@ async function sendBookingReminder(booking) {
         );
       }
     } catch (ownerErr) {
-      console.error('Entity owner reminder notification failed:', ownerErr);
+      logger.error('Entity owner reminder notification failed: %O', ownerErr);
     }
 
     // 3. Send reminder email to the customer (with WiFi if available, basic otherwise)
@@ -278,10 +277,10 @@ async function sendBookingReminder(booking) {
         }
       }
     } catch (emailErr) {
-      console.error('Reminder email failed:', emailErr);
+      logger.error('Reminder email failed: %O', emailErr);
     }
   } catch (error) {
-    console.error('Reminder notification error:', error);
+    logger.error('Reminder notification error: %O', error);
     throw error;
   }
 }

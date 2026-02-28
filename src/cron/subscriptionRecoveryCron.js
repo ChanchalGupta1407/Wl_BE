@@ -7,7 +7,29 @@ const Entity = require('../models/entity');
 const Organisation = require('../models/organisation');
 const mongoose = require('mongoose');
 const razorpayService = require('../services/razorpayService');
-const { sendEmail } = require('../helper/emailService');
+const emailService = require('../helper/emailService');
+const logger = require('../utils/logger');
+const { formatDateIST } = require('../utils/dateFormatters');
+
+const MAX_RECOVERY_ATTEMPTS = 3;
+
+const sendAdminAlert = async (subject, details) => {
+    try {
+        const adminEmail = process.env.ADMIN_ALERT_EMAIL || process.env.EMAIL_USER;
+        if (!adminEmail) return;
+        await emailService.sendEmail(
+            adminEmail,
+            `[ALERT] ${subject}`,
+            'general_notification',
+            {
+                title: subject,
+                message: typeof details === 'string' ? details : JSON.stringify(details, null, 2),
+            }
+        );
+    } catch (err) {
+        logger.error('[SubscriptionRecovery] Failed to send admin alert:', err.message);
+    }
+};
 
 /**
  * Subscription Recovery Cron
@@ -18,7 +40,7 @@ const { sendEmail } = require('../helper/emailService');
  * as failed after 24 hours.
  */
 const runSubscriptionRecovery = async () => {
-    console.log('[SubscriptionRecovery] Running subscription recovery cron...');
+    logger.info('[SubscriptionRecovery] Running subscription recovery cron...');
 
     try {
         const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
@@ -29,22 +51,23 @@ const runSubscriptionRecovery = async () => {
             status: 'pending_payment',
             createdAt: { $lt: thirtyMinAgo },
             $or: [
-                { paymentGatewaySubscriptionId: { $exists: true, $ne: null, $nin: ['', 'FREE_PLAN'] } },
-                { paymentGatewayOrderId: { $exists: true, $ne: null, $ne: '' } },
+                { paymentGatewaySubscriptionId: { $exists: true, $nin: [null, '', 'FREE_PLAN'] } },
+                { paymentGatewayOrderId: { $exists: true, $nin: [null, ''] } },
             ],
+            recoveryAttempts: { $lt: MAX_RECOVERY_ATTEMPTS }
         })
             .populate('plan')
             .populate('subscriber')
             .limit(20);
 
         if (stuckSubscriptions.length === 0) {
-            console.log('[SubscriptionRecovery] No stuck subscriptions found.');
-            return { activated: 0, failed: 0, skipped: 0 };
+            logger.info('[SubscriptionRecovery] No stuck subscriptions found.');
+            return { recovered: 0, failed: 0, skipped: 0 };
         }
 
-        console.log(`[SubscriptionRecovery] Found ${stuckSubscriptions.length} stuck subscriptions.`);
+        logger.info(`[SubscriptionRecovery] Found ${stuckSubscriptions.length} stuck subscriptions.`);
 
-        let activated = 0;
+        let recovered = 0;
         let failed = 0;
         let skipped = 0;
 
@@ -52,6 +75,17 @@ const runSubscriptionRecovery = async () => {
             try {
                 let paymentCaptured = false;
                 let paymentDetails = null;
+                let currentAttempts = subscription.recoveryAttempts || 0;
+
+                // Check if max attempts reached for this specific subscription
+                if (currentAttempts >= MAX_RECOVERY_ATTEMPTS) {
+                    // This should ideally be caught by the query, but as a safeguard
+                    logger.warn(`[SubscriptionRecovery] Skipping subscription ${subscription._id} due to max recovery attempts (${currentAttempts}).`);
+                    skipped++;
+                    continue;
+                }
+
+                logger.info(`[SubscriptionRecovery] Checking stuck subscription: ${subscription._id} (Attempts: ${currentAttempts})`);
 
                 // Check payment status based on billing type
                 if (subscription.billingType === 'one_time' && subscription.paymentGatewayOrderId) {
@@ -67,7 +101,10 @@ const runSubscriptionRecovery = async () => {
                             paymentDetails = capturedPayment;
                         }
                     } catch (fetchErr) {
-                        console.warn(`[SubscriptionRecovery] Could not fetch order ${subscription.paymentGatewayOrderId}: ${fetchErr.message}`);
+                        logger.warn(`[SubscriptionRecovery] Could not fetch payments for order ${subscription.paymentGatewayOrderId}: ${fetchErr.message}`);
+                        subscription.recoveryAttempts = currentAttempts + 1;
+                        subscription.lastRecoveryAttempt = new Date();
+                        await subscription.save();
                         skipped++;
                         continue;
                     }
@@ -89,18 +126,24 @@ const runSubscriptionRecovery = async () => {
                             };
                         }
                     } catch (fetchErr) {
-                        console.warn(`[SubscriptionRecovery] Could not fetch subscription ${subscription.paymentGatewaySubscriptionId}: ${fetchErr.message}`);
+                        logger.warn(`[SubscriptionRecovery] Could not fetch subscription ${subscription.paymentGatewaySubscriptionId}: ${fetchErr.message}`);
+                        subscription.recoveryAttempts = currentAttempts + 1;
+                        subscription.lastRecoveryAttempt = new Date();
+                        await subscription.save();
                         skipped++;
                         continue;
                     }
                 } else {
+                    subscription.recoveryAttempts = currentAttempts + 1;
+                    subscription.lastRecoveryAttempt = new Date();
+                    await subscription.save();
                     skipped++;
                     continue;
                 }
 
                 if (paymentCaptured && paymentDetails) {
                     // Auto-activate the subscription
-                    console.log(`[SubscriptionRecovery] Payment confirmed for subscription ${subscription._id}. Activating...`);
+                    logger.info(`[SubscriptionRecovery] Payment confirmed for subscription ${subscription._id}. Activating...`);
 
                     const session = await mongoose.startSession();
                     session.startTransaction();
@@ -136,6 +179,7 @@ const runSubscriptionRecovery = async () => {
                             method: paymentDetails.method,
                             created_at: new Date(paymentDetails.created_at * 1000),
                         };
+                        subscription.recoveryAttempts = 0; // Reset attempts on success
 
                         await subscription.save({ session });
 
@@ -173,62 +217,88 @@ const runSubscriptionRecovery = async () => {
                         await session.commitTransaction();
                         session.endSession();
 
-                        activated++;
-                        console.log(`[SubscriptionRecovery] ✅ Subscription ${subscription._id} activated successfully.`);
+                        recovered++;
+                        logger.info(`[SubscriptionRecovery] ✅ Subscription ${subscription._id} activated successfully.`);
 
                         // Send activation email
                         try {
                             let subscriberEmail;
+                            let subscriberName = 'User';
                             if (subscription.subscriberType === 'User') {
                                 const user = await User.findById(subscription.subscriber);
                                 subscriberEmail = user?.email;
+                                subscriberName = user?.name || 'User';
                             } else if (subscription.subscriberType === 'Entity') {
                                 const entity = await Entity.findById(subscription.subscriber);
                                 subscriberEmail = entity?.contactPersonEmail || entity?.email;
+                                subscriberName = entity?.name || 'Entity';
                             }
 
                             if (subscriberEmail) {
-                                await sendEmail(
+                                await emailService.sendEmail(
                                     subscriberEmail,
                                     'Subscription Activated',
-                                    'subscriptionPlanChange',
+                                    'subscriptionPlanChange', // Using existing template, could be a dedicated success template
                                     {
+                                        name: subscriberName,
                                         planName: plan?.name || 'Subscription',
                                         year: new Date().getFullYear(),
                                         logo: process.env.LOGO_URL,
                                         roundLogo: process.env.ROUND_LOGO,
+                                        message: `Your payment was successful and your subscription has been activated. It will renew on ${formatDateIST(subscription.endDate)}.`,
                                     }
                                 );
                             }
                         } catch (emailErr) {
-                            console.error('[SubscriptionRecovery] Failed to send activation email:', emailErr.message);
+                            logger.error('[SubscriptionRecovery] Failed to send activation email:', emailErr.message);
                         }
                     } catch (activateErr) {
                         await session.abortTransaction();
                         session.endSession();
-                        console.error(`[SubscriptionRecovery] Failed to activate subscription ${subscription._id}:`, activateErr.message);
+                        logger.error(`[SubscriptionRecovery] Failed to activate subscription ${subscription._id}:`, activateErr.message);
+                        subscription.recoveryAttempts = currentAttempts + 1;
+                        subscription.lastRecoveryAttempt = new Date();
+                        await subscription.save();
                         skipped++;
                     }
                 } else if (subscription.createdAt < twentyFourHoursAgo) {
                     // No payment after 24 hours — mark as failed
                     subscription.status = 'failed_payment';
+                    subscription.recoveryAttempts = currentAttempts + 1; // Mark as attempted, even if failed
+                    subscription.lastRecoveryAttempt = new Date();
                     await subscription.save();
                     failed++;
-                    console.log(`[SubscriptionRecovery] ⏰ Subscription ${subscription._id} marked as failed_payment (>24h without payment).`);
+                    logger.info(`[SubscriptionRecovery] ⏰ Subscription ${subscription._id} marked as failed_payment (>24h without payment).`);
+
+                    // Send admin alert if this is the last attempt before marking as failed
+                    if (currentAttempts + 1 >= MAX_RECOVERY_ATTEMPTS) {
+                        await sendAdminAlert(
+                            'Subscription Recovery Max Retries Reached - Failed',
+                            `Subscription ${subscription._id} (User: ${subscription.subscriber}) has exhausted all ${MAX_RECOVERY_ATTEMPTS} recovery attempts and is now marked as 'failed_payment'. Manual intervention may be required.`
+                        );
+                    }
                 } else {
-                    // Still within 24h window, skip for now
+                    // Still within 24h window, or payment not captured yet, increment attempts and skip for now
+                    subscription.recoveryAttempts = currentAttempts + 1;
+                    subscription.lastRecoveryAttempt = new Date();
+                    await subscription.save();
                     skipped++;
+                    logger.info(`[SubscriptionRecovery] Subscription ${subscription._id} skipped for now (payment not captured or still within 24h window). Attempts: ${subscription.recoveryAttempts}`);
                 }
             } catch (subErr) {
-                console.error(`[SubscriptionRecovery] Error processing subscription ${subscription._id}:`, subErr.message);
+                logger.error(`[SubscriptionRecovery] Error processing subscription ${subscription._id}:`, subErr.message);
+                // Increment attempts even for general processing errors
+                subscription.recoveryAttempts = (subscription.recoveryAttempts || 0) + 1;
+                subscription.lastRecoveryAttempt = new Date();
+                await subscription.save();
                 skipped++;
             }
         }
 
-        console.log(`[SubscriptionRecovery] Complete. Activated: ${activated}, Failed: ${failed}, Skipped: ${skipped}`);
-        return { activated, failed, skipped };
+        logger.info(`[SubscriptionRecovery] Complete. Recovered: ${recovered}, Failed: ${failed}, Skipped: ${skipped}`);
+        return { recovered, failed, skipped };
     } catch (error) {
-        console.error('[SubscriptionRecovery] Fatal error in subscription recovery cron:', error);
+        logger.error('[SubscriptionRecovery] Fatal error in subscription recovery cron:', error);
         throw error;
     }
 };
@@ -236,7 +306,7 @@ const runSubscriptionRecovery = async () => {
 const scheduleSubscriptionRecovery = () => {
     // Run every 10 minutes
     cron.schedule('*/10 * * * *', runSubscriptionRecovery);
-    console.log('[SubscriptionRecovery] Scheduled subscription recovery cron (every 10 minutes)');
+    logger.info('[SubscriptionRecovery] Scheduled subscription recovery cron (every 10 minutes)');
 };
 
 module.exports = { scheduleSubscriptionRecovery, runSubscriptionRecovery };

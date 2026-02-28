@@ -586,6 +586,7 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
   *         source: |
   *           curl -X GET "http://localhost:3000/api/bookings?entity_id=60d0fe4f5311236168a109c3&status=CONFIRMED" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
+router.post('/bookings', addBooking); // Added missing route
 router.get('/bookings', filterBookings);
 
 

@@ -2,6 +2,8 @@ const Plan = require('../models/plan');
 const { success, error } = require('../utils/responseHandler');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const razorpayService = require('../services/razorpayService');
+const logger = require('../utils/logger');
+
 
 // @route   POST /api/v1/admin/plans
 // @desc    Create a new subscription plan
@@ -65,7 +67,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
         },
       });
     } catch (razorpayError) {
-      console.error('Error creating Razorpay plan:', razorpayError);
+      logger.error('Error creating Razorpay plan: %O', razorpayError);
       return error(
         res,
         500,
@@ -217,7 +219,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
       });
       plan.razorpay_plan_id = newRazorpayPlan.id;
     } catch (razorpayError) {
-      console.error('Error creating new Razorpay plan during update:', razorpayError);
+      logger.error('Error creating new Razorpay plan during update: %O', razorpayError);
       return error(
         res,
         500,

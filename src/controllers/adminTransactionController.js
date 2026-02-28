@@ -3,6 +3,7 @@ const PaymentTransaction = require('../models/paymentTransaction');
 const WalletTransaction = require('../models/walletTransaction');
 const razorpayService = require('../services/razorpayService');
 const { success, error } = require('../utils/responseHandler');
+const logger = require('../utils/logger');
 
 /**
  * Get all payment transactions (Razorpay) with pagination and filters
@@ -51,7 +52,7 @@ const getAllPaymentTransactions = asyncHandler(async (req, res) => {
     const [transactions, total] = await Promise.all([
         PaymentTransaction.find(filter)
             .populate('user', 'name email contact_no')
-            .populate('bookingId', 'booking_status booking_start_date booking_start_time entity_id')
+            .populate('bookingId', 'booking_status starts_at ends_at entity_id')
             .sort(sort)
             .skip(skip)
             .limit(parseInt(limit))
@@ -183,7 +184,7 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     transaction.refundAmount = refundAmount;
     await transaction.save();
 
-    console.log(`[AdminRefund] Refund issued for transaction ${transactionId} by admin ${req.user.user_id}. Refund ID: ${refund.id}`);
+    logger.info('[AdminRefund] Refund issued for transaction %s by admin %s. Refund ID: %s', transactionId, req.user.user_id, refund.id);
 
     res.status(200).json({
         success: true,

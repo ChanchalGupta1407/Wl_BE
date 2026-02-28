@@ -1,6 +1,7 @@
 const razorpay = require('../controllers/wallets_and_payments/app');
 const crypto = require('crypto');
 const axios = require('axios');
+const logger = require('../utils/logger');
 
 class RazorpayService {
   constructor() {
@@ -27,7 +28,7 @@ class RazorpayService {
       });
       return plan;
     } catch (error) {
-      console.error('Error creating Razorpay plan:', error);
+      logger.error('Error creating Razorpay plan: %O', error);
       throw error;
     }
   }
@@ -43,7 +44,7 @@ class RazorpayService {
       });
       return subscription;
     } catch (error) {
-      console.error('Error creating Razorpay subscription:', error);
+      logger.error('Error creating Razorpay subscription: %O', error);
       throw error;
     }
   }
@@ -53,7 +54,7 @@ class RazorpayService {
       const subscription = await this.razorpay.subscriptions.cancel(subscriptionId, cancelAtCycleEnd);
       return subscription;
     } catch (error) {
-      console.error('Error canceling Razorpay subscription:', error);
+      logger.error('Error canceling Razorpay subscription: %O', error);
       throw error;
     }
   }
@@ -65,7 +66,7 @@ class RazorpayService {
       });
       return subscription;
     } catch (error) {
-      console.error('Error updating Razorpay subscription:', error);
+      logger.error('Error updating Razorpay subscription: %O', error);
       throw error;
     }
   }
@@ -80,7 +81,7 @@ class RazorpayService {
       const order = await this.razorpay.orders.create(options);
       return order;
     } catch (error) {
-      console.error('Error creating Razorpay order:', error);
+      logger.error('Error creating Razorpay order: %O', error);
       throw error;
     }
   }
@@ -90,7 +91,7 @@ class RazorpayService {
       const payment = await this.razorpay.payments.fetch(paymentId);
       return payment;
     } catch (error) {
-      console.error('Error fetching Razorpay payment:', error);
+      logger.error('Error fetching Razorpay payment: %O', error);
       throw error;
     }
   }
@@ -100,7 +101,7 @@ class RazorpayService {
       const subscription = await this.razorpay.subscriptions.fetch(subscriptionId);
       return subscription;
     } catch (error) {
-      console.error('Error fetching Razorpay subscription:', error);
+      logger.error('Error fetching Razorpay subscription: %O', error);
       throw error;
     }
   }
@@ -142,7 +143,7 @@ class RazorpayService {
       const refund = await this.razorpay.payments.refund(paymentId, refundOptions);
       return refund;
     } catch (error) {
-      console.error('Error creating Razorpay refund:', error);
+      logger.error('Error creating Razorpay refund: %O', error);
       throw error;
     }
   }
@@ -170,7 +171,7 @@ class RazorpayService {
       );
       return response.data;
     } catch (error) {
-      console.error('Error creating Razorpay contact:', error.response?.data || error.message);
+      logger.error('Error creating Razorpay contact: %O', error.response?.data || error.message);
       throw new Error(error.response?.data?.error?.description || error.message);
     }
   }
@@ -194,7 +195,7 @@ class RazorpayService {
       );
       return response.data;
     } catch (error) {
-      console.error('Error creating Razorpay fund account:', error.response?.data || error.message);
+      logger.error('Error creating Razorpay fund account: %O', error.response?.data || error.message);
       throw new Error(error.response?.data?.error?.description || error.message);
     }
   }
@@ -214,9 +215,9 @@ class RazorpayService {
 
       // Check if we're in test mode (RazorpayX is not available with standard test keys)
       const isTestMode = process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') || process.env.RAZORPAY_TEST_MODE === 'true';
-      
+
       if (isTestMode) {
-        console.log('[RazorpayX] Test mode - simulating payout:', payoutData);
+        logger.info('[RazorpayX] Test mode - simulating payout: %O', payoutData);
         // Return a simulated successful payout response
         return {
           id: `pout_test_${Date.now()}`,
@@ -245,10 +246,11 @@ class RazorpayService {
       );
       return response.data;
     } catch (error) {
-      console.error('Error creating Razorpay payout:', error.response?.data || error.message);
+      logger.error('Error creating Razorpay payout: %O', error.response?.data || error.message);
       throw new Error(error.response?.data?.error?.description || error.message);
     }
   }
 }
 
 module.exports = new RazorpayService();
+
