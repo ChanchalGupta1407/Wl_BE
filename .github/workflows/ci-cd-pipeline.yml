@@ -18,10 +18,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v2
         with:
-          node-version: '18'
+          node-version: '22'
 
       - name: Install Dependencies
         run: npm install
+
+      - name: Run Tests
+        run: npm run test
 
       - name: Build Application
         run: npm run build

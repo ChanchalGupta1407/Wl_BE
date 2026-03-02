@@ -37,6 +37,7 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
             _id: ADMIN_ID,
             name: 'Admin User',
             email: 'admin@workleisure.in',
+            password: 'hashedTestPswd123',
             role: 'admin',
             mobileNo: '1111111111'
         });
@@ -45,6 +46,7 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Regular User',
             email: 'user@workleisure.in',
+            password: 'hashedTestPswd123',
             role: 'professional',
             mobileNo: '2222222222'
         });
@@ -67,6 +69,7 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
                 paymentId: 'pay_1',
                 orderId: 'order_1',
                 amount: 1000,
+                finalAmount: 1000,
                 status: 'completed'
             },
             {
@@ -74,6 +77,7 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
                 paymentId: 'pay_2',
                 orderId: 'order_2',
                 amount: 2000,
+                finalAmount: 2000,
                 status: 'pending'
             }
         ]);
@@ -104,6 +108,7 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
             paymentId: 'pay_refund_me',
             orderId: 'order_3',
             amount: 500,
+            finalAmount: 500,
             status: 'completed'
         });
 
@@ -135,12 +140,18 @@ test('Admin Transaction API Integration Tests (In-Memory DB)', async (t) => {
         await seedDatabase();
 
         await PaymentTransaction.create([
-            { user: USER_ID, paymentId: 'p1', orderId: 'o1', amount: 500, status: 'completed' },
-            { user: USER_ID, paymentId: 'p2', orderId: 'o2', amount: 1500, status: 'completed' }
+            { user: USER_ID, paymentId: 'p1', orderId: 'o1', amount: 500, finalAmount: 500, status: 'completed' },
+            { user: USER_ID, paymentId: 'p2', orderId: 'o2', amount: 1500, finalAmount: 1500, status: 'completed' }
         ]);
 
         await WalletTransaction.create([
-            { user_id: USER_ID, amount: 200, type: 'credit', transaction_type: 'topup', status: 'completed', related_entity: 'sys' }
+            { 
+                professionalId: USER_ID, 
+                entityId: new mongoose.Types.ObjectId(), 
+                amount: 200, 
+                type: 'purchase', 
+                status: 'completed' 
+            }
         ]);
 
         const response = await request(app)

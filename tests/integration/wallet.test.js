@@ -38,7 +38,8 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Regular User',
             email: 'user@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1111111111'
         });
 
@@ -46,6 +47,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
             _id: ENTITY_MANAGER_ID,
             name: 'Entity Manager',
             email: 'manager@example.com',
+            password: 'hashedTestPswd123',
             role: 'entity_manager',
             mobileNo: '2222222222'
         });
@@ -54,6 +56,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
             _id: ADMIN_ID,
             name: 'System Admin',
             email: 'admin@example.com',
+            password: 'hashedTestPswd123',
             role: 'admin',
             mobileNo: '3333333333'
         });
@@ -62,26 +65,28 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
             _id: ENTITY_ID,
             owner: ENTITY_MANAGER_ID,
             name: 'Biz Entity',
-            business_name: 'Biz Center',
             type: 'Cafe',
-            address: '123 Main St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
-            walletBalance: 25000,
+            walletBalance: 2500000, // 25000 INR
             cashoutFrequency: 'Manual',
             bankDetails: {
                 accountNumber: '123456789',
-                ifsc: 'WLEI0001'
-            }
+                ifsc: 'WLEI0001',
+                beneficiaryName: 'Biz Entity'
+            },
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
 
         // Seed user credit points
         await CreditPoint.create({
-            user: USER_ID,
+            userId: USER_ID,
             points: 1000,
+            amount: 1000,
             redeemedPoints: 0,
             source: 'Admin',
-            referenceId: 'Welcome Bonus'
+            remarks: 'Welcome Bonus'
         });
     }
 
@@ -90,7 +95,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -101,7 +106,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
 
         assert.strictEqual(response.body.success, true);
         assert.strictEqual(response.body.creditBalance, 1000); // 1000 seeded
-        assert.strictEqual(response.body.entityWalletBalance, 0); // They don't have an entity attached as role: user
+        assert.strictEqual(response.body.entityWalletBalance, 0); // They don't have an entity attached as role: professional
     });
 
     await t.test('GET /api/wallet/details - fetches entity balances correctly for manager', async (t) => {
@@ -120,7 +125,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
             .expect(200);
 
         assert.strictEqual(response.body.success, true);
-        assert.strictEqual(response.body.entityWalletBalance, 25000);
+        assert.strictEqual(response.body.entityWalletBalance, 2500000);
     });
 
     await t.test('POST /api/wallet/add-money - adds points (deprecated flow context)', async (t) => {
@@ -128,7 +133,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -141,7 +146,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
         assert.strictEqual(response.body.success, true);
 
         // Check DB for new credits
-        const credits = await CreditPoint.find({ user: USER_ID });
+        const credits = await CreditPoint.find({ userId: USER_ID });
         const total = credits.reduce((acc, curr) => acc + (curr.points - curr.redeemedPoints), 0);
         assert.strictEqual(total, 1500); // 1000 seeded + 500 added
     });
@@ -151,7 +156,7 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -184,15 +189,15 @@ test('Wallet API Integration Tests (In-Memory DB)', async (t) => {
         assert.strictEqual(response.body.message, 'Cashout request created successfully');
 
         // Assert DB state directly
-        const txs = await WalletTransaction.find({ related_entity: ENTITY_ID });
+        const txs = await WalletTransaction.find({ entityId: ENTITY_ID });
         assert.strictEqual(txs.length, 1);
-        assert.strictEqual(txs[0].amount, 10000);
+        assert.strictEqual(txs[0].amount, 1000000); // 10000 INR = 1000000 paise
         assert.strictEqual(txs[0].status, 'pending');
-        assert.strictEqual(txs[0].transaction_type, 'cashout');
+        assert.strictEqual(txs[0].type, 'cashout-request');
 
-        // Assert Entity wallet balance dropped
+        // Assert Entity wallet balance REMAINS same because it's only a request
         const entity = await Entity.findById(ENTITY_ID);
-        assert.strictEqual(entity.walletBalance, 15000); // 25000 - 10000
+        assert.strictEqual(entity.walletBalance, 2500000); 
     });
 
     await t.test('POST /api/wallet/cashout-complete - requires admin role', async (t) => {

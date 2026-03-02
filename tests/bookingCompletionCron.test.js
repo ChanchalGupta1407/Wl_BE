@@ -33,7 +33,8 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Cron User',
             email: 'cron@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1231231234'
         });
 
@@ -42,7 +43,10 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
             name: 'Cron Entity',
             business_name: 'Biz Center',
             type: 'Workspace',
-            owner: USER_ID
+            owner: USER_ID,
+            address: new mongoose.Types.ObjectId(),
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
     }
 
@@ -58,7 +62,12 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
         await Booking.create({
             user_id: USER_ID,
             entity_id: ENTITY_ID,
-            status: 'CONFIRMED',
+            booking_status: 'CONFIRMED',
+            booking_name: 'Individual',
+            durationType: 'hourly',
+            no_of_guests: 1,
+            total_price: 100,
+            payment_id: 'pay_1',
             starts_at: threeHoursAgo,
             ends_at: twoHoursAgo,
             booking_type: 'Day'
@@ -68,7 +77,12 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
         await Booking.create({
             user_id: USER_ID,
             entity_id: ENTITY_ID,
-            status: 'CONFIRMED',
+            booking_status: 'CONFIRMED',
+            booking_name: 'Individual',
+            durationType: 'hourly',
+            no_of_guests: 1,
+            total_price: 100,
+            payment_id: 'pay_2',
             starts_at: now,
             ends_at: twoHoursFuture,
             booking_type: 'Day'
@@ -78,7 +92,12 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
         await Booking.create({
             user_id: USER_ID,
             entity_id: ENTITY_ID,
-            status: 'CANCELLED',
+            booking_status: 'CANCELLED',
+            booking_name: 'Individual',
+            durationType: 'hourly',
+            no_of_guests: 1,
+            total_price: 100,
+            payment_id: 'pay_3',
             starts_at: threeHoursAgo,
             ends_at: twoHoursAgo,
             booking_type: 'Day'
@@ -88,11 +107,11 @@ test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
 
         assert.strictEqual(result.modifiedCount, 1, 'Should only update the single qualified past completed booking');
 
-        const confirmedBookings = await Booking.find({ status: 'CONFIRMED' });
+        const confirmedBookings = await Booking.find({ booking_status: 'CONFIRMED' });
         assert.strictEqual(confirmedBookings.length, 1);
         assert.ok(confirmedBookings[0].ends_at > now, 'The remaining confirmed booking should be the future one');
 
-        const completedBookings = await Booking.find({ status: 'COMPLETED' });
+        const completedBookings = await Booking.find({ booking_status: 'COMPLETED' });
         assert.strictEqual(completedBookings.length, 1);
         assert.ok(completedBookings[0].ends_at < now, 'The completed booking should be the past one');
     });

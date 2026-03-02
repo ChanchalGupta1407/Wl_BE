@@ -14,6 +14,7 @@ const Table = require('../models/tables');
 const PromoCode = require('../models/promoCodes');
 const Feedback = require('../models/feedback');
 const dotenv = require('dotenv');
+const logger = require('../utils/logger');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
@@ -132,11 +133,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     no_of_guests
   );
 
-  finalAmount = pricingResult.finalAmount;
-  activeSub = pricingResult.activeSubscription;
-
-  // Handle multi-day 'Day' bookings
-  if (booking_type === 'Day' && diffDays > 1) {
+      finalAmount = pricingResult.finalAmount;
+      let activeSub = pricingResult.activeSubscription;
+  
+      // Handle multi-day 'Day' bookings
+    if (booking_type === 'Day' && diffDays > 1) {
     finalAmount = finalAmount * diffDays;
   }
 
@@ -174,209 +175,174 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Overlap check moved inside transaction to acquire write-lock first
 
-  // --- Promo Code Logic Start ---
-  let appliedPromo = null;
-  let promoDiscountAmount = 0;
-
+  // --- Promo Code Pre-Check (Non-Transactional) ---
+  let preAppliedPromo = null;
   if (promo_code) {
-    // Find promo code
     const promoQuery = {
       code: String(promo_code).toUpperCase().trim(),
       is_active: true,
     };
-
-    // Check global first, then entity-specific
-    appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true });
-    if (!appliedPromo) {
-      appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id, is_global: false });
+    preAppliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true });
+    if (!preAppliedPromo) {
+      preAppliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id, is_global: false });
     }
-
-    if (!appliedPromo) {
-      return error(res, 404, 'Promo code not found or invalid');
-    }
-
-    // Validate basics
-    if (!appliedPromo.apply_to_bookings) {
-      return error(res, 400, 'Promo code not applicable to bookings');
-    }
-    if (appliedPromo.valid_until && appliedPromo.valid_until < new Date()) {
-      return error(res, 400, 'Promo code expired');
-    }
-    if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
-      return error(res, 400, 'Promo code usage limit reached');
-    }
-
-    // Special config checks
-    if (appliedPromo.special_promo_config?.is_special) {
-      if (user.role !== 'professional') {
-        return error(res, 403, 'Promo code only for professionals');
-      }
-      if (activeSub) {
-        // Note: activeSub was derived earlier. If they have a sub that covers this,
-        // usually price is 0 anyway, but logic says "no stacking".
-        return error(res, 400, 'Cannot combine promo code with active subscription');
-      }
-
-      if (appliedPromo.special_promo_config.one_time_per_user) {
-        const hasUsed = appliedPromo.used_by_users.some(
-          (u) => u.user_id.toString() === user_id.toString()
-        );
-        if (hasUsed) {
-          return error(res, 400, 'You have already used this promo code');
-        }
-      }
-    }
-
-    // Calculate/Verify Price (Optional safety check - assuming FE sent correct total_price,
-    // but good to rectify finalAmount if needed).
-    // For now, we trust FE slightly but let's record the usage.
-
-    // We update usage LATER inside the transaction or right before save?
-    // Mongoose transaction support for embedded arrays might be tricky if main doc is not in transaction?
-    // PromoCode is a separate doc. We should include it in transaction if possible.
+    if (!preAppliedPromo) return error(res, 404, 'Promo code not found or invalid');
+    if (!preAppliedPromo.apply_to_bookings) return error(res, 400, 'Promo code not applicable to bookings');
+    if (preAppliedPromo.valid_until && preAppliedPromo.valid_until < new Date()) return error(res, 400, 'Promo code expired');
   }
-  // --- Promo Code Logic End ---
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  // RE-USE SESSION RETRY LOGIC FOR TRANSIENT ERRORS (CONCURRENCY)
+  const MAX_RETRIES = 3;
+  let retryCount = 0;
 
-  try {
-    const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
+  while (retryCount < MAX_RETRIES) {
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-    // Acquire pessimistic write-lock on the relevant tables to serialize concurrent requests
-    await Table.updateMany(
-      { _id: { $in: selectedTables } },
-      { $set: { updatedAt: new Date() } },
-      { session }
-    );
+    try {
+      const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
 
-    const conflictingBooking = await Booking.findOne({
-      entity_id,
-      booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-      table_no: { $in: selectedTables },
-      starts_at: { $lt: endsAt },
-      ends_at: { $gt: startsAt },
-    }).session(session);
-
-    if (conflictingBooking) {
-      await session.abortTransaction();
-      session.endSession();
-      return error(
-        res,
-        409,
-        'Selected table is already booked for this time slot'
-      );
-    }
-
-    // If promo applied, update it
-    if (appliedPromo) {
-      appliedPromo.current_uses += 1;
-      if (appliedPromo.special_promo_config?.one_time_per_user) {
-        appliedPromo.used_by_users.push({
-          user_id,
-          used_at: new Date(),
-          // booking_id will be available after save? No, we need it now or update later.
-          // We can generate ID or just leave booking_id null for now, OR update it after.
-          // Better: push now, we don't strictly need booking_id for the check, just user_id.
-          // We can assume new Booking ID.
-        });
-      }
-      await appliedPromo.save({ session });
-    }
-
-    const newBooking = new Booking({
-      user_id,
-      entity_id,
-      booking_type,
-      booking_name,
-      durationType,
-      starts_at: startsAt,
-      ends_at: endsAt,
-      table_no: selectedTables,
-      no_of_guests,
-      booking_purpose,
-      booking_status: 'CONFIRMED',
-      original_amount: original_total_price,
-      total_price: finalAmount,
-      points_redeemed,
-      extra_price: 0,
-      extended_hours: 0,
-      payment_status: finalPaymentStatus,
-      payment_id: finalPaymentId,
-      payment_timestamp: new Date(),
-      promo_code: appliedPromo ? appliedPromo.code : null,
-      promo_code_id: appliedPromo ? appliedPromo._id : null,
-    });
-
-    if (appliedPromo && appliedPromo.special_promo_config?.one_time_per_user) {
-      // Update the used_by_users entry with actual booking ID if we want strict linking
-      // But we just pushed to array.
-      // To be precise, we can find the element we just pushed?
-      // Or simpler: just let it track user_id.
-      // If we really want booking_id in promo usage, we'd need to do it after creation or assign _id manually.
-      // Let's stick to user_id tracking for now which is the core requirement.
-    }
-
-    await newBooking.save({ session });
-
-    if (finalAmount > 0) {
-      await CreditPoint.create(
-        [
-          {
-            userId: user_id,
-            bookingId: newBooking._id,
-            source: 'BOOKING',
-            sourceId: newBooking._id,
-            onModel: 'Booking',
-            amount: finalAmount,
-            points: Math.floor(finalAmount),
-            status: 'ACTIVE',
-          },
-        ],
+      // Acquire pessimistic write-lock on the relevant tables
+      await Table.updateMany(
+        { _id: { $in: selectedTables } },
+        { $set: { updatedAt: new Date() } },
         { session }
       );
-    }
 
-    await session.commitTransaction();
-    session.endSession();
+      const conflictingBooking = await Booking.findOne({
+        entity_id,
+        booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+        table_no: { $in: selectedTables },
+        starts_at: { $lt: endsAt },
+        ends_at: { $gt: startsAt },
+      }).session(session);
 
-    const entityOwner = await Entity.findById(entity_id)
-      .select('owner name business_name')
-      .populate('owner');
+      if (conflictingBooking) {
+        await session.abortTransaction();
+        session.endSession();
+        return error(res, 409, 'Selected table is already booked for this time slot');
+      }
 
-    if (entityOwner?.owner) {
-      // Fetch customer name for the email
-      const customer = await User.findById(user_id).select('name').lean();
+      // --- Promo Code Final Validation & Atomic Update (Inside Transaction) ---
+      let appliedPromo = null;
+      if (promo_code) {
+        // Re-fetch inside session to ensure we have the latest current_uses and lock the doc
+        appliedPromo = await PromoCode.findById(preAppliedPromo._id).session(session);
 
-      const bookingDateFormatted = startsAt.toLocaleDateString('en-IN', {
-        day: '2-digit', month: 'short', year: 'numeric',
-      });
-      const bookingTimeStr = `${startsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })} - ${endsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
-
-      await createBookingNotification(
-        newBooking.user_id,
-        entityOwner.owner._id,
-        newBooking._id,
-        {
-          customerName: customer?.name || 'Customer',
-          ownerName: entityOwner.owner.name || 'Owner',
-          entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
-          bookingDate: bookingDateFormatted,
-          bookingTime: bookingTimeStr,
-          guests: no_of_guests || 1,
-          bookingType: booking_type,
-          amount: finalAmount,
+        if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
+          throw new ErrorHandler('Promo code usage limit reached', 400);
         }
-      );
-    }
 
-    return success(res, 201, 'Booking created successfully', {
-      data: newBooking,
-    });
-  } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
-    throw err;
+        if (appliedPromo.special_promo_config?.is_special) {
+          if (activeSub) throw new ErrorHandler('Cannot combine promo code with active subscription', 400);
+          if (appliedPromo.special_promo_config.one_time_per_user) {
+            const hasUsed = appliedPromo.used_by_users.some(u => u.user_id.toString() === user_id.toString());
+            if (hasUsed) throw new ErrorHandler('You have already used this promo code', 400);
+          }
+        }
+
+        // Atomic update of usage
+        appliedPromo.current_uses += 1;
+        if (appliedPromo.special_promo_config?.one_time_per_user) {
+          appliedPromo.used_by_users.push({ user_id, used_at: new Date() });
+        }
+        await appliedPromo.save({ session });
+      }
+
+      const newBooking = new Booking({
+        user_id,
+        entity_id,
+        booking_type,
+        booking_name,
+        durationType,
+        starts_at: startsAt,
+        ends_at: endsAt,
+        table_no: selectedTables,
+        no_of_guests,
+        booking_purpose,
+        booking_status: 'CONFIRMED',
+        original_amount: original_total_price,
+        total_price: finalAmount,
+        points_redeemed,
+        extra_price: 0,
+        extended_hours: 0,
+        payment_status: finalPaymentStatus,
+        payment_id: finalPaymentId,
+        payment_timestamp: new Date(),
+        promo_code: appliedPromo ? appliedPromo.code : null,
+        promo_code_id: appliedPromo ? appliedPromo._id : null,
+      });
+
+      await newBooking.save({ session });
+
+      if (finalAmount > 0) {
+        await CreditPoint.create(
+          [
+            {
+              userId: user_id,
+              bookingId: newBooking._id,
+              source: 'BOOKING',
+              sourceId: newBooking._id,
+              onModel: 'Booking',
+              amount: finalAmount,
+              points: Math.floor(finalAmount),
+              status: 'ACTIVE',
+            },
+          ],
+          { session }
+        );
+      }
+
+      await session.commitTransaction();
+      session.endSession();
+
+      // Successful completion - break the retry loop
+      // (Rest of the code like notification follows)
+      
+      const entityOwner = await Entity.findById(entity_id)
+        .select('owner name business_name')
+        .populate('owner');
+
+      if (entityOwner?.owner) {
+        const customer = await User.findById(user_id).select('name').lean();
+        const bookingDateFormatted = startsAt.toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric',
+        });
+        const bookingTimeStr = `${startsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })} - ${endsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+
+        await createBookingNotification(
+          newBooking.user_id,
+          entityOwner.owner._id,
+          newBooking._id,
+          {
+            customerName: customer?.name || 'Customer',
+            ownerName: entityOwner.owner.name || 'Owner',
+            entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
+            bookingDate: bookingDateFormatted,
+            bookingTime: bookingTimeStr,
+            guests: no_of_guests || 1,
+            bookingType: booking_type,
+            amount: finalAmount,
+          }
+        );
+      }
+
+      return success(res, 201, 'Booking created successfully', { data: newBooking });
+
+    } catch (err) {
+      await session.abortTransaction();
+      session.endSession();
+
+      // Check if it is a transient error (WriteConflict)
+      if (err.hasErrorLabel && err.hasErrorLabel('TransientTransactionError')) {
+        retryCount++;
+        if (retryCount < MAX_RETRIES) {
+          logger.warn(`TransientTransactionError in addBooking, retrying... (${retryCount}/${MAX_RETRIES})`);
+          continue; 
+        }
+      }
+      throw err;
+    }
   }
 });
 /**

@@ -6,7 +6,7 @@ process.env.RAZORPAY_KEY_ID = 'test_id';
 process.env.RAZORPAY_KEY_SECRET = 'test_secret';
 
 const ActiveSubscription = require('../src/models/activeSubscription');
-const Plan = require('../src/models/plans'); // Fixed capitalization error from previous mock (was plan vs plans)
+const Plan = require('../src/models/plan'); 
 const User = require('../src/models/user');
 const Entity = require('../src/models/entity');
 const CreditPoint = require('../src/models/creditpoint');
@@ -42,23 +42,36 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Recovery Sub User',
             email: 'recsub@example.com',
+            password: 'hashedTestPswd123',
             role: 'professional',
             mobileNo: '1111111111'
         });
 
         await Plan.create({
             _id: PLAN_ID,
+            planId: 'monthly_plan',
             name: 'Monthly Plan',
+            userType: 'individual',
             period: 'month',
-            price: 1500,
+            planPrice: 1500,
             features: [],
-            status: 'active'
+            isActive: true
+        });
+
+        // Ensure creditpoints collection exists to avoid CatalogChange error in transactions
+        await CreditPoint.create({
+            userId: USER_ID,
+            points: 0,
+            amount: 0,
+            source: 'SYSTEM',
+            status: 'INACTIVE'
         });
     }
 
     await t.test('runSubscriptionRecovery - activates subscription if payment is captured (recurring)', async (t) => {
         await seedDatabase();
 
+        const thirtyOneMinAgo = new Date(Date.now() - 31 * 60 * 1000);
         const SUB_ID = new mongoose.Types.ObjectId();
 
         const dummySub = await ActiveSubscription.create({
@@ -70,6 +83,7 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
             subscriber: USER_ID,
             recoveryAttempts: 0
         });
+        await ActiveSubscription.collection.updateOne({ _id: SUB_ID }, { $set: { createdAt: thirtyOneMinAgo } });
 
         // Razorpay confirms payment is captured and subscription is alive
         t.mock.method(razorpayService, 'fetchSubscription', async () => ({
@@ -91,8 +105,8 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
         const user = await User.findById(USER_ID);
         assert.strictEqual(user.activeSubscription.toString(), SUB_ID.toString());
 
-        // Monthly plans award credit points based on amount
-        const generatedCredits = await CreditPoint.find({ user: USER_ID, source: 'Admin' });
+        // Monthly plans award credit points
+        const generatedCredits = await CreditPoint.find({ userId: USER_ID, source: 'SUBSCRIPTION' });
         assert.ok(generatedCredits.length > 0, 'Should have awarded credits for monthly plan');
     });
 
@@ -107,9 +121,9 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
             paymentGatewaySubscriptionId: 'sub_rzp_789',
             subscriberType: 'User',
             subscriber: USER_ID,
-            recoveryAttempts: 0,
-            createdAt: twentyFiveHoursAgo // Over the limit
+            recoveryAttempts: 0
         });
+        await ActiveSubscription.collection.updateOne({ _id: dummySub._id }, { $set: { createdAt: twentyFiveHoursAgo } });
 
         // Let's pretend Razorpay says it's halted or still pending
         t.mock.method(razorpayService, 'fetchSubscription', async () => ({

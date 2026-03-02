@@ -4,120 +4,148 @@ const mongoose = require('mongoose');
 const { deductCreditPointsFIFO } = require('../src/helper/creditPointHelpers');
 const CreditPoint = require('../src/models/creditpoint');
 const ErrorHandler = require('../src/utils/errorHandler');
+const dbSetup = require('./setup');
 
-test('Credit Point Helpers tests', async (t) => {
-    // Mock the Mongoose operations
-    const mockSave = t.mock.fn(async () => { });
-    const mockCreate = t.mock.fn(async () => { });
+test('Credit Point Helpers tests (Real DB)', async (t) => {
+    t.before(async () => {
+        await dbSetup.connect();
+    });
 
-    t.mock.method(CreditPoint, 'create', mockCreate);
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
+
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    const USER_ID = new mongoose.Types.ObjectId();
+    const REF_ID = new mongoose.Types.ObjectId();
 
     await t.test('deductCreditPointsFIFO - returns 0 if pointsToDeduct <= 0', async () => {
-        const result = await deductCreditPointsFIFO('user1', 0, 'ref1', 'Booking');
+        const result = await deductCreditPointsFIFO(USER_ID, 0, REF_ID, 'Booking');
         assert.strictEqual(result, 0);
     });
 
     await t.test('deductCreditPointsFIFO - throws if no active credits available', async () => {
-        t.mock.method(CreditPoint, 'find', () => ({
-            sort: () => ({
-                session: async () => []
-            })
-        }));
-
+        const session = await mongoose.startSession();
         await assert.rejects(
-            deductCreditPointsFIFO('user1', 100, 'ref1', 'Booking', {}),
+            deductCreditPointsFIFO(USER_ID, 100, REF_ID, 'Booking', session),
             (err) => err instanceof ErrorHandler && err.statusCode === 400 && err.message.includes('No credit points available')
         );
+        await session.endSession();
     });
 
     await t.test('deductCreditPointsFIFO - deducts correctly from single entry', async () => {
-        const entry = {
-            _id: 'entry1',
+        const session = await mongoose.startSession();
+        session.startTransaction();
+
+        await CreditPoint.create([{
+            userId: USER_ID,
             points: 200,
-            redeemedPoints: 0,
-            redemptions: [],
-            save: mockSave
-        };
+            amount: 200,
+            status: 'ACTIVE',
+            expiryDate: new Date(Date.now() + 86400000) // tomorrow
+        }], { session });
 
-        t.mock.method(CreditPoint, 'find', () => ({
-            sort: () => ({
-                session: async () => [entry]
-            })
-        }));
-
-        mockSave.mock.resetCalls();
-        mockCreate.mock.resetCalls();
-
-        const result = await deductCreditPointsFIFO('user1', 150, 'ref1', 'Booking', {});
+        const result = await deductCreditPointsFIFO(USER_ID, 150, REF_ID, 'Booking', session);
 
         assert.strictEqual(result, 150);
+        
+        const entry = await CreditPoint.findOne({ userId: USER_ID, points: 200 }).session(session);
         assert.strictEqual(entry.redeemedPoints, 150);
         assert.strictEqual(entry.redemptions.length, 1);
         assert.strictEqual(entry.redemptions[0].points, 150);
-        assert.strictEqual(entry.status, undefined); // Should not be 'REDEEMED' yet
-        assert.strictEqual(mockSave.mock.callCount(), 1);
-        assert.strictEqual(mockCreate.mock.callCount(), 1);
+        assert.strictEqual(entry.status, 'ACTIVE');
+
+        // Check the negative log entry
+        const logEntry = await CreditPoint.findOne({ userId: USER_ID, points: -150 }).session(session);
+        assert.ok(logEntry);
+        assert.strictEqual(logEntry.status, 'REDEEMED');
+
+        await session.commitTransaction();
+        await session.endSession();
     });
 
-    await t.test('deductCreditPointsFIFO - deducts across multiple entries', async () => {
-        const entry1 = {
-            _id: 'entry1',
+    await t.test('deductCreditPointsFIFO - deducts across multiple entries (FIFO)', async () => {
+        const session = await mongoose.startSession();
+        session.startTransaction();
+
+        // Entry 1: Expires sooner
+        await CreditPoint.create([{
+            userId: USER_ID,
             points: 100,
-            redeemedPoints: 0,
-            redemptions: [],
-            save: mockSave
-        };
-        const entry2 = {
-            _id: 'entry2',
+            amount: 100,
+            status: 'ACTIVE',
+            expiryDate: new Date(Date.now() + 86400000), // 1 day
+            createdAt: new Date(Date.now() - 1000)
+        }], { session });
+
+        // Entry 2: Expires later
+        await CreditPoint.create([{
+            userId: USER_ID,
             points: 150,
-            redeemedPoints: 0,
-            redemptions: [],
-            save: mockSave
-        };
+            amount: 150,
+            status: 'ACTIVE',
+            expiryDate: new Date(Date.now() + 172800000) // 2 days
+        }], { session });
 
-        t.mock.method(CreditPoint, 'find', () => ({
-            sort: () => ({
-                session: async () => [entry1, entry2]
-            })
-        }));
-
-        mockSave.mock.resetCalls();
-        mockCreate.mock.resetCalls();
-
-        const result = await deductCreditPointsFIFO('user1', 200, 'ref1', 'Booking', {});
+        const result = await deductCreditPointsFIFO(USER_ID, 200, REF_ID, 'Booking', session);
 
         assert.strictEqual(result, 200);
 
-        assert.strictEqual(entry1.redeemedPoints, 100);
-        assert.strictEqual(entry1.status, 'REDEEMED'); // Fully used
+        const e1 = await CreditPoint.findOne({ points: 100 }).session(session);
+        assert.strictEqual(e1.redeemedPoints, 100);
+        assert.strictEqual(e1.status, 'REDEEMED');
 
-        assert.strictEqual(entry2.redeemedPoints, 100);
-        assert.strictEqual(entry2.status, undefined); // Partially used
+        const e2 = await CreditPoint.findOne({ points: 150 }).session(session);
+        assert.strictEqual(e2.redeemedPoints, 100);
+        assert.strictEqual(e2.status, 'ACTIVE');
 
-        assert.strictEqual(mockSave.mock.callCount(), 2);
-        assert.strictEqual(mockCreate.mock.callCount(), 1);
+        await session.commitTransaction();
+        await session.endSession();
     });
 
-    await t.test('deductCreditPointsFIFO - throws if points are insufficient after checking all entries', async () => {
-        const entry1 = {
-            _id: 'entry1',
-            points: 100,
-            redeemedPoints: 0,
-            redemptions: [],
-            save: mockSave
-        };
+    await t.test('deductCreditPointsFIFO - throws if points are insufficient', async () => {
+        const session = await mongoose.startSession();
+        session.startTransaction();
 
-        t.mock.method(CreditPoint, 'find', () => ({
-            sort: () => ({
-                session: async () => [entry1]
-            })
-        }));
+        await CreditPoint.create([{
+            userId: USER_ID,
+            points: 100,
+            amount: 100,
+            status: 'ACTIVE',
+            expiryDate: new Date(Date.now() + 86400000)
+        }], { session });
 
         await assert.rejects(
-            deductCreditPointsFIFO('user1', 500, 'ref1', 'Booking', {}),
+            deductCreditPointsFIFO(USER_ID, 500, REF_ID, 'Booking', session),
             (err) => err instanceof ErrorHandler && err.statusCode === 400 && err.message.includes('Insufficient points')
         );
 
-        assert.strictEqual(entry1.redeemedPoints, 100);
+        await session.abortTransaction();
+        await session.endSession();
+    });
+
+    await t.test('deductCreditPointsFIFO - ignores expired points', async () => {
+        const session = await mongoose.startSession();
+        session.startTransaction();
+
+        // Expired entry
+        await CreditPoint.create([{
+            userId: USER_ID,
+            points: 1000,
+            amount: 1000,
+            status: 'ACTIVE',
+            expiryDate: new Date(Date.now() - 1000) // 1 second ago
+        }], { session });
+
+        await assert.rejects(
+            deductCreditPointsFIFO(USER_ID, 100, REF_ID, 'Booking', session),
+            (err) => err instanceof ErrorHandler && err.statusCode === 400 && err.message.includes('No credit points available')
+        );
+
+        await session.abortTransaction();
+        await session.endSession();
     });
 });

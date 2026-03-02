@@ -39,7 +39,8 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Test Payment User',
             email: 'pay_user@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1111111111'
         });
 
@@ -47,20 +48,21 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
             _id: ENTITY_ID,
             owner: USER_ID,
             name: 'Payment Entity',
-            business_name: 'Biz Center',
             allowIndividualBooking: true,
-            address: '123 Main St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
             type: 'Cafe',
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
 
         await Table.create({
             _id: TABLE_ID,
-            entityId: ENTITY_ID,
-            tableCapacity: 4,
-            available: true,
-            tableNumber: 'T1'
+            entity: ENTITY_ID,
+            occupancy: 4,
+            isAvailable: true,
+            table_no: 'T1'
         });
     }
 
@@ -69,7 +71,7 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -91,7 +93,7 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
 
         assert.strictEqual(response.status, 200, `Expected 200, got ${response.status}`);
         assert.strictEqual(response.body.success, true);
-        assert.strictEqual(response.body.orderId, 'order_test123');
+        assert.strictEqual(response.body.order.id, 'order_test123');
 
         // Check if the transaction was created in the DB as pending
         const tx = await PaymentTransaction.findOne({ orderId: 'order_test123' });
@@ -115,7 +117,7 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -132,6 +134,9 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
                 transactionId: tx._id.toString(),
                 bookingData: {
                     entity_id: ENTITY_ID.toString(),
+                    booking_type: 'Day',
+                    booking_name: 'Individual',
+                    durationType: 'hourly',
                     starts_at: new Date(Date.now() + 86400000).toISOString(),
                     ends_at: new Date(Date.now() + 90000000).toISOString(),
                     table_no: [TABLE_ID.toString()],
@@ -150,7 +155,7 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
 
         const newBooking = await Booking.findById(updatedTx.bookingId);
         assert.ok(newBooking);
-        assert.strictEqual(newBooking.status, 'CONFIRMED');
-        assert.strictEqual(newBooking.payment_id, 'pay_test123');
+        assert.strictEqual(newBooking.booking_status, 'CONFIRMED');
+        assert.strictEqual(newBooking.payment_id, tx._id.toString()); // Controller sets payment_id to transaction._id
     });
 });

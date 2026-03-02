@@ -54,7 +54,14 @@ const runSubscriptionRecovery = async () => {
                 { paymentGatewaySubscriptionId: { $exists: true, $nin: [null, '', 'FREE_PLAN'] } },
                 { paymentGatewayOrderId: { $exists: true, $nin: [null, ''] } },
             ],
-            recoveryAttempts: { $lt: MAX_RECOVERY_ATTEMPTS }
+            $and: [
+                {
+                    $or: [
+                        { recoveryAttempts: { $exists: false } },
+                        { recoveryAttempts: { $lt: MAX_RECOVERY_ATTEMPTS } }
+                    ]
+                }
+            ]
         })
             .populate('plan')
             .populate('subscriber')

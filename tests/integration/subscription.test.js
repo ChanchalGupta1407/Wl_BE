@@ -4,7 +4,7 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-const Plan = require('../../src/models/plans');
+const Plan = require('../../src/models/plan');
 const ActiveSubscription = require('../../src/models/activeSubscription');
 const User = require('../../src/models/user');
 const subscriptionService = require('../../src/services/subscriptionService');
@@ -36,17 +36,20 @@ test('Subscription API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Test Prof',
             email: 'prof@example.com',
+            password: 'hashedTestPswd123',
             role: 'professional',
             mobileNo: '1111111111'
         });
 
         await Plan.create({
             _id: PLAN_ID,
+            planId: 'pro_individual_monthly',
             name: 'Pro Plan Monthly',
+            userType: 'individual',
             period: 'month',
-            price: 1500,
+            planPrice: 1500,
             features: ['Free WiFI', 'Meeting Rooms'],
-            status: 'active'
+            isActive: true
         });
     }
 
@@ -92,7 +95,7 @@ test('Subscription API Integration Tests (In-Memory DB)', async (t) => {
             subscriber: USER_ID,
             subscriberType: 'User',
             status: 'pending_payment',
-            razorpaySubscriptionId: 'sub_rzp_mock123'
+            paymentGatewaySubscriptionId: 'sub_rzp_mock123'
         });
 
         t.mock.method(jwt, 'verify', () => ({
@@ -104,6 +107,13 @@ test('Subscription API Integration Tests (In-Memory DB)', async (t) => {
         // In a real environment, razorpay sends webhooks or you verify signature. We mock verify.
         const razorpayService = require('../../src/services/razorpayService');
         t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+        t.mock.method(razorpayService, 'fetchPayment', async () => ({
+            status: 'captured',
+            amount: 150000,
+            currency: 'INR',
+            method: 'upi',
+            created_at: Math.floor(Date.now() / 1000)
+        }));
 
         const response = await request(app)
             .post('/api/subscriptions/verify-payment')
@@ -150,6 +160,6 @@ test('Subscription API Integration Tests (In-Memory DB)', async (t) => {
 
         assert.strictEqual(response.body.success, true);
         assert.strictEqual(response.body.data.status, 'active');
-        assert.ok(response.body.data.planDetails);
+        assert.ok(response.body.data.plan);
     });
 });

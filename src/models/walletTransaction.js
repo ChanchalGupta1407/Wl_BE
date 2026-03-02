@@ -84,6 +84,14 @@ const walletTransactionSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    paymentId: {
+      type: String,
+      trim: true,
+    },
+    refundId: {
+      type: String,
+      trim: true,
+    },
     payoutId: {
       type: String,
       trim: true,

@@ -35,7 +35,8 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Promo User',
             email: 'promo@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1234567890'
         });
 
@@ -45,9 +46,11 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
             name: 'Promo Entity',
             business_name: 'Biz Center',
             type: 'Cafe',
-            address: '123 Main St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
-            state: 'State'
+            state: 'State',
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
     }
 
@@ -56,7 +59,7 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'user',
+            role: 'professional',
             isOtpAuth: false
         }));
 
@@ -88,6 +91,12 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
     await t.test('POST /api/validateForBooking - validates promo correctly', async (t) => {
         await seedDatabase();
 
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'professional',
+            isOtpAuth: false
+        }));
+
         // Seed an active promo code
         await PromoCode.create({
             entity_id: ENTITY_ID,
@@ -115,6 +124,12 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
 
     await t.test('POST /api/validateForBooking - rejects expired promo', async (t) => {
         await seedDatabase();
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'professional',
+            isOtpAuth: false
+        }));
 
         await PromoCode.create({
             entity_id: ENTITY_ID,

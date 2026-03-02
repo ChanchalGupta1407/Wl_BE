@@ -39,6 +39,7 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
             _id: MANAGER_ID,
             name: 'Test Entity Manager',
             email: 'manager@example.com',
+            password: 'hashedTestPswd123',
             role: 'entity_manager',
             mobileNo: '1111111111'
         });
@@ -64,7 +65,7 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
             .send({
                 name: 'New Mock Restaurant',
                 email: 'mockrestaurant@example.com',
-                address: '123 Mock St',
+                address: new mongoose.Types.ObjectId().toString(), // Must be valid ObjectId for schema
                 city: 'Test City',
                 state: 'Test State',
                 contact_no: '9999999999',
@@ -91,6 +92,8 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
     });
 
     await t.test('POST /api/entity - fails without termsAccepted', async (t) => {
+        await seedDatabase();
+
         t.mock.method(jwt, 'verify', () => ({
             user_id: MANAGER_ID.toString(),
             role: 'entity_manager',
@@ -103,7 +106,7 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
             .send({
                 name: 'No Terms Restaurant',
                 email: 'mockrestaurant@example.com',
-                address: '123 Mock St',
+                address: new mongoose.Types.ObjectId().toString(),
                 contact_no: '9999999999',
                 termsAccepted: false
             })
@@ -121,6 +124,7 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
             _id: ADMIN_ID,
             name: 'Test Admin',
             email: 'admin@example.com',
+            password: 'hashedTestPswd123',
             role: 'admin',
             mobileNo: '2222222222'
         });
@@ -129,13 +133,15 @@ test('Entity API Integration Tests (In-Memory DB)', async (t) => {
         const entity = await Entity.create({
             owner: MANAGER_ID,
             name: 'Existing Mock Restaurant',
-            business_name: 'Biz Name',
             type: 'Cafe',
             email: 'existing@example.com',
-            address: '123 Mock St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
-            status: 'Approved'
+            status: 'Open',
+            audit_status: 'Approved',
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
 
         t.mock.method(jwt, 'verify', () => ({

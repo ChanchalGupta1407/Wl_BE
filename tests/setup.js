@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 let mongod;
 
@@ -7,7 +7,13 @@ let mongod;
  * Connect to the in-memory database.
  */
 module.exports.connect = async () => {
-    mongod = await MongoMemoryServer.create();
+    mongod = await MongoMemoryReplSet.create({
+        replSet: {
+            name: 'rs0',
+            count: 1,
+            storageEngine: 'wiredTiger',
+        },
+    });
     const uri = mongod.getUri();
 
     // Disconnect if already connected to prevent connection leaks
@@ -16,6 +22,19 @@ module.exports.connect = async () => {
     }
 
     await mongoose.connect(uri);
+
+    // Increase transaction lock timeout from default (usually 5ms in some envs) to 3000ms
+    try {
+        await mongoose.connection.db.admin().command({
+            setParameter: 1,
+            maxTransactionLockRequestTimeoutMillis: 3000
+        });
+    } catch (err) {
+        console.warn('Failed to set maxTransactionLockRequestTimeoutMillis:', err.message);
+    }
+
+    // Wait for all models to finish building indexes to avoid CatalogChange errors in transactions
+    await Promise.all(mongoose.modelNames().map(modelName => mongoose.model(modelName).init()));
 };
 
 /**

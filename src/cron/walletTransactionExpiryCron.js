@@ -83,6 +83,7 @@ const attemptWalletCompletion = async (transaction, capturedPayment) => {
 
         // 4. Mark transaction as completed
         transaction.status = 'completed';
+        transaction.paymentId = capturedPayment.id;
         transaction.set('recoveryAttempts', (transaction.get('recoveryAttempts') || 0) + 1);
         await transaction.save({ session });
 
@@ -192,6 +193,7 @@ const runWalletTransactionExpiry = async () => {
 
                         // Mark our transaction as reversed
                         transaction.status = 'reversed';
+                        transaction.refundId = refund.id;
                         transaction.failureReason = `Wallet completion failed: ${completionResult.reason}. Auto-refunded.`;
                         transaction.set('recoveryAttempts', attempts + 1);
                         await transaction.save();

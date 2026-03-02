@@ -42,7 +42,8 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Test Recovery User',
             email: 'recovery@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1111111111'
         });
 
@@ -51,10 +52,12 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
             name: 'Recovery Entity',
             business_name: 'Rec Center',
             type: 'Cafe',
-            address: '123 Rec St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
-            owner: USER_ID
+            owner: USER_ID,
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
     }
 
@@ -70,9 +73,13 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
             amount: 1500,
             bookingData: {
                 entity_id: ENTITY_ID.toString(),
+                booking_type: 'Day',
+                booking_name: 'Individual',
+                durationType: 'hourly',
                 starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
                 ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-                table_no: [new mongoose.Types.ObjectId().toString()]
+                table_no: [new mongoose.Types.ObjectId().toString()],
+                no_of_guests: 1
             }
         });
 
@@ -80,10 +87,16 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
         await Booking.create({
             entity_id: ENTITY_ID,
             user_id: new mongoose.Types.ObjectId(), // another user
+            booking_type: 'Day',
+            booking_name: 'Individual',
+            durationType: 'hourly',
             starts_at: transaction.bookingData.starts_at,
             ends_at: transaction.bookingData.ends_at,
             table_no: transaction.bookingData.table_no,
-            status: 'CONFIRMED'
+            no_of_guests: 1,
+            booking_status: 'CONFIRMED',
+            total_price: 150,
+            payment_id: 'pay_conflict'
         });
 
         // Mock Razorpay calls
@@ -108,6 +121,8 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
     await t.test('runPaymentRecovery - recovers booking if payment captured and no conflict exists', async (t) => {
         await seedDatabase();
 
+        const sixteenMinAgo = new Date(Date.now() - 16 * 60 * 1000);
+
         const transaction = await PaymentTransaction.create({
             user: USER_ID,
             status: 'pending', // A pending transaction where webhook was missed but payment actually succeeded
@@ -117,10 +132,14 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
             bookingData: {
                 entity_id: ENTITY_ID.toString(),
                 booking_type: 'Day', // Required enum for model validation
+                booking_name: 'Individual',
+                durationType: 'hourly',
                 starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
                 ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-                table_no: [new mongoose.Types.ObjectId().toString()]
-            }
+                table_no: [new mongoose.Types.ObjectId().toString()],
+                no_of_guests: 1
+            },
+            createdAt: sixteenMinAgo
         });
 
         // Mock Razorpay to say payment indeed succeeded
@@ -139,6 +158,6 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
         const recoveredBooking = await Booking.findById(updatedTx.bookingId);
         assert.ok(recoveredBooking);
         assert.strictEqual(recoveredBooking.user_id.toString(), USER_ID.toString());
-        assert.strictEqual(recoveredBooking.status, 'CONFIRMED');
+        assert.strictEqual(recoveredBooking.booking_status, 'CONFIRMED');
     });
 });

@@ -32,7 +32,8 @@ test('Credit Point Expiry Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Credit Expiry User',
             email: 'creditexpire@example.com',
-            role: 'user',
+            password: 'hashedTestPswd123',
+            role: 'professional',
             mobileNo: '1111111111'
         });
     }
@@ -41,14 +42,27 @@ test('Credit Point Expiry Cron Job tests (In-Memory DB)', async (t) => {
         await seedDatabase();
 
         const now = new Date();
-        const twoDaysFromNow = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000); // Should trigger warning (< 7 days)
-        const eightDaysFromNow = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000); // Should be ignored (> 7 days)
+        const twelveHoursFromNow = new Date(now.getTime() + 12 * 60 * 60 * 1000); // Should trigger warning (< 24 hours)
+        const twoDaysFromNow = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000); // Should be ignored (> 24 hours)
         const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000); // Should be expired
 
         // 1. Point that needs a warning (Active, expires soon, warning not sent)
         await CreditPoint.create({
-            user: USER_ID,
+            userId: USER_ID,
             points: 100,
+            amount: 100,
+            redeemedPoints: 0,
+            source: 'Admin',
+            status: 'ACTIVE',
+            expiryDate: twelveHoursFromNow,
+            expiryWarningSent: false
+        });
+
+        // 2. Point that is completely fine (Active, expires far future)
+        await CreditPoint.create({
+            userId: USER_ID,
+            points: 50,
+            amount: 50,
             redeemedPoints: 0,
             source: 'Admin',
             status: 'ACTIVE',
@@ -56,21 +70,11 @@ test('Credit Point Expiry Cron Job tests (In-Memory DB)', async (t) => {
             expiryWarningSent: false
         });
 
-        // 2. Point that is completely fine (Active, expires far future)
-        await CreditPoint.create({
-            user: USER_ID,
-            points: 50,
-            redeemedPoints: 0,
-            source: 'Admin',
-            status: 'ACTIVE',
-            expiryDate: eightDaysFromNow,
-            expiryWarningSent: false
-        });
-
         // 3. Point that is already expired but state not updated yet
         await CreditPoint.create({
-            user: USER_ID,
+            userId: USER_ID,
             points: 200,
+            amount: 200,
             redeemedPoints: 0,
             source: 'Admin',
             status: 'ACTIVE',
@@ -87,10 +91,10 @@ test('Credit Point Expiry Cron Job tests (In-Memory DB)', async (t) => {
 
         // Verify Warning Service triggered correctly
         assert.strictEqual(mockNotify.mock.callCount(), 1);
-        assert.strictEqual(mockNotify.mock.calls[0].arguments[0], USER_ID.toString());
+        assert.strictEqual(mockNotify.mock.calls[0].arguments[0].toString(), USER_ID.toString());
 
         // Verify DB updates
-        const updatedCredits = await CreditPoint.find({ user: USER_ID });
+        const updatedCredits = await CreditPoint.find({ userId: USER_ID });
 
         const warningCredit = updatedCredits.find(c => c.points === 100);
         assert.strictEqual(warningCredit.expiryWarningSent, true, 'Warning flag should have flipped');

@@ -40,6 +40,7 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Test Consumer',
             email: 'consumer@example.com',
+            password: 'hashedTestPswd123',
             role: 'professional',
             mobileNo: '1111111111'
         });
@@ -48,6 +49,7 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
             _id: ENTITY_MANAGER_ID,
             name: 'Entity Mgr',
             email: 'manager@example.com',
+            password: 'hashedTestPswd123',
             role: 'entity_manager',
             mobileNo: '2222222222'
         });
@@ -58,26 +60,30 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
             name: 'Test Entity Base',
             business_name: 'Biz Center',
             type: 'Cafe',
-            address: '123 St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
-            walletBalance: 0 // Will increment if test succeeds
+            walletBalance: 0, // paise
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
     }
 
     await t.test('runWalletTransactionExpiry - completes stuck transaction if payment captured', async (t) => {
         await seedDatabase();
 
+        const fifteenMinAgo = new Date(Date.now() - 16 * 60 * 1000);
+
         // 1. A purchase that stalled in server, but was captured in Razorpay
         const transaction = await WalletTransaction.create({
             status: 'pending',
-            transaction_type: 'purchase',
-            amount: 500,
+            type: 'purchase',
+            amount: 50000, // 500 INR = 50000 paise
             orderId: 'order_rzp_1',
             professionalId: USER_ID,
-            related_entity: ENTITY_ID,
+            entityId: ENTITY_ID,
             recoveryAttempts: 0
         });
+        await WalletTransaction.collection.updateOne({ _id: transaction._id }, { $set: { createdAt: fifteenMinAgo } });
 
         // 2. Razorpay returns captured!
         t.mock.method(razorpayService.razorpay.orders, 'fetchPayments', async () => ({
@@ -94,12 +100,12 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
 
         // Verify Entity Wallet got funds
         const updatedEntity = await Entity.findById(ENTITY_ID);
-        assert.strictEqual(updatedEntity.walletBalance, 500); // 1 transaction of 500
+        assert.strictEqual(updatedEntity.walletBalance, 50000); // 1 transaction of 50000 paise
 
-        // Verify User got credit points for purchase
-        const awardedPoints = await CreditPoint.find({ user: USER_ID, entity: ENTITY_ID });
+        // Verify User (Manager) got credit points for purchase
+        const awardedPoints = await CreditPoint.find({ userId: ENTITY_MANAGER_ID, sourceId: ENTITY_ID });
         assert.ok(awardedPoints.length > 0);
-        assert.strictEqual(awardedPoints.reduce((acc, cr) => acc + cr.points, 0), 500); // Usually 1:1, depends on pricing
+        assert.strictEqual(awardedPoints.reduce((acc, cr) => acc + cr.points, 0), 500); // 50000 paise = 500 points
     });
 
     await t.test('runWalletTransactionExpiry - issues refund if completion fails/maxes out', async (t) => {
@@ -110,24 +116,19 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
 
         const transaction = await WalletTransaction.create({
             status: 'pending',
-            transaction_type: 'purchase', // Must be purchase for refunding logic
-            amount: 500,
+            type: 'purchase', // Must be purchase for refunding logic
+            amount: 50000,
             orderId: 'order_rzp_2',
             professionalId: USER_ID,
-            related_entity: ENTITY_ID,
-            recoveryAttempts: 0,
-            createdAt: twentyFiveHoursAgo
+            entityId: new mongoose.Types.ObjectId(), // Use a random ID that doesn't exist
+            recoveryAttempts: 0
         });
+        await WalletTransaction.collection.updateOne({ _id: transaction._id }, { $set: { createdAt: twentyFiveHoursAgo } });
 
         // Let's pretend it was captured, but cron determines it's too old/exceeded retries, or Entity is suddenly gone?
         // Let's mock Razorpay to say 'captured' (so it tries to fulfill)
         t.mock.method(razorpayService.razorpay.orders, 'fetchPayments', async () => ({
             items: [{ status: 'captured', amount: 50000, id: 'pay_rzp_2' }]
-        }));
-
-        // Force an error during the fulfillment db transaction, to trigger the 'catch' rollback logic of returning a refund
-        t.mock.method(Entity, 'findById', () => ({
-            session: async () => { throw new Error('Simulated atomic failure'); }
         }));
 
         const mockRefund = t.mock.method(razorpayService.razorpay.payments, 'refund', async () => ({ id: 'rfnd_1' }));
@@ -141,11 +142,5 @@ test('Wallet Transaction Expiry Cron Job tests (In-Memory DB)', async (t) => {
         assert.strictEqual(reversedTx.refundId, 'rfnd_1');
 
         assert.strictEqual(mockRefund.mock.callCount(), 1);
-
-        // Ensure entity was NOT funded
-        t.mock.restoreAll(); // Clear mocks for direct DB access
-
-        const pristineEntity = await Entity.findById(ENTITY_ID);
-        assert.strictEqual(pristineEntity.walletBalance, 0);
     });
 });

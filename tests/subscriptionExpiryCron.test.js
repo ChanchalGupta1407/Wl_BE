@@ -34,6 +34,7 @@ test('Subscription Expiry Cron Job tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Sub Expiry User',
             email: 'subexpire@example.com',
+            password: 'hashedTestPswd123',
             role: 'professional',
             mobileNo: '1111111111'
         });
@@ -43,7 +44,10 @@ test('Subscription Expiry Cron Job tests (In-Memory DB)', async (t) => {
             name: 'Sub Expiry Entity',
             business_name: 'Biz Center',
             type: 'Cafe',
-            owner: new mongoose.Types.ObjectId() // Some random owner
+            owner: new mongoose.Types.ObjectId(), // Some random owner
+            address: new mongoose.Types.ObjectId(),
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
     }
 

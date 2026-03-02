@@ -11,8 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "generate-swagger-schemas": "node scripts/generate-swagger-schemas.js",
-    "test": "cross-env NODE_ENV=test node --test tests/integration/**/*.test.js tests/*.test.js",
-    "test:spec": "cross-env NODE_ENV=test node --test --test-reporter=spec tests/integration/**/*.test.js tests/*.test.js"
+    "test": "cross-env NODE_ENV=test node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
+    "test:spec": "cross-env NODE_ENV=test node --test --test-reporter=spec --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
+    "test:verbose": "cross-env NODE_ENV=test LOG_LEVEL=info node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
+    "test:concurrency": "cross-env NODE_ENV=test node --test tests/bookingConcurrency.test.js"
   },
   "keywords": [],
   "author": "Yagyansh Sharma",

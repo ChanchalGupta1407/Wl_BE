@@ -38,7 +38,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
             _id: USER_ID,
             name: 'Test Prof',
             email: 'prof@example.com',
-            role: role,
+            password: 'hashedTestPswd123',
+            role: role === 'entity' ? 'entity_manager' : role,
             mobileNo: '9876543210'
         });
 
@@ -46,18 +47,20 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
             _id: ENTITY_ID,
             name: 'Biz Center',
             allowIndividualBooking: true,
-            address: '123 Main St',
+            address: new mongoose.Types.ObjectId(),
             city: 'Metro',
             state: 'State',
             type: 'Cafe',
+            walletBalance: 0,
+            location: { type: 'Point', coordinates: [77.123, 28.456] }
         });
 
         const table = await Table.create({
             _id: TABLE_ID,
-            entityId: ENTITY_ID,
-            tableCapacity: 4,
-            available: true,
-            tableNumber: 'T1'
+            entity: ENTITY_ID,
+            occupancy: 4,
+            isAvailable: true,
+            table_no: 'T1'
         });
 
         return { user, entity, table };
@@ -80,12 +83,14 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
                 user_id: USER_ID.toString(),
                 entity_id: ENTITY_ID.toString(),
                 booking_type: 'Day',
+                booking_name: 'Individual',
+                durationType: 'hourly',
                 starts_at: new Date(Date.now() + 86400000).toISOString(),
                 ends_at: new Date(Date.now() + 90000000).toISOString(),
                 table_no: [TABLE_ID.toString()],
                 no_of_guests: 2,
                 payment_id: 'pay_1234567890abcd',
-                paid_amount: 150
+                total_price: 150
             });
 
         if (response.status !== 201) console.error('POST /api/bookings error:', response.body);
@@ -101,11 +106,11 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
     });
 
     await t.test('POST /api/bookings - blocked for entities', async (t) => {
-        await seedDatabase('entity'); // Seeding user as 'entity'
+        await seedDatabase('entity'); // Seeding user as 'entity_manager' inside seedDatabase
 
         t.mock.method(jwt, 'verify', () => ({
             user_id: USER_ID.toString(),
-            role: 'entity',
+            role: 'entity_manager',
             isOtpAuth: false
         }));
 
@@ -116,8 +121,14 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
                 user_id: USER_ID.toString(),
                 entity_id: ENTITY_ID.toString(),
                 booking_type: 'Day',
+                booking_name: 'Individual',
+                durationType: 'hourly',
                 starts_at: new Date(Date.now() + 86400000).toISOString(),
-                ends_at: new Date(Date.now() + 90000000).toISOString()
+                ends_at: new Date(Date.now() + 90000000).toISOString(),
+                table_no: [TABLE_ID.toString()],
+                no_of_guests: 2,
+                payment_id: 'pay_1234567890abcd',
+                total_price: 150
             })
             .expect(403);
 
@@ -132,11 +143,15 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
             user_id: USER_ID,
             entity_id: ENTITY_ID,
             booking_type: 'Day',
+            booking_name: 'Individual',
+            durationType: 'hourly',
             starts_at: new Date(),
             ends_at: new Date(Date.now() + 3600000),
             table_no: [TABLE_ID],
             no_of_guests: 1,
-            status: 'CONFIRMED'
+            booking_status: 'CONFIRMED',
+            total_price: 150,
+            payment_id: 'pay_mock'
         });
 
         t.mock.method(jwt, 'verify', () => ({
