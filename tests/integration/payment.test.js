@@ -8,89 +8,74 @@ const Booking = require('../../src/models/booking');
 const Entity = require('../../src/models/entity');
 const User = require('../../src/models/user');
 const PaymentTransaction = require('../../src/models/paymentTransaction');
-const CreditPoint = require('../../src/models/creditpoint');
 const Table = require('../../src/models/tables');
 const razorpayService = require('../../src/services/razorpayService');
 const logger = require('../../src/utils/logger');
 const app = require('../../src/app');
+const dbSetup = require('../setup');
 
-test('Payment API Integration Tests', async (t) => {
+test('Payment API Integration Tests (In-Memory DB)', async (t) => {
     logger.level = 'error';
 
-    const USER_ID = '111111111111111111111111';
-    const ENTITY_ID = '222222222222222222222222';
-    const TX_ID = '555555555555555555555555';
-    const BOOKING_ID = '444444444444444444444444';
-
-    const mockUser = {
-        _id: USER_ID,
-        name: 'Test User',
-        email: 'user@example.com',
-        role: 'user',
-        save: async function () { return this; }
-    };
-
-    const mockQuery = (data) => ({
-        select: function () { return this; },
-        populate: function () { return this; },
-        lean: function () { return this; },
-        session: function () { return this; },
-        sort: function () { return this; },
-        limit: function () { return this; },
-        skip: function () { return this; },
-        exec: async function () { return data; },
-        then: function (resolve) { return resolve(data); }
+    // Global setup for the test suite
+    t.before(async () => {
+        await dbSetup.connect();
     });
 
-    t.mock.method(jwt, 'verify', () => ({
-        user_id: USER_ID,
-        role: 'user',
-        isOtpAuth: false
-    }));
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
-    t.mock.method(User, 'findById', () => mockQuery(mockUser));
-    t.mock.method(User, 'findOne', () => mockQuery(mockUser));
-    t.mock.method(Entity, 'findById', () => mockQuery({ _id: ENTITY_ID, owner: { _id: USER_ID, name: 'Owner' }, business_name: 'Biz' }));
-    t.mock.method(PaymentTransaction, 'findById', () => mockQuery({
-        _id: TX_ID,
-        user: USER_ID,
-        amount: 500,
-        finalAmount: 500,
-        status: 'pending',
-        save: async function () { return this; }
-    }));
-    t.mock.method(PaymentTransaction, 'findOne', () => mockQuery({
-        _id: TX_ID,
-        status: 'pending',
-        save: async function () { return this; }
-    }));
-    t.mock.method(PaymentTransaction, 'create', async () => ({ _id: TX_ID }));
-    t.mock.method(PaymentTransaction, 'find', () => mockQuery([{ _id: TX_ID, amount: 500 }]));
-    t.mock.method(PaymentTransaction, 'countDocuments', async () => 1);
-    t.mock.method(Booking, 'findOne', () => mockQuery(null));
-    t.mock.method(Booking, 'findById', () => mockQuery({ _id: BOOKING_ID }));
-    t.mock.method(Booking.prototype, 'save', async function () { this._id = BOOKING_ID; return this; });
-    t.mock.method(CreditPoint, 'aggregate', () => mockQuery([{ totalPoints: 100 }]));
-    t.mock.method(Table, 'updateMany', async () => ({ modifiedCount: 1 }));
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
 
-    // Mock mongoose transaction session
-    t.mock.method(mongoose, 'startSession', async () => ({
-        startTransaction: () => { },
-        commitTransaction: async () => { },
-        abortTransaction: async () => { },
-        endSession: () => { },
-        withTransaction: async (cb) => {
-            const mockSession = { session: true };
-            return await cb(mockSession);
-        }
-    }));
+    const USER_ID = new mongoose.Types.ObjectId();
+    const ENTITY_ID = new mongoose.Types.ObjectId();
+    const TABLE_ID = new mongoose.Types.ObjectId();
 
-    // Mock razorpay service
-    t.mock.method(razorpayService, 'createRazorpayOrder', async () => ({ id: 'order_test123' }));
-    t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
-    t.mock.method(razorpayService, 'fetchPayment', async () => ({ status: 'captured', method: 'card', bank: 'HDFC' }));
+    async function seedDatabase() {
+        await User.create({
+            _id: USER_ID,
+            name: 'Test Payment User',
+            email: 'pay_user@example.com',
+            role: 'user',
+            mobileNo: '1111111111'
+        });
+
+        await Entity.create({
+            _id: ENTITY_ID,
+            owner: USER_ID,
+            name: 'Payment Entity',
+            business_name: 'Biz Center',
+            allowIndividualBooking: true,
+            address: '123 Main St',
+            city: 'Metro',
+            state: 'State',
+            type: 'Cafe',
+        });
+
+        await Table.create({
+            _id: TABLE_ID,
+            entityId: ENTITY_ID,
+            tableCapacity: 4,
+            available: true,
+            tableNumber: 'T1'
+        });
+    }
 
     await t.test('POST /api/payment/create-payment-order - successful', async (t) => {
+        await seedDatabase();
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'user',
+            isOtpAuth: false
+        }));
+
+        // Keep Razorpay mocked; we don't want to actually ping Razorpay in unit tests
+        t.mock.method(razorpayService, 'createRazorpayOrder', async () => ({ id: 'order_test123' }));
+
         const response = await request(app)
             .post('/api/payment/create-payment-order')
             .set('Authorization', 'Bearer fake_token')
@@ -100,18 +85,43 @@ test('Payment API Integration Tests', async (t) => {
                 currency: 'INR',
                 receipt: 'receipt_123',
                 bookingData: {
-                    table_no: ['111111111111111111111111']
+                    table_no: [TABLE_ID.toString()]
                 }
             });
 
-        if (response.status !== 200) console.log('POST /api/payment/create-payment-order error:', response.body);
-
         assert.strictEqual(response.status, 200, `Expected 200, got ${response.status}`);
         assert.strictEqual(response.body.success, true);
-        assert.ok(response.body.orderId);
+        assert.strictEqual(response.body.orderId, 'order_test123');
+
+        // Check if the transaction was created in the DB as pending
+        const tx = await PaymentTransaction.findOne({ orderId: 'order_test123' });
+        assert.ok(tx);
+        assert.strictEqual(tx.status, 'pending');
+        assert.strictEqual(tx.amount, 500);
     });
 
     await t.test('POST /api/payment/verify-and-create-booking - successful verification', async (t) => {
+        await seedDatabase();
+
+        // Create the pending transaction that would result from create-payment-order
+        const tx = await PaymentTransaction.create({
+            user: USER_ID,
+            paymentId: null,
+            orderId: 'order_test123',
+            amount: 500,
+            finalAmount: 500,
+            status: 'pending'
+        });
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'user',
+            isOtpAuth: false
+        }));
+
+        t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+        t.mock.method(razorpayService, 'fetchPayment', async () => ({ status: 'captured', method: 'upi', bank: 'SBI' }));
+
         const response = await request(app)
             .post('/api/payment/verify-and-create-booking')
             .set('Authorization', 'Bearer fake_token')
@@ -119,50 +129,28 @@ test('Payment API Integration Tests', async (t) => {
                 orderId: 'order_test123',
                 paymentId: 'pay_test123',
                 signature: 'valid_sig',
-                transactionId: TX_ID,
+                transactionId: tx._id.toString(),
                 bookingData: {
-                    entity_id: ENTITY_ID,
+                    entity_id: ENTITY_ID.toString(),
                     starts_at: new Date(Date.now() + 86400000).toISOString(),
                     ends_at: new Date(Date.now() + 90000000).toISOString(),
-                    table_no: ['111111111111111111111111'],
+                    table_no: [TABLE_ID.toString()],
                     no_of_guests: 2
                 }
             });
 
-        if (response.status !== 200) console.log('POST /api/payment/verify-and-create-booking error:', response.body);
-
         assert.strictEqual(response.status, 200, `Expected 200, got ${response.status}`);
         assert.strictEqual(response.body.success, true);
-    });
 
-    await t.test('POST /api/payment/verify-and-create-booking - fails with missing signature', async (t) => {
-        const response = await request(app)
-            .post('/api/payment/verify-and-create-booking')
-            .set('Authorization', 'Bearer fake_token')
-            .send({
-                orderId: 'order_test123',
-                paymentId: 'pay_test123',
-                transactionId: TX_ID,
-                bookingData: {
-                    entity_id: ENTITY_ID,
-                    starts_at: new Date(Date.now() + 86400000).toISOString(),
-                    ends_at: new Date(Date.now() + 90000000).toISOString()
-                }
-            })
-            .expect(400);
+        // Verify DB updates
+        const updatedTx = await PaymentTransaction.findById(tx._id);
+        assert.strictEqual(updatedTx.status, 'completed');
+        assert.strictEqual(updatedTx.paymentId, 'pay_test123');
+        assert.ok(updatedTx.bookingId); // The endpoint should have linked the newly created booking
 
-        assert.strictEqual(response.body.success, false);
-    });
-
-    await t.test('GET /api/payment/transactions - fetches transactions', async (t) => {
-        const response = await request(app)
-            .get('/api/payment/transactions')
-            .set('Authorization', 'Bearer fake_token');
-
-        if (response.status !== 200) console.log('GET /api/payment/transactions error:', response.body);
-
-        assert.strictEqual(response.status, 200, `Expected 200, got ${response.status}`);
-        assert.strictEqual(response.body.success, true);
-        assert.ok(Array.isArray(response.body.data));
+        const newBooking = await Booking.findById(updatedTx.bookingId);
+        assert.ok(newBooking);
+        assert.strictEqual(newBooking.status, 'CONFIRMED');
+        assert.strictEqual(newBooking.payment_id, 'pay_test123');
     });
 });

@@ -4,63 +4,59 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-// Load Mongoose models before app to avoid DB connections
 const User = require('../../src/models/user');
 const Entity = require('../../src/models/entity');
 const Table = require('../../src/models/tables');
-const Address = require('../../src/models/address');
 const Notification = require('../../src/models/notification');
-const KeyHighlight = require('../../src/models/keyhiglights');
 
-// Mock helpers
 const validationHelpers = require('../../src/utils/validationHelpers');
 const notificationService = require('../../src/services/notificationService');
 
 const logger = require('../../src/utils/logger');
-// App handles routing and middleware
 const app = require('../../src/app');
+const dbSetup = require('../setup');
 
-test('Entity API Integration Tests', async (t) => {
-    // Standardize logging for tests
+test('Entity API Integration Tests (In-Memory DB)', async (t) => {
     logger.level = process.env.LOG_LEVEL || 'error';
 
+    // Global setup for the test suite
+    t.before(async () => {
+        await dbSetup.connect();
+    });
 
-    // Common mock for jwt
-    t.mock.method(jwt, 'verify', () => ({
-        user_id: '111111111111111111111111',
-        role: 'entity_manager',
-        isOtpAuth: false
-    }));
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
-    // Common mock for User.findById
-    const mockUser = {
-        _id: '111111111111111111111111',
-        name: 'Test Entity Manager',
-        email: 'manager@example.com',
-        role: 'entity_manager'
-    };
-    const mockQuery = {
-        select: function () { return this; },
-        populate: async function () { return mockUser; }
-    };
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
 
-    t.mock.method(User, 'findById', () => mockQuery);
-    t.mock.method(User, 'find', async () => []); // For admin notifications
+    const MANAGER_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        await User.create({
+            _id: MANAGER_ID,
+            name: 'Test Entity Manager',
+            email: 'manager@example.com',
+            role: 'entity_manager',
+            mobileNo: '1111111111'
+        });
+    }
 
     t.mock.method(validationHelpers, 'geocodeAddress', async () => ({ lat: 10, lng: 20 }));
     t.mock.method(notificationService, 'createAndQueueNotification', async () => { });
-
     t.mock.method(Notification, 'create', async () => ({ _id: new mongoose.Types.ObjectId() }));
 
-    await t.test('POST /api/entities - creates a new entity successfully', async (t) => {
-        // Mock Entity behaviors
-        t.mock.method(Entity.prototype, 'save', async function () {
-            this._id = 'entity123';
-            return this;
-        });
 
-        // Mock Table search
-        t.mock.method(Table, 'find', async () => []);
+    await t.test('POST /api/entity - creates a new entity successfully', async (t) => {
+        await seedDatabase();
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: MANAGER_ID.toString(),
+            role: 'entity_manager',
+            isOtpAuth: false
+        }));
 
         const response = await request(app)
             .post('/api/entity')
@@ -69,24 +65,38 @@ test('Entity API Integration Tests', async (t) => {
                 name: 'New Mock Restaurant',
                 email: 'mockrestaurant@example.com',
                 address: '123 Mock St',
+                city: 'Test City',
+                state: 'Test State',
                 contact_no: '9999999999',
                 opening_time: '10:00',
                 closing_time: '23:00',
                 status: 'Open',
-                termsAccepted: true
+                termsAccepted: true,
+                owner: MANAGER_ID.toString()
             });
 
         if (response.status !== 201) {
-            throw new Error(`API failed: ${response.status} ${JSON.stringify(response.body)}`);
+            console.error(`API failed: ${response.status} ${JSON.stringify(response.body)}`);
         }
 
         assert.strictEqual(response.status, 201);
         assert.strictEqual(response.body.success, true);
         assert.strictEqual(response.body.message, 'Entity added successfully');
         assert.strictEqual(response.body.data.name, 'New Mock Restaurant');
+
+        // Assert creation in database
+        const savedEntity = await Entity.findById(response.body.data._id);
+        assert.ok(savedEntity);
+        assert.strictEqual(savedEntity.email, 'mockrestaurant@example.com');
     });
 
     await t.test('POST /api/entity - fails without termsAccepted', async (t) => {
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: MANAGER_ID.toString(),
+            role: 'entity_manager',
+            isOtpAuth: false
+        }));
+
         const response = await request(app)
             .post('/api/entity')
             .set('Authorization', 'Bearer fake_token')
@@ -104,57 +114,38 @@ test('Entity API Integration Tests', async (t) => {
     });
 
     await t.test('GET /api/admin/entities/:entityId - fetches entity by ID', async (t) => {
-        // Provide mock for admin role in jwt
-        jwt.verify.mock.restore();
+        await seedDatabase();
+
+        const ADMIN_ID = new mongoose.Types.ObjectId();
+        await User.create({
+            _id: ADMIN_ID,
+            name: 'Test Admin',
+            email: 'admin@example.com',
+            role: 'admin',
+            mobileNo: '2222222222'
+        });
+
+        // Seed the target entity
+        const entity = await Entity.create({
+            owner: MANAGER_ID,
+            name: 'Existing Mock Restaurant',
+            business_name: 'Biz Name',
+            type: 'Cafe',
+            email: 'existing@example.com',
+            address: '123 Mock St',
+            city: 'Metro',
+            state: 'State',
+            status: 'Approved'
+        });
+
         t.mock.method(jwt, 'verify', () => ({
-            user_id: '222222222222222222222222',
+            user_id: ADMIN_ID.toString(),
             role: 'admin',
             isOtpAuth: false
         }));
 
-        const mockAdmin = { ...mockUser, role: 'admin' };
-        const mockAdminQuery = {
-            select: function () { return this; },
-            populate: async function () { return mockAdmin; }
-        };
-        User.findById.mock.restore();
-        t.mock.method(User, 'findById', () => mockAdminQuery);
-
-        // For `admin/entities/:entityId` it uses `validateRestaurantId` middleware which checks if entity exists in DB.
-        // It does `Entity.findById` inside `validateEntityId`.
-        const mockEntityQuery = {
-            populate: function () { return this; },
-            select: function () { return this; },
-            lean: async function () {
-                return {
-                    _id: '60d0fe4f5311236168a109c0',
-                    name: 'Existing Mock Restaurant',
-                    status: 'Approved'
-                };
-            },
-            exec: async function () {
-                return {
-                    _id: '60d0fe4f5311236168a109c0',
-                    name: 'Existing Mock Restaurant',
-                    status: 'Approved'
-                };
-            },
-            then: function (resolve) {
-                return resolve({
-                    _id: '60d0fe4f5311236168a109c0',
-                    name: 'Existing Mock Restaurant',
-                    status: 'Approved'
-                });
-            }
-        };
-
-        // We mock Entity.findById
-        t.mock.method(Entity, 'findById', () => mockEntityQuery);
-        t.mock.method(Table, 'find', () => ({ select: async () => [] }));
-        t.mock.method(KeyHighlight, 'find', () => ({ populate: async () => [] }));
-
         const response = await request(app)
-            .get('/api/admin/entities/60d0fe4f5311236168a109c0')
+            .get(`/api/admin/entities/${entity._id}`)
             .set('Authorization', 'Bearer fake_admin_token')
             .expect(200);
 

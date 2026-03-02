@@ -2,81 +2,110 @@ const test = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 
 const PromoCode = require('../../src/models/promoCodes');
 const User = require('../../src/models/user');
+const Entity = require('../../src/models/entity');
 const logger = require('../../src/utils/logger');
 const app = require('../../src/app');
+const dbSetup = require('../setup');
 
-test('PromoCodes API Integration Tests', async (t) => {
-    // We no longer need to mock console.log/error globally if we use the logger library
-    // The logger is already configured for clean output in NODE_ENV=test
+test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
     logger.level = process.env.LOG_LEVEL || 'error';
 
+    // Global setup for the test suite
+    t.before(async () => {
+        await dbSetup.connect();
+    });
 
-    const mockUser = {
-        _id: '111111111111111111111111',
-        name: 'Test User',
-        email: 'user@example.com',
-        role: 'user'
-    };
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
-    t.mock.method(jwt, 'verify', () => ({
-        user_id: '111111111111111111111111',
-        role: 'user',
-        isOtpAuth: false
-    }));
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
 
-    t.mock.method(User, 'findById', () => ({
-        select: function () { return this; },
-        populate: function () { return this; },
-        lean: async function () { return mockUser; },
-        session: async function () { return mockUser; },
-        then: function (resolve) { return resolve(mockUser); }
-    }));
+    const USER_ID = new mongoose.Types.ObjectId();
+    const ENTITY_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        await User.create({
+            _id: USER_ID,
+            name: 'Promo User',
+            email: 'promo@example.com',
+            role: 'user',
+            mobileNo: '1234567890'
+        });
+
+        await Entity.create({
+            _id: ENTITY_ID,
+            owner: USER_ID,
+            name: 'Promo Entity',
+            business_name: 'Biz Center',
+            type: 'Cafe',
+            address: '123 Main St',
+            city: 'Metro',
+            state: 'State'
+        });
+    }
 
     await t.test('POST /api/createPromoCode - successful creation', async (t) => {
-        t.mock.method(PromoCode, 'create', async () => ({
-            _id: 'promo_123',
-            code: 'TEST20',
-            discount_type: 'percentage',
-            discount_value: 20
+        await seedDatabase();
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'user',
+            isOtpAuth: false
         }));
 
         const response = await request(app)
             .post('/api/createPromoCode')
             .set('Authorization', 'Bearer fake_token')
             .send({
-                entity_id: 'entity_123',
+                entity_id: ENTITY_ID.toString(),
                 code: 'TEST20',
                 discount_type: 'percentage',
-                discount_value: 20
-            })
-            .expect(201);
+                discount_value: 20,
+                apply_to_bookings: true,
+                valid_until: new Date(Date.now() + 86400000).toISOString()
+            });
 
+        if (response.status !== 201) console.error(response.body);
+
+        assert.strictEqual(response.status, 201);
         assert.strictEqual(response.body.success, true);
         assert.strictEqual(response.body.data.code, 'TEST20');
         assert.strictEqual(response.body.data.discount_value, 20);
+
+        // Verify DB
+        const savedPromo = await PromoCode.findOne({ code: 'TEST20' });
+        assert.ok(savedPromo);
+        assert.strictEqual(savedPromo.entity_id.toString(), ENTITY_ID.toString());
     });
 
     await t.test('POST /api/validateForBooking - validates promo correctly', async (t) => {
-        t.mock.method(PromoCode, 'findOne', () => ({
-            _id: 'promo_123',
+        await seedDatabase();
+
+        // Seed an active promo code
+        await PromoCode.create({
+            entity_id: ENTITY_ID,
             code: 'TEST20',
             is_active: true,
             apply_to_bookings: true,
             discount_type: 'percentage',
             discount_value: 20,
             valid_until: new Date(Date.now() + 86400000) // valid tomorrow
-        }));
+        });
 
         const response = await request(app)
             .post('/api/validateForBooking')
             .set('Authorization', 'Bearer fake_token')
             .send({
                 code: 'TEST20',
-                user_id: '111111111111111111111111',
-                entity_id: 'entity_123'
+                user_id: USER_ID.toString(),
+                entity_id: ENTITY_ID.toString()
             })
             .expect(200);
 
@@ -85,23 +114,25 @@ test('PromoCodes API Integration Tests', async (t) => {
     });
 
     await t.test('POST /api/validateForBooking - rejects expired promo', async (t) => {
-        t.mock.method(PromoCode, 'findOne', () => ({
-            _id: 'promo_123',
-            code: 'TEST20',
+        await seedDatabase();
+
+        await PromoCode.create({
+            entity_id: ENTITY_ID,
+            code: 'EXPIRED',
             is_active: true,
             apply_to_bookings: true,
             discount_type: 'percentage',
             discount_value: 20,
             valid_until: new Date(Date.now() - 86400000) // expired yesterday
-        }));
+        });
 
         const response = await request(app)
             .post('/api/validateForBooking')
             .set('Authorization', 'Bearer fake_token')
             .send({
-                code: 'TEST20',
-                user_id: '111111111111111111111111',
-                entity_id: 'entity_123'
+                code: 'EXPIRED',
+                user_id: USER_ID.toString(),
+                entity_id: ENTITY_ID.toString()
             })
             .expect(400);
 

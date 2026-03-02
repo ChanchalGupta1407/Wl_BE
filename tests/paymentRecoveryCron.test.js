@@ -1,138 +1,144 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const mongoose = require('mongoose');
 
-// Mock Razorpay ENV variables so require doesn't fail
 process.env.RAZORPAY_KEY_ID = 'test_id';
 process.env.RAZORPAY_KEY_SECRET = 'test_secret';
 
-const mongoose = require('mongoose');
 const PaymentTransaction = require('../src/models/paymentTransaction');
 const Booking = require('../src/models/booking');
-const CreditPoint = require('../src/models/creditpoint');
-const PromoCode = require('../src/models/promoCodes');
+const User = require('../src/models/user');
+const Entity = require('../src/models/entity');
 const razorpayService = require('../src/services/razorpayService');
 const emailService = require('../src/helper/emailService');
 const logger = require('../src/utils/logger');
 const { runPaymentRecovery } = require('../src/cron/paymentRecoveryCron');
+const dbSetup = require('./setup');
 
-test('Payment Recovery Cron Job tests', async (t) => {
-    // Standardize logging for tests
+test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
     logger.level = process.env.LOG_LEVEL || 'info';
+
+    // Globally mock email service to avoid network reqs
     t.mock.method(emailService, 'sendEmail', async () => { });
 
-    // Mock mongoose transaction
-    const mockSession = {
-        startTransaction: () => { },
-        commitTransaction: async () => { },
-        abortTransaction: async () => { },
-        endSession: () => { }
-    };
-    t.mock.method(mongoose, 'startSession', async () => mockSession);
-
-    // Mock Booking query session
-    t.mock.method(mongoose.Model, 'findOne', () => ({
-        session: async () => null // Means no conflicting bookings or no promo codes
-    }));
-
-    await t.test('runPaymentRecovery - issues refund when booking creation fails (conflicting booking)', async (t) => {
-        const mockSave = t.mock.fn(async () => { });
-        const dummyTransaction = {
-            _id: '111111111111111111111111',
-            status: 'payment_captured_booking_failed',
-            paymentId: 'pay_rzp_txn1',
-            user: '222222222222222222222222',
-            amount: 1500,
-            bookingData: {
-                entity_id: '333333333333333333333333',
-                starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
-                ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-                table_no: ['444444444444444444444444']
-            },
-            save: mockSave
-        };
-
-        t.mock.method(PaymentTransaction, 'find', () => ({
-            limit: () => [dummyTransaction]
-        }));
-
-        t.mock.method(razorpayService, 'fetchPayment', async () => ({
-            status: 'captured'
-        }));
-
-        // Mock conflicting booking exception
-        t.mock.method(Booking, 'findOne', () => ({
-            session: async () => ({ _id: 'conflicting1' }) // Conflict!
-        }));
-
-        const mockRefund = t.mock.method(razorpayService, 'createRefund', async () => ({
-            id: 'rfnd_rzp_1'
-        }));
-
-        const result = await runPaymentRecovery();
-
-        assert.strictEqual(result.refunded, 1);
-        assert.strictEqual(dummyTransaction.status, 'refunded');
-        assert.strictEqual(dummyTransaction.refundId, 'rfnd_rzp_1');
-        assert.strictEqual(mockRefund.mock.callCount(), 1);
-        assert.strictEqual(mockSave.mock.callCount(), 1);
+    // Global setup for in-memory database
+    t.before(async () => {
+        await dbSetup.connect();
     });
 
-    await t.test('runPaymentRecovery - recovers booking if payment is captured and no conflict', async (t) => {
-        const mockSave = t.mock.fn(async () => { });
-        const mockBookingSave = t.mock.fn(async () => { });
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
-        // Overwrite Booking mock constructor for creation
-        const originalBooking = Booking;
-        t.mock.method(mongoose, 'model', () => {
-            return function (doc) {
-                return { ...doc, _id: 'new_booking_1', save: mockBookingSave };
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    const USER_ID = new mongoose.Types.ObjectId();
+    const ENTITY_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        await User.create({
+            _id: USER_ID,
+            name: 'Test Recovery User',
+            email: 'recovery@example.com',
+            role: 'user',
+            mobileNo: '1111111111'
+        });
+
+        await Entity.create({
+            _id: ENTITY_ID,
+            name: 'Recovery Entity',
+            business_name: 'Rec Center',
+            type: 'Cafe',
+            address: '123 Rec St',
+            city: 'Metro',
+            state: 'State',
+            owner: USER_ID
+        });
+    }
+
+    await t.test('runPaymentRecovery - issues refund when booking creation fails due to conflict', async (t) => {
+        await seedDatabase();
+
+        // 1. Create a "failed" payment transaction that needs recovery
+        const transaction = await PaymentTransaction.create({
+            user: USER_ID,
+            status: 'payment_captured_booking_failed',
+            paymentId: 'pay_rzp_txn1',
+            orderId: 'order_1',
+            amount: 1500,
+            bookingData: {
+                entity_id: ENTITY_ID.toString(),
+                starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+                ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+                table_no: [new mongoose.Types.ObjectId().toString()]
             }
         });
 
-        const dummyTransaction2 = {
-            _id: '555555555555555555555555',
-            status: 'pending',
-            paymentId: 'pay_rzp_txn2',
-            user: '666666666666666666666666',
-            amount: 500,
-            bookingData: {
-                entity_id: '777777777777777777777777',
-                booking_type: 'Day',
-                starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
-                ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-                table_no: ['888888888888888888888888']
-            },
-            save: mockSave
-        };
+        // 2. Create a conflicting booking occupying that exact time to force transaction recovery to abort/refund
+        await Booking.create({
+            entity_id: ENTITY_ID,
+            user_id: new mongoose.Types.ObjectId(), // another user
+            starts_at: transaction.bookingData.starts_at,
+            ends_at: transaction.bookingData.ends_at,
+            table_no: transaction.bookingData.table_no,
+            status: 'CONFIRMED'
+        });
 
-        t.mock.method(PaymentTransaction, 'find', () => ({
-            limit: () => [dummyTransaction2]
-        }));
-
-        t.mock.method(razorpayService, 'fetchPayment', async () => ({
-            status: 'captured'
-        }));
-
-        // Clear findOne to return null (no conflict)
-        t.mock.method(Booking, 'findOne', () => ({
-            session: async () => null
-        }));
-
-        // Replace booking creation constructor using object properties
-        const mockCreditCreate = t.mock.method(CreditPoint, 'create', async () => { });
-
-        // We can't easily mock `new Booking()` gracefully using node:test without monkeypatching module imports deeply
-        // However, instead of asserting the deeply internal side effect `newBooking.save()`, 
-        // we can assert the final consequence -- transaction.status = 'completed' and bookingId is set.
-
-        // Let mongoose try to `new Booking()`. Let's mock the prototype save
-        t.mock.method(Booking.prototype, 'save', async function () { this._id = 'mockbookingid'; });
+        // Mock Razorpay calls
+        t.mock.method(razorpayService, 'fetchPayment', async () => ({ status: 'captured' }));
+        const mockRefund = t.mock.method(razorpayService, 'createRefund', async () => ({ id: 'rfnd_rzp_1' }));
 
         const result = await runPaymentRecovery();
 
-        assert.strictEqual(result.recovered, 1);
-        assert.strictEqual(dummyTransaction2.status, 'completed');
-        assert.ok(dummyTransaction2.bookingId); // ObjectId is auto-generated by Mongoose
-        assert.strictEqual(mockSave.mock.callCount(), 1);
+        assert.strictEqual(result.refunded, 1, 'Should have refunded 1 transaction');
+
+        // Assert transaction state was correctly updated
+        const updatedTx = await PaymentTransaction.findById(transaction._id);
+        assert.strictEqual(updatedTx.status, 'refunded');
+        assert.strictEqual(updatedTx.refundId, 'rfnd_rzp_1');
+        assert.strictEqual(mockRefund.mock.callCount(), 1);
+
+        // Assert no new booking was created for our test user
+        const bookings = await Booking.find({ user_id: USER_ID });
+        assert.strictEqual(bookings.length, 0);
+    });
+
+    await t.test('runPaymentRecovery - recovers booking if payment captured and no conflict exists', async (t) => {
+        await seedDatabase();
+
+        const transaction = await PaymentTransaction.create({
+            user: USER_ID,
+            status: 'pending', // A pending transaction where webhook was missed but payment actually succeeded
+            paymentId: 'pay_rzp_txn2',
+            orderId: 'order_2',
+            amount: 500,
+            bookingData: {
+                entity_id: ENTITY_ID.toString(),
+                booking_type: 'Day', // Required enum for model validation
+                starts_at: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
+                ends_at: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
+                table_no: [new mongoose.Types.ObjectId().toString()]
+            }
+        });
+
+        // Mock Razorpay to say payment indeed succeeded
+        t.mock.method(razorpayService, 'fetchPayment', async () => ({ status: 'captured' }));
+
+        const result = await runPaymentRecovery();
+
+        assert.strictEqual(result.recovered, 1, 'Should have recovered 1 transaction');
+
+        // Validate transaction status updated
+        const updatedTx = await PaymentTransaction.findById(transaction._id);
+        assert.strictEqual(updatedTx.status, 'completed');
+        assert.ok(updatedTx.bookingId); // Linked effectively
+
+        // Validate booking actually created by cron
+        const recoveredBooking = await Booking.findById(updatedTx.bookingId);
+        assert.ok(recoveredBooking);
+        assert.strictEqual(recoveredBooking.user_id.toString(), USER_ID.toString());
+        assert.strictEqual(recoveredBooking.status, 'CONFIRMED');
     });
 });

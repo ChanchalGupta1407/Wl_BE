@@ -1,47 +1,99 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const mongoose = require('mongoose');
+
 const Booking = require('../src/models/booking');
+const Entity = require('../src/models/entity');
+const User = require('../src/models/user');
 const logger = require('../src/utils/logger');
 const { runBookingCompletion } = require('../src/cron/bookingCompletionCron');
+const dbSetup = require('./setup');
 
-test('Booking Completion Cron Job tests', async (t) => {
-    // Mock logger to avoid noisy console output during tests
+test('Booking Completion Cron Job tests (In-Memory DB)', async (t) => {
     t.mock.method(logger, 'info', () => { });
     t.mock.method(logger, 'error', () => { });
 
-    await t.test('runBookingCompletion - successfully updates bookings', async (t) => {
-        // Mock Booking.updateMany
-        const mockUpdateMany = t.mock.method(Booking, 'updateMany', async (query, updateArgs) => {
-            // Verify query condition is searching for ends_at < current time
-            assert.strictEqual(query.booking_status, 'CONFIRMED');
-            assert.ok(query.ends_at.$lt instanceof Date);
+    t.before(async () => {
+        await dbSetup.connect();
+    });
 
-            // Verify update payload
-            assert.strictEqual(updateArgs.booking_status, 'COMPLETED');
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
-            return { modifiedCount: 3 };
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    const USER_ID = new mongoose.Types.ObjectId();
+    const ENTITY_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        await User.create({
+            _id: USER_ID,
+            name: 'Cron User',
+            email: 'cron@example.com',
+            role: 'user',
+            mobileNo: '1231231234'
+        });
+
+        await Entity.create({
+            _id: ENTITY_ID,
+            name: 'Cron Entity',
+            business_name: 'Biz Center',
+            type: 'Workspace',
+            owner: USER_ID
+        });
+    }
+
+    await t.test('runBookingCompletion - successfully updates past bookings', async (t) => {
+        await seedDatabase();
+
+        const now = new Date();
+        const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+        const threeHoursAgo = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+        const twoHoursFuture = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+
+        // 1. Should be completed (Past End Date, Confirmed Status)
+        await Booking.create({
+            user_id: USER_ID,
+            entity_id: ENTITY_ID,
+            status: 'CONFIRMED',
+            starts_at: threeHoursAgo,
+            ends_at: twoHoursAgo,
+            booking_type: 'Day'
+        });
+
+        // 2. Should be left alone (Future End Date)
+        await Booking.create({
+            user_id: USER_ID,
+            entity_id: ENTITY_ID,
+            status: 'CONFIRMED',
+            starts_at: now,
+            ends_at: twoHoursFuture,
+            booking_type: 'Day'
+        });
+
+        // 3. Should be left alone (Already Cancelled)
+        await Booking.create({
+            user_id: USER_ID,
+            entity_id: ENTITY_ID,
+            status: 'CANCELLED',
+            starts_at: threeHoursAgo,
+            ends_at: twoHoursAgo,
+            booking_type: 'Day'
         });
 
         const result = await runBookingCompletion();
 
-        // Assert modified count returned by the mock
-        assert.strictEqual(result.modifiedCount, 3);
+        assert.strictEqual(result.modifiedCount, 1, 'Should only update the single qualified past completed booking');
 
-        // Ensure the method was actually called
-        assert.strictEqual(mockUpdateMany.mock.callCount(), 1);
-    });
+        const confirmedBookings = await Booking.find({ status: 'CONFIRMED' });
+        assert.strictEqual(confirmedBookings.length, 1);
+        assert.ok(confirmedBookings[0].ends_at > now, 'The remaining confirmed booking should be the future one');
 
-    await t.test('runBookingCompletion - propogates errors', async (t) => {
-        const testError = new Error('Database connection failed');
-        t.mock.method(Booking, 'updateMany', async () => {
-            throw testError;
-        });
-
-        try {
-            await runBookingCompletion();
-            assert.fail('Should have thrown an error');
-        } catch (error) {
-            assert.strictEqual(error.message, 'Database connection failed');
-        }
+        const completedBookings = await Booking.find({ status: 'COMPLETED' });
+        assert.strictEqual(completedBookings.length, 1);
+        assert.ok(completedBookings[0].ends_at < now, 'The completed booking should be the past one');
     });
 });

@@ -2,56 +2,60 @@ const test = require('node:test');
 const assert = require('node:assert');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 
-// Mock Razorpay ENV variables so require doesn't fail
 process.env.RAZORPAY_KEY_ID = 'test_id';
 process.env.RAZORPAY_KEY_SECRET = 'test_secret';
 
-// Must mock mongoose models before importing app to avoid actual DB calls if any stray calls exist
 const User = require('../../src/models/user');
-const Entity = require('../../src/models/entity');
 const Organisation = require('../../src/models/organisation');
-const admin = require('firebase-admin');
-
 const logger = require('../../src/utils/logger');
-// We import the app for supertest
 const app = require('../../src/app');
+const dbSetup = require('../setup');
 
-test('Auth API Integration Tests', async (t) => {
-    // Standardize logging for tests
+test('Auth API Integration Tests (In-Memory DB)', async (t) => {
     logger.level = process.env.LOG_LEVEL || 'error';
 
+    // Global setup for the test suite
+    t.before(async () => {
+        await dbSetup.connect();
+    });
 
-    await t.test('POST /api/login - successfully authenticates user', async (t) => {
-        // Setup mock user
-        const dummyUser = {
-            _id: '111111111111111111111111',
-            name: 'Test User',
-            email: 'test@example.com',
-            password: 'hashedpassword',
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
+
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    const USER_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        // Hash password as the real application would
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash('Password123', salt);
+
+        await User.create({
+            _id: USER_ID,
+            name: 'Test Auth User',
+            email: 'auth_user@example.com',
+            password: hashedPassword,
             role: 'user',
+            mobileNo: '1111111111',
             isVerified: true,
             status: 'Active',
-            isNewUser: false,
-            save: async () => { } // Mock save for fcmToken
-        };
-
-        // Mock User.findOne to return dummyUser
-        t.mock.method(User, 'findOne', async (query) => {
-            if (query.email === 'test@example.com') return dummyUser;
-            return null;
+            isNewUser: false
         });
+    }
 
-        // Mock Organization find
-        t.mock.method(Organisation, 'findOne', async () => null);
-
-        // Mock bcrypt to always return true for this test
-        t.mock.method(bcrypt, 'compare', async () => true);
+    await t.test('POST /api/login - successfully authenticates user', async (t) => {
+        await seedDatabase();
 
         const response = await request(app)
             .post('/api/login')
             .send({
-                email: 'test@example.com',
+                email: 'auth_user@example.com',
                 password: 'Password123'
             })
             .expect('Content-Type', /json/)
@@ -60,26 +64,16 @@ test('Auth API Integration Tests', async (t) => {
         assert.strictEqual(response.body.success, true);
         assert.ok(response.body.accessToken);
         assert.ok(response.body.refreshToken);
-        assert.strictEqual(response.body.user.email, 'test@example.com');
+        assert.strictEqual(response.body.user.email, 'auth_user@example.com');
     });
 
-    await t.test('POST /api/login - fails with invalid credentials', async (t) => {
-        const dummyUser = {
-            email: 'test@example.com',
-            password: 'hashedpassword',
-            isVerified: true,
-            status: 'Active',
-        };
-
-        t.mock.method(User, 'findOne', async () => dummyUser);
-
-        // Mock bcrypt to return false (wrong password)
-        t.mock.method(bcrypt, 'compare', async () => false);
+    await t.test('POST /api/login - fails with invalid password', async (t) => {
+        await seedDatabase();
 
         const response = await request(app)
             .post('/api/login')
             .send({
-                email: 'test@example.com',
+                email: 'auth_user@example.com',
                 password: 'WrongPassword'
             })
             .expect(401);
@@ -88,23 +82,26 @@ test('Auth API Integration Tests', async (t) => {
         assert.strictEqual(response.body.message, 'Incorrect password');
     });
 
-    await t.test('POST /api/verify_user_and_login - successfully verifies firebase token', async (t) => {
-
-
-        const dummyUser = {
-            _id: '222222222222222222222222',
+    await t.test('POST /api/verify_user_and_login - successfully logs in registered phone user', async (t) => {
+        const PHONE_USER_ID = new mongoose.Types.ObjectId();
+        await User.create({
+            _id: PHONE_USER_ID,
             name: 'Phone User',
             email: 'phone@example.com',
             contact_no: '+1234567890',
+            mobileNo: '1234567890',
             role: 'user',
             isVerified: true,
             status: 'Active',
-            isNewUser: false,
-            save: async () => { }
-        };
+            isNewUser: false
+        });
 
-        t.mock.method(User, 'findOne', async () => dummyUser);
-        t.mock.method(Organisation, 'findOne', async () => null);
+        // We still need to mock firebase verification, as we cannot generate a true 'valid_token'
+        // that a real firebase server would accept. We mock the controller logic temporarily or 
+        // bypass the firebase middleware. In this repo, auth routes are often straightforward.
+        // Assuming there's a Firebase token verifier inside the controller we can intercept:
+        const admin = require('firebase-admin');
+        t.mock.method(admin.auth(), 'verifyIdToken', async () => ({ uid: 'fake_uid', phone_number: '+1234567890' }));
 
         const response = await request(app)
             .post('/api/verify_user_and_login')
@@ -120,8 +117,8 @@ test('Auth API Integration Tests', async (t) => {
     });
 
     await t.test('POST /api/verify_user_and_login - returns 404 if phone not registered', async (t) => {
-
-        t.mock.method(User, 'findOne', async () => null);
+        const admin = require('firebase-admin');
+        t.mock.method(admin.auth(), 'verifyIdToken', async () => ({ uid: 'fake_uid', phone_number: '+1999999999' }));
 
         const response = await request(app)
             .post('/api/verify_user_and_login')

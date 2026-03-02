@@ -1,53 +1,106 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const mongoose = require('mongoose');
+
 const CreditPoint = require('../src/models/creditpoint');
+const User = require('../src/models/user');
 const notificationService = require('../src/services/notificationService');
 const logger = require('../src/utils/logger');
 const { runCreditExpiryCheck } = require('../src/cron/creditExpiryCron');
+const dbSetup = require('./setup');
 
-test('Credit Point Expiry Cron Job tests', async (t) => {
+test('Credit Point Expiry Cron Job tests (In-Memory DB)', async (t) => {
     t.mock.method(logger, 'info', () => { });
     t.mock.method(logger, 'error', () => { });
 
+    t.before(async () => {
+        await dbSetup.connect();
+    });
+
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
+
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    const USER_ID = new mongoose.Types.ObjectId();
+
+    async function seedDatabase() {
+        await User.create({
+            _id: USER_ID,
+            name: 'Credit Expiry User',
+            email: 'creditexpire@example.com',
+            role: 'user',
+            mobileNo: '1111111111'
+        });
+    }
+
     await t.test('runCreditExpiryCheck - sends warnings and bulk expires passed credits', async (t) => {
-        const mockSave1 = t.mock.fn(async () => { });
+        await seedDatabase();
 
-        const dummyCredits = [
-            { _id: 'cred1', points: 100, expiryDate: new Date(), userId: { _id: 'user1' }, expiryWarningSent: false, save: mockSave1 }
-        ];
+        const now = new Date();
+        const twoDaysFromNow = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000); // Should trigger warning (< 7 days)
+        const eightDaysFromNow = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000); // Should be ignored (> 7 days)
+        const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000); // Should be expired
 
-        // Mock Find for warnings
-        t.mock.method(CreditPoint, 'find', (query) => {
-            assert.strictEqual(query.status, 'ACTIVE');
-            assert.strictEqual(query.expiryWarningSent, false);
-            return {
-                populate: async () => dummyCredits
-            };
+        // 1. Point that needs a warning (Active, expires soon, warning not sent)
+        await CreditPoint.create({
+            user: USER_ID,
+            points: 100,
+            redeemedPoints: 0,
+            source: 'Admin',
+            status: 'ACTIVE',
+            expiryDate: twoDaysFromNow,
+            expiryWarningSent: false
         });
 
-        // Mock Notification Service
+        // 2. Point that is completely fine (Active, expires far future)
+        await CreditPoint.create({
+            user: USER_ID,
+            points: 50,
+            redeemedPoints: 0,
+            source: 'Admin',
+            status: 'ACTIVE',
+            expiryDate: eightDaysFromNow,
+            expiryWarningSent: false
+        });
+
+        // 3. Point that is already expired but state not updated yet
+        await CreditPoint.create({
+            user: USER_ID,
+            points: 200,
+            redeemedPoints: 0,
+            source: 'Admin',
+            status: 'ACTIVE',
+            expiryDate: twoDaysAgo,
+            expiryWarningSent: true // warning already sent before
+        });
+
         const mockNotify = t.mock.method(notificationService, 'createAndQueueNotification', async () => { });
-
-        // Mock UpdateMany for expirations
-        const mockUpdateMany = t.mock.method(CreditPoint, 'updateMany', async (query, update) => {
-            assert.strictEqual(query.status, 'ACTIVE');
-            assert.ok(query.expiryDate.$lt instanceof Date);
-            assert.strictEqual(update.$set.status, 'EXPIRED');
-            return { modifiedCount: 5 };
-        });
 
         const result = await runCreditExpiryCheck();
 
-        assert.strictEqual(result.expiringCount, 1);
-        assert.strictEqual(result.expiredCount, 5);
+        assert.strictEqual(result.expiringCount, 1, 'Should find 1 credit needing warning');
+        assert.strictEqual(result.expiredCount, 1, 'Should find 1 credit needing expiration update');
 
-        // Warning was sent and saved
+        // Verify Warning Service triggered correctly
         assert.strictEqual(mockNotify.mock.callCount(), 1);
-        // Verify userId arg passed correctly to notification
-        assert.strictEqual(mockNotify.mock.calls[0].arguments[0], 'user1');
-        assert.strictEqual(dummyCredits[0].expiryWarningSent, true);
-        assert.strictEqual(mockSave1.mock.callCount(), 1);
+        assert.strictEqual(mockNotify.mock.calls[0].arguments[0], USER_ID.toString());
 
-        assert.strictEqual(mockUpdateMany.mock.callCount(), 1);
+        // Verify DB updates
+        const updatedCredits = await CreditPoint.find({ user: USER_ID });
+
+        const warningCredit = updatedCredits.find(c => c.points === 100);
+        assert.strictEqual(warningCredit.expiryWarningSent, true, 'Warning flag should have flipped');
+        assert.strictEqual(warningCredit.status, 'ACTIVE');
+
+        const safeCredit = updatedCredits.find(c => c.points === 50);
+        assert.strictEqual(safeCredit.expiryWarningSent, false);
+        assert.strictEqual(safeCredit.status, 'ACTIVE');
+
+        const expiredCredit = updatedCredits.find(c => c.points === 200);
+        assert.strictEqual(expiredCredit.status, 'EXPIRED');
     });
 });
