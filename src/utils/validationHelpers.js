@@ -35,11 +35,8 @@ exports.checkRole = (userRole, allowedRoles) => {
   return allowedRoles.includes(userRole);
 };
 
-/**
- * Geocode an address to coordinates using OpenStreetMap Nominatim API
- * @param {Object|string} address - Address object with street/city/state/pincode or address string
- * @returns {Promise<{lat: number, lng: number}|null>} Coordinates or null if geocoding fails
- */
+const logger = require('./logger');
+
 exports.geocodeAddress = async (address) => {
   try {
     // Build search query from address
@@ -55,37 +52,38 @@ exports.geocodeAddress = async (address) => {
         address.country || 'India'
       ].filter(Boolean).join(', ');
     }
-    
+
     if (!searchQuery) {
-      console.warn('Empty address provided for geocoding');
+      logger.warn('Empty address provided for geocoding');
       return null;
     }
 
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=1`;
-    
+
     const response = await fetch(url, {
       headers: { 'User-Agent': 'WorkLeisure/1.0' }
     });
-    
+
     if (!response.ok) {
-      console.error('Geocoding API error:', response.status);
+      logger.error('Geocoding API error: %s', response.status);
       return null;
     }
-    
+
     const data = await response.json();
-    
+
     if (data && data.length > 0) {
-      console.log(`Geocoded "${searchQuery}" to: ${data[0].lat}, ${data[0].lon}`);
+      logger.debug('Geocoded "%s" to: %s, %s', searchQuery, data[0].lat, data[0].lon);
       return {
         lat: parseFloat(data[0].lat),
         lng: parseFloat(data[0].lon)
       };
     }
-    
-    console.warn(`No geocoding results for: ${searchQuery}`);
+
+    logger.warn('No geocoding results for: %s', searchQuery);
     return null;
   } catch (error) {
-    console.error('Geocoding error:', error.message);
+    logger.error('Geocoding error: %s', error.message);
     return null;
   }
 };
+

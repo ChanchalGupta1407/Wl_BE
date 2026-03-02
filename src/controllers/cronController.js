@@ -2,6 +2,11 @@ const { runBookingCompletion } = require('../cron/bookingCompletionCron');
 const { runBookingReminder } = require('../cron/bookingReminderCron');
 const { runCreditExpiryCheck } = require('../cron/creditExpiryCron');
 const { runSubscriptionExpiryCheck } = require('../cron/subscriptionExpiryCron');
+const { runPaymentRecovery } = require('../cron/paymentRecoveryCron');
+const { runSubscriptionRecovery } = require('../cron/subscriptionRecoveryCron');
+const { runWalletTransactionExpiry } = require('../cron/walletTransactionExpiryCron');
+const logger = require('../utils/logger');
+
 
 const cronJobs = [
   {
@@ -28,6 +33,24 @@ const cronJobs = [
     description: 'Marks active subscriptions as expired if end date passed.',
     schedule: '0 * * * * (Every Hour)',
   },
+  {
+    id: 'paymentRecovery',
+    name: 'Payment Recovery',
+    description: 'Recovers orphaned payments: retries booking creation or issues auto-refund.',
+    schedule: '*/5 * * * * (Every 5 Minutes)',
+  },
+  {
+    id: 'subscriptionRecovery',
+    name: 'Subscription Recovery',
+    description: 'Auto-activates stuck subscriptions where payment was captured but activation failed.',
+    schedule: '*/10 * * * * (Every 10 Minutes)',
+  },
+  {
+    id: 'walletTransactionExpiry',
+    name: 'Wallet Transaction Expiry',
+    description: 'Recovers orphaned Send Money (QR) payments: completes transaction or issues auto-refund.',
+    schedule: '*/15 * * * * (Every 15 Minutes)',
+  },
 ];
 
 const listCrons = (req, res) => {
@@ -52,13 +75,22 @@ const triggerCron = async (req, res) => {
       case 'subscriptionExpiry':
         result = await runSubscriptionExpiryCheck();
         break;
+      case 'paymentRecovery':
+        result = await runPaymentRecovery();
+        break;
+      case 'subscriptionRecovery':
+        result = await runSubscriptionRecovery();
+        break;
+      case 'walletTransactionExpiry':
+        result = await runWalletTransactionExpiry();
+        break;
       default:
         return res.status(400).json({ success: false, message: 'Invalid Cron ID' });
     }
 
     res.status(200).json({ success: true, message: `Cron ${cronId} triggered successfully.`, result });
   } catch (error) {
-    console.error(`Error triggering cron ${cronId}:`, error);
+    logger.error('Error triggering cron %s: %O', cronId, error);
     res.status(500).json({ success: false, message: 'Failed to trigger cron job.', error: error.message });
   }
 };

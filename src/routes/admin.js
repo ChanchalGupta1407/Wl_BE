@@ -46,6 +46,12 @@ const {
   getAllActiveSubscriptions,
   getSubscriptionById,
 } = require('../controllers/subscriptionController');
+const {
+  getAllPaymentTransactions,
+  getAllWalletTransactions,
+  issueManualRefund,
+  getTransactionStats,
+} = require('../controllers/adminTransactionController');
 
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
@@ -3452,6 +3458,12 @@ router.put('/support-tickets/:id/status', updateTicketStatus);
  *         description: Ticket not found
  */
 router.put('/support-tickets/:id/respond', respondToTicket);
+
+// Transaction Management Routes
+router.get('/transactions/payments', getAllPaymentTransactions);
+router.get('/transactions/wallet', getAllWalletTransactions);
+router.post('/transactions/payments/:transactionId/refund', issueManualRefund);
+router.get('/transactions/stats', getTransactionStats);
 
 module.exports = router;
 

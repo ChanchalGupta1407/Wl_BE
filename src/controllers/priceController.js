@@ -12,7 +12,7 @@ const getPrice = (entity, bookingType, duration, booking_start_date, booking_end
 };
 
 exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
-  const { entityId, bookingType, duration, userId, isExtension, booking_start_date, booking_end_date, booking_start_time, booking_end_time, promo_code, no_of_guests } = req.body;
+  const { entityId, bookingType, duration, userId, isExtension, starts_at, ends_at, promo_code, no_of_guests } = req.body;
 
   if (!entityId || !bookingType || !duration || !userId) {
     return error(res, 400, 'Missing required fields: entityId, bookingType, duration, userId');
@@ -28,6 +28,10 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
+  // Parse unified timestamps
+  const startsAt = new Date(starts_at);
+  const endsAt = new Date(ends_at);
+
   let payableAmount;
   let originalAmount;
   let pricingResult;
@@ -38,17 +42,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     const extensionBasePrice = Math.round(Math.ceil(duration) * 49 * ratio);
 
     // Check if extension is covered by an active subscription
-    const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
-    const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
-    const startDate = new Date(booking_start_date);
-    const endDate = new Date(booking_end_date);
-    const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    const sDate = toDateOnly(startDate);
-    const eDate = toDateOnly(endDate);
-    const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
-    const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
-
-    const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
+    const activeSub = await getActiveSubscriptionForBooking(userId, startsAt, endsAt);
 
     if (activeSub && activeSub.plan) {
       if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
@@ -56,7 +50,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
         payableAmount = 0;
       } else if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
         // Day pass: calculate total booking hours (start to new end)
-        const totalBookingHours = Math.ceil((bookingEndFull - bookingStartFull) / (1000 * 60 * 60));
+        const totalBookingHours = Math.ceil((endsAt - startsAt) / (1000 * 60 * 60));
         const guests = no_of_guests || 1;
         let calculatedAmount = 0;
         for (let i = 1; i <= guests; i++) {
@@ -79,30 +73,21 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
 
     originalAmount = extensionBasePrice;
   } else {
-    // Calculate duration in hours based on time slots (consistent with booking.js)
-    const startMin = Number(booking_start_time.split(':')[0]) * 60 + Number(booking_start_time.split(':')[1]);
-    const endMin = Number(booking_end_time.split(':')[0]) * 60 + Number(booking_end_time.split(':')[1]);
-    const durationHours = (endMin - startMin) / 60;
-
-    // Construct dates for subscription check
-    const startDate = new Date(booking_start_date);
-    const endDate = new Date(booking_end_date);
+    // Duration from timestamps
+    const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
 
     // Calculate DiffDays for multi-day multiplier
     const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
-    const sDate = toDateOnly(startDate);
-    const eDate = toDateOnly(endDate);
+    const sDate = toDateOnly(startsAt);
+    const eDate = toDateOnly(endsAt);
     const diffDays = Math.round((eDate - sDate) / (24 * 60 * 60 * 1000)) + 1;
-
-    const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
-    const bookingEndFull = new Date(eDate.getTime() + endMin * 60000);
 
     // Call PricingService
     pricingResult = await calculateFinalBookingPrice(
       userId,
       bookingType,
-      bookingStartFull,
-      bookingEndFull,
+      startsAt,
+      endsAt,
       durationHours,
       no_of_guests
     );

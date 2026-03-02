@@ -58,19 +58,16 @@ const REFUND_POLICY = {
 
 /**
  * Calculate the refund percentage for a booking based on hours before start.
- * @param {Date} bookingStartDate - The booking start date
- * @param {string} bookingStartTime - The booking start time (HH:mm format)
+ * @param {Date} startsAt - The booking start timestamp (full Date object)
  * @returns {{ refundPercentage: number, label: string, hoursBefore: number }}
  */
-function getRefundPercentage(bookingStartDate, bookingStartTime) {
+function getRefundPercentage(startsAt) {
   if (!REFUND_POLICY.enabled) {
     return { refundPercentage: 0, label: 'Refunds are disabled', hoursBefore: 0 };
   }
 
   const now = new Date();
-  const [hours, minutes] = bookingStartTime.split(':').map(Number);
-  const bookingStart = new Date(bookingStartDate);
-  bookingStart.setHours(hours, minutes, 0, 0);
+  const bookingStart = new Date(startsAt);
 
   const hoursBefore = (bookingStart.getTime() - now.getTime()) / (1000 * 60 * 60);
 
@@ -127,7 +124,7 @@ function getCreditRefundAmount(totalPaidAmount) {
   if (totalPaidAmount <= 0) {
     return { creditAmount: 0, label: 'No paid amount eligible for refund' };
   }
-  
+
   for (const tier of CREDIT_REFUND_TIERS) {
     if (totalPaidAmount >= tier.minAmount && totalPaidAmount < tier.maxAmount) {
       return { creditAmount: tier.creditAmount, label: tier.label };

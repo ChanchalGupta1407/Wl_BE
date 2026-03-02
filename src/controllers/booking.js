@@ -14,6 +14,7 @@ const Table = require('../models/tables');
 const PromoCode = require('../models/promoCodes');
 const Feedback = require('../models/feedback');
 const dotenv = require('dotenv');
+const logger = require('../utils/logger');
 dotenv.config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
@@ -33,19 +34,11 @@ const { calculateFinalBookingPrice } = require('../services/pricingService');
  */
 const updateExpiredBookings = async (filter = {}) => {
   const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   const query = {
     ...filter,
     booking_status: 'CONFIRMED',
-    $or: [
-      { booking_end_date: { $lt: today } },
-      {
-        booking_end_date: today,
-        booking_end_minutes: { $lt: currentMinutes },
-      },
-    ],
+    ends_at: { $lt: now },
   };
 
   await Booking.updateMany(query, { booking_status: 'COMPLETED' });
@@ -64,23 +57,19 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     entity_id,
     booking_type,
     booking_name,
-    booking_start_date,
-    booking_end_date,
-    booking_start_time,
-    booking_end_time,
+    starts_at: starts_at_raw,
+    ends_at: ends_at_raw,
     table_no,
     no_of_guests,
     booking_purpose,
     payment_id,
-    total_price: original_total_price, // Rename to avoid conflict
+    total_price: original_total_price,
     payment_status,
-    points_redeemed = 0, // New field
-    paid_amount, // New field
-    durationType, // Add durationType here
-    promo_code, // New field for promo code
+    points_redeemed = 0,
+    paid_amount,
+    durationType,
+    promo_code,
   } = req.body;
-
-
 
   // Validate booking_type
   if (!['Weekly', 'Day', 'Monthly'].includes(booking_type)) {
@@ -95,63 +84,40 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'This entity does not allow individual bookings');
   }
 
-  // Parse dates (accept YYYY-MM-DD)
-  const startDate = new Date(booking_start_date);
-  const endDate = new Date(booking_end_date);
-  if (isNaN(startDate) || isNaN(endDate)) {
-    return error(res, 400, 'Invalid date format (YYYY-MM-DD)');
+  // ─── Parse unified timestamps ───
+  const startsAt = new Date(starts_at_raw);
+  const endsAt = new Date(ends_at_raw);
+  if (isNaN(startsAt) || isNaN(endsAt)) {
+    return error(res, 400, 'Invalid starts_at or ends_at timestamp');
+  }
+  if (endsAt <= startsAt) {
+    return error(res, 400, 'ends_at must be after starts_at');
   }
 
+  // Day-range validation
   const toDateOnly = (d) =>
     new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const startDay = toDateOnly(startsAt);
+  const endDay = toDateOnly(endsAt);
+  const diffDays = Math.round((endDay - startDay) / (24 * 60 * 60 * 1000)) + 1;
 
-  const start = toDateOnly(startDate);
-  const end = toDateOnly(endDate);
-
-  if (end < start) {
-    return error(res, 400, 'End date must be after or equal to start date');
-  }
-
-  const diffDays = Math.round((end - start) / (24 * 60 * 60 * 1000)) + 1;
   if (booking_type === 'Weekly' && diffDays !== 7) {
     return error(res, 400, 'Weekly booking must be exactly 7 days');
   }
   if (booking_type === 'Day' && diffDays >= 7) {
     return error(res, 400, 'Day booking must be less than 7 days');
   }
-  // Validate time format HH:MM (24-hour)
-  const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
-  if (!timeRegex.test(booking_start_time) || !timeRegex.test(booking_end_time)) {
-    return error(res, 400, 'Time must be in HH:MM (24-hour) format');
-  }
-
-  const toMinutes = (time) => {
-    const [h, m] = time.split(':').map(Number);
-    return h * 60 + m;
-  };
-  const startMin = toMinutes(booking_start_time);
-  let endMin = toMinutes(booking_end_time);
-
-  // If time crosses midnight on a single day booking
-  if (endMin <= startMin && booking_type === 'Day') {
-    endMin += 24 * 60;
-  }
-
-  const durationHours = (endMin - startMin) / 60;
+  // ─── Duration from timestamps (no parsing needed) ───
+  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
 
   let finalAmount = paid_amount;
   let finalPaymentStatus = payment_status;
   let finalPaymentId = payment_id;
 
-  // Construct precise booking windows incorporating any midnight rollover
-  const bookingStartFull = new Date(start.getTime() + startMin * 60000);
-  const bookingEndFull = new Date(start.getTime() + endMin * 60000);
-
   const now = new Date();
   const CUTOFF_MINUTES = 15;
-
-  const cutoffTime = new Date(bookingStartFull.getTime() - CUTOFF_MINUTES * 60 * 1000);
+  const cutoffTime = new Date(startsAt.getTime() - CUTOFF_MINUTES * 60 * 1000);
 
   if (now >= cutoffTime) {
     return error(res, 400, 'Booking must be made at least 15 minutes before the start time');
@@ -161,17 +127,17 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const pricingResult = await calculateFinalBookingPrice(
     user_id,
     booking_type,
-    bookingStartFull,
-    bookingEndFull,
+    startsAt,
+    endsAt,
     durationHours,
     no_of_guests
   );
 
-  finalAmount = pricingResult.finalAmount;
-  activeSub = pricingResult.activeSubscription;
-
-  // Handle multi-day 'Day' bookings
-  if (booking_type === 'Day' && diffDays > 1) {
+      finalAmount = pricingResult.finalAmount;
+      let activeSub = pricingResult.activeSubscription;
+  
+      // Handle multi-day 'Day' bookings
+    if (booking_type === 'Day' && diffDays > 1) {
     finalAmount = finalAmount * diffDays;
   }
 
@@ -197,10 +163,6 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     pointsToEarn = 1250;
   }
 
-  if (endMin <= startMin) {
-    return error(res, 400, 'booking_end_time must be after booking_start_time');
-  }
-
   // Validate Razorpay payment ID format
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
   if (finalAmount > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
@@ -211,205 +173,176 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     );
   }
 
-  const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
-  const conflictingBooking = await Booking.findOne({
-    entity_id,
-    booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-    table_no: { $in: selectedTables },
-    booking_start_date: { $lte: end },
-    booking_end_date: { $gte: start },
-    booking_start_minutes: { $lt: endMin },
-    booking_end_minutes: { $gt: startMin },
-  });
+  // Overlap check moved inside transaction to acquire write-lock first
 
-  if (conflictingBooking) {
-    return error(
-      res,
-      409,
-      'Selected table is already booked for this time slot'
-    );
-  }
-
-  // --- Promo Code Logic Start ---
-  let appliedPromo = null;
-  let promoDiscountAmount = 0;
-
+  // --- Promo Code Pre-Check (Non-Transactional) ---
+  let preAppliedPromo = null;
   if (promo_code) {
-    // Find promo code
     const promoQuery = {
       code: String(promo_code).toUpperCase().trim(),
       is_active: true,
     };
-
-    // Check global first, then entity-specific
-    appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true });
-    if (!appliedPromo) {
-      appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id, is_global: false });
+    preAppliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true });
+    if (!preAppliedPromo) {
+      preAppliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id, is_global: false });
     }
-
-    if (!appliedPromo) {
-      return error(res, 404, 'Promo code not found or invalid');
-    }
-
-    // Validate basics
-    if (!appliedPromo.apply_to_bookings) {
-      return error(res, 400, 'Promo code not applicable to bookings');
-    }
-    if (appliedPromo.valid_until && appliedPromo.valid_until < new Date()) {
-      return error(res, 400, 'Promo code expired');
-    }
-    if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
-      return error(res, 400, 'Promo code usage limit reached');
-    }
-
-    // Special config checks
-    if (appliedPromo.special_promo_config?.is_special) {
-      if (user.role !== 'professional') {
-        return error(res, 403, 'Promo code only for professionals');
-      }
-      if (activeSub) {
-        // Note: activeSub was derived earlier. If they have a sub that covers this,
-        // usually price is 0 anyway, but logic says "no stacking".
-        return error(res, 400, 'Cannot combine promo code with active subscription');
-      }
-
-      if (appliedPromo.special_promo_config.one_time_per_user) {
-        const hasUsed = appliedPromo.used_by_users.some(
-          (u) => u.user_id.toString() === user_id.toString()
-        );
-        if (hasUsed) {
-          return error(res, 400, 'You have already used this promo code');
-        }
-      }
-    }
-
-    // Calculate/Verify Price (Optional safety check - assuming FE sent correct total_price,
-    // but good to rectify finalAmount if needed).
-    // For now, we trust FE slightly but let's record the usage.
-
-    // We update usage LATER inside the transaction or right before save?
-    // Mongoose transaction support for embedded arrays might be tricky if main doc is not in transaction?
-    // PromoCode is a separate doc. We should include it in transaction if possible.
+    if (!preAppliedPromo) return error(res, 404, 'Promo code not found or invalid');
+    if (!preAppliedPromo.apply_to_bookings) return error(res, 400, 'Promo code not applicable to bookings');
+    if (preAppliedPromo.valid_until && preAppliedPromo.valid_until < new Date()) return error(res, 400, 'Promo code expired');
   }
-  // --- Promo Code Logic End ---
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  // RE-USE SESSION RETRY LOGIC FOR TRANSIENT ERRORS (CONCURRENCY)
+  const MAX_RETRIES = 3;
+  let retryCount = 0;
 
-  try {
-    // If promo applied, update it
-    if (appliedPromo) {
-      appliedPromo.current_uses += 1;
-      if (appliedPromo.special_promo_config?.one_time_per_user) {
-        appliedPromo.used_by_users.push({
-          user_id,
-          used_at: new Date(),
-          // booking_id will be available after save? No, we need it now or update later.
-          // We can generate ID or just leave booking_id null for now, OR update it after.
-          // Better: push now, we don't strictly need booking_id for the check, just user_id.
-          // We can assume new Booking ID.
-        });
-      }
-      await appliedPromo.save({ session });
-    }
+  while (retryCount < MAX_RETRIES) {
+    const session = await mongoose.startSession();
+    session.startTransaction();
 
-    const newBooking = new Booking({
-      user_id,
-      entity_id,
-      booking_type,
-      booking_name,
-      durationType,
-      booking_start_date: start,
-      booking_end_date: end,
-      booking_start_time,
-      booking_end_time,
-      booking_start_minutes: startMin,
-      booking_end_minutes: endMin,
-      table_no: selectedTables,
-      no_of_guests,
-      booking_purpose,
-      booking_status: 'CONFIRMED',
-      original_amount: original_total_price,
-      total_price: finalAmount,
-      points_redeemed,
-      extra_price: 0,
-      extended_hours: 0,
-      payment_status: finalPaymentStatus,
-      payment_id: finalPaymentId,
-      payment_timestamp: new Date(),
-      promo_code: appliedPromo ? appliedPromo.code : null,
-      promo_code_id: appliedPromo ? appliedPromo._id : null,
-    });
+    try {
+      const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
 
-    if (appliedPromo && appliedPromo.special_promo_config?.one_time_per_user) {
-      // Update the used_by_users entry with actual booking ID if we want strict linking
-      // But we just pushed to array.
-      // To be precise, we can find the element we just pushed?
-      // Or simpler: just let it track user_id.
-      // If we really want booking_id in promo usage, we'd need to do it after creation or assign _id manually.
-      // Let's stick to user_id tracking for now which is the core requirement.
-    }
-
-    await newBooking.save({ session });
-
-    if (finalAmount > 0) {
-      await CreditPoint.create(
-        [
-          {
-            userId: user_id,
-            bookingId: newBooking._id,
-            source: 'BOOKING',
-            sourceId: newBooking._id,
-            onModel: 'Booking',
-            amount: finalAmount,
-            points: Math.floor(finalAmount),
-            status: 'ACTIVE',
-          },
-        ],
+      // Acquire pessimistic write-lock on the relevant tables
+      await Table.updateMany(
+        { _id: { $in: selectedTables } },
+        { $set: { updatedAt: new Date() } },
         { session }
       );
-    }
 
-    await session.commitTransaction();
-    session.endSession();
+      const conflictingBooking = await Booking.findOne({
+        entity_id,
+        booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+        table_no: { $in: selectedTables },
+        starts_at: { $lt: endsAt },
+        ends_at: { $gt: startsAt },
+      }).session(session);
 
-    const entityOwner = await Entity.findById(entity_id)
-      .select('owner name business_name')
-      .populate('owner');
+      if (conflictingBooking) {
+        await session.abortTransaction();
+        session.endSession();
+        return error(res, 409, 'Selected table is already booked for this time slot');
+      }
 
-    if (entityOwner?.owner) {
-      // Fetch customer name for the email
-      const customer = await User.findById(user_id).select('name').lean();
+      // --- Promo Code Final Validation & Atomic Update (Inside Transaction) ---
+      let appliedPromo = null;
+      if (promo_code) {
+        // Re-fetch inside session to ensure we have the latest current_uses and lock the doc
+        appliedPromo = await PromoCode.findById(preAppliedPromo._id).session(session);
 
-      const bookingDateFormatted = new Date(start).toLocaleDateString('en-IN', {
-        day: '2-digit', month: 'short', year: 'numeric',
-      });
-      const bookingTimeStr = `${booking_start_time} - ${booking_end_time}`;
-
-      await createBookingNotification(
-        newBooking.user_id,
-        entityOwner.owner._id,
-        newBooking._id,
-        {
-          customerName: customer?.name || 'Customer',
-          ownerName: entityOwner.owner.name || 'Owner',
-          entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
-          bookingDate: bookingDateFormatted,
-          bookingTime: bookingTimeStr,
-          guests: no_of_guests || 1,
-          bookingType: booking_type,
-          amount: finalAmount,
+        if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
+          throw new ErrorHandler('Promo code usage limit reached', 400);
         }
-      );
-    }
 
-    return success(res, 201, 'Booking created successfully', {
-      data: newBooking,
-    });
-  } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
-    throw err;
+        if (appliedPromo.special_promo_config?.is_special) {
+          if (activeSub) throw new ErrorHandler('Cannot combine promo code with active subscription', 400);
+          if (appliedPromo.special_promo_config.one_time_per_user) {
+            const hasUsed = appliedPromo.used_by_users.some(u => u.user_id.toString() === user_id.toString());
+            if (hasUsed) throw new ErrorHandler('You have already used this promo code', 400);
+          }
+        }
+
+        // Atomic update of usage
+        appliedPromo.current_uses += 1;
+        if (appliedPromo.special_promo_config?.one_time_per_user) {
+          appliedPromo.used_by_users.push({ user_id, used_at: new Date() });
+        }
+        await appliedPromo.save({ session });
+      }
+
+      const newBooking = new Booking({
+        user_id,
+        entity_id,
+        booking_type,
+        booking_name,
+        durationType,
+        starts_at: startsAt,
+        ends_at: endsAt,
+        table_no: selectedTables,
+        no_of_guests,
+        booking_purpose,
+        booking_status: 'CONFIRMED',
+        original_amount: original_total_price,
+        total_price: finalAmount,
+        points_redeemed,
+        extra_price: 0,
+        extended_hours: 0,
+        payment_status: finalPaymentStatus,
+        payment_id: finalPaymentId,
+        payment_timestamp: new Date(),
+        promo_code: appliedPromo ? appliedPromo.code : null,
+        promo_code_id: appliedPromo ? appliedPromo._id : null,
+      });
+
+      await newBooking.save({ session });
+
+      if (finalAmount > 0) {
+        await CreditPoint.create(
+          [
+            {
+              userId: user_id,
+              bookingId: newBooking._id,
+              source: 'BOOKING',
+              sourceId: newBooking._id,
+              onModel: 'Booking',
+              amount: finalAmount,
+              points: Math.floor(finalAmount),
+              status: 'ACTIVE',
+            },
+          ],
+          { session }
+        );
+      }
+
+      await session.commitTransaction();
+      session.endSession();
+
+      // Successful completion - break the retry loop
+      // (Rest of the code like notification follows)
+      
+      const entityOwner = await Entity.findById(entity_id)
+        .select('owner name business_name')
+        .populate('owner');
+
+      if (entityOwner?.owner) {
+        const customer = await User.findById(user_id).select('name').lean();
+        const bookingDateFormatted = startsAt.toLocaleDateString('en-IN', {
+          day: '2-digit', month: 'short', year: 'numeric',
+        });
+        const bookingTimeStr = `${startsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })} - ${endsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+
+        await createBookingNotification(
+          newBooking.user_id,
+          entityOwner.owner._id,
+          newBooking._id,
+          {
+            customerName: customer?.name || 'Customer',
+            ownerName: entityOwner.owner.name || 'Owner',
+            entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
+            bookingDate: bookingDateFormatted,
+            bookingTime: bookingTimeStr,
+            guests: no_of_guests || 1,
+            bookingType: booking_type,
+            amount: finalAmount,
+          }
+        );
+      }
+
+      return success(res, 201, 'Booking created successfully', { data: newBooking });
+
+    } catch (err) {
+      await session.abortTransaction();
+      session.endSession();
+
+      // Check if it is a transient error (WriteConflict)
+      if (err.hasErrorLabel && err.hasErrorLabel('TransientTransactionError')) {
+        retryCount++;
+        if (retryCount < MAX_RETRIES) {
+          logger.warn(`TransientTransactionError in addBooking, retrying... (${retryCount}/${MAX_RETRIES})`);
+          continue; 
+        }
+      }
+      throw err;
+    }
   }
 });
 /**
@@ -454,13 +387,11 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
     query.booking_status = status;
   }
   if (startDate || endDate) {
-    query.booking_start_date = {};
     if (startDate) {
-      query.booking_start_date.$gte = new Date(startDate);
+      query.starts_at = { ...(query.starts_at || {}), $gte: new Date(startDate) };
     }
     if (endDate) {
-      query.booking_end_date = {};
-      query.booking_end_date.$lte = new Date(endDate);
+      query.ends_at = { ...(query.ends_at || {}), $lte: new Date(endDate) };
     }
   }
 
@@ -469,7 +400,7 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   const bookings = await Booking.find(query)
     .populate('user_id', 'name email')
     .populate('entity_id', 'name')
-    .sort({ booking_start_date: -1 })
+    .sort({ starts_at: -1 })
     .skip(skip)
     .limit(limit)
     .exec();
@@ -515,17 +446,7 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object containing the booking ID in params.
  * @param {object} res - The response object.
  */
-exports.deleteBooking = asyncErrorHandler(async (req, res) => {
-  const { bookingId } = req.params;
 
-  const booking = await Booking.findByIdAndDelete(bookingId);
-
-  if (!booking) {
-    return error(res, 404, 'Booking not found');
-  }
-
-  success(res, 200, 'Booking deleted successfully');
-});
 /**
  * @description Retrieves all bookings for a specific user, with role-based access control.
  * Users can only view their own bookings, while entity managers can view bookings for their associated entity.
@@ -568,7 +489,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
         select: 'formattedAddress',
       },
     })
-    .sort({ booking_start_date: 1, booking_start_time: 1 });
+    .sort({ starts_at: 1 });
 
   const bookingsWithFeedback = await Promise.all(
     userBookings.map(async (booking) => {
@@ -597,25 +518,20 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const { type = 'upcoming', limit = 10, page = 1 } = req.query;
 
-  const currentDate = new Date();
-  const today = new Date(
-    Date.UTC(currentDate.getUTCFullYear(), currentDate.getUTCMonth(), currentDate.getUTCDate()),
-  );
+  const now = new Date();
 
   let filter = {};
 
-  // Type filter
+  // Type filter using unified timestamps
   if (type === 'previous') {
-    filter.booking_end_date = { $lt: today };
+    filter.ends_at = { $lt: now };
   }
   else if (type === 'active') {
-    // booking is happening today
-    filter.booking_start_date = { $lte: today };
-    filter.booking_end_date = { $gte: today };
+    filter.starts_at = { $lte: now };
+    filter.ends_at = { $gte: now };
   }
   else if (type === 'upcoming') {
-    // booking starts after today
-    filter.booking_start_date = { $gt: today };
+    filter.starts_at = { $gt: now };
   }
   else {
     return error(res, 400, "Invalid type. Use 'previous', 'active' or 'upcoming'.");
@@ -632,8 +548,8 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const sortOption =
     type === 'previous'
-      ? { booking_start_date: -1, booking_start_time: -1 }
-      : { booking_start_date: 1, booking_start_time: 1 };
+      ? { starts_at: -1 }
+      : { starts_at: 1 };
 
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
@@ -663,9 +579,9 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 });
 /**
  * @description Filters bookings for an entity based on a specified date range, time range, and status.
- * This API is accessible only by entity managers or roles associated with an entity.
+ * Uses starts_at/ends_at for proper timestamp-based overlap queries.
  * @route GET /api/bookings/filter
- * @param {object} req - The request object containing query parameters for filtering (booking_start_date, booking_end_date, fromTime, toTime, status).
+ * @param {object} req - The request object containing query parameters for filtering (startDate, endDate, fromTime, toTime, status).
  * @param {object} res - The response object.
  */
 exports.filterBookings = asyncErrorHandler(async (req, res) => {
@@ -676,42 +592,45 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
   }
 
   let filter = { entity_id: user.entity_id };
-  if (booking_start_date || booking_end_date) {
+
+  // Build combined datetime filter using starts_at/ends_at
+  if (booking_start_date || booking_end_date || fromTime || toTime) {
     const filterStartDate = booking_start_date ? new Date(booking_start_date) : null;
     const filterEndDate = booking_end_date ? new Date(booking_end_date) : null;
+
     if (filterStartDate && filterEndDate && filterStartDate > filterEndDate) {
       return error(res, 400, 'Start date cannot be after end date');
     }
-    const dateFilter = {};
 
-    if (filterStartDate && filterEndDate) {
-      const filterEndOfDay = new Date(filterEndDate);
-      filterEndOfDay.setHours(23, 59, 59, 999);
-      dateFilter.$and = [
-        { booking_start_date: { $lte: filterEndOfDay } },
-        { booking_end_date: { $gte: filterStartDate } },
-      ];
-    } else if (filterStartDate) {
-      dateFilter.booking_end_date = { $gte: filterStartDate };
-    } else if (filterEndDate) {
-      const filterEndOfDay = new Date(filterEndDate);
-      filterEndOfDay.setHours(23, 59, 59, 999);
-      dateFilter.booking_start_date = { $lte: filterEndOfDay };
+    // Construct query start/end datetime combining date + time
+    let queryStart = filterStartDate;
+    let queryEnd = filterEndDate;
+
+    if (queryStart && fromTime) {
+      const [fh, fm] = fromTime.split(':').map(Number);
+      queryStart = new Date(queryStart);
+      queryStart.setUTCHours(fh, fm, 0, 0);
     }
-    filter = { ...filter, ...dateFilter };
-  }
-  if (fromTime && toTime) {
-    if (fromTime === toTime) {
-      filter.$or = [{ booking_start_time: fromTime }, { booking_end_time: toTime }];
-    } else {
-      // overlapping time slots
-      if (!filter.$and) filter.$and = [];
-      filter.$and.push(
-        { booking_start_time: { $lt: toTime } },
-        { booking_end_time: { $gt: fromTime } },
-      );
+    if (queryEnd && toTime) {
+      const [th, tm] = toTime.split(':').map(Number);
+      queryEnd = new Date(queryEnd);
+      queryEnd.setUTCHours(th, tm, 0, 0);
+    } else if (queryEnd) {
+      queryEnd = new Date(queryEnd);
+      queryEnd.setUTCHours(23, 59, 59, 999);
+    }
+
+    // Overlap: booking.starts_at < queryEnd AND booking.ends_at > queryStart
+    if (queryStart && queryEnd) {
+      filter.starts_at = { $lt: queryEnd };
+      filter.ends_at = { $gt: queryStart };
+    } else if (queryStart) {
+      filter.ends_at = { $gt: queryStart };
+    } else if (queryEnd) {
+      filter.starts_at = { $lt: queryEnd };
     }
   }
+
   if (status) {
     filter.booking_status = status;
   }
@@ -719,7 +638,7 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
     .populate('user_id', 'name email contact_no')
     .populate('entity_id', 'name address')
     .populate('table_no', 'table_no occupancy isAvailable')
-    .sort({ booking_start_date: -1, booking_start_time: -1 });
+    .sort({ starts_at: -1 });
 
   success(
     res,
@@ -896,6 +815,25 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     let extraPrice = 0;
     let pointsToDeduct = Number(points_redeemed) || 0;
 
+    // Compute new ends_at from the new end date/time
+    const newEndDateObj = new Date(newEndDate);
+    const [neh, nem] = newEndTime.split(':').map(Number);
+    const newEndsAt = new Date(Date.UTC(newEndDateObj.getUTCFullYear(), newEndDateObj.getUTCMonth(), newEndDateObj.getUTCDate(), neh, nem));
+
+    // Conflict check for extended time
+    const conflictingBooking = await Booking.findOne({
+      _id: { $ne: booking._id },
+      entity_id: booking.entity_id._id,
+      booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+      table_no: { $in: booking.table_no },
+      starts_at: { $lt: newEndsAt },
+      ends_at: { $gt: booking.ends_at }, // Only checking the newly extended portion, or we can check from starts_at
+    }).session(session);
+
+    if (conflictingBooking) {
+      throw new ErrorHandler('Table is already booked during the extended period', 409);
+    }
+
     // Primarily rely on the true paid_amount passed from frontend payment completion.
     if (paid_amount !== undefined && paid_amount !== null) {
       // The true cost of the extension is the cash paid PLUS the points redeemed
@@ -903,15 +841,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     } else {
       // Safe fallback: check active subs properly.
       const { getActiveSubscriptionForBooking } = require('../services/pricingService');
-      const startMin = booking.booking_start_minutes || (Number(booking.booking_start_time.split(':')[0]) * 60 + Number(booking.booking_start_time.split(':')[1]));
-      const newEndMin = Number(newEndTime.split(':')[0]) * 60 + Number(newEndTime.split(':')[1]);
 
-      const sDate = new Date(Date.UTC(booking.booking_start_date.getUTCFullYear(), booking.booking_start_date.getUTCMonth(), booking.booking_start_date.getUTCDate()));
-      const eDate = new Date(Date.UTC(new Date(newEndDate).getUTCFullYear(), new Date(newEndDate).getUTCMonth(), new Date(newEndDate).getUTCDate()));
-      const bookingStartFull = new Date(sDate.getTime() + startMin * 60000);
-      const bookingEndFull = new Date(eDate.getTime() + newEndMin * 60000);
-
-      const activeSub = await getActiveSubscriptionForBooking(booking.user_id._id, bookingStartFull, bookingEndFull);
+      const activeSub = await getActiveSubscriptionForBooking(booking.user_id._id, booking.starts_at, newEndsAt);
       const pricePerHour = entityData.pricePerHour || 150;
       const extensionBasePrice = Math.round(hours * 49 * (pricePerHour / 150));
 
@@ -928,16 +859,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       }
     }
 
-    booking.booking_end_date = new Date(newEndDate);
-    booking.booking_end_time = newEndTime;
-
-    // Safely update booking_end_minutes for table availability calculations
-    const [eh, em] = newEndTime.split(':').map(Number);
-    let revisedEndMin = eh * 60 + em;
-    if (revisedEndMin <= (booking.booking_start_minutes || 0) && booking.booking_type === 'Day') {
-      revisedEndMin += 24 * 60;
-    }
-    booking.booking_end_minutes = revisedEndMin;
+    // Update ends_at directly — pre-save hook will sync legacy fields
+    booking.ends_at = newEndsAt;
 
     booking.extended_hours = (booking.extended_hours || 0) + hours;
     booking.extra_price = (booking.extra_price || 0) + extraPrice;
@@ -1042,8 +965,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
 
   // --- Calculate Refund ---
   const { refundPercentage, label: refundLabel, hoursBefore } = getRefundPercentage(
-    booking.booking_start_date,
-    booking.booking_start_time,
+    booking.starts_at,
   );
 
   // The paid amount is total_price minus any points redeemed value
@@ -1268,12 +1190,7 @@ exports.deleteBooking = asyncErrorHandler(async function (req, res) {
  */
 exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
-  const {
-    booking_start_date,
-    booking_end_date,
-    booking_start_time,
-    booking_end_time,
-  } = req.body;
+  const { starts_at: newStartsAtRaw, ends_at: newEndsAtRaw } = req.body;
   const user = req.user;
 
   const booking = await Booking.findById(bookingId);
@@ -1288,59 +1205,41 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Cannot reschedule a completed or cancelled booking');
   }
 
-  const toMinutes = (time) => {
-    const [h, m] = time.split(':').map(Number);
-    return h * 60 + m;
-  };
+  const newStartsAt = new Date(newStartsAtRaw);
+  const newEndsAt = new Date(newEndsAtRaw);
 
-  if (!booking_start_time || !booking_end_time) {
-    return error(res, 400, 'Start and End time are required');
+  if (isNaN(newStartsAt) || isNaN(newEndsAt)) {
+    return error(res, 400, 'Invalid starts_at or ends_at timestamp');
+  }
+  if (newEndsAt <= newStartsAt) {
+    return error(res, 400, 'ends_at must be after starts_at');
   }
 
-  if (toMinutes(booking_end_time) <= toMinutes(booking_start_time)) {
-    return error(res, 400, 'End time must be after start time');
-  }
-
-  const oldStartMin = toMinutes(booking.booking_start_time);
-  const oldEndMin = toMinutes(booking.booking_end_time);
-  const oldDurationMinutes = oldEndMin - oldStartMin;
-
-  const newStartMin = toMinutes(booking_start_time);
-  const newEndMin = toMinutes(booking_end_time);
-  const newDurationMinutes = newEndMin - newStartMin;
-
-  if (Math.abs(newDurationMinutes - oldDurationMinutes) > 1) {
+  // Validate duration is maintained
+  const oldDurationMs = booking.ends_at - booking.starts_at;
+  const newDurationMs = newEndsAt - newStartsAt;
+  if (Math.abs(newDurationMs - oldDurationMs) > 60000) { // 1 minute tolerance
     return error(res, 400, 'Rescheduling must maintain the original booking duration.');
   }
 
-  const start = new Date(booking_start_date);
-  const end = new Date(booking_end_date);
-
-  // Check Availability for the EXISTING table(s)
-  // Logic: exclude THIS booking from conflicts, check overlap
+  // Conflict detection using unified timestamps
   const selectedTables = booking.table_no;
-
   const conflictingBooking = await Booking.findOne({
     _id: { $ne: bookingId },
     entity_id: booking.entity_id,
     booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
     table_no: { $in: selectedTables },
-    booking_start_date: { $lte: end },
-    booking_end_date: { $gte: start },
-    booking_start_minutes: { $lt: newEndMin },
-    booking_end_minutes: { $gt: newStartMin },
+    starts_at: { $lt: newEndsAt },
+    ends_at: { $gt: newStartsAt },
   });
 
   if (conflictingBooking) {
     return error(res, 409, 'The current table is not available for this time slot. Please choose another time.');
   }
 
-  booking.booking_start_date = start;
-  booking.booking_end_date = end;
-  booking.booking_start_time = booking_start_time;
-  booking.booking_end_time = booking_end_time;
-  booking.booking_start_minutes = newStartMin;
-  booking.booking_end_minutes = newEndMin;
+  // Update unified timestamps — pre-save hook syncs legacy fields
+  booking.starts_at = newStartsAt;
+  booking.ends_at = newEndsAt;
 
   await booking.save();
   success(res, 200, 'Booking rescheduled successfully', { data: booking });

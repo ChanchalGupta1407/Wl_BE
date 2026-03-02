@@ -156,9 +156,8 @@ const {
  *       - lang: "cURL (Error - Missing Fields)"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/entities" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "New Restaurant"}'
- *           # Expected 400 Bad Request: {"success":false,"message":"Missing required fields: email, contact_no, owner, address"}
  * */
-router.post('/entities', addEntity);
+router.post('/entity', addEntity);
 
 // Reusable validator for restaurant entity IDs
 const validateRestaurantId = validateEntityId('entityId', 'entity');

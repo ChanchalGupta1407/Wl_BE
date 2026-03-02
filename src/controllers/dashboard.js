@@ -26,14 +26,14 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
         $match: {
           entity_id: entity_id,
           booking_status: 'COMPLETED',
-          booking_start_date: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
+          starts_at: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
         },
       },
       {
         $group: {
           _id: {
-            year: { $year: '$booking_start_date' },
-            month: { $month: '$booking_start_date' },
+            year: { $year: '$starts_at' },
+            month: { $month: '$starts_at' },
           },
           totalRevenue: { $sum: '$total_price' },
         },
@@ -47,15 +47,15 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
         $match: {
           entity_id: entity_id,
           booking_status: 'COMPLETED',
-          booking_start_date: { $gte: new Date(new Date().setDate(new Date().getDate() - 29)) },
+          starts_at: { $gte: new Date(new Date().setDate(new Date().getDate() - 29)) },
         },
       },
       {
         $group: {
           _id: {
-            year: { $year: '$booking_start_date' },
-            month: { $month: '$booking_start_date' },
-            day: { $dayOfMonth: '$booking_start_date' },
+            year: { $year: '$starts_at' },
+            month: { $month: '$starts_at' },
+            day: { $dayOfMonth: '$starts_at' },
           },
           dailySales: { $sum: '$total_price' },
         },
@@ -157,8 +157,8 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const [totalUsersVisited, totalEntityOnboarded, activeEntity, deactiveEntity, totalBookings, totalVisitorsToday] = await Promise.all([
     User.countDocuments({ role: { $ne: 'admin' } }),
     Entity.countDocuments(),
-    Entity.countDocuments({  isDeleted: false, }),
-    Entity.countDocuments({  isDeleted: true, }),
+    Entity.countDocuments({ isDeleted: false, }),
+    Entity.countDocuments({ isDeleted: true, }),
     Booking.countDocuments(),
   ]);
 
@@ -205,18 +205,18 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
   const [totalBookings, upcomingBookings, completedBookings, cancelledBookings, creditPointsResult, totalSpentResult] = await Promise.all([
-    Booking.countDocuments({ 
-      user_id, 
+    Booking.countDocuments({
+      user_id,
       booking_status: { $ne: 'REJECTED' } // Exclude rejected bookings to match frontend list
     }),
     Booking.countDocuments({
       user_id,
-      booking_start_date: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) },
+      starts_at: { $gte: new Date(new Date().setHours(0, 0, 0, 0)) },
       booking_status: { $nin: ['CANCELLED', 'COMPLETED'] }
     }),
     Booking.countDocuments({
       user_id,
-      booking_end_date: { $lt: new Date() },
+      ends_at: { $lt: new Date() },
       booking_status: 'COMPLETED',
     }),
     Booking.countDocuments({
