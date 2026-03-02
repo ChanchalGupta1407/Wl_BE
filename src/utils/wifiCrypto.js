@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 
 const ALGORITHM = 'aes-256-cbc';
-const SECRET = crypto.createHash('sha256').update(process.env.WIFI_SECRET).digest(); // 32 bytes key
+const WIFI_SECRET = process.env.WIFI_SECRET || 'default_test_secret_32_bytes_long_!!!';
+const SECRET = crypto.createHash('sha256').update(WIFI_SECRET).digest(); // 32 bytes key
 
 // Encrypt
 exports.encryptWifi = (text) => {

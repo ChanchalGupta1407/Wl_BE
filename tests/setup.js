@@ -1,6 +1,8 @@
 const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
+process.env.WIFI_SECRET = 'test_wifi_secret_key_32_chars_long';
+
 let mongod;
 
 /**

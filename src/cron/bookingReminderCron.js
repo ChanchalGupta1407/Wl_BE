@@ -28,16 +28,16 @@ const runBookingReminder = async () => {
 
       for (const booking of bookings) {
         try {
-          await notificationHelper.sendBookingReminder(booking);
-          // Calculate dynamically how many minutes are exactly left
-          let minutesLeft = booking.booking_start_minutes - currentMinutes;
-          if (minutesLeft < 0) minutesLeft = 0; // fallback just in case of weird cross-day timing
+          // Calculate dynamically how many minutes are exactly left using starts_at
+          const diffMs = booking.starts_at - now;
+          let minutesLeft = Math.round(diffMs / (1000 * 60));
+          if (minutesLeft < 0) minutesLeft = 0;
 
-          await sendBookingReminder(booking, minutesLeft);
+          await notificationHelper.sendBookingReminder(booking, minutesLeft);
 
           booking.isReminderSent = true;
           await booking.save();
-          logger.info(`Reminder sent for booking ${booking._id}`);
+          logger.info(`Reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
         } catch (err) {
           logger.error(`Failed to send reminder for booking ${booking._id}:`, err);
         }
