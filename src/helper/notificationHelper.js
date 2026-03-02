@@ -164,8 +164,9 @@ module.exports = {
   sendBookingReminder,
 };
 
-async function sendBookingReminder(booking) {
+async function sendBookingReminder(booking, minutesLeft = 15) {
   try {
+    const timeText = minutesLeft <= 0 ? 'now' : `in ${minutesLeft} minutes`;
     const user = booking.user_id;
     const entity = booking.entity_id;
     const bookingTimeFormatted = booking.starts_at
@@ -187,7 +188,7 @@ async function sendBookingReminder(booking) {
       'booking_reminder',
       { entityName },
       'Booking Reminder',
-      `Your booking at ${entityName} starts in 15 minutes.`,
+      `Your booking at ${entityName} starts ${timeText}.`,
       { bookingId: booking._id.toString() },
       booking._id,
     );
@@ -206,7 +207,7 @@ async function sendBookingReminder(booking) {
           'booking_reminder',
           { entityName },
           'Upcoming Booking Reminder',
-          `A booking by ${customerName} at ${entityName} starts in 15 minutes.`,
+          `A booking by ${customerName} at ${entityName} starts ${timeText}.`,
           { bookingId: booking._id.toString(), customerId: (user?._id || user).toString() },
           booking._id,
           // Email params for the entity owner
@@ -255,6 +256,7 @@ async function sendBookingReminder(booking) {
               entityName,
               bookingTimeFormatted,
               bookingDateFormatted,
+              minutesLeftText: timeText,
               wifiSSID: wifi.ssid,
               wifiPassword: wifi.password,
               googleMapLink,
@@ -271,6 +273,7 @@ async function sendBookingReminder(booking) {
               entityName,
               bookingTimeFormatted,
               bookingDateFormatted,
+              minutesLeftText: timeText,
               googleMapLink,
             },
           );

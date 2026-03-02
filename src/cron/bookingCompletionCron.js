@@ -6,6 +6,9 @@ const runBookingCompletion = async () => {
   logger.info('[BookingCompletion] Running Booking Completion Cron Job...');
   try {
     const now = new Date();
+    const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
     // Simple query: any confirmed booking whose ends_at has passed
     const query = {

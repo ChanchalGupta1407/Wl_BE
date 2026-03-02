@@ -923,6 +923,10 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       select: 'starts_at ends_at table_no booking_status',
     })
     .populate('owner')
+    .populate({
+      path: 'tables',
+      select: 'table_no occupancy isAvailable',
+    })
     .select('+pricePerHour +wifi');
 
   const Table = require('../models/tables');

@@ -24,11 +24,16 @@ const runBookingReminder = async () => {
     const bookings = await Booking.find(query).populate('user_id entity_id');
 
     if (bookings.length > 0) {
-      logger.info(`Found ${bookings.length} bookings for 15-minute reminder.`);
+      logger.info(`Found ${bookings.length} bookings for dynamic reminder.`);
 
       for (const booking of bookings) {
         try {
           await notificationHelper.sendBookingReminder(booking);
+          // Calculate dynamically how many minutes are exactly left
+          let minutesLeft = booking.booking_start_minutes - currentMinutes;
+          if (minutesLeft < 0) minutesLeft = 0; // fallback just in case of weird cross-day timing
+
+          await sendBookingReminder(booking, minutesLeft);
 
           booking.isReminderSent = true;
           await booking.save();

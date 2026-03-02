@@ -43,12 +43,10 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
       subStart.setHours(0, 0, 0, 0);
     }
 
-    // Create absolute timestamp for comparison, strictly adjusting for IST (UTC+5:30)
-    // The input bookingStartFull/EndFull is derived from a date string (YYYY-MM-DD) and local time.
-    // We need to SUBTRACT 5.5 hours to align "09:00 user time" to "03:30 system/sub time" if the system time is absolute.
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const bookingStartAbsolute = new Date(bookingStartFull.getTime() - IST_OFFSET_MS);
-    const bookingEndAbsolute = new Date(bookingEndFull.getTime() - IST_OFFSET_MS);
+    // Create absolute timestamp for comparison
+    // Dates are globally strictly executed in UTC via our new Node.js config
+    const bookingStartAbsolute = new Date(bookingStartFull.getTime());
+    const bookingEndAbsolute = new Date(bookingEndFull.getTime());
 
     // Strict check: Execution must be fully within subscription period
     if (bookingStartAbsolute >= subStart && bookingEndAbsolute <= subEnd) {
