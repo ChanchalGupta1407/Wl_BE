@@ -84,10 +84,27 @@ const runSubscriptionRecovery = async () => {
                 let paymentDetails = null;
                 let currentAttempts = subscription.recoveryAttempts || 0;
 
+                // Idempotency check: Atomically verify it hasn't been processed by another worker
+                const lockedSub = await ActiveSubscription.findOneAndUpdate(
+                  { _id: subscription._id, processing_cron: { $ne: true } },
+                  { $set: { processing_cron: true } },
+                  { new: true }
+                );
+                
+                if (!lockedSub) {
+                    logger.info(`[SubscriptionRecovery] Subscription ${subscription._id} already processing by another worker. Skipping.`);
+                    skipped++;
+                    continue;
+                }
+
                 // Check if max attempts reached for this specific subscription
                 if (currentAttempts >= MAX_RECOVERY_ATTEMPTS) {
                     // This should ideally be caught by the query, but as a safeguard
                     logger.warn(`[SubscriptionRecovery] Skipping subscription ${subscription._id} due to max recovery attempts (${currentAttempts}).`);
+                    await ActiveSubscription.updateOne(
+                        { _id: subscription._id },
+                        { $unset: { processing_cron: "" } }
+                    );
                     skipped++;
                     continue;
                 }
@@ -109,9 +126,14 @@ const runSubscriptionRecovery = async () => {
                         }
                     } catch (fetchErr) {
                         logger.warn(`[SubscriptionRecovery] Could not fetch payments for order ${subscription.paymentGatewayOrderId}: ${fetchErr.message}`);
-                        subscription.recoveryAttempts = currentAttempts + 1;
-                        subscription.lastRecoveryAttempt = new Date();
-                        await subscription.save();
+                        await ActiveSubscription.updateOne(
+                            { _id: subscription._id },
+                            { 
+                                $set: { lastRecoveryAttempt: new Date() },
+                                $inc: { recoveryAttempts: 1 },
+                                $unset: { processing_cron: "" }
+                            }
+                        );
                         skipped++;
                         continue;
                     }
@@ -134,16 +156,26 @@ const runSubscriptionRecovery = async () => {
                         }
                     } catch (fetchErr) {
                         logger.warn(`[SubscriptionRecovery] Could not fetch subscription ${subscription.paymentGatewaySubscriptionId}: ${fetchErr.message}`);
-                        subscription.recoveryAttempts = currentAttempts + 1;
-                        subscription.lastRecoveryAttempt = new Date();
-                        await subscription.save();
+                        await ActiveSubscription.updateOne(
+                            { _id: subscription._id },
+                            { 
+                                $set: { lastRecoveryAttempt: new Date() },
+                                $inc: { recoveryAttempts: 1 },
+                                $unset: { processing_cron: "" }
+                            }
+                        );
                         skipped++;
                         continue;
                     }
                 } else {
-                    subscription.recoveryAttempts = currentAttempts + 1;
-                    subscription.lastRecoveryAttempt = new Date();
-                    await subscription.save();
+                    await ActiveSubscription.updateOne(
+                        { _id: subscription._id },
+                        { 
+                            $set: { lastRecoveryAttempt: new Date() },
+                            $inc: { recoveryAttempts: 1 },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     skipped++;
                     continue;
                 }
@@ -263,17 +295,28 @@ const runSubscriptionRecovery = async () => {
                         await session.abortTransaction();
                         session.endSession();
                         logger.error(`[SubscriptionRecovery] Failed to activate subscription ${subscription._id}:`, activateErr.message);
-                        subscription.recoveryAttempts = currentAttempts + 1;
-                        subscription.lastRecoveryAttempt = new Date();
-                        await subscription.save();
+                        
+                        // Atomically increment without persisting the aborted memory state
+                        await ActiveSubscription.updateOne(
+                            { _id: subscription._id },
+                            { 
+                                $inc: { recoveryAttempts: 1 },
+                                $set: { lastRecoveryAttempt: new Date() },
+                                $unset: { processing_cron: "" }
+                            }
+                        );
                         skipped++;
                     }
                 } else if (subscription.createdAt < twentyFourHoursAgo) {
                     // No payment after 24 hours — mark as failed
-                    subscription.status = 'failed_payment';
-                    subscription.recoveryAttempts = currentAttempts + 1; // Mark as attempted, even if failed
-                    subscription.lastRecoveryAttempt = new Date();
-                    await subscription.save();
+                    await ActiveSubscription.updateOne(
+                        { _id: subscription._id },
+                        { 
+                            $set: { status: 'failed_payment', lastRecoveryAttempt: new Date() },
+                            $inc: { recoveryAttempts: 1 },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     failed++;
                     logger.info(`[SubscriptionRecovery] ⏰ Subscription ${subscription._id} marked as failed_payment (>24h without payment).`);
 
@@ -286,18 +329,28 @@ const runSubscriptionRecovery = async () => {
                     }
                 } else {
                     // Still within 24h window, or payment not captured yet, increment attempts and skip for now
-                    subscription.recoveryAttempts = currentAttempts + 1;
-                    subscription.lastRecoveryAttempt = new Date();
-                    await subscription.save();
+                    await ActiveSubscription.updateOne(
+                        { _id: subscription._id },
+                        { 
+                            $set: { lastRecoveryAttempt: new Date() },
+                            $inc: { recoveryAttempts: 1 },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     skipped++;
-                    logger.info(`[SubscriptionRecovery] Subscription ${subscription._id} skipped for now (payment not captured or still within 24h window). Attempts: ${subscription.recoveryAttempts}`);
+                    logger.info(`[SubscriptionRecovery] Subscription ${subscription._id} skipped for now (payment not captured or still within 24h window). Attempts: ${currentAttempts + 1}`);
                 }
             } catch (subErr) {
                 logger.error(`[SubscriptionRecovery] Error processing subscription ${subscription._id}:`, subErr.message);
                 // Increment attempts even for general processing errors
-                subscription.recoveryAttempts = (subscription.recoveryAttempts || 0) + 1;
-                subscription.lastRecoveryAttempt = new Date();
-                await subscription.save();
+                await ActiveSubscription.updateOne(
+                    { _id: subscription._id },
+                    { 
+                        $set: { lastRecoveryAttempt: new Date() },
+                        $inc: { recoveryAttempts: 1 },
+                        $unset: { processing_cron: "" }
+                    }
+                ).catch(() => {});
                 skipped++;
             }
         }

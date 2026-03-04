@@ -209,6 +209,18 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     const redeemPointsValue = Math.min(pointsToRedeem, amountInPoints);
     const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
 
+    if (redeemPointsValue > 0) {
+      const professionalCreditResult = await CreditPoint.aggregate([
+        { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+      ]).session(session);
+      const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+
+      if (professionalCreditBalance < redeemPointsValue) {
+        throw new ErrorHandler('Insufficient credit balance', 400);
+      }
+    }
+
     if (finalAmountInPaise === 0) {
       walletTransaction.status = 'completed';
     } else {
@@ -229,16 +241,6 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     const entity = await Entity.findById(entityId).session(session);
 
     if (redeemPointsValue > 0) {
-      const professionalCreditResult = await CreditPoint.aggregate([
-        { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
-        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
-      ]).session(session);
-      const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
-
-      if (professionalCreditBalance < redeemPointsValue) {
-        throw new ErrorHandler('Insufficient credit balance', 400);
-      }
-
       await CreditPoint.create([{
         userId: professionalId,
         points: -redeemPointsValue,

@@ -201,10 +201,13 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
     try {
       const selectedTables = Array.isArray(table_no) ? table_no : [table_no];
+      
+      // Sort tables to prevent pessimistic locking deadlocks
+      const sortedTables = [...selectedTables].sort();
 
-      // Acquire pessimistic write-lock on the relevant tables
+      // Acquire pessimistic write-lock on the relevant tables sequentially
       await Table.updateMany(
-        { _id: { $in: selectedTables } },
+        { _id: { $in: sortedTables } },
         { $set: { updatedAt: new Date() } },
         { session }
       );
