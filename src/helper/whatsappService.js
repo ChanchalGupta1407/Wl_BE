@@ -97,8 +97,54 @@ const sendWhatsAppTemplate = async (to, templateName, languageCode = 'en', compo
   return sendToMeta(url, payload, config, to);
 };
 
+// Simple in-memory rate limiter to prevent spamming the same number over short bursts
+// Maps phoneNumber -> { count: number, resetAt: Date }
+const rateLimitMap = new Map();
+const RATE_LIMIT_MAX = 5; // Max 5 messages per 5 minutes per number
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+
+const checkRateLimit = (to) => {
+  const now = Date.now();
+  const record = rateLimitMap.get(to);
+
+  if (record) {
+    if (now > record.resetAt) {
+      // Window expired, reset
+      rateLimitMap.set(to, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+      return true;
+    }
+    
+    if (record.count >= RATE_LIMIT_MAX) {
+      logger.warn(`WhatsApp rate limit exceeded for ${to}. Dropping message.`);
+      return false; // Rate limited
+    }
+    
+    // Increment count
+    record.count++;
+    return true;
+  }
+
+  // First time
+  rateLimitMap.set(to, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  return true;
+};
+
+// Periodic cleanup of rate limit map to prevent memory leaks
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, record] of rateLimitMap.entries()) {
+    if (now > record.resetAt) {
+      rateLimitMap.delete(key);
+    }
+  }
+}, 30 * 60 * 1000).unref(); // Clean every 30 mins
+
 // Helper function to handle sending with retry logic
 const sendToMeta = async (url, payload, config, to) => {
+  if (!checkRateLimit(to)) {
+    return null; // Skip if rate limited locally
+  }
+
   const MAX_RETRIES = 3;
   let attempts = 0;
 
@@ -124,6 +170,12 @@ const sendToMeta = async (url, payload, config, to) => {
       logger.error(
         `Error sending WhatsApp message to ${to} (attempt ${attempts}/${MAX_RETRIES}): [${errorCode}] ${errorMsg}`,
       );
+
+      // 130429 is Meta's rate limit code, don't retry if hitting it globally
+      if (errorCode === 130429) {
+        logger.warn(`WhatsApp API rate limit hit for ${to}. Dropping further retries.`);
+        return null; 
+      }
 
       if (attempts < MAX_RETRIES) {
         const delay = 1000 * Math.pow(2, attempts - 1);

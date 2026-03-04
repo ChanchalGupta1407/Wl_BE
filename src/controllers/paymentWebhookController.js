@@ -229,10 +229,23 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
 
     case 'payment.captured': {
       const paymentId = payload.payment.entity.id;
-      const subscription = await ActiveSubscription.findOne({
-        'paymentDetails.paymentId': paymentId,
-        status: { $in: ['pending_payment', 'pending_capture'] }, // Look for subscriptions awaiting capture
-      }).populate('subscriber');
+      const orderId = payload.payment.entity.order_id;
+      const subscriptionId = payload.payment.entity.subscription_id;
+      
+      let subscriptionQuery = {
+        status: { $in: ['pending_payment', 'pending_capture'] }
+      };
+
+      if (subscriptionId) {
+        subscriptionQuery.paymentGatewaySubscriptionId = subscriptionId;
+      } else if (orderId) {
+        subscriptionQuery.paymentGatewayOrderId = orderId;
+      } else {
+        // Fallback for older existing structure just in case
+        subscriptionQuery['paymentDetails.paymentId'] = paymentId;
+      }
+
+      const subscription = await ActiveSubscription.findOne(subscriptionQuery).populate('subscriber');
 
       if (subscription) {
         subscription.status = 'active';

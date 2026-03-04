@@ -81,10 +81,19 @@ const attemptBookingCreation = async (transaction) => {
                     is_active: true,
                 };
 
-                // Check global first, then entity-specific
-                appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true }).session(session);
+                // Check global first, then entity-specific, WITH a write lock
+                appliedPromo = await PromoCode.findOneAndUpdate(
+                    { ...promoQuery, is_global: true },
+                    { $set: { updatedAt: new Date() } },
+                    { session, new: true }
+                );
+                
                 if (!appliedPromo) {
-                    appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id: bookingData.entity_id, is_global: false }).session(session);
+                    appliedPromo = await PromoCode.findOneAndUpdate(
+                        { ...promoQuery, entity_id: bookingData.entity_id, is_global: false },
+                        { $set: { updatedAt: new Date() } },
+                        { session, new: true }
+                    );
                 }
 
                 if (appliedPromo) {
@@ -274,14 +283,19 @@ const runPaymentRecovery = async () => {
 
         for (const transaction of orphanedTransactions) {
             try {
-                // Idempotency check: if transaction already has a bookingId, skip it
-                if (transaction.bookingId) {
-                    logger.info(`[PaymentRecovery] Transaction ${transaction._id} already has booking ${transaction.bookingId}. Marking as completed and skipping.`);
-                    transaction.status = 'completed';
-                    await transaction.save();
+                // Idempotency check: Atomically verify it hasn't been processed by another worker
+                const lockedTxn = await PaymentTransaction.findOneAndUpdate(
+                  { _id: transaction._id, bookingId: { $exists: false } },
+                  { $set: { processing_cron: true } },
+                  { new: true }
+                );
+                
+                if (!lockedTxn) {
+                    logger.info(`[PaymentRecovery] Transaction ${transaction._id} already processed or processing by another worker. Skipping.`);
                     skipped++;
                     continue;
                 }
+                
                 // Dead letter check: alert admin if max attempts reached
                 if ((transaction.recoveryAttempts || 0) >= MAX_RECOVERY_ATTEMPTS - 1) {
                     await sendAdminAlert(
@@ -298,7 +312,17 @@ const runPaymentRecovery = async () => {
                     logger.warn(`[PaymentRecovery] Could not fetch payment ${transaction.paymentId}: ${fetchErr.message}`);
                     transaction.recoveryAttempts = (transaction.recoveryAttempts || 0) + 1;
                     transaction.lastRecoveryAttempt = new Date();
-                    await transaction.save();
+                    
+                    await PaymentTransaction.updateOne(
+                        { _id: transaction._id },
+                        { 
+                            $set: { 
+                                recoveryAttempts: transaction.recoveryAttempts, 
+                                lastRecoveryAttempt: transaction.lastRecoveryAttempt 
+                            },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     skipped++;
                     continue;
                 }
@@ -308,7 +332,18 @@ const runPaymentRecovery = async () => {
                     // If payment failed on Razorpay side, mark transaction as failed
                     if (['failed', 'refunded'].includes(payment.status)) {
                         transaction.status = payment.status === 'refunded' ? 'refunded' : 'failed';
-                        await transaction.save();
+                        await PaymentTransaction.updateOne(
+                            { _id: transaction._id },
+                            { 
+                                $set: { status: transaction.status },
+                                $unset: { processing_cron: "" }
+                            }
+                        );
+                    } else {
+                        await PaymentTransaction.updateOne(
+                            { _id: transaction._id },
+                            { $unset: { processing_cron: "" } }
+                        );
                     }
                     skipped++;
                     continue;
@@ -343,6 +378,12 @@ const runPaymentRecovery = async () => {
                     } catch (emailErr) {
                         logger.error('[PaymentRecovery] Failed to send booking confirmation email:', emailErr.message);
                     }
+                    
+                    // Clear the processing flag
+                    await PaymentTransaction.updateOne(
+                        { _id: transaction._id },
+                        { $unset: { processing_cron: "" } }
+                    );
                     continue;
                 }
 
@@ -362,7 +403,20 @@ const runPaymentRecovery = async () => {
                     transaction.refundAmount = refundAmountInRupees;
                     transaction.recoveryAttempts = (transaction.recoveryAttempts || 0) + 1;
                     transaction.lastRecoveryAttempt = new Date();
-                    await transaction.save();
+                    
+                    await PaymentTransaction.updateOne(
+                        { _id: transaction._id },
+                        { 
+                            $set: { 
+                                status: transaction.status,
+                                refundId: transaction.refundId,
+                                refundAmount: transaction.refundAmount,
+                                recoveryAttempts: transaction.recoveryAttempts,
+                                lastRecoveryAttempt: transaction.lastRecoveryAttempt
+                            },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     refunded++;
 
                     logger.info(`[PaymentRecovery] 💰 Refund issued for transaction ${transaction._id}, refund ID: ${refund.id}`);
@@ -390,11 +444,26 @@ const runPaymentRecovery = async () => {
                     logger.error(`[PaymentRecovery] ❌ Refund failed for transaction ${transaction._id}:`, refundErr.message);
                     transaction.recoveryAttempts = (transaction.recoveryAttempts || 0) + 1;
                     transaction.lastRecoveryAttempt = new Date();
-                    await transaction.save();
+                    
+                    await PaymentTransaction.updateOne(
+                        { _id: transaction._id },
+                        { 
+                            $set: { 
+                                recoveryAttempts: transaction.recoveryAttempts,
+                                lastRecoveryAttempt: transaction.lastRecoveryAttempt
+                            },
+                            $unset: { processing_cron: "" }
+                        }
+                    );
                     skipped++;
                 }
             } catch (txnErr) {
                 logger.error(`[PaymentRecovery] Error processing transaction ${transaction._id}:`, txnErr.message);
+                // Clear flag on generic error
+                await PaymentTransaction.updateOne(
+                    { _id: transaction._id },
+                    { $unset: { processing_cron: "" } }
+                ).catch(() => {});
                 skipped++;
             }
         }

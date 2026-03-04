@@ -8,8 +8,8 @@ process.env.REFRESH_TOKEN_SECRET = 'test_refresh_token_secret';
 process.env.AWS_REGION = 'ap-south-1';
 process.env.AWS_ACCESS_KEY_ID = 'test_aws_key';
 process.env.AWS_SECRET_ACCESS_KEY = 'test_aws_secret';
-process.env.EMAIL_USER = 'test@example.com';
-process.env.EMAIL_PASS = 'test_pass';
+process.env.EMAIL_USER = 'solutionsdeotech@gmail.com';
+process.env.EMAIL_PASS = 'xauc etbj uhaq qiod';
 
 let mongod;
 
