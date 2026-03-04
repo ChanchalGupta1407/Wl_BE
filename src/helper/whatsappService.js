@@ -137,7 +137,7 @@ setInterval(() => {
       rateLimitMap.delete(key);
     }
   }
-}, 30 * 60 * 1000); // Clean every 30 mins
+}, 30 * 60 * 1000).unref(); // Clean every 30 mins
 
 // Helper function to handle sending with retry logic
 const sendToMeta = async (url, payload, config, to) => {
