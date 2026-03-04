@@ -6,6 +6,8 @@ const {
   calculateDistance,
   buildBaseQuery,
 } = require('../utils/currentStatus');
+const logger = require('../utils/logger');
+
 
 // Default fallback location
 const DEFAULT_LOCATION = {
@@ -114,7 +116,7 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
       // Store distance in meters for sorting, we'll format it later
       entity.distance = distanceInMeters;
     } catch (error) {
-      console.error('Error calculating distance:', error);
+      logger.error('Error calculating distance: %O', error);
       entity.distance = null;
     }
     return entity;

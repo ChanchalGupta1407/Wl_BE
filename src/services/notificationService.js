@@ -23,6 +23,9 @@ const createAndQueueNotification = async (
   emailSubject = null,
   emailTemplateName = null,
   emailTemplateData = {},
+  whatsappMessage = null,
+  whatsappTemplateName = null,
+  whatsappTemplateContext = {},
 ) => {
   try {
     const newNotification = await Notification.create({
@@ -35,6 +38,7 @@ const createAndQueueNotification = async (
         fcm: { status: 'PENDING', response: null },
         email: { status: 'PENDING', response: null },
         socket: { status: 'PENDING', response: null },
+        whatsapp: { status: 'PENDING', response: null },
       },
     });
 
@@ -50,6 +54,9 @@ const createAndQueueNotification = async (
       emailSubject: emailSubject,
       emailTemplateName: emailTemplateName,
       emailTemplateData: emailTemplateData,
+      whatsappMessage: whatsappMessage,
+      whatsappTemplateName: whatsappTemplateName,
+      whatsappTemplateContext: whatsappTemplateContext,
     };
 
     // LOCAL DEVELOPMENT: Bypass SNS/SQS and send directly
@@ -70,6 +77,12 @@ const createAndQueueNotification = async (
         }
       });
 
+      return newNotification;
+    }
+
+    // Skip real SNS publishing in test environment
+    if (process.env.NODE_ENV === 'test') {
+      logger.info(`[TEST MODE] Skipping real SNS publishing for user ${userId}`);
       return newNotification;
     }
 

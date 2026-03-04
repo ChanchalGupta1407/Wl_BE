@@ -111,7 +111,7 @@ exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
  */
 exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
   const entityId = req.params.entityId;
-  const { date, startTime, endTime } = req.query;
+  const { date, startTime, endTime, excludeBookingId } = req.query;
 
   // Get all tables for this entity
   const allTables = await Table.find({ entity: entityId, isAvailable: true });
@@ -126,29 +126,34 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
     });
   }
 
-  // Parse the date to compare with bookings
+  // Parse the date and times to create unified datetime range for the query
   const checkDate = new Date(date);
-  const dateOnly = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate()));
+  const [sh, sm] = startTime.split(':').map(Number);
+  const [eh, em] = endTime.split(':').map(Number);
+  const queryStart = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate(), sh, sm));
+  const queryEnd = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate(), eh, em));
 
-  // Find all confirmed/active bookings for this entity on the specified date and time
-  const bookedTables = await Booking.find({
+  const query = {
     entity_id: entityId,
     booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-    booking_start_date: { $lte: dateOnly },
-    booking_end_date: { $gte: dateOnly },
-    $expr: {
-      $and: [
-        { $lt: ['$booking_start_time', endTime] },
-        { $gt: ['$booking_end_time', startTime] },
-      ],
-    },
-  }).select('table_no');
+    starts_at: { $lt: queryEnd },
+    ends_at: { $gt: queryStart },
+  };
+
+  if (excludeBookingId) {
+    query._id = { $ne: excludeBookingId };
+  }
+
+  // Find all confirmed/active bookings that overlap with the requested time range
+  const bookedTables = await Booking.find(query).select('table_no');
 
   // Extract booked table IDs
   const bookedTableIds = new Set();
   bookedTables.forEach(booking => {
     if (Array.isArray(booking.table_no)) {
       booking.table_no.forEach(tableId => bookedTableIds.add(tableId.toString()));
+    } else if (booking.table_no) {
+      bookedTableIds.add(booking.table_no.toString());
     }
   });
 

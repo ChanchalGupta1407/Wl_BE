@@ -110,7 +110,7 @@ exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
     user_id: userId,
     booking_status: 'COMPLETED',
   })
-    .sort({ booking_end_date: -1 })
+    .sort({ ends_at: -1 })
     .limit(5)
     .populate('entity_id', 'name');
 
@@ -121,7 +121,7 @@ exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
   // Check each booking for existing feedback
   for (const booking of completedBookings) {
     const existingFeedback = await Feedback.findOne({ bookingId: booking._id });
-    
+
     if (!existingFeedback) {
       // Found a booking without feedback
       return success(res, 200, 'Pending feedback found', {
@@ -129,8 +129,8 @@ exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
         booking: {
           _id: booking._id,
           entityName: booking.entity_id?.name || 'Unknown Venue',
-          booking_start_date: booking.booking_start_date,
-          booking_end_date: booking.booking_end_date,
+          starts_at: booking.starts_at,
+          ends_at: booking.ends_at,
           booking_type: booking.booking_type,
         },
       });
@@ -295,8 +295,8 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
         'userId.profilePicture': 1,
         'userId.userType': 1,
         'entityId.name': 1,
-        'bookingId.booking_start_date': 1,
-        'bookingId.booking_end_date': 1,
+        'bookingId.starts_at': 1,
+        'bookingId.ends_at': 1,
       },
     },
     { $sort: { createdAt: -1 } },

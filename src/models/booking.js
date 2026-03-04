@@ -170,29 +170,32 @@ const bookingSchema = new mongoose.Schema(
       required: true,
     },
 
+    // ─── PRIMARY: Two unified timestamps (source of truth) ───
+    starts_at: {
+      type: Date,
+    },
+    ends_at: {
+      type: Date,
+    },
+
+    // ─── LEGACY: Auto-populated from starts_at/ends_at for backward compat ───
     booking_start_date: {
       type: Date,
-      required: true,
     },
     booking_end_date: {
       type: Date,
-      required: true,
     },
     booking_start_time: {
       type: String,
-      required: true,
     },
     booking_end_time: {
       type: String,
-      required: true,
     },
     booking_start_minutes: {
       type: Number,
-      required: true,
     },
     booking_end_minutes: {
       type: Number,
-      required: true,
     },
 
     table_no: [
@@ -310,42 +313,95 @@ const bookingSchema = new mongoose.Schema(
       required: false,
     },
   },
-  { timestamps: true },
+  { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
 
-// Indexes to help queries
-bookingSchema.index({ entity_id: 1, booking_start_date: 1 });
-bookingSchema.index({ user_id: 1, booking_start_date: 1 });
+// ─── Virtual: duration in hours ───
+bookingSchema.virtual('duration_hours').get(function () {
+  if (!this.starts_at || !this.ends_at) return 0;
+  return (this.ends_at - this.starts_at) / (1000 * 60 * 60);
+});
+
+// ─── Indexes (new fields) ───
+bookingSchema.index({ entity_id: 1, starts_at: 1 });
+bookingSchema.index({ user_id: 1, starts_at: 1 });
+bookingSchema.index({ starts_at: 1, ends_at: 1 });
 bookingSchema.index({ booking_status: 1 });
 
-// Validate fields before save
+// ─── Helper: pad number to 2-digit string ───
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// ─── Pre-save: Bi-directional sync between starts_at/ends_at ↔ legacy fields ───
 bookingSchema.pre('save', function (next) {
   try {
-    if (!(this.booking_start_date instanceof Date) || !(this.booking_end_date instanceof Date)) {
-      return next(new Error('Start date and end date must be valid Date objects'));
+    // Direction 1: starts_at/ends_at → legacy fields
+    if (this.starts_at instanceof Date && this.ends_at instanceof Date) {
+      // Derive legacy date fields (UTC midnight of the date portion)
+      this.booking_start_date = new Date(
+        Date.UTC(this.starts_at.getUTCFullYear(), this.starts_at.getUTCMonth(), this.starts_at.getUTCDate()),
+      );
+      this.booking_end_date = new Date(
+        Date.UTC(this.ends_at.getUTCFullYear(), this.ends_at.getUTCMonth(), this.ends_at.getUTCDate()),
+      );
+
+      // Derive legacy time strings (HH:MM in UTC)
+      this.booking_start_time = `${pad2(this.starts_at.getUTCHours())}:${pad2(this.starts_at.getUTCMinutes())}`;
+      this.booking_end_time = `${pad2(this.ends_at.getUTCHours())}:${pad2(this.ends_at.getUTCMinutes())}`;
+
+      // Derive legacy minutes
+      this.booking_start_minutes = this.starts_at.getUTCHours() * 60 + this.starts_at.getUTCMinutes();
+      let endMin = this.ends_at.getUTCHours() * 60 + this.ends_at.getUTCMinutes();
+      // Handle overnight: if end date is after start date, add 24h worth of minutes
+      if (this.booking_end_date.getTime() > this.booking_start_date.getTime() && this.booking_type === 'Day') {
+        endMin += 24 * 60;
+      }
+      this.booking_end_minutes = endMin;
+    }
+    // Direction 2: legacy fields → starts_at/ends_at (for migration / old callers)
+    else if (this.booking_start_date instanceof Date && this.booking_start_time && this.booking_end_time) {
+      const startDate = new Date(
+        Date.UTC(this.booking_start_date.getUTCFullYear(), this.booking_start_date.getUTCMonth(), this.booking_start_date.getUTCDate()),
+      );
+      const endDate = this.booking_end_date instanceof Date
+        ? new Date(Date.UTC(this.booking_end_date.getUTCFullYear(), this.booking_end_date.getUTCMonth(), this.booking_end_date.getUTCDate()))
+        : startDate;
+
+      const [sh, sm] = this.booking_start_time.split(':').map(Number);
+      const [eh, em] = this.booking_end_time.split(':').map(Number);
+
+      this.starts_at = new Date(startDate.getTime() + (sh * 60 + sm) * 60000);
+      this.ends_at = new Date(endDate.getTime() + (eh * 60 + em) * 60000);
+
+      // Ensure legacy minutes are populated
+      if (this.booking_start_minutes == null) {
+        this.booking_start_minutes = sh * 60 + sm;
+      }
+      if (this.booking_end_minutes == null) {
+        let endMinutes = eh * 60 + em;
+        if (endMinutes <= this.booking_start_minutes && this.booking_type === 'Day') {
+          endMinutes += 24 * 60;
+        }
+        this.booking_end_minutes = endMinutes;
+      }
     }
 
-    // Allow same date: end date must be equal or after start date
-    if (this.booking_end_date < this.booking_start_date)
-      return next(new Error('booking_end_date must be the same as or after booking_start_date'));
+    // ─── Validation using starts_at/ends_at ───
+    if (!(this.starts_at instanceof Date) || !(this.ends_at instanceof Date)) {
+      return next(new Error('starts_at and ends_at must be valid Date objects'));
+    }
 
-    // Calculate inclusive day count based on dates only, ignoring time for day count
+    if (this.ends_at <= this.starts_at) {
+      return next(new Error('ends_at must be after starts_at'));
+    }
+
+    // Day-range validation based on date portions
     const startDay = new Date(
-      Date.UTC(
-        this.booking_start_date.getUTCFullYear(),
-        this.booking_start_date.getUTCMonth(),
-        this.booking_start_date.getUTCDate(),
-      ),
+      Date.UTC(this.starts_at.getUTCFullYear(), this.starts_at.getUTCMonth(), this.starts_at.getUTCDate()),
     );
     const endDay = new Date(
-      Date.UTC(
-        this.booking_end_date.getUTCFullYear(),
-        this.booking_end_date.getUTCMonth(),
-        this.booking_end_date.getUTCDate(),
-      ),
+      Date.UTC(this.ends_at.getUTCFullYear(), this.ends_at.getUTCMonth(), this.ends_at.getUTCDate()),
     );
-    const diffMs = endDay.getTime() - startDay.getTime();
-    const diffDays = Math.round(diffMs / (24 * 60 * 60 * 1000)) + 1;
+    const diffDays = Math.round((endDay - startDay) / (24 * 60 * 60 * 1000)) + 1;
 
     if (this.booking_type === 'Weekly' && diffDays !== 7) {
       return next(new Error('Weekly booking must have exactly 7 days range'));

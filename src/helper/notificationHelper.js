@@ -109,7 +109,7 @@ const notifyProfessionals = async (professionals, title, body) => {
       });
     }
   } catch (err) {
-    console.error(err.message);
+    logger.error('notifyProfessionals Error: %s', err.message);
   }
 };
 
@@ -164,19 +164,19 @@ module.exports = {
   sendBookingReminder,
 };
 
-async function sendBookingReminder(booking) {
+async function sendBookingReminder(booking, minutesLeft = 15) {
   try {
+    const timeText = minutesLeft <= 0 ? 'now' : `in ${minutesLeft} minutes`;
     const user = booking.user_id;
     const entity = booking.entity_id;
-    const bookingTimeFormatted = new Date(
-      `1970-01-01T${booking.booking_start_time}:00`,
-    ).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    });
+    const bookingTimeFormatted = booking.starts_at
+      .toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
 
-    const bookingDateFormatted = new Date(booking.booking_start_date).toLocaleDateString('en-GB');
+    const bookingDateFormatted = booking.starts_at.toLocaleDateString('en-GB');
 
     const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
     const customerName = user?.name || 'Professional';
@@ -188,26 +188,32 @@ async function sendBookingReminder(booking) {
       'booking_reminder',
       { entityName },
       'Booking Reminder',
-      `Your booking at ${entityName} starts in 15 minutes.`,
+      `Your booking at ${entityName} starts ${timeText}.`,
       { bookingId: booking._id.toString() },
       booking._id,
     );
 
-    // 2. Notify the entity owner (in-app + email)
+    // Fetch Entity Data to ensure we have location and owner details
+    let entityDoc = null;
     try {
       const Entity = require('../models/entity');
-      const entityDoc = await Entity.findById(entity._id || entity)
-        .select('owner name business_name')
+      entityDoc = await Entity.findById(entity._id || entity)
+        .select('owner name business_name location address')
         .populate('owner');
+    } catch (err) {
+      logger.error('Failed to fetch entity details for reminder: %O', err);
+    }
 
-      if (entityDoc?.owner) {
+    // 2. Notify the entity owner (in-app + email)
+    if (entityDoc?.owner) {
+      try {
         await createAndQueueNotification(
           entityDoc.owner._id,
           'BOOKING_REMINDER',
           'booking_reminder',
           { entityName },
           'Upcoming Booking Reminder',
-          `A booking by ${customerName} at ${entityName} starts in 15 minutes.`,
+          `A booking by ${customerName} at ${entityName} starts ${timeText}.`,
           { bookingId: booking._id.toString(), customerId: (user?._id || user).toString() },
           booking._id,
           // Email params for the entity owner
@@ -221,9 +227,9 @@ async function sendBookingReminder(booking) {
             bookingTime: bookingTimeFormatted,
           },
         );
+      } catch (ownerErr) {
+        logger.error('Entity owner reminder notification failed: %O', ownerErr);
       }
-    } catch (ownerErr) {
-      console.error('Entity owner reminder notification failed:', ownerErr);
     }
 
     // 3. Send reminder email to the customer (with WiFi if available, basic otherwise)
@@ -235,8 +241,8 @@ async function sendBookingReminder(booking) {
         // WiFi not configured for this entity, continue with basic template
       }
 
-      const lat = entity?.location?.coordinates?.[1];
-      const lng = entity?.location?.coordinates?.[0];
+      const lat = entityDoc?.location?.coordinates?.[1];
+      const lng = entityDoc?.location?.coordinates?.[0];
 
       let googleMapLink = null;
 
@@ -256,6 +262,7 @@ async function sendBookingReminder(booking) {
               entityName,
               bookingTimeFormatted,
               bookingDateFormatted,
+              minutesLeftText: timeText,
               wifiSSID: wifi.ssid,
               wifiPassword: wifi.password,
               googleMapLink,
@@ -272,16 +279,17 @@ async function sendBookingReminder(booking) {
               entityName,
               bookingTimeFormatted,
               bookingDateFormatted,
+              minutesLeftText: timeText,
               googleMapLink,
             },
           );
         }
       }
     } catch (emailErr) {
-      console.error('Reminder email failed:', emailErr);
+      logger.error('Reminder email failed: %O', emailErr);
     }
   } catch (error) {
-    console.error('Reminder notification error:', error);
+    logger.error('Reminder notification error: %O', error);
     throw error;
   }
 }

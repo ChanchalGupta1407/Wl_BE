@@ -27,6 +27,8 @@ require('dotenv').config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 const { success, error } = require('../utils/responseHandler');
+const logger = require('../utils/logger');
+
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
 const { encryptWifi } = require('../utils/wifiCrypto');
@@ -240,7 +242,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     } else {
       // Use default location from config to avoid 2dsphere index error
       // Entity will appear at default location but can be filtered out if needed
-      console.warn(`Could not determine location for entity: ${name}. Using default location.`);
+      logger.warn('Could not determine location for entity: %s. Using default location.', name);
       newEntity.location = {
         type: 'Point',
         coordinates: [DEFAULT_LOCATION.lng, DEFAULT_LOCATION.lat],
@@ -679,7 +681,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         })
         .populate({
           path: 'bookings',
-          select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+          select: 'starts_at ends_at table_no booking_status',
         })
         .select(
           'name email address location opening_time closing_time status amenities spacetypes tables images weeklyAvailability keyHighlights mockReview pricePerHour bookings'
@@ -704,11 +706,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           entity.bookings.forEach((b) => {
             if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
 
-            const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
-            const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
-
-            // Check if current time is within booking range
-            if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+            if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
               if (b.table_no && Array.isArray(b.table_no)) {
                 b.table_no.forEach(id => bookedTableIds.add(id.toString()));
               } else if (b.table_no) {
@@ -733,7 +731,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
         return entityObj;
       } catch (err) {
-        console.error(`Error processing entity ${entity._id}:`, err);
+        logger.error('Error processing entity %s: %O', entity._id, err);
         return null;
       }
     }).filter(Boolean); // Filter out any entities that failed processing
@@ -881,7 +879,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       },
     });
   } catch (err) {
-    console.error('Error in getEntity:', err);
+    logger.error('Error in getEntity: %O', err);
     return error(res, 500, 'Failed to fetch entities. Please try again later.');
   }
 });
@@ -922,15 +920,17 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     .populate('address')
     .populate({
       path: 'bookings',
-      select: 'booking_start_date booking_end_date booking_start_time booking_end_time table_no booking_status',
+      select: 'starts_at ends_at table_no booking_status',
     })
     .populate('owner')
     .populate({
       path: 'tables',
       select: 'table_no occupancy isAvailable',
     })
-    .select('+pricePerHour');
+    .select('+pricePerHour +wifi');
 
+  const Table = require('../models/tables');
+  const allTablesForEntity = await Table.find({ entity: entityId }).select('table_no occupancy isAvailable');
 
   //  Seat calculation
   let totalAvailableSeats = 0;
@@ -945,10 +945,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     entity.bookings.forEach((b) => {
       if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
 
-      const bStart = new Date(`${b.booking_start_date.toISOString().split('T')[0]}T${b.booking_start_time}`);
-      const bEnd = new Date(`${b.booking_end_date.toISOString().split('T')[0]}T${b.booking_end_time}`);
-
-      if (currentDateTime >= bStart && currentDateTime <= bEnd) {
+      if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
         if (b.table_no && Array.isArray(b.table_no)) {
           b.table_no.forEach(id => bookedTableIds.add(id.toString()));
         } else if (b.table_no) {
@@ -958,8 +955,8 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     });
   }
 
-  if (Array.isArray(entity.tables)) {
-    entity.tables.forEach((table) => {
+  if (Array.isArray(allTablesForEntity)) {
+    allTablesForEntity.forEach((table) => {
       const occupancy = table.occupancy || 0;
       totalSeats += occupancy; // sum of all seats
 
@@ -1032,6 +1029,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
   //  Final response
   const baseResponse = {
+    _id: entity._id,
     entity_id: entity._id,
     name: entity.name,
     email: entity.email,
@@ -1084,6 +1082,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     onboardingPayment: entity.onboardingPayment,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
@@ -1109,11 +1108,11 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     return next(new ErrorHandler('Forbidden - You do not have permission to view this profile', 403));
   }
 
-  const tables = await Table.find({ entity_id: entity._id });
-  const totalSeats = tables.reduce((acc, table) => acc + table.capacity, 0);
+  const tables = await Table.find({ entity: entity._id });
+  const totalSeats = tables.reduce((acc, table) => acc + (table.occupancy || 0), 0);
   const totalAvailableSeats = tables
-    .filter((table) => table.status === 'Available')
-    .reduce((acc, table) => acc + table.capacity, 0);
+    .filter((table) => table.isAvailable)
+    .reduce((acc, table) => acc + (table.occupancy || 0), 0);
 
   // Admin + Custom Highlights
   const adminHighlights = await KeyHighlight.find({
@@ -1167,6 +1166,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     })),
   };
   const baseResponse = {
+    _id: entity._id,
     entity_id: entity._id,
     name: entity.name,
     email: entity.email,
@@ -1218,7 +1218,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     bankDetails: entity.bankDetails, // Included for protected route
     onboardingPayment: entity.onboardingPayment,
-    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
 
   return success(res, 200, 'Entity profile fetched', { data: baseResponse });
@@ -1284,7 +1284,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       }
       // If geo is null, don't update location - keep existing
     } catch (err) {
-      console.warn('Geocoding failed during entity update:', err.message);
+      logger.warn('Geocoding failed during entity update: %s', err.message);
       // Don't set fake coordinates on error
     }
   }
@@ -1830,7 +1830,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         bedrockVerified: bedrockResponse ? bedrockResponse.isVerified === true : false,
       });
     } catch (err) {
-      console.error(`Verification failed for ${type} ${id}:`, err);
+      logger.error('Verification failed for %s %s: %O', type, id, err);
       results.push({
         type,
         id,
@@ -1845,7 +1845,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
   try {
     await entity.save({ validateBeforeSave: false });
   } catch (saveError) {
-    console.error('Failed to save entity after verification:', saveError);
+    logger.error('Failed to save entity after verification: %O', saveError);
     return res.status(500).json({
       success: false,
       message: 'Failed to save entity after verification',
@@ -1907,7 +1907,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     const redirectPath = `/send-money/${entityId}`;
     const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
 
-    console.log('Generated QR Code URL:', signInUrl); // Log the URL for testing
+    logger.debug('Generated QR Code URL: %s', signInUrl); // Log the URL for testing
 
     const qrCodeDataUrl = await QRCode.toDataURL(signInUrl);
     res.status(200).json({
@@ -1944,7 +1944,7 @@ exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     );
     res.send(qrCodeBuffer);
   } catch (err) {
-    console.error('Error generating QR code for download:', err);
+    logger.error('Error generating QR code for download: %O', err);
     return error(res, 500, 'Failed to generate QR code for download');
   }
 });
@@ -1996,7 +1996,7 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
       },
     });
   } catch (err) {
-    console.error('Error creating onboarding payment order:', err);
+    logger.error('Error creating onboarding payment order: %O', err);
     return error(res, 500, 'Failed to create payment order');
   }
 });

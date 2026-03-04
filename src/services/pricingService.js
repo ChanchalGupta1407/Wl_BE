@@ -8,17 +8,11 @@ const ActiveSubscription = require('../models/activeSubscription');
  * > 6 hours: 250 + (hours-6)*49
  */
 const calculateStandardPrice = (hours) => {
-  if (hours <= 2) return hours * 149; // 1-2 hours: 149/hr (wait, existing logic say <3 is 149, let's verify)
-  // Re-reading logic from controllers:
-  // if (hours < 3) return hours * 149;
-  // if (hours < 6) return hours * 49;
-  // if (hours === 6) return 250;
-  // return 250 + ((hours - 6) * 49);
-  
-  if (hours < 3) return hours * 149;
-  if (hours < 6) return hours * 49;
-  if (hours === 6) return 250;
-  return 250 + ((hours - 6) * 49);
+  const payableHours = Math.ceil(hours);
+  if (payableHours < 3) return payableHours * 149;
+  if (payableHours < 6) return payableHours * 49;
+  if (payableHours === 6) return 250;
+  return 250 + ((payableHours - 6) * 49);
 };
 
 /**
@@ -49,12 +43,10 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
       subStart.setHours(0, 0, 0, 0);
     }
 
-    // Create absolute timestamp for comparison, strictly adjusting for IST (UTC+5:30)
-    // The input bookingStartFull/EndFull is derived from a date string (YYYY-MM-DD) and local time.
-    // We need to SUBTRACT 5.5 hours to align "09:00 user time" to "03:30 system/sub time" if the system time is absolute.
-    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
-    const bookingStartAbsolute = new Date(bookingStartFull.getTime() - IST_OFFSET_MS);
-    const bookingEndAbsolute = new Date(bookingEndFull.getTime() - IST_OFFSET_MS);
+    // Create absolute timestamp for comparison
+    // Dates are globally strictly executed in UTC via our new Node.js config
+    const bookingStartAbsolute = new Date(bookingStartFull.getTime());
+    const bookingEndAbsolute = new Date(bookingEndFull.getTime());
 
     // Strict check: Execution must be fully within subscription period
     if (bookingStartAbsolute >= subStart && bookingEndAbsolute <= subEnd) {
@@ -73,7 +65,7 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
   let finalAmount = 0;
   let paymentStatus = 'PENDING';
   let paymentId = null;
-  
+
   const guests = resultGuests || 1;
 
   // 1. Get Base Price (as if no sub)
@@ -88,17 +80,18 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
 
   // 2. Check Subscription
   const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
-  
+
   if (activeSub && activeSub.plan) {
     if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
       // Day Pass Logic
       let calculatedAmount = 0;
+      const payableHours = Math.ceil(durationHours);
       for (let i = 1; i <= guests; i++) {
         if (i <= 2) {
           // Covered Person (First 2)
-          if (durationHours > 6) {
-             // Charge excess hours
-             calculatedAmount += (durationHours - 6) * 49;
+          if (payableHours > 6) {
+            // Charge excess hours
+            calculatedAmount += (payableHours - 6) * 49;
           }
           // <= 6 hours free
         } else {
@@ -112,10 +105,10 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
         paymentId = `SUBSCRIPTION_${activeSub._id}`;
       }
     } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-       // Full coverage
-       finalAmount = 0;
-       paymentStatus = 'PAID';
-       paymentId = `SUBSCRIPTION_${activeSub._id}`;
+      // Full coverage
+      finalAmount = 0;
+      paymentStatus = 'PAID';
+      paymentId = `SUBSCRIPTION_${activeSub._id}`;
     }
   } else {
     // No valid subscription -> Full Price

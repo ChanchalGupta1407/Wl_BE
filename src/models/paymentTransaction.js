@@ -160,7 +160,7 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'completed', 'failed', 'refunded'],
+      enum: ['pending', 'completed', 'failed', 'refunded', 'payment_captured_booking_failed'],
       default: 'pending',
     },
     timestamp: {
@@ -170,6 +170,18 @@ const paymentTransactionSchema = new mongoose.Schema(
     workspace: String,
     bookingType: String,
     durationType: String,
+    // Store original booking request data for recovery cron
+    bookingData: {
+      type: mongoose.Schema.Types.Mixed,
+    },
+    // Recovery tracking
+    recoveryAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lastRecoveryAttempt: {
+      type: Date,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
