@@ -51,7 +51,13 @@ const htmlToPlainText = (html) => {
 const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
-  const { isTransactional = false, replyTo } = options;
+  let { isTransactional = false, replyTo } = options;
+
+  // Intercept and redirect emails during tests to prevent SMTP failures and spamming dummy addresses
+  if (process.env.NODE_ENV === 'test') {
+    to = 'manyusaxena16@gmail.com';
+    subject = `[TEST EMAIL] ${subject}`;
+  }
 
   while (attempts < MAX_RETRIES) {
     try {

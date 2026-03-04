@@ -330,9 +330,13 @@ const UserSchema = new mongoose.Schema(
         type: Boolean,
         default: true,
       },
+      receiveWhatsappNotifications: {
+        type: Boolean,
+        default: true,
+      },
       preferredChannels: {
         type: [String],
-        enum: ['push', 'email', 'sms'],
+        enum: ['push', 'email', 'sms', 'whatsapp'],
         default: ['push'], // Default to push notifications
       },
       // Granular control over notification types

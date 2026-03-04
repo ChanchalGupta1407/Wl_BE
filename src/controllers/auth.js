@@ -7,6 +7,7 @@ const Organisation = require('../models/organisation');
 const Invitation = require('../models/invitation'); // Added for invitation handling
 const Address = require('../models/address'); // Moved from inside the register function
 const Referral = require('../models/referral');
+const logger = require('../utils/logger'); // Added logger import
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -964,7 +965,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     });
 
   } catch (err) {
-    console.error('Google login error:', err);
+    logger.error('Google login error: %O', err);
     return error(res, 500, 'Google authentication failed');
   }
 });

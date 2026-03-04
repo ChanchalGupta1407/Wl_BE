@@ -138,6 +138,18 @@ const activeSubscriptionSchema = new mongoose.Schema(
       amount: Number,
       date: Date,
     },
+    paymentDetails: {
+      paymentId: String,
+      subscriptionId: String,
+      orderId: String,
+      signature: String,
+      amount: Number,
+      currency: String,
+      method: String,
+      bank: String,
+      card_id: String,
+      created_at: Date,
+    },
     // Trial period information, if applicable
     trialEndDate: {
       type: Date,
@@ -153,6 +165,14 @@ const activeSubscriptionSchema = new mongoose.Schema(
     previousPlan: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Plan',
+    },
+    // Recovery tracking
+    recoveryAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lastRecoveryAttempt: {
+      type: Date,
     },
   },
   { timestamps: true },

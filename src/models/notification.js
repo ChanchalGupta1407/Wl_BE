@@ -117,6 +117,14 @@ const notificationSchema = new mongoose.Schema(
         },
         response: Object, // Store socket.io emit status or error
       },
+      whatsapp: {
+        status: {
+          type: String,
+          enum: ['PENDING', 'SENT', 'FAILED', 'SKIPPED'],
+          default: 'PENDING',
+        },
+        response: Object, // Store Twilio WhatsApp response or error
+      },
     },
     opened: {
       type: Boolean,
