@@ -85,6 +85,7 @@ const getAllWalletTransactions = asyncHandler(async (req, res) => {
         entityId,
         startDate,
         endDate,
+        search,
         sortBy = 'createdAt',
         sortOrder = 'desc',
     } = req.query;
@@ -94,6 +95,13 @@ const getAllWalletTransactions = asyncHandler(async (req, res) => {
     if (status) filter.status = status;
     if (type) filter.type = type;
     if (entityId) filter.entityId = entityId;
+
+    if (search) {
+        filter.$or = [
+            { orderId: { $regex: search, $options: 'i' } },
+            { paymentId: { $regex: search, $options: 'i' } },
+        ];
+    }
 
     if (startDate || endDate) {
         filter.createdAt = {};

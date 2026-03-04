@@ -337,30 +337,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       const bookingWithDetails = await Booking.findById(newBooking._id).session(session);
 
-      //  ADD EMAIL HERE
-      try {
-        const user = await User.findById(newBooking.user_id).session(session);
-        const entity = await Entity.findById(newBooking.entity_id).session(session);
-
-        const bookingTimeFormatted = formatTimeIST(newBooking.starts_at);
-        const bookingDateFormatted = formatDateIST(newBooking.starts_at);
-
-        await sendEmail(
-          user.email,
-          'Booking Confirmed ',
-          'bookingCreatedConfirmation',
-          {
-            name: user.name,
-            entityName: entity?.business_name || entity?.name || 'WorkLeisure',
-            bookingTime: bookingTimeFormatted,
-            bookingDate: bookingDateFormatted
-          }
-        );
-
-      } catch (emailErr) {
-        logger.error('Booking confirmation email failed: %O', emailErr);
-      }
-
       // Notify entity owner (in-app + email)
       try {
         const entityDoc = await Entity.findById(newBooking.entity_id)

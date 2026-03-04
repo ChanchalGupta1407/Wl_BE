@@ -1082,7 +1082,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     onboardingPayment: entity.onboardingPayment,
-    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
 
   return success(res, 200, 'Entity fetched', { data: baseResponse });
@@ -1218,7 +1218,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
     bankDetails: entity.bankDetails, // Included for protected route
     onboardingPayment: entity.onboardingPayment,
-    wifi: entity.wifi ? { ssid: entity.wifi.ssid } : null,
+    wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
 
   return success(res, 200, 'Entity profile fetched', { data: baseResponse });

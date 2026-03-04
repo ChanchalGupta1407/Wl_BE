@@ -193,8 +193,8 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   }
 
   success(res, 200, 'Price calculated successfully', {
-    payableAmount: Math.max(0, payableAmount),
-    originalAmount,
+    payableAmount: Math.round(Math.max(0, payableAmount)),
+    originalAmount: Math.round(originalAmount),
     promoApplied,
     promoError,
     promoDiscount,

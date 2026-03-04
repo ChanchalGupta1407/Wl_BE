@@ -190,9 +190,9 @@ const sendNotificationDirectly = async ({
   }
 
   // Send push notification (if FCM token exists and details are provided)
+  const shouldSendFCM = !userPreferences || userPreferences.receivePushNotifications !== false;
   if (
-    userPreferences &&
-    userPreferences.receivePushNotifications &&
+    shouldSendFCM &&
     targetUser.fcmToken &&
     fcmTitle &&
     fcmBody
@@ -222,9 +222,9 @@ const sendNotificationDirectly = async ({
   }
 
   // Send email notification
+  const shouldSendEmail = !userPreferences || userPreferences.receiveEmailNotifications !== false;
   if (
-    userPreferences &&
-    userPreferences.receiveEmailNotifications &&
+    shouldSendEmail &&
     targetUser.email &&
     emailSubject &&
     emailTemplateName
@@ -276,9 +276,9 @@ const sendNotificationDirectly = async ({
   // Default whatsappMessage to fcmBody if not explicitly provided
   const finalWhatsappMessage = whatsappMessage !== undefined ? whatsappMessage : fcmBody;
   
+  const shouldSendWhatsapp = !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
   if (
-    userPreferences &&
-    userPreferences.receiveWhatsappNotifications &&
+    shouldSendWhatsapp &&
     targetUser.contact_no
   ) {
     try {

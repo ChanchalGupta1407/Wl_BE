@@ -491,12 +491,16 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     })
     .sort({ starts_at: 1 });
 
+  const now = new Date();
   const bookingsWithFeedback = await Promise.all(
     userBookings.map(async (booking) => {
       const bObj = booking.toObject();
-      if (bObj.booking_status === 'COMPLETED') {
+      const bookingEnd = new Date(bObj.ends_at);
+      if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
         const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
         bObj.hasFeedback = !!feedbackExists;
+      } else {
+        bObj.hasFeedback = false;
       }
       return bObj;
     })
@@ -563,9 +567,12 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
   const bookingsWithFeedback = await Promise.all(
     bookings.map(async (booking) => {
       const bObj = booking.toObject();
-      if (bObj.booking_status === 'COMPLETED') {
+      const bookingEnd = new Date(bObj.ends_at);
+      if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
         const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
         bObj.hasFeedback = !!feedbackExists;
+      } else {
+        bObj.hasFeedback = false;
       }
       return bObj;
     })

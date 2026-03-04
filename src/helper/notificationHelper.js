@@ -193,14 +193,20 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
       booking._id,
     );
 
-    // 2. Notify the entity owner (in-app + email)
+    // Fetch Entity Data to ensure we have location and owner details
+    let entityDoc = null;
     try {
       const Entity = require('../models/entity');
-      const entityDoc = await Entity.findById(entity._id || entity)
-        .select('owner name business_name')
+      entityDoc = await Entity.findById(entity._id || entity)
+        .select('owner name business_name location address')
         .populate('owner');
+    } catch (err) {
+      logger.error('Failed to fetch entity details for reminder: %O', err);
+    }
 
-      if (entityDoc?.owner) {
+    // 2. Notify the entity owner (in-app + email)
+    if (entityDoc?.owner) {
+      try {
         await createAndQueueNotification(
           entityDoc.owner._id,
           'BOOKING_REMINDER',
@@ -221,9 +227,9 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
             bookingTime: bookingTimeFormatted,
           },
         );
+      } catch (ownerErr) {
+        logger.error('Entity owner reminder notification failed: %O', ownerErr);
       }
-    } catch (ownerErr) {
-      logger.error('Entity owner reminder notification failed: %O', ownerErr);
     }
 
     // 3. Send reminder email to the customer (with WiFi if available, basic otherwise)
@@ -235,8 +241,8 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
         // WiFi not configured for this entity, continue with basic template
       }
 
-      const lat = entity?.location?.coordinates?.[1];
-      const lng = entity?.location?.coordinates?.[0];
+      const lat = entityDoc?.location?.coordinates?.[1];
+      const lng = entityDoc?.location?.coordinates?.[0];
 
       let googleMapLink = null;
 

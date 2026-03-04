@@ -2,14 +2,14 @@ const mongoose = require('mongoose');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 // Set dummy values for all required env variables in tests
-process.env.WIFI_SECRET = 'test_wifi_secret_key_32_chars_long';
-process.env.JWT_SECRET = 'test_jwt_secret';
-process.env.REFRESH_TOKEN_SECRET = 'test_refresh_token_secret';
-process.env.AWS_REGION = 'ap-south-1';
-process.env.AWS_ACCESS_KEY_ID = 'test_aws_key';
-process.env.AWS_SECRET_ACCESS_KEY = 'test_aws_secret';
-process.env.EMAIL_USER = 'test@example.com';
-process.env.EMAIL_PASS = 'test_pass';
+// process.env.WIFI_SECRET = 'test_wifi_secret_key_32_chars_long';
+// process.env.JWT_SECRET = 'test_jwt_secret';
+// process.env.REFRESH_TOKEN_SECRET = 'test_refresh_token_secret';
+// process.env.AWS_REGION = 'ap-south-1';
+// process.env.AWS_ACCESS_KEY_ID = 'test_aws_key';
+// process.env.AWS_SECRET_ACCESS_KEY = 'test_aws_secret';
+// process.env.EMAIL_USER = 'test@example.com';
+// process.env.EMAIL_PASS = 'test_pass';
 
 let mongod;
 

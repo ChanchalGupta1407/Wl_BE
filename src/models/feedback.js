@@ -91,7 +91,7 @@ const feedbackSchema = new mongoose.Schema(
     },
     feedbackText: {
       type: String,
-      required: true,
+      required: false,
       trim: true,
     },
     ratings: {
