@@ -7,6 +7,10 @@ on:
       - stage
       - main
 
+# Common registry used across all services
+env:
+  ECR_REGISTRY: 767397799972.dkr.ecr.ap-south-1.amazonaws.com
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -83,16 +87,16 @@ jobs:
       - name: Authenticate Docker to ECR
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-            | docker login --username AWS --password-stdin ${{ secrets.ECR_REGISTRY }}
+            | docker login --username AWS --password-stdin ${{ env.ECR_REGISTRY }}
 
       - name: Build Docker Image
         run: |
-          IMAGE="${{ secrets.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE="${{ env.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
           docker build -t $IMAGE .
 
       - name: Push Docker Image to ECR
         run: |
-          IMAGE="${{ secrets.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE="${{ env.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
           docker push $IMAGE
 
       - name: Deploy to EC2
@@ -100,6 +104,7 @@ jobs:
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
           SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
           SERVICES: ${{ steps.env_vars.outputs.services }}
+          ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
         run: |
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
@@ -119,15 +124,17 @@ jobs:
 
             # Login to ECR
             aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-              | docker login --username AWS --password-stdin ${{ secrets.ECR_REGISTRY }}
+              | docker login --username AWS --password-stdin ${ECR_REGISTRY}
 
             # Update ONLY this environment's image tag in docker-compose.yaml
             sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
 
             # Pull the new image
-            docker pull ${{ secrets.ECR_REGISTRY }}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
+            docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
             # Recreate ONLY the services for this environment (other envs untouched)
-            docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+            # Use docker compose (V2) or fallback to docker-compose (V1)
+            docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES} || \
+            docker-compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
 
           EOF
