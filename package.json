@@ -1,9 +1,9 @@
 {
   "name": "restaurantbackend",
-  "version": "0.1.64",
+  "version": "0.1.65",
   "main": "server.js",
   "scripts": {
-    "start": "cross-env TZ=UTC NODE_ENV=production node server.js",
+    "start": "cross-env TZ=UTC node server.js",
     "dev": "cross-env TZ=UTC nodemon --watch src --exec \"npm run start && node src/server.js\"",
     "dev:win": "set NODE_PATH=./node_modules&& nodemon --exec babel-node server.js",
     "dev:ps": "powershell -Command \"$env:NODE_PATH='./node_modules'; nodemon --exec babel-node server.js\"",

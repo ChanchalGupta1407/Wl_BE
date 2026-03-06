@@ -57,6 +57,7 @@ const createAndQueueNotification = async (
       whatsappMessage: whatsappMessage,
       whatsappTemplateName: whatsappTemplateName,
       whatsappTemplateContext: whatsappTemplateContext,
+      environment: process.env.NODE_ENV || 'development',
     };
 
     // LOCAL DEVELOPMENT: Bypass SNS/SQS and send directly
