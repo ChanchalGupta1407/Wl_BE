@@ -1,4 +1,8 @@
 require('dotenv').config();
+console.log('--- SERVER STARTING ---');
+console.log('NODE_ENV:', process.env.NODE_ENV);
+console.log('ROLE:', process.env.ROLE);
+console.log('PORT:', process.env.PORT);
 
 const http = require('http'); // For creating HTTP server for Socket.io
 const { Server } = require('socket.io'); // Socket.io server
@@ -88,6 +92,7 @@ if (process.env.ROLE !== 'api') {
   // Start the notification worker (only when NOT using direct notifications)
   // In local dev with USE_DIRECT_NOTIFICATIONS=true, notifications are sent directly without SQS
   if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
+    console.log('[WORKER] Starting SQS Notification Worker...');
     startNotificationWorker();
     console.log('[WORKER] SQS Notification Worker started');
   } else {
@@ -96,6 +101,7 @@ if (process.env.ROLE !== 'api') {
 
   // Start Scheduled Jobs
   // Initialize Centralized Cron System
+  console.log('[WORKER] Initializing Crons...');
   initCrons();
   console.log('[WORKER] Centralized Cron System initialized');
 }
