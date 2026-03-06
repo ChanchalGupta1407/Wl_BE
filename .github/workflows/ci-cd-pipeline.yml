@@ -7,7 +7,6 @@ on:
       - stage
       - main
 
-# Common registry used across all services
 env:
   ECR_REGISTRY: 767397799972.dkr.ecr.ap-south-1.amazonaws.com
 
@@ -129,12 +128,20 @@ jobs:
             # Update ONLY this environment's image tag in docker-compose.yaml
             sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
 
+            # Ensure all env files exist (as empty files if missing) so docker compose validation passes
+            [ -f ~/.env.prod ] || touch ~/.env.prod
+            [ -f ~/.env.stage ] || touch ~/.env.stage
+            [ -f ~/.env.dev ] || touch ~/.env.dev
+
             # Pull the new image
             docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
             # Recreate ONLY the services for this environment (other envs untouched)
-            # Use docker compose (V2) or fallback to docker-compose (V1)
-            docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES} || \
-            docker-compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+            # Use docker-compose (V1) as priority if docker compose (V2) plugin is missing
+            if docker compose version >/dev/null 2>&1; then
+              docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+            else
+              docker-compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+            fi
 
           EOF
