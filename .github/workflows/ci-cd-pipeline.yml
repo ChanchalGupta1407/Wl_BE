@@ -73,14 +73,17 @@ jobs:
             echo "ecr_repo=dev-workleisure" >> $GITHUB_OUTPUT
             echo "services=wl-dev-api wl-dev-worker" >> $GITHUB_OUTPUT
             echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
+            echo "old_container=workleisure-restaurant-be-dev" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "stage" ]; then
             echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
             echo "services=wl-stage" >> $GITHUB_OUTPUT
             echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
+            echo "old_container=workleisure-restaurant-be-stage" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "main" ]; then
             echo "ecr_repo=workleisure-restaurant-be" >> $GITHUB_OUTPUT
             echo "services=wl-prod" >> $GITHUB_OUTPUT
             echo "sed_prefix=workleisure-restaurant-be" >> $GITHUB_OUTPUT
+            echo "old_container=workleisure-restaurant-be" >> $GITHUB_OUTPUT
           fi
 
       - name: Authenticate Docker to ECR
@@ -103,6 +106,7 @@ jobs:
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
           SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
           SERVICES: ${{ steps.env_vars.outputs.services }}
+          OLD_CONTAINER: ${{ steps.env_vars.outputs.old_container }}
           ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
         run: |
           mkdir -p ~/.ssh
@@ -136,8 +140,10 @@ jobs:
             # Pull the new image
             docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
+            # TRANSITION: Stop any old container using the port
+            docker stop ${OLD_CONTAINER} 2>/dev/null && docker rm ${OLD_CONTAINER} 2>/dev/null || true
+
             # Recreate ONLY the services for this environment (other envs untouched)
-            # Use docker-compose (V1) as priority if docker compose (V2) plugin is missing
             if docker compose version >/dev/null 2>&1; then
               docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
             else
