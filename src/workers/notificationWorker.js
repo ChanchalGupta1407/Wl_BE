@@ -73,22 +73,6 @@ const startNotificationWorker = () => {
                 continue; // Move to next message
               }
 
-            // --- ENVIRONMENT FILTERING ---
-            // If the message has an environment tag and it doesn't match our NODE_ENV,
-            // we skip it and release it back to the queue for the correct worker.
-            const currentEnv = process.env.NODE_ENV || 'development';
-            if (notificationData.environment && notificationData.environment !== currentEnv) {
-              console.log(`[ENV SKIP] Msg: ${notificationId} Env: ${notificationData.environment} Current: ${currentEnv}`);
-              logger.debug(`[ENV POLLING] Skipping notification ${notificationId} as it belongs to environment: ${notificationData.environment} (Current: ${currentEnv}). Releasing back to queue.`);
-              
-              const { ChangeMessageVisibilityCommand } = require('@aws-sdk/client-sqs');
-              await sqsClient.send(new ChangeMessageVisibilityCommand({
-                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                ReceiptHandle: message.ReceiptHandle,
-                VisibilityTimeout: 0, // Make visible immediately for other workers
-              }));
-              continue; // Move to next message
-            }
 
             // Re-fetch the notification document to ensure we have the latest state before processing
             const notificationDoc = await Notification.findById(notificationId);
