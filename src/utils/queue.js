@@ -13,10 +13,11 @@ const dotenv = require('dotenv');
 
 const { emitNotification } = require('../utils/socketService'); // Import Socket.io emitter
 const { sendEmail } = require('../helper/emailService'); // Import Email sender
+const { sendWhatsAppMessage, sendWhatsAppTemplate } = require('../helper/whatsappService'); // Import WhatsApp sender
 const logger = require('./logger'); // Import the logger
 const User = require('../models/user'); // Import User model
 const Notification = require('../models/notification'); // Import Notification model
-const { sendNotification: sendFCMNotification } = require('../helper/notificationHelper'); // Import FCM sender
+const { sendNotification: sendFCMNotification } = require('./fcmSender'); // Import FCM sender
 
 dotenv.config();
 
@@ -77,11 +78,14 @@ const sendNotificationDirectly = async ({
   emailSubject,
   emailTemplateName,
   emailTemplateData,
+  whatsappMessage,
+  whatsappTemplateName,
+  whatsappTemplateContext,
 }) => {
   const jobId = `direct-${notificationId}`; // Create a pseudo job ID for logging consistency
   logger.info(`Processing direct notification: ${jobId} for notification ID: ${notificationId}`);
 
-  const targetUser = await User.findById(userId).select('notificationPreferences fcmToken email');
+  const targetUser = await User.findById(userId).select('notificationPreferences fcmToken email contact_no');
   const notificationDoc = await Notification.findById(notificationId);
 
   if (!notificationDoc) {
@@ -104,17 +108,22 @@ const sendNotificationDirectly = async ({
       status: 'FAILED',
       response: { message: 'User not found' },
     };
+    notificationDoc.deliveryStatus.whatsapp = {
+      status: 'FAILED',
+      response: { message: 'User not found' },
+    };
     await notificationDoc.save();
     return;
   }
 
   const userPreferences = targetUser.notificationPreferences;
 
-  // Check if user wants to receive this type of notification
+  // Check if user has EXPLICITLY opted out of this notification type.
+  // Default is opt-in: missing/undefined types are treated as enabled.
   if (
     userPreferences &&
     userPreferences.notificationTypes &&
-    !userPreferences.notificationTypes[type.toLowerCase()]
+    userPreferences.notificationTypes[type.toLowerCase()] === false
   ) {
     logger.info(
       `User ${userId} has opted out of notification type '${type}'. Skipping job ${jobId}.`,
@@ -128,6 +137,10 @@ const sendNotificationDirectly = async ({
       response: { message: 'User opted out' },
     };
     notificationDoc.deliveryStatus.socket = {
+      status: 'SKIPPED',
+      response: { message: 'User opted out' },
+    };
+    notificationDoc.deliveryStatus.whatsapp = {
       status: 'SKIPPED',
       response: { message: 'User opted out' },
     };
@@ -167,15 +180,19 @@ const sendNotificationDirectly = async ({
         status: 'SKIPPED',
         response: { message: 'Quiet hours' },
       };
+      notificationDoc.deliveryStatus.whatsapp = {
+        status: 'SKIPPED',
+        response: { message: 'Quiet hours' },
+      };
       await notificationDoc.save();
       return;
     }
   }
 
   // Send push notification (if FCM token exists and details are provided)
+  const shouldSendFCM = !userPreferences || userPreferences.receivePushNotifications !== false;
   if (
-    userPreferences &&
-    userPreferences.receivePushNotifications &&
+    shouldSendFCM &&
     targetUser.fcmToken &&
     fcmTitle &&
     fcmBody
@@ -205,9 +222,9 @@ const sendNotificationDirectly = async ({
   }
 
   // Send email notification
+  const shouldSendEmail = !userPreferences || userPreferences.receiveEmailNotifications !== false;
   if (
-    userPreferences &&
-    userPreferences.receiveEmailNotifications &&
+    shouldSendEmail &&
     targetUser.email &&
     emailSubject &&
     emailTemplateName
@@ -218,7 +235,7 @@ const sendNotificationDirectly = async ({
         emailSubject,
         emailTemplateName,
         emailTemplateData,
-        { logo: process.env.LOGO_URL , roundLogo: process.env.ROUND_LOGO },
+        { logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
       );
       notificationDoc.deliveryStatus.email = { status: 'SENT', response: emailResponse };
       logger.info(`Email sent for job ${jobId} to user ${userId}`);
@@ -253,6 +270,67 @@ const sendNotificationDirectly = async ({
       `Failed to emit Socket.io notification for job ${jobId} to user ${userId}:`,
       socketError,
     );
+  }
+
+  // Send WhatsApp notification
+  // Default whatsappMessage to fcmBody if not explicitly provided
+  const finalWhatsappMessage = whatsappMessage !== undefined ? whatsappMessage : fcmBody;
+  
+  const shouldSendWhatsapp = !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
+  if (
+    shouldSendWhatsapp &&
+    targetUser.contact_no
+  ) {
+    try {
+      let whatsappResponse = null;
+
+      if (whatsappTemplateName) {
+        // Construct components from context (assuming array of strings for body parameters)
+        let components = [];
+        if (Array.isArray(whatsappTemplateContext) && whatsappTemplateContext.length > 0) {
+          components.push({
+            type: 'body',
+            parameters: whatsappTemplateContext.map(text => ({
+              type: 'text',
+              text: String(text),
+            })),
+          });
+        }
+        
+        whatsappResponse = await sendWhatsAppTemplate(
+          targetUser.contact_no,
+          whatsappTemplateName,
+          'en', // Default language
+          components
+        );
+      } else if (finalWhatsappMessage) {
+        whatsappResponse = await sendWhatsAppMessage(
+          targetUser.contact_no,
+          finalWhatsappMessage,
+        );
+      }
+
+      if (whatsappResponse) {
+        notificationDoc.deliveryStatus.whatsapp = { status: 'SENT', response: whatsappResponse };
+        logger.info(`WhatsApp message (${whatsappTemplateName ? 'Template' : 'Text'}) sent for job ${jobId} to user ${userId}`);
+      } else {
+        notificationDoc.deliveryStatus.whatsapp = {
+          status: 'SKIPPED',
+          response: { message: 'WhatsApp client not configured or missing content' },
+        };
+      }
+    } catch (whatsappError) {
+      notificationDoc.deliveryStatus.whatsapp = {
+        status: 'FAILED',
+        response: { message: whatsappError.message, stack: whatsappError.stack },
+      };
+      logger.error(`Failed to send WhatsApp for job ${jobId} to user ${userId}:`, whatsappError);
+    }
+  } else {
+    notificationDoc.deliveryStatus.whatsapp = {
+      status: 'SKIPPED',
+      response: { message: 'Conditions not met for WhatsApp' },
+    };
   }
 
   await notificationDoc.save(); // Save the updated notification document

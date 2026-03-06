@@ -84,7 +84,7 @@ const getUserSupportTickets = asyncErrorHandler(async (req, res) => {
     .sort({ createdAt: -1 })
     .skip(skip)
     .limit(parseInt(limit))
-    .populate('bookingId', 'booking_start_date booking_end_date booking_status entity_id')
+    .populate('bookingId', 'starts_at ends_at booking_status entity_id')
     .populate({
       path: 'bookingId',
       populate: {
@@ -172,7 +172,7 @@ const getAllSupportTickets = asyncErrorHandler(async (req, res) => {
     .skip(Number(skip))
     .limit(Number(limit))
     .populate('userId', 'name email phone')
-    .populate('bookingId', 'booking_start_date booking_end_date booking_status');
+    .populate('bookingId', 'starts_at ends_at booking_status');
 
   const total = await SupportTicket.countDocuments(query);
 

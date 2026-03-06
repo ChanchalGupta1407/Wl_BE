@@ -1,0 +1,197 @@
+// Core Node.js and Express.js imports
+const cors = require('cors');
+const express = require('express');
+const fileUpload = require('express-fileupload');
+const cookieParser = require('cookie-parser');
+const helmet = require('helmet');
+// const rateLimit = require('express-rate-limit');
+const basicAuth = require('express-basic-auth');
+
+// Middleware imports
+const { auth } = require('./middlewares/auth'); // Authentication middleware for HTTP routes
+const errorHandler = require('./middlewares/errorHandler'); // Global error handling middleware
+
+// Firebase Admin SDK for authentication and other services
+const admin = require('firebase-admin');
+
+// Route imports
+const subscriptionRoutes = require('./routes/subscription');
+const planRoutes = require('./routes/plan');
+const feedbackRoutes = require('./routes/feedback');
+const tableRoutes = require('./routes/tables');
+const commonRoutes = require('./routes/common');
+const authRoutes = require('./routes/auth');
+const entityRoutes = require('./routes/entity');
+const userRoutes = require('./routes/user');
+const creditRoutes = require('./routes/creditpoint');
+const organisationRoutes = require('./routes/organisation');
+const webhookRoutes = require('./routes/webhook');
+const dashboardRoutes = require('./routes/dashboard');
+const conversationRoutes = require('./routes/conversation');
+const paymentRoutes = require('./routes/payment');
+const bookingRoutes = require('./routes/booking');
+const walletRoutes = require('./routes/walletRoutes');
+const trackRoutes = require('./routes/common');
+const foodOrderRoutes = require('./routes/foodOrder');
+
+const menuRoutes = require('./routes/menu');
+const masterDataRoutes = require('./routes/masterdata');
+const promoCodeRoutes = require('./routes/promoCodes');
+const referralRoutes = require('./routes/referral');
+const notificationPreferencesRoutes = require('./routes/notificationPreferences');
+const triggerTimeRoutes = require('./routes/todayTimer');
+const visitorRoutes = require('./routes/visitor');
+const adminRoutes = require('./routes/admin');
+const supportTicketRoutes = require('./routes/supportTicket');
+const cronRoutes = require('./routes/cron');
+
+// Utility imports
+const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
+const swaggerUi = require('swagger-ui-express');
+const SwaggerUIBundle = require('swagger-ui-dist').SwaggerUIBundle;
+const SwaggerUIStandalonePreset = require('swagger-ui-dist').SwaggerUIStandalonePreset;
+const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnippets;
+const swaggerSpec = require('./config/swagger');
+
+const app = express();
+app.use(cookieParser());
+
+// CORS configuration for allowing specific origins to access the API
+const whitelist = [
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'https://frontend.workleisure.in',
+    'https://www.workleisure.in',
+    'https://workleisure.in',
+    'https://dev.workleisure.in',
+    'https://stage.workleisure.in',
+    'https://www.dev.workleisure.in',
+    'https://www.stage.workleisure.in',
+];
+const corsOptions = {
+    origin: function (origin, callback) {
+        if (
+            !origin ||
+            whitelist.includes(origin) ||
+            (process.env.NODE_ENV === 'development' && origin.startsWith('http://192.168.'))
+        ) {
+            callback(null, true);
+        } else {
+            callback(null, false);
+        }
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'refresh-token'],
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+app.use(express.json());
+app.use(fileUpload());
+
+// Apply security headers
+app.use(helmet());
+
+// Initialize Firebase Admin SDK if not already initialized
+if (!admin.apps.length) {
+    admin.initializeApp({
+        credential: admin.credential.cert({
+            type: process.env.FIREBASE_TYPE,
+            project_id: process.env.FIREBASE_PROJECT_ID,
+            private_key_id: process.env.FIREBASE_PRIVATE_KEY_ID,
+            private_key: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+            client_email: process.env.FIREBASE_CLIENT_EMAIL,
+            client_id: process.env.FIREBASE_CLIENT_ID,
+            auth_uri: process.env.FIREBASE_AUTH_URI,
+            token_uri: process.env.FIREBASE_TOKEN_URI,
+            auth_provider_x509_cert_url: process.env.FIREBASE_AUTH_PROVIDER_X509_CERT_URL,
+            client_x509_cert_url: process.env.FIREBASE_CLIENT_X509_CERT_URL,
+        }),
+    });
+}
+
+// Define API routes
+app.use('/api', commonRoutes);
+app.use('/api/webhooks', webhookRoutes);
+
+// Secure the Swagger UI with basic authentication
+if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
+    app.use(
+        '/api-docs',
+        basicAuth({
+            users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
+            challenge: true,
+        }),
+        swaggerUi.serve,
+        swaggerUi.setup(swaggerSpec, {
+            swaggerOptions: {
+                authAction: {
+                    bearerAuth: {
+                        name: 'bearerAuth',
+                        schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+                        value: 'Bearer <YOUR_JWT_TOKEN>',
+                    },
+                },
+                docExpansion: 'list',
+                displayRequestDuration: true,
+                defaultModelsExpandDepth: 1,
+                showExtensions: true,
+                showCommonExtensions: true,
+                defaultModelExpandDepth: 1,
+                requestSnippetsEnabled: true,
+                plugins: [
+                    SwaggerUIBundle.plugins.SpecFilter,
+                    SwaggerUIBundle.plugins.TryItOut,
+                    SwaggerUIBundle.plugins.Topbar,
+                    SwaggerUIBundle.plugins.Sidebar,
+                    SwaggerUIBundle.plugins.HighlightCode,
+                    SwaggerUIBundle.plugins.Presentation,
+                    SwaggerUIBundle.plugins.Url,
+                    SwaggerUIBundle.plugins.SwaggerJsClient,
+                    SwaggerUIBundle.plugins.Yaml2Json,
+                    RequestSnippets,
+                    SwaggerUIBundle.plugins.Search,
+                    SwaggerUIBundle.plugins.A11y,
+                ],
+                layout: "StandaloneLayout",
+                syntaxHighlight: { activate: true, theme: "xcode" }
+            },
+        }),
+    );
+}
+
+// Apply authentication middleware to routes that require it
+app.use('/api', trackRoutes);
+app.use(auth);
+app.use('/api/admin', adminRoutes);
+app.use('/api', authRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api', planRoutes);
+app.use('/api', promoCodeRoutes);
+app.use('/api', feedbackRoutes);
+app.use('/api', tableRoutes);
+app.use('/api', entityRoutes);
+app.use('/api/user', userRoutes);
+app.use('/api', notificationPreferencesRoutes);
+app.use('/api', dashboardRoutes);
+app.use('/api/payment', paymentRoutes); // Fixed mounting to match tests and expectations
+app.use('/api', uploadDoc);
+app.use('/api', creditRoutes);
+app.use('/api', triggerTimeRoutes);
+app.use('/api', menuRoutes);
+app.use('/api', masterDataRoutes);
+app.use('/api/referral', referralRoutes);
+app.use('/api/organisations', organisationRoutes);
+app.use('/api', visitorRoutes);
+app.use('/api', foodOrderRoutes);
+app.use('/api/conversations', conversationRoutes);
+app.use('/api', bookingRoutes);
+app.use('/api/wallet', walletRoutes);
+app.use('/api', supportTicketRoutes);
+app.use('/api/cron', cronRoutes);
+
+// Global Error Handling Middleware: Catches errors from all routes and middlewares
+app.use(errorHandler);
+
+module.exports = app;

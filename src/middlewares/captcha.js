@@ -8,8 +8,8 @@ const { validationResult, body } = require('express-validator');
 const reCaptchaSecretKey = process.env.RECAPTCHA_SECRET_KEY;
 
 const verifyRecaptcha = async (req, res, next) => {
-  // Skip captcha in development if configured
-  if (skipInDevelopment && process.env.NODE_ENV === 'development') {
+  // Skip captcha in development support OR test environment
+  if (skipInDevelopment && (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')) {
     return next();
   }
 
@@ -66,6 +66,10 @@ const verifyRecaptcha = async (req, res, next) => {
 const recaptchaValidationRules = [
   body()
     .custom((value, { req }) => {
+      // Skip validation in development OR test environment
+      if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') {
+        return true;
+      }
       const hasRecaptcha = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
       if (!hasRecaptcha) {
         throw new Error('reCAPTCHA response is required');

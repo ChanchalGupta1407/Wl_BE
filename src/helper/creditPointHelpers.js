@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const CreditPoint = require('../models/creditpoint');
-const ErrorHandler = require('../middlewares/errorHandler'); // For custom errors
+const ErrorHandler = require('../utils/errorHandler'); // For custom errors
 
 const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onModel, session) => {
   if (pointsToDeduct <= 0) return 0;

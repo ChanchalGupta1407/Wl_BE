@@ -9,6 +9,10 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { sendEmail } = require('../helper/emailService');
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const { createBookingNotification } = require('../helper/notificationHelper');
+const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
+const logger = require('../utils/logger');
+
 
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
@@ -27,7 +31,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
     // Get user ID from the authenticated request
     const userId = req.user?.user_id;
     if (!userId) {
-      console.error('Authentication error - User ID not found in request:', req.user);
+      logger.error('Authentication error - User ID not found in request: %O', req.user);
       return res.status(401).json({
         success: false,
         message: 'User not authenticated. Please log in again.',
@@ -70,6 +74,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       user: userId,
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
       redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
+      bookingData: bookingData, // Store for recovery cron
     });
 
     res.json({
@@ -80,7 +85,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
-    console.error('Error creating payment order:', error);
+    logger.error('Error creating payment order: %O', error);
     res.status(500).json({
       success: false,
       message: 'Error creating payment order',
@@ -157,38 +162,30 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         }
       }
 
-      const toMinutes = (time) => {
-        if (!time) return undefined;
-        const [h, m] = time.split(':').map(Number);
-        return h * 60 + m;
-      };
+      // Parse starts_at/ends_at from booking data
+      const startsAt = new Date(bookingData.starts_at);
+      const endsAt = new Date(bookingData.ends_at);
 
-      const bookingStartMinutes = toMinutes(bookingData.booking_start_time);
-      const bookingEndMinutes = toMinutes(bookingData.booking_end_time);
-
-      if (
-        bookingStartMinutes === undefined ||
-        bookingEndMinutes === undefined ||
-        bookingEndMinutes <= bookingStartMinutes
-      ) {
+      if (isNaN(startsAt) || isNaN(endsAt) || endsAt <= startsAt) {
         throw new Error('Invalid booking time range');
+      }
+
+      // Acquire pessimistic write-lock on the relevant tables to serialize concurrent requests
+      if (tableNos.length > 0) {
+        await Table.updateMany(
+          { _id: { $in: tableNos } },
+          { $set: { updatedAt: new Date() } },
+          { session }
+        );
       }
 
       const conflictingBooking = await Booking.findOne({
         entity_id: bookingData.entity_id,
         booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
         table_no: { $in: tableNos },
-        booking_start_date: { $lte: new Date(bookingData.booking_end_date) },
-        booking_end_date: { $gte: new Date(bookingData.booking_start_date) },
-        booking_start_minutes: { $lt: bookingEndMinutes },
-        booking_end_minutes: { $gt: bookingStartMinutes },
+        starts_at: { $lt: endsAt },
+        ends_at: { $gt: startsAt },
       }).session(session);
-
-      if (conflictingBooking) {
-        throw new Error(
-          'This table is already booked for the selected date and time'
-        );
-      }
 
       if (conflictingBooking) {
         throw new Error(
@@ -260,12 +257,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         booking_type: bookingData.booking_type,
         booking_name: bookingData.booking_name,
         durationType: bookingData.durationType,
-        booking_start_date: bookingData.booking_start_date,
-        booking_end_date: bookingData.booking_end_date,
-        booking_start_time: bookingData.booking_start_time,
-        booking_end_time: bookingData.booking_end_time,
-        booking_start_minutes: bookingStartMinutes,
-        booking_end_minutes: bookingEndMinutes,
+        starts_at: startsAt,
+        ends_at: endsAt,
         table_no: tableNos,
         no_of_guests: bookingData.no_of_guests,
         booking_purpose: bookingData.booking_purpose,
@@ -344,37 +337,38 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       const bookingWithDetails = await Booking.findById(newBooking._id).session(session);
 
-//  ADD EMAIL HERE
-try {
-  const user = await User.findById(newBooking.user_id).session(session);
-  const entity = await Entity.findById(newBooking.entity_id).session(session);
+      // Notify entity owner (in-app + email)
+      try {
+        const entityDoc = await Entity.findById(newBooking.entity_id)
+          .select('owner name business_name')
+          .populate('owner')
+          .session(session);
 
-  const bookingTimeFormatted = new Date(
-    `1970-01-01T${newBooking.booking_start_time}:00`
-  ).toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
+        if (entityDoc?.owner) {
+          const customer = await User.findById(newBooking.user_id).select('name').lean().session(session);
 
-  const bookingDateFormatted = new Date(newBooking.booking_start_date)
-    .toLocaleDateString('en-GB');
+          const bookingDateStr = formatDateIST(newBooking.starts_at);
+          const bookingTimeStr = `${formatTimeIST(newBooking.starts_at)} - ${formatTimeIST(newBooking.ends_at)}`;
 
-  await sendEmail(
-    user.email,
-    'Booking Confirmed ',
-    'bookingCreatedConfirmation',
-    {
-      name: user.name,
-      entityName: entity?.business_name || entity?.name || 'WorkLeisure',
-      bookingTime: bookingTimeFormatted,
-      bookingDate: bookingDateFormatted
-    }
-  );
-
-} catch (emailErr) {
-  console.error('Booking confirmation email failed:', emailErr);
-}
+          await createBookingNotification(
+            newBooking.user_id,
+            entityDoc.owner._id,
+            newBooking._id,
+            {
+              customerName: customer?.name || 'Customer',
+              ownerName: entityDoc.owner.name || 'Owner',
+              entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
+              bookingDate: bookingDateStr,
+              bookingTime: bookingTimeStr,
+              guests: newBooking.no_of_guests || 1,
+              bookingType: newBooking.booking_type,
+              amount: finalAmount,
+            }
+          );
+        }
+      } catch (ownerNotifErr) {
+        logger.error('Entity owner booking notification failed: %O', ownerNotifErr);
+      }
 
 
       return {
@@ -394,7 +388,28 @@ try {
       ...result,
     });
   } catch (error) {
-    console.error('Error in verifyPaymentAndCreateBooking:', error);
+    logger.error('Error in verifyPaymentAndCreateBooking: %O', error);
+
+    // If payment was captured but booking creation failed, mark for recovery
+    try {
+      const { transactionId, paymentId } = req.body;
+      if (transactionId && paymentId && paymentId !== 'CREDIT_ONLY') {
+        const transaction = await PaymentTransaction.findById(transactionId);
+        if (transaction && transaction.status === 'pending' && !transaction.bookingId) {
+          // Verify with Razorpay that payment was actually captured
+          const payment = await razorpayService.fetchPayment(paymentId).catch(() => null);
+          if (payment && payment.status === 'captured') {
+            transaction.status = 'payment_captured_booking_failed';
+            transaction.paymentId = paymentId;
+            await transaction.save();
+            logger.error('[CRITICAL] Payment %s captured but booking failed. Transaction %s marked for recovery.', paymentId, transactionId);
+          }
+        }
+      }
+    } catch (recoveryMarkErr) {
+      logger.error('Failed to mark transaction for recovery: %O', recoveryMarkErr);
+    }
+
     return res.status(400).json({
       success: false,
       message: error.message,
@@ -429,7 +444,7 @@ exports.getTransactionHistory = async (req, res) => {
       currentPage: page,
     });
   } catch (error) {
-    console.error('Error fetching transaction history:', error);
+    logger.error('Error fetching transaction history: %O', error);
     res.status(500).json({
       success: false,
       message: 'Error fetching transaction history',

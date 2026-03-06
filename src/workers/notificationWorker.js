@@ -28,9 +28,30 @@ const startNotificationWorker = () => {
       if (Messages && Messages.length > 0) {
         logger.info(`Received ${Messages.length} messages from SQS.`);
         for (const message of Messages) {
+          let notificationData;
           try {
-            const notificationData = JSON.parse(message.Body);
+            const parsedBody = JSON.parse(message.Body);
+
+            // SNS wraps the message in an envelope when delivering to SQS.
+            // The actual notification data is inside parsedBody.Message as a JSON string.
+            if (parsedBody.Type === 'Notification' && parsedBody.Message) {
+              notificationData = JSON.parse(parsedBody.Message);
+            } else {
+              // Direct SQS message (e.g. from local dev or direct publish)
+              notificationData = parsedBody;
+            }
+
             logger.info(`Processing SQS message for notification ID: ${notificationData.notificationId}`);
+
+            if (!notificationData.notificationId || !notificationData.userId) {
+              logger.warn(`SQS message missing notificationId or userId. Raw body keys: ${Object.keys(parsedBody).join(', ')}. Deleting message.`);
+              const deleteParams = {
+                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                ReceiptHandle: message.ReceiptHandle,
+              };
+              await sqsClient.send(new DeleteMessageCommand(deleteParams));
+              continue;
+            }
 
             // Convert notificationId and userId back to ObjectId for database operations
             const notificationId = new mongoose.Types.ObjectId(notificationData.notificationId);
@@ -40,23 +61,23 @@ const startNotificationWorker = () => {
             const notificationDoc = await Notification.findById(notificationId);
 
             if (!notificationDoc) {
-                logger.warn(`Notification document ${notificationId} not found in DB for SQS message. Skipping processing.`);
-                // If the notification doesn't exist in DB, we should still delete the SQS message
-                // to prevent it from getting stuck, as it's likely a data inconsistency issue.
-                const deleteParams = {
-                    QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                    ReceiptHandle: message.ReceiptHandle,
-                };
-                await sqsClient.send(new DeleteMessageCommand(deleteParams));
-                continue; // Move to the next message
+              logger.warn(`Notification document ${notificationId} not found in DB for SQS message. Skipping processing.`);
+              // If the notification doesn't exist in DB, we should still delete the SQS message
+              // to prevent it from getting stuck, as it's likely a data inconsistency issue.
+              const deleteParams = {
+                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                ReceiptHandle: message.ReceiptHandle,
+              };
+              await sqsClient.send(new DeleteMessageCommand(deleteParams));
+              continue; // Move to the next message
             }
 
             // Invoke the existing sendNotificationDirectly logic
             // Pass the original userId from the SQS message to sendNotificationDirectly
             await sendNotificationDirectly({
-                ...notificationData,
-                notificationId: notificationId, // Pass the ObjectId
-                userId: userId, // Pass the ObjectId
+              ...notificationData,
+              notificationId: notificationId, // Pass the ObjectId
+              userId: userId, // Pass the ObjectId
             });
 
             // If successful, delete the message from the queue
@@ -67,7 +88,7 @@ const startNotificationWorker = () => {
             await sqsClient.send(new DeleteMessageCommand(deleteParams));
             logger.info(`Successfully processed and deleted SQS message for notification ID: ${notificationData.notificationId}`);
           } catch (processError) {
-            logger.error(`Error processing SQS message (ID: ${message.MessageId}) for notification ID: ${notificationData.notificationId}:`, processError);
+            logger.error(`Error processing SQS message (ID: ${message.MessageId}) for notification ID: ${notificationData?.notificationId}:`, processError);
             // Message will become visible again after VisibilityTimeout if not deleted
             // SQS queue configured with DLQ will handle multiple failures
           }

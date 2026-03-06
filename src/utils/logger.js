@@ -1,30 +1,48 @@
 const winston = require('winston');
 
 const logger = winston.createLogger({
-  level: 'info', // Default logging level
+  level: process.env.LOG_LEVEL || 'info', // Default logging level
   format: winston.format.combine(
     winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     winston.format.errors({ stack: true }), // Log stack traces for errors
     winston.format.splat(), // Support string interpolation
-    winston.format.json(), // Use JSON format for logs
+    winston.format.json(), // Use JSON format by default (good for prod/parsing)
   ),
   transports: [
-    new winston.transports.Console({
-      format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
-    }),
-    // Add file transports for production
-    // new winston.transports.File({ filename: 'error.log', level: 'error' }),
-    // new winston.transports.File({ filename: 'combined.log' }),
+    // We will add the console transport based on the environment
   ],
 });
 
-// If we're not in production, log to the console with a more readable format
-if (process.env.NODE_ENV !== 'production') {
+// Configure console logging
+if (process.env.NODE_ENV === 'test') {
+  // Ultra-clean logging for tests to avoid messing up TAP/Spec reporters
   logger.add(
     new winston.transports.Console({
-      format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.printf(({ level, message, timestamp, ...metadata }) => {
+          let msg = `[${level}] ${message}`;
+          if (Object.keys(metadata).length > 0 && !Array.isArray(metadata)) {
+            msg += ` ${JSON.stringify(metadata)}`;
+          }
+          return msg;
+        }),
+      ),
+    })
+  );
+} else if (process.env.NODE_ENV !== 'production') {
+  logger.add(
+    new winston.transports.Console({
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.simple()
+      ),
     }),
   );
+} else {
+  // Production default
+  logger.add(new winston.transports.Console());
 }
 
 module.exports = logger;
+
