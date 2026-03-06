@@ -32,6 +32,7 @@ const paymentRoutes = require('./routes/payment');
 const bookingRoutes = require('./routes/booking');
 const walletRoutes = require('./routes/walletRoutes');
 const trackRoutes = require('./routes/common');
+const foodOrderRoutes = require('./routes/foodOrder');
 
 const menuRoutes = require('./routes/menu');
 const masterDataRoutes = require('./routes/masterdata');
@@ -183,6 +184,7 @@ app.use('/api', masterDataRoutes);
 app.use('/api/referral', referralRoutes);
 app.use('/api/organisations', organisationRoutes);
 app.use('/api', visitorRoutes);
+app.use('/api', foodOrderRoutes);
 app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 app.use('/api/wallet', walletRoutes);
