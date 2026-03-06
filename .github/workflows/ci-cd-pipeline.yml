@@ -54,37 +54,53 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ secrets.AWS_REGION }}
 
-      - name: Get Current Version from package.json
-        id: get_version
+      - name: Set Environment-Specific Variables
+        id: env_vars
         run: |
-          # Extract current version from package.json
-          version=$(jq -r .version package.json)
-          echo "Current version: $version"
-          # Increment version (minor version in this example)
-          new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
-          echo "New version: $new_version"
-          # Update package.json with the new version
-          jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
-          echo "::set-output name=tag::v$new_version"
+          BRANCH="${{ github.ref_name }}"
+          if [ "$BRANCH" = "dev" ]; then
+            echo "ecr_repo=dev-workleisure" >> $GITHUB_OUTPUT
+            echo "services=wl-dev-api wl-dev-worker" >> $GITHUB_OUTPUT
+            echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
+            echo "port=3002" >> $GITHUB_OUTPUT
+            echo "env_file=.env.dev" >> $GITHUB_OUTPUT
+          elif [ "$BRANCH" = "stage" ]; then
+            echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
+            echo "services=wl-stage" >> $GITHUB_OUTPUT
+            echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
+            echo "port=3003" >> $GITHUB_OUTPUT
+            echo "env_file=.env.stage" >> $GITHUB_OUTPUT
+          elif [ "$BRANCH" = "main" ]; then
+            echo "ecr_repo=workleisure-restaurant-be" >> $GITHUB_OUTPUT
+            echo "services=wl-prod" >> $GITHUB_OUTPUT
+            echo "sed_prefix=workleisure-restaurant-be" >> $GITHUB_OUTPUT
+            echo "port=3000" >> $GITHUB_OUTPUT
+            echo "env_file=.env.prod" >> $GITHUB_OUTPUT
+          fi
 
       - name: Authenticate Docker to ECR
         run: |
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-            | docker login --username AWS --password-stdin ${{ secrets.ECR_REPOSITORY_URI }}
+            | docker login --username AWS --password-stdin ${{ env.ECR_REGISTRY }}
 
       - name: Build Docker Image
         run: |
-          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} .
-          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}
+          IMAGE="${{ env.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          docker build -t $IMAGE .
 
       - name: Push Docker Image to ECR
         run: |
-          docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
+          IMAGE="${{ env.ECR_REGISTRY }}/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          docker push $IMAGE
 
       - name: Deploy to EC2
         env:
-          ECR_REGISTRY: ${{ secrets.ECR_REPOSITORY_URI }}
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
+          SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
+          SERVICES: ${{ steps.env_vars.outputs.services }}
+          HOST_PORT: ${{ steps.env_vars.outputs.port }}
+          ENV_FILE: ${{ steps.env_vars.outputs.env_file }}
+          ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
         run: |
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
@@ -92,19 +108,27 @@ jobs:
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
           chmod 600 private_key.pem
 
-          ssh -i private_key.pem -o ServerAliveInterval=60 -o ServerAliveCountMax=3 ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
-            export ECR_REGISTRY=${ECR_REGISTRY}
-            export IMAGE_TAG=${IMAGE_TAG}
+          ssh -i private_key.pem \
+            -o ServerAliveInterval=60 \
+            -o ServerAliveCountMax=3 \
+            ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
 
+            # Login to ECR
             aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-              | docker login --username AWS --password-stdin \$ECR_REGISTRY
+              | docker login --username AWS --password-stdin ${ECR_REGISTRY}
 
-            # Pull the new image explicitly to bypass local cache
-            docker pull \$ECR_REGISTRY:\$IMAGE_TAG || exit 1
+            # Update ONLY this environment's image tag in docker-compose.yaml
+            sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
 
-            # Update the image tag in the remote docker-compose.yaml
-            sed -i "s|image: ${ECR_REGISTRY}:.*|image: ${ECR_REGISTRY}:${IMAGE_TAG}|g" /home/ec2-user/docker-compose.yaml
+            # Pull the new image
+            docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
-            # Restart the service
-            docker compose up -d --force-recreate || docker-compose up -d --force-recreate
+            # TRANSITION: Force stop any container using the port
+            echo "Clearing port ${HOST_PORT}..."
+            docker rm -f \$(docker ps -aq --filter "publish=${HOST_PORT}") 2>/dev/null || true
+
+            # Recreate ONLY the services for this environment
+            docker compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES} || \
+            docker-compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
+
           EOF
