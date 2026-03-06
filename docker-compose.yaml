@@ -1,11 +1,7 @@
-
 # ============================================================
 # WorkLeisure Backend - Multi-Environment Docker Compose
 # ============================================================
-# All environments (dev, stage, prod) run on the same EC2.
-#
-# DEV: Split into api + worker (has ROLE support in code)
-# STAGE/PROD: Single container each (no ROLE split yet)
+# All environments (dev, stage, prod) run on the same EC2. DEV: Split into api + worker (has ROLE support in code). STAGE/PROD: Single container each (no ROLE split yet).
 #
 # When stage/prod branches get the ROLE code, split them too.
 # Image tags are updated by CI/CD via sed before deploying.
