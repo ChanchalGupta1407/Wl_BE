@@ -53,10 +53,10 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
   let attempts = 0;
   let { isTransactional = false, replyTo } = options;
 
-  // Intercept and redirect emails during tests to prevent SMTP failures and spamming dummy addresses
-  if (process.env.NODE_ENV === 'test' && process.env.MOCK_EMAIL_TO) {
-    to = process.env.MOCK_EMAIL_TO;
-    subject = `[TEST EMAIL] ${subject}`;
+  // Intercept emails during tests to prevent SMTP failures and logs clutter
+  if (process.env.NODE_ENV === 'test') {
+    logger.info(`[TEST INTERCEPT] Email to: ${to}, template: ${templateName}, subject: ${subject}`);
+    return; // Skip actual SMTP call
   }
 
   while (attempts < MAX_RETRIES) {
