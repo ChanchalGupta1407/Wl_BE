@@ -3,7 +3,7 @@ const { BUYING_CATEGORIES } = require('../models/Menu');
 const Entity = require('../models/entity');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { BedrockRuntimeClient, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
+const { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
 
 // ─── CREATE ───────────────────────────────────────────────────────────────────
 
@@ -202,7 +202,6 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
       },
     });
 
-    const base64 = file.data.toString('base64');
     const mimeType = file.mimetype;
 
     const prompt = `You are an expert menu parser. Analyze this menu document and extract all food/beverage items.
@@ -228,35 +227,26 @@ Rules:
         document: {
           format: 'pdf',
           name: 'menu',
-          source: { bytes: base64 },
+          source: { bytes: file.data }, // ConverseCommand accepts Uint8Array directly
         },
       });
     } else {
       content.push({
         image: {
           format: mimeType.split('/')[1] === 'jpeg' ? 'jpeg' : mimeType.split('/')[1],
-          source: { bytes: base64 },
+          source: { bytes: file.data }, // ConverseCommand accepts Uint8Array directly
         },
       });
     }
 
-    const payload = {
-      schemaVersion: 'messages-v1',
+    const command = new ConverseCommand({
+      modelId: process.env.BEDROCK_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
       messages: [{ role: 'user', content }],
       inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
-    };
-
-    const command = new InvokeModelCommand({
-      modelId: process.env.BEDROCK_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
-      body: JSON.stringify(payload),
-      contentType: 'application/json',
-      accept: 'application/json',
     });
 
     const response = await client.send(command);
-    const raw = new TextDecoder().decode(response.body);
-    const result = JSON.parse(raw);
-    const modelOutput = result?.output?.message?.content?.[0]?.text || '[]';
+    const modelOutput = response?.output?.message?.content?.[0]?.text || '[]';
 
     // Parse AI response, handling potential markdown code fences
     let extractedItems = [];
@@ -281,6 +271,122 @@ Rules:
   } catch (err) {
     console.error('Bedrock menu extraction error:', err);
     return error(res, 500, 'Menu extraction failed. Please try again or add items manually.');
+  }
+});
+
+// ─── AI GENERATION ENDPOINTS ──────────────────────────────────────────────────
+
+exports.generateItemDescription = asyncErrorHandler(async (req, res) => {
+  const { name, category, foodType, tags } = req.body;
+
+  if (!name) {
+    return error(res, 400, 'Item name is required for generation.');
+  }
+
+  const prompt = `You are a creative, modern culinary copywriter writing a menu description for a restaurant. 
+
+Task: Write a 2-sentence description for the following dish.
+Dish Name: ${name}
+Category: ${category || 'Unknown'}
+Dietary Type: ${foodType || 'Unknown'}
+Tags: ${(tags || []).join(', ')}
+
+CRITICAL RULES:
+1. DO NOT start the description with the word "Indulge", "Treat yourself", "Experience", or "Savor".
+2. DO NOT use generic filler phrases. Every description must be completely unique.
+3. Keep it punchy, modern, and appetizing. Focus on the flavor profile, texture, or the experience of eating it.
+4. Do not include the name of the dish itself in the description. Just the descriptive copy.`;
+
+  try {
+    const client = new BedrockRuntimeClient({
+      region: process.env.AWS_REGION,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      },
+    });
+
+    const command = new ConverseCommand({
+      modelId: process.env.BEDROCK_VISION_MODEL_ID,
+      messages: [{ role: 'user', content: [{ text: prompt }] }],
+      inferenceConfig: { maxTokens: 200, temperature: 0.7 },
+    });
+
+    const response = await client.send(command);
+    
+    // Safety check as Nova may return slightly different content structure compared to Claude
+    let description = '';
+    if (response?.output?.message?.content?.[0]?.text) {
+      description = response.output.message.content[0].text.trim();
+    } else if (response?.output?.content?.[0]?.text) {
+      description = response.output.content[0].text.trim();
+    }
+
+    success(res, 200, 'Description generated successfully', { description });
+  } catch (err) {
+    console.error('Bedrock description generation error:', err);
+    return error(res, 500, 'Description generation failed.');
+  }
+});
+
+exports.generateItemImage = asyncErrorHandler(async (req, res) => {
+  const { name, category, foodType, description } = req.body;
+
+  if (!name) {
+    return error(res, 400, 'Item name is required for generation.');
+  }
+
+  const prompt = `A professional food photography shot of ${name}. ${description || ''} It is a ${foodType || ''} dish, typically found in ${category || 'restaurant'} category. High resolution, mouth-watering, perfectly lit, set on a premium restaurant table background, soft bokeh, natural lighting, appetizing styling, 4k.`;
+
+  try {
+    const client = new BedrockRuntimeClient({
+      region: process.env.AWS_REGION,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      },
+    });
+
+    const payload = {
+      taskType: "TEXT_IMAGE",
+      textToImageParams: {
+        text: prompt
+      },
+      imageGenerationConfig: {
+        numberOfImages: 1,
+        height: 1024,
+        width: 1024,
+        cfgScale: 8.0
+      }
+    };
+
+    // Note: Nova Canvas is currently generally available in us-east-1, us-west-2, etc.
+    // If the client's AWS_REGION is ap-south-1 (Mumbai), Nova Canvas may not be supported yet.
+    // Using Amazon Titan Image Generator G1 V2 as a safer region-agnostic fallback for now,
+    // since V1 is EOL and Nova Canvas might not be in ap-south-1.
+    const command = new InvokeModelCommand({
+      modelId: 'amazon.titan-image-generator-v2:0',
+      body: JSON.stringify(payload),
+      contentType: 'application/json',
+      accept: 'application/json',
+    });
+
+    const response = await client.send(command);
+    const responseBody = JSON.parse(new TextDecoder().decode(response.body));
+    
+    // Both Titan V2 and Nova Canvas return images in base64 format under the "images" array
+    const base64Image = responseBody.images?.[0] || responseBody.imagesBase64?.[0];
+
+    if (!base64Image) {
+      throw new Error("No image returned from Bedrock");
+    }
+
+    success(res, 200, 'Image generated successfully', { 
+      imageBase64: `data:image/png;base64,${base64Image}` 
+    });
+  } catch (err) {
+    console.error('Bedrock image generation error:', err);
+    return error(res, 500, 'Image generation failed.');
   }
 });
 

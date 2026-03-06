@@ -3,6 +3,8 @@ const {
   createBookingNotification,
   notifyBookingStatusChange,
 } = require('../helper/notificationHelper');
+const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
+const { emitBookingEvent } = require('../utils/socketService');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
@@ -16,6 +18,7 @@ const Feedback = require('../models/feedback');
 const dotenv = require('dotenv');
 const logger = require('../utils/logger');
 dotenv.config();
+const { entityCache } = require('../utils/cache');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, checkRole } = require('../utils/validationHelpers');
@@ -24,6 +27,8 @@ const razorpayService = require('../services/razorpayService');
 const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
 const PaymentTransaction = require('../models/paymentTransaction');
 const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { getDaySchedule } = require('../utils/availabilityUtils');
+const { validateBookingTimes } = require('../utils/bookingValidator');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -95,34 +100,31 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'ends_at must be after starts_at');
   }
 
-  // Day-range validation
+  // ─── Unified Booking Time Validation ───
+  try {
+    validateBookingTimes({
+      bookingType: booking_type,
+      startsAt,
+      endsAt,
+      weeklyAvailability: entity.weeklyAvailability,
+    });
+  } catch (validationErr) {
+    return error(res, validationErr.statusCode || 400, validationErr.message);
+  }
+
+  // Duration from timestamps
+  // Duration from timestamps
+  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+
   const toDateOnly = (d) =>
     new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const startDay = toDateOnly(startsAt);
   const endDay = toDateOnly(endsAt);
   const diffDays = Math.round((endDay - startDay) / (24 * 60 * 60 * 1000)) + 1;
 
-  if (booking_type === 'Weekly' && diffDays !== 7) {
-    return error(res, 400, 'Weekly booking must be exactly 7 days');
-  }
-  if (booking_type === 'Day' && diffDays >= 7) {
-    return error(res, 400, 'Day booking must be less than 7 days');
-  }
-
-  // ─── Duration from timestamps (no parsing needed) ───
-  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
-
   let finalAmount = paid_amount;
   let finalPaymentStatus = payment_status;
   let finalPaymentId = payment_id;
-
-  const now = new Date();
-  const CUTOFF_MINUTES = 15;
-  const cutoffTime = new Date(startsAt.getTime() - CUTOFF_MINUTES * 60 * 1000);
-
-  if (now >= cutoffTime) {
-    return error(res, 400, 'Booking must be made at least 15 minutes before the start time');
-  }
 
   // Calculate Price & Check Subscription via PricingService
   const pricingResult = await calculateFinalBookingPrice(
@@ -131,14 +133,15 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     startsAt,
     endsAt,
     durationHours,
-    no_of_guests
+    no_of_guests,
+    entity.weeklyAvailability
   );
 
-      finalAmount = pricingResult.finalAmount;
-      let activeSub = pricingResult.activeSubscription;
-  
-      // Handle multi-day 'Day' bookings
-    if (booking_type === 'Day' && diffDays > 1) {
+  finalAmount = pricingResult.finalAmount;
+  let activeSub = pricingResult.activeSubscription;
+
+  // Handle multi-day 'Day' bookings
+  if (booking_type === 'Day' && diffDays > 1) {
     finalAmount = finalAmount * diffDays;
   }
 
@@ -175,22 +178,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }
 
   // Overlap check moved inside transaction to acquire write-lock first
-
-  // --- Promo Code Pre-Check (Non-Transactional) ---
-  let preAppliedPromo = null;
-  if (promo_code) {
-    const promoQuery = {
-      code: String(promo_code).toUpperCase().trim(),
-      is_active: true,
-    };
-    preAppliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true });
-    if (!preAppliedPromo) {
-      preAppliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id, is_global: false });
-    }
-    if (!preAppliedPromo) return error(res, 404, 'Promo code not found or invalid');
-    if (!preAppliedPromo.apply_to_bookings) return error(res, 400, 'Promo code not applicable to bookings');
-    if (preAppliedPromo.valid_until && preAppliedPromo.valid_until < new Date()) return error(res, 400, 'Promo code expired');
-  }
+  // Promo code pre-check is now handled by pricingService inside calculateFinalBookingPrice
 
   // RE-USE SESSION RETRY LOGIC FOR TRANSIENT ERRORS (CONCURRENCY)
   const MAX_RETRIES = 3;
@@ -227,25 +215,22 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         return error(res, 409, 'Selected table is already booked for this time slot');
       }
 
-      // --- Promo Code Final Validation & Atomic Update (Inside Transaction) ---
+      // --- Promo Code Atomic Update (Inside Transaction) ---
       let appliedPromo = null;
-      if (promo_code) {
+      if (pricingResult.promoApplied && pricingResult.promoApplied.promo_obj) {
         // Re-fetch inside session to ensure we have the latest current_uses and lock the doc
-        appliedPromo = await PromoCode.findById(preAppliedPromo._id).session(session);
+        appliedPromo = await PromoCode.findById(pricingResult.promoApplied.promo_id).session(session);
+
+        if (!appliedPromo) {
+          throw new ErrorHandler('Promo code no longer available', 400);
+        }
 
         if (appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses) {
-          throw new ErrorHandler('Promo code usage limit reached', 400);
+          throw new ErrorHandler('Promo code usage limit reached just now', 400);
         }
 
-        if (appliedPromo.special_promo_config?.is_special) {
-          if (activeSub) throw new ErrorHandler('Cannot combine promo code with active subscription', 400);
-          if (appliedPromo.special_promo_config.one_time_per_user) {
-            const hasUsed = appliedPromo.used_by_users.some(u => u.user_id.toString() === user_id.toString());
-            if (hasUsed) throw new ErrorHandler('You have already used this promo code', 400);
-          }
-        }
-
-        // Atomic update of usage
+        // The specific constraints (active subscription, user usage, etc.) were already
+        // checked in pricingService, so we just increment the atomic counters here
         appliedPromo.current_uses += 1;
         if (appliedPromo.special_promo_config?.one_time_per_user) {
           appliedPromo.used_by_users.push({ user_id, used_at: new Date() });
@@ -275,9 +260,19 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         payment_timestamp: new Date(),
         promo_code: appliedPromo ? appliedPromo.code : null,
         promo_code_id: appliedPromo ? appliedPromo._id : null,
+        subscription_hours_used: pricingResult.hoursToDebit || 0,
       });
 
       await newBooking.save({ session });
+
+      // Debit subscription quota hours atomically
+      if (pricingResult.hoursToDebit > 0 && activeSub) {
+        await ActiveSubscription.updateOne(
+          { _id: activeSub._id },
+          { $inc: { usedHours: pricingResult.hoursToDebit } },
+          { session }
+        );
+      }
 
       if (finalAmount > 0) {
         await CreditPoint.create(
@@ -300,19 +295,18 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       await session.commitTransaction();
       session.endSession();
 
-      // Successful completion - break the retry loop
-      // (Rest of the code like notification follows)
-      
+      // Invalidate entity cache for availability calculation
+      const cacheKey = `entity_v2_${entity_id}`;
+      entityCache.del(cacheKey);
+
       const entityOwner = await Entity.findById(entity_id)
         .select('owner name business_name')
         .populate('owner');
 
       if (entityOwner?.owner) {
         const customer = await User.findById(user_id).select('name').lean();
-        const bookingDateFormatted = startsAt.toLocaleDateString('en-IN', {
-          day: '2-digit', month: 'short', year: 'numeric',
-        });
-        const bookingTimeStr = `${startsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })} - ${endsAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+        const bookingDateFormatted = formatDateIST(startsAt);
+        const bookingTimeStr = `${formatTimeIST(startsAt)} - ${formatTimeIST(endsAt)}`;
 
         await createBookingNotification(
           newBooking.user_id,
@@ -332,7 +326,16 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       }
 
       logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addBooking | User: ${user_id} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
-      return success(res, 201, 'Booking created successfully', { data: newBooking });
+      // Real-time update via Socket.io
+    emitBookingEvent({
+      action: 'created',
+      booking: newBooking.toObject ? newBooking.toObject() : newBooking,
+      userId: user_id,
+      entityOwnerId: entityOwner?.owner?._id,
+      entityName: entityOwner?.business_name || entityOwner?.name || 'Workspace',
+    });
+
+    return success(res, 201, 'Booking created successfully', { data: newBooking });
 
     } catch (err) {
       await session.abortTransaction();
@@ -409,6 +412,7 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
     .sort({ starts_at: -1 })
     .skip(skip)
     .limit(limit)
+    .lean()
     .exec();
 
   const totalBookings = await Booking.countDocuments(query);
@@ -481,7 +485,7 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     return error(res, 403, 'Access denied');
   }
 
-  if (status) {
+  if (status && status.toUpperCase() !== 'ALL') {
     filter.booking_status = status.toUpperCase(); // Apply status filter, convert to uppercase to match enum
   }
 
@@ -489,18 +493,19 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     .populate('user_id', 'name email contact_no')
     .populate({
       path: 'entity_id',
-      select: 'name address weeklyAvailability pricePerHour',
+      select: 'name address weeklyAvailability pricePerHour images location',
       populate: {
         path: 'address',
         select: 'formattedAddress',
       },
     })
-    .sort({ starts_at: 1 });
+    .sort({ starts_at: 1 })
+    .lean();
 
   const now = new Date();
   const bookingsWithFeedback = await Promise.all(
     userBookings.map(async (booking) => {
-      const bObj = booking.toObject();
+      const bObj = { ...booking };
       const bookingEnd = new Date(bObj.ends_at);
       if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
         const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
@@ -563,16 +568,17 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const bookings = await Booking.find(filter)
     .populate('user_id', 'name email contact_no')
-    .populate('entity_id', 'name address weeklyAvailability pricePerHour')
+    .populate('entity_id', 'name address weeklyAvailability pricePerHour images location')
     .limit(parseInt(limit))
     .skip((page - 1) * limit)
-    .sort(sortOption);
+    .sort(sortOption)
+    .lean();
 
   const totalBookings = await Booking.countDocuments(filter);
 
   const bookingsWithFeedback = await Promise.all(
     bookings.map(async (booking) => {
-      const bObj = booking.toObject();
+      const bObj = { ...booking };
       const bookingEnd = new Date(bObj.ends_at);
       if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
         const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
@@ -651,7 +657,8 @@ exports.filterBookings = asyncErrorHandler(async (req, res) => {
     .populate('user_id', 'name email contact_no')
     .populate('entity_id', 'name address')
     .populate('table_no', 'table_no occupancy isAvailable')
-    .sort({ starts_at: -1 });
+    .sort({ starts_at: -1 })
+    .lean();
 
   success(
     res,
@@ -732,6 +739,18 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  // Real-time update via Socket.io
+  if (booking.user_id) {
+    emitBookingEvent({
+      action: 'statusChanged',
+      booking: booking.toObject ? booking.toObject() : booking,
+      userId: booking.user_id._id || booking.user_id,
+      entityOwnerId: booking.entity_id?.owner,
+      entityName: booking.entity_id?.name,
+      extra: { oldStatus, newStatus: status },
+    });
+  }
+
   success(res, 200, 'Booking updated successfully', { booking });
 });
 
@@ -807,33 +826,27 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       throw new ErrorHandler('Booking entity not found', 400);
     }
 
+    // Compute new ends_at from the new end date/time
+    const newEndDateObj = new Date(newEndDate);
+    const [neh, nem] = newEndTime.split(':').map(Number);
+    const newEndsAt = new Date(Date.UTC(newEndDateObj.getUTCFullYear(), newEndDateObj.getUTCMonth(), newEndDateObj.getUTCDate(), neh, nem));
+
     // Validate extension doesn't exceed workspace working hours
-    const entityData = booking.entity_id;
-    const bookingDay = new Date(newEndDate);
-    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-    const dayName = days[bookingDay.getDay()];
-    const daySchedule = entityData.weeklyAvailability?.[dayName];
-
-    if (daySchedule && daySchedule.status === 'Closed') {
-      throw new ErrorHandler(`Workspace is closed on ${dayName}`, 400);
-    }
-
-    const closingTime = daySchedule?.close || entityData.closing_time;
-    if (closingTime && newEndTime > closingTime) {
-      throw new ErrorHandler(
-        `Extended end time (${newEndTime}) exceeds workspace closing time (${closingTime})`,
-        400
-      );
+    try {
+      validateBookingTimes({
+        bookingType: booking.booking_type,
+        startsAt: new Date(booking.ends_at), // validating the extension block
+        endsAt: newEndsAt,
+        weeklyAvailability: booking.entity_id.weeklyAvailability,
+        isExtension: true,
+      });
+    } catch (validationErr) {
+      throw new ErrorHandler(validationErr.message, 400);
     }
 
     const { paid_amount, payment_method, paymentId, points_redeemed } = req.body;
     let extraPrice = 0;
     let pointsToDeduct = Number(points_redeemed) || 0;
-
-    // Compute new ends_at from the new end date/time
-    const newEndDateObj = new Date(newEndDate);
-    const [neh, nem] = newEndTime.split(':').map(Number);
-    const newEndsAt = new Date(Date.UTC(newEndDateObj.getUTCFullYear(), newEndDateObj.getUTCMonth(), newEndDateObj.getUTCDate(), neh, nem));
 
     // Conflict check for extended time
     const conflictingBooking = await Booking.findOne({
@@ -855,22 +868,39 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       extraPrice = Number(paid_amount) + pointsToDeduct;
     } else {
       // Safe fallback: check active subs properly.
-      const { getActiveSubscriptionForBooking } = require('../services/pricingService');
+      const { getActiveSubscriptionForBooking, getQuotaForPlan, calculateStandardPrice } = require('../services/pricingService');
 
       const activeSub = await getActiveSubscriptionForBooking(booking.user_id._id, booking.starts_at, newEndsAt);
-      const pricePerHour = entityData.pricePerHour || 150;
-      const extensionBasePrice = Math.round(hours * 49 * (pricePerHour / 150));
+
+      let extensionHoursDebited = 0;
 
       if (activeSub && activeSub.plan) {
-        if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-          extraPrice = 0;
-        } else if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
-          extraPrice = hours * 49; // Simple diff approximation 
+        const quota = getQuotaForPlan(activeSub.plan.period);
+        if (quota) {
+          const remainingHours = Math.max(0, quota.maxHours - (activeSub.usedHours || 0));
+          const freeExtensionHours = Math.min(hours, remainingHours);
+          const excessExtensionHours = Math.max(0, hours - remainingHours);
+          const coveredGuests = Math.min(booking.no_of_guests || 1, quota.maxCoveredGuests);
+          const extraGuests = Math.max(0, (booking.no_of_guests || 1) - quota.maxCoveredGuests);
+
+          let coveredCost = excessExtensionHours > 0 ? calculateStandardPrice(excessExtensionHours) * coveredGuests : 0;
+          let extraCost = extraGuests > 0 ? calculateStandardPrice(hours) * extraGuests : 0;
+          extraPrice = coveredCost + extraCost;
+          extensionHoursDebited = freeExtensionHours;
         } else {
-          extraPrice = extensionBasePrice;
+          extraPrice = calculateStandardPrice(hours);
         }
       } else {
-        extraPrice = extensionBasePrice;
+        extraPrice = calculateStandardPrice(hours);
+      }
+
+      // Debit extension hours from subscription quota
+      if (extensionHoursDebited > 0 && activeSub) {
+        await ActiveSubscription.updateOne(
+          { _id: activeSub._id },
+          { $inc: { usedHours: extensionHoursDebited } },
+          { session }
+        );
       }
     }
 
@@ -880,6 +910,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     booking.extended_hours = (booking.extended_hours || 0) + hours;
     booking.extra_price = (booking.extra_price || 0) + extraPrice;
     booking.total_price = (booking.total_price || 0) + extraPrice;
+    booking.subscription_hours_used = (booking.subscription_hours_used || 0) + (typeof extensionHoursDebited !== 'undefined' ? extensionHoursDebited : 0);
 
     if (payment_method) {
       if (payment_method === 'CREDIT_ONLY') booking.payment_status = 'paid_with_credits';
@@ -944,7 +975,24 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
+    // Invalidate entity cache for availability calculation
+    if (booking.entity_id) {
+      entityCache.del(`entity_v2_${booking.entity_id}`);
+    }
+
     logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: extendBookingHours | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Booking ${bookingId} extended successfully`);
+
+    // Real-time update via Socket.io
+    if (booking.user_id) {
+      emitBookingEvent({
+        action: 'extended',
+        booking: booking.toObject ? booking.toObject() : booking,
+        userId: booking.user_id,
+        entityOwnerId: booking.entity_id?.owner,
+        entityName: booking.entity_id?.name,
+        extra: { extendedHours: hours, newEndsAt: booking.ends_at, extraPrice },
+      });
+    }
 
     return success(res, 200, 'Booking extended successfully', {
       booking,
@@ -1001,6 +1049,32 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   booking.refund_status = refundAmount > 0 ? 'pending' : 'none';
 
   await booking.save();
+
+  // Invalidate entity cache for availability calculation
+  if (booking.entity_id) {
+    entityCache.del(`entity_v2_${booking.entity_id}`);
+  }
+
+  // Return subscription hours to quota
+  if (booking.subscription_hours_used > 0) {
+    try {
+      const { getActiveSubscriptionForBooking } = require('../services/pricingService');
+      // Find the subscription that covered this booking
+      const activeSub = await ActiveSubscription.findOne({
+        subscriber: booking.user_id,
+        status: { $in: ['active', 'pending_cancellation'] },
+      });
+      if (activeSub) {
+        await ActiveSubscription.updateOne(
+          { _id: activeSub._id },
+          { $inc: { usedHours: -booking.subscription_hours_used } }
+        );
+        logger.info(`[SUBSCRIPTION] Returned ${booking.subscription_hours_used} hours to subscription ${activeSub._id} for cancelled booking ${bookingId}`);
+      }
+    } catch (subErr) {
+      logger.error(`[SUBSCRIPTION] Failed to return hours for cancelled booking ${bookingId}: ${subErr.message}`);
+    }
+  }
 
   // --- Process Refund ---
   if (refundAmount > 0) {
@@ -1171,6 +1245,18 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
 
   logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: cancelBooking | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Booking ${bookingId} cancelled with refund amount ${refundAmount}`);
 
+  // Real-time update via Socket.io
+  if (booking.user_id) {
+    emitBookingEvent({
+      action: 'cancelled',
+      booking: booking.toObject ? booking.toObject() : booking,
+      userId: booking.user_id,
+      entityOwnerId: booking.entity_id?.owner,
+      entityName: booking.entity_id?.name,
+      extra: { refundAmount, refundPercentage, refundType: refund_type },
+    });
+  }
+
   success(res, 200, 'Booking canceled successfully', {
     data: booking,
     refund: {
@@ -1244,6 +1330,29 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Rescheduling must maintain the original booking duration.');
   }
 
+  // Ensure rescheduled time doesn't bypass workspace operating hours
+  try {
+    const entityDoc = await Entity.findById(booking.entity_id);
+    validateBookingTimes({
+      bookingType: booking.booking_type,
+      startsAt: newStartsAt,
+      endsAt: newEndsAt,
+      weeklyAvailability: entityDoc.weeklyAvailability,
+      isExtension: true, // We treat reschedule similarly to extension: it can happen closer to the wire
+    });
+  } catch (validationErr) {
+    return error(res, validationErr.statusCode || 400, validationErr.message);
+  }
+
+  // If this booking used subscription hours, ensure the new time is still within a valid subscription
+  if (booking.subscription_hours_used > 0) {
+    const { getActiveSubscriptionForBooking } = require('../services/pricingService');
+    const activeSub = await getActiveSubscriptionForBooking(booking.user_id, newStartsAt, newEndsAt);
+    if (!activeSub) {
+      return error(res, 400, 'The new time falls outside your active subscription period.');
+    }
+  }
+
   // Conflict detection using unified timestamps
   const selectedTables = booking.table_no;
   const conflictingBooking = await Booking.findOne({
@@ -1265,4 +1374,33 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
 
   await booking.save();
   success(res, 200, 'Booking rescheduled successfully', { data: booking });
+});
+
+// ─── GET CONFIRMED BOOKINGS FOR ENTITY (Food Order Integration) ───────────────
+exports.getConfirmedBookingsForEntity = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { entityId } = req.params;
+  const now = new Date();
+
+  const bookings = await Booking.find({
+    user_id: userId,
+    entity_id: entityId,
+    booking_status: 'CONFIRMED',
+    ends_at: { $gte: now }, // Only bookings that haven't ended yet
+  })
+    .populate('entity_id', 'name')
+    .sort({ starts_at: 1 })
+    .lean();
+
+  // Annotate each booking with whether it's currently active or upcoming
+  const annotated = bookings.map((b) => ({
+    ...b,
+    isActive: b.starts_at <= now && b.ends_at >= now,
+    isUpcoming: b.starts_at > now,
+  }));
+
+  success(res, 200, 'Confirmed bookings fetched', {
+    bookings: annotated,
+    hasConfirmedBooking: annotated.length > 0,
+  });
 });

@@ -1,6 +1,18 @@
 const PromoCode = require('../models/promoCodes');
 const User = require('../models/user');
 const ActiveSubscription = require('../models/activeSubscription');
+const { promoCache } = require('../utils/cache');
+const logger = require('../utils/logger');
+
+const invalidatePromoCache = (code, entityId = null) => {
+  if (!code) return;
+  const upperCode = String(code).toUpperCase().trim();
+  promoCache.del(`promo_global_${upperCode}`);
+  if (entityId) {
+    promoCache.del(`promo_entity_${entityId}_${upperCode}`);
+  }
+  logger.info(`[CACHE] Invalidated promo cache for code: ${upperCode}`);
+};
 
 exports.createPromoCode = async (req, res) => {
   try {
@@ -56,6 +68,8 @@ exports.createPromoCode = async (req, res) => {
       message: 'Promo code created successfully',
       data: promo,
     });
+
+    invalidatePromoCache(code, is_global ? null : entity_id);
 
   } catch (error) {
     if (error.code === 11000) {
@@ -158,6 +172,8 @@ exports.deletePromoCode = async (req, res) => {
       message: 'Promo code deleted successfully',
       data: promo,
     });
+
+    invalidatePromoCache(promo.code, promo.entity_id);
   } catch (error) {
     res.status(500).json({
       success: false,
@@ -203,6 +219,8 @@ exports.updatePromoCode = async (req, res) => {
     await promo.save();
 
     res.json({ success: true, message: 'Promo code updated successfully', data: promo });
+
+    invalidatePromoCache(promo.code, promo.entity_id);
   } catch (error) {
     // Duplicate promo code protection
     if (error.code === 11000) {
@@ -264,16 +282,35 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     }
 
     // Find promo code (either global or entity-specific)
-    const query = {
-      code: String(code).toUpperCase().trim(),
-      is_active: true,
-    };
+    const upperCode = String(code).toUpperCase().trim();
+    const globalCacheKey = `promo_global_${upperCode}`;
+    const entityCacheKey = entity_id ? `promo_entity_${entity_id}_${upperCode}` : null;
 
-    // Check for global promo first, then entity-specific
-    let promo = await PromoCode.findOne({ ...query, is_global: true });
+    let promo = promoCache.get(globalCacheKey);
+    if (!promo && entityCacheKey) {
+      promo = promoCache.get(entityCacheKey);
+    }
 
-    if (!promo && entity_id) {
-      promo = await PromoCode.findOne({ ...query, entity_id, is_global: false });
+    if (!promo) {
+      const query = {
+        code: upperCode,
+        is_active: true,
+      };
+
+      // Check for global promo first, then entity-specific
+      promo = await PromoCode.findOne({ ...query, is_global: true }).lean();
+
+      if (!promo && entity_id) {
+        promo = await PromoCode.findOne({ ...query, entity_id, is_global: false }).lean();
+      }
+
+      if (promo) {
+        if (promo.is_global) {
+          promoCache.set(globalCacheKey, promo);
+        } else if (entityCacheKey) {
+          promoCache.set(entityCacheKey, promo);
+        }
+      }
     }
 
     if (!promo) {

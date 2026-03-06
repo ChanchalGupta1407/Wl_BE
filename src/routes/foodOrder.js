@@ -8,6 +8,7 @@ const {
   getMyOrders,
   updateOrderStatus,
   cancelOrder,
+  verifyFoodOrderPayment,
 } = require('../controllers/foodOrderController');
 
 // ─── Customer Endpoints ───────────────────────────────────────────────────────
@@ -15,8 +16,15 @@ const {
 // Place a new food order
 router.post(
   '/food-orders',
-  validateRequiredFields(['entityId', 'items']),
+  validateRequiredFields(['entityId', 'items', 'bookingId']),
   placeOrder,
+);
+
+// Verify payment
+router.post(
+  '/food-orders/verify-payment',
+  validateRequiredFields(['foodOrderId', 'orderId', 'paymentId', 'signature']),
+  verifyFoodOrderPayment,
 );
 
 // Get current user's orders

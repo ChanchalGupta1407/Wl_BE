@@ -2,6 +2,7 @@ const User = require('../models/user');
 const Booking = require('../models/booking');
 const Entity = require('../models/entity');
 const CreditPoint = require('../models/creditpoint');
+const ActiveSubscription = require('../models/activeSubscription');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const mongoose = require('mongoose'); // Added this line
@@ -154,13 +155,88 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
-  const [totalUsersVisited, totalEntityOnboarded, activeEntity, deactiveEntity, totalBookings, totalVisitorsToday] = await Promise.all([
+  const [
+    totalUsersVisited,
+    totalEntityOnboarded,
+    activeEntity,
+    deactiveEntity,
+    totalBookings,
+    bookingRevenueResult,
+    subscriptionRevenueResult,
+    expiredCreditRevenueResult
+  ] = await Promise.all([
     User.countDocuments({ role: { $ne: 'admin' } }),
     Entity.countDocuments(),
     Entity.countDocuments({ isDeleted: false, }),
     Entity.countDocuments({ isDeleted: true, }),
     Booking.countDocuments(),
+    Booking.aggregate([
+      {
+        $match: { booking_status: { $in: ['COMPLETED', 'CANCELLED'] } }
+      },
+      {
+        $group: {
+          _id: null,
+          total: {
+            $sum: {
+              $cond: [
+                { $eq: ['$booking_status', 'COMPLETED'] },
+                { $ifNull: ['$total_price', 0] },
+                { $subtract: [{ $ifNull: ['$total_price', 0] }, { $ifNull: ['$refund_amount', 0] }] }
+              ]
+            }
+          }
+        }
+      }
+    ]),
+    ActiveSubscription.aggregate([
+      {
+        $match: { status: { $in: ['active', 'cancelled', 'expired', 'past_due', 'pending_cancellation'] } }
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: { $ifNull: ['$paymentDetails.amount', 0] } }
+        }
+      }
+    ]),
+    CreditPoint.aggregate([
+      {
+        $match: { 
+          status: 'EXPIRED',
+          source: { $in: ['PURCHASE', 'MANUAL_ADD'] } // Points that were bought with real money
+        }
+      },
+      {
+        $lookup: {
+          from: 'users', // Looking up the user who owned these expired points
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user'
+        }
+      },
+      { $unwind: '$user' },
+      {
+        $match: {
+          // Assuming Entity Owners are the ones whose expired credits count as "Workspace Provider" revenue
+          // If all users' expired credits count as revenue, we can remove this match
+          'user.role': { $in: ['entity', 'entity_manager'] } 
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: '$amount' }
+        }
+      }
+    ]),
   ]);
+
+  const bookingRevenue = bookingRevenueResult.length > 0 ? bookingRevenueResult[0].total : 0;
+  const subscriptionRevenue = subscriptionRevenueResult.length > 0 ? subscriptionRevenueResult[0].total : 0;
+  const expiredCreditRevenue = expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
+  
+  const totalRevenue = bookingRevenue + subscriptionRevenue + expiredCreditRevenue;
 
   success(res, 200, 'Fetched Dashboard data for admin', {
     body: {
@@ -168,7 +244,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       total_entity_onboarded: totalEntityOnboarded,
       active_entity: activeEntity,
       deactive_entity: deactiveEntity,
-      total_visitors_today: totalVisitorsToday,
+      total_revenue: totalRevenue,
       total_bookings: totalBookings,
     },
   });

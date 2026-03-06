@@ -5,6 +5,7 @@ const { runSubscriptionExpiryCheck } = require('../cron/subscriptionExpiryCron')
 const { runPaymentRecovery } = require('../cron/paymentRecoveryCron');
 const { runSubscriptionRecovery } = require('../cron/subscriptionRecoveryCron');
 const { runWalletTransactionExpiry } = require('../cron/walletTransactionExpiryCron');
+const { runVendorPaymentReminder } = require('../cron/vendorPaymentReminderCron');
 const logger = require('../utils/logger');
 
 
@@ -51,6 +52,12 @@ const cronJobs = [
     description: 'Recovers orphaned Send Money (QR) payments: completes transaction or issues auto-refund.',
     schedule: '*/15 * * * * (Every 15 Minutes)',
   },
+  {
+    id: 'vendorPaymentReminder',
+    name: 'Vendor Payment Reminder',
+    description: 'Reminds admins about weekly vendor payments for entities with positive balance.',
+    schedule: '0 10 * * 1 (Mondays 10AM)',
+  },
 ];
 
 const listCrons = (req, res) => {
@@ -83,6 +90,9 @@ const triggerCron = async (req, res) => {
         break;
       case 'walletTransactionExpiry':
         result = await runWalletTransactionExpiry();
+        break;
+      case 'vendorPaymentReminder':
+        result = await runVendorPaymentReminder();
         break;
       default:
         return res.status(400).json({ success: false, message: 'Invalid Cron ID' });

@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const Booking = require('../models/booking');
 const logger = require('../utils/logger');
 
@@ -25,10 +24,4 @@ const runBookingCompletion = async () => {
   }
 };
 
-const scheduleBookingCompletion = () => {
-  // Run every 5 minutes
-  cron.schedule('*/5 * * * *', runBookingCompletion);
-  logger.info('[BookingCompletion] Scheduled booking completion cron (every 5 minutes)');
-};
-
-module.exports = { scheduleBookingCompletion, runBookingCompletion };
+module.exports = { runBookingCompletion };

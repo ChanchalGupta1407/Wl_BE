@@ -11,6 +11,8 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
+const { calculateFinalBookingPrice } = require('../services/pricingService');
+const ActiveSubscription = require('../models/activeSubscription');
 const logger = require('../utils/logger');
 
 
@@ -258,6 +260,26 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }
       // --- Promo Code Logic End ---
 
+      // Fetch entity for availability to calculate effective hours
+      const entity = await Entity.findById(bookingData.entity_id).session(session);
+      if (!entity) throw new Error('Entity not found');
+
+      // Calculate duration hours
+      const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+
+      // Re-run pricing logic to securely determine hours to debit
+      const pricingResult = await calculateFinalBookingPrice(
+        userId,
+        bookingData.booking_type,
+        startsAt,
+        endsAt,
+        durationHours,
+        bookingData.no_of_guests,
+        entity.weeklyAvailability,
+        bookingData.promo_code,
+        bookingData.entity_id
+      );
+
       const bookingDoc = {
         user_id: userId,
         entity_id: bookingData.entity_id,
@@ -279,10 +301,21 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         redeemPointsValueInINR: redeemPointsValue,
         promo_code: appliedPromo ? appliedPromo.code : null,
         promo_code_id: appliedPromo ? appliedPromo._id : null,
+        subscription_hours_used: pricingResult.hoursToDebit || 0,
       };
 
       const newBooking = new Booking(bookingDoc);
       await newBooking.save({ session });
+
+      // Atomically deduct subscription quota hours
+      if (pricingResult.hoursToDebit > 0 && pricingResult.activeSubscription) {
+        await ActiveSubscription.updateOne(
+          { _id: pricingResult.activeSubscription._id },
+          { $inc: { usedHours: pricingResult.hoursToDebit } },
+          { session }
+        );
+      }
+
       let actualPointsRedeemed = 0;
 
       if (pointsToRedeem > 0) {
@@ -443,7 +476,8 @@ exports.getTransactionHistory = async (req, res) => {
       .limit(limit * 1)
       .skip((page - 1) * limit)
       .populate('bookingId')
-      .populate('user', 'name email');
+      .populate('user', 'name email')
+      .lean();
 
     const count = await PaymentTransaction.countDocuments({ user: userId });
 

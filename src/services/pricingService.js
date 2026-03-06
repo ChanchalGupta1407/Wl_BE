@@ -1,4 +1,6 @@
 const ActiveSubscription = require('../models/activeSubscription');
+const PromoCode = require('../models/promoCodes');
+const { calculateValidHours } = require('../utils/availabilityUtils');
 
 /**
  * Calculates the standard rate based on hours.
@@ -13,6 +15,18 @@ const calculateStandardPrice = (hours) => {
   if (payableHours < 6) return payableHours * 49;
   if (payableHours === 6) return 250;
   return 250 + ((payableHours - 6) * 49);
+};
+
+/**
+ * Returns the subscription hour quota for a given plan period.
+ */
+const getQuotaForPlan = (period) => {
+  const quotas = {
+    day: { maxHours: 6, maxCoveredGuests: 2 },
+    week: { maxHours: 30, maxCoveredGuests: 2 },
+    month: { maxHours: 120, maxCoveredGuests: 2 },
+  };
+  return quotas[period] || null;
 };
 
 /**
@@ -59,73 +73,204 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
 };
 
 /**
- * Calculates the final booking price considering subscriptions.
+ * Calculates the final booking price considering subscriptions with hour quotas.
+ * 
+ * Business Rules:
+ * - All plans: max 2 covered guests. Guests 3+ pay full standard rate.
+ * - Day pass: 6 hrs quota per billing period
+ * - Weekly: 30 hrs quota per billing period
+ * - Monthly: 120 hrs quota per billing period
+ * - Excess hours beyond quota use calculateStandardPrice
+ * - For Weekly/Monthly: only count hours on open days (weeklyAvailability)
+ *
+ * @param {Object} options
+ * @param {string} options.userId
+ * @param {string} options.bookingType - 'Day', 'Weekly', or 'Monthly'
+ * @param {Date} options.bookingStartFull
+ * @param {Date} options.bookingEndFull
+ * @param {number} options.durationHours - Raw duration (start to end in hours, single day)
+ * @param {number} options.resultGuests
+ * @param {Map|Object} [options.weeklyAvailability] - Entity's weekly schedule
+ * @param {string} [options.promoCode] - Promo code to apply
+ * @param {string} [options.entityId] - The entity ID to check local promo codes
  */
-const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull, bookingEndFull, durationHours, resultGuests) => {
+const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull, bookingEndFull, durationHours, resultGuests, weeklyAvailability, promoCode, entityId) => {
   let finalAmount = 0;
   let paymentStatus = 'PENDING';
   let paymentId = null;
 
   const guests = resultGuests || 1;
 
-  // 1. Get Base Price (as if no sub)
+  // For Weekly/Monthly, compute actual valid hours (only open days)
+  let effectiveHours = durationHours;
+  if ((bookingType === 'Weekly' || bookingType === 'Monthly') && weeklyAvailability) {
+    effectiveHours = calculateValidHours(bookingStartFull, bookingEndFull, weeklyAvailability, durationHours);
+  }
+  const payableHours = Math.ceil(effectiveHours);
+
+  // 1. Get Base Price (as if no subscription)
   let basePrice = 0;
   if (bookingType === 'Day') {
     basePrice = calculateStandardPrice(durationHours) * guests;
   } else if (bookingType === 'Weekly') {
-    basePrice = 1250;
+    basePrice = 1250 * guests;
   } else if (bookingType === 'Monthly') {
-    basePrice = 4500;
+    basePrice = 4500 * guests;
   }
 
   // 2. Check Subscription
   const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
 
+  // Default return values for quota tracking
+  let hoursToDebit = 0;
+  let remainingHours = 0;
+  let totalQuotaHours = 0;
+  let usedHours = 0;
+
   if (activeSub && activeSub.plan) {
-    if (activeSub.plan.period === 'day' || activeSub.plan.name.toLowerCase().includes('day pass')) {
-      // Day Pass Logic
-      let calculatedAmount = 0;
-      const payableHours = Math.ceil(durationHours);
-      for (let i = 1; i <= guests; i++) {
-        if (i <= 2) {
-          // Covered Person (First 2)
-          if (payableHours > 6) {
-            // Charge excess hours
-            calculatedAmount += (payableHours - 6) * 49;
-          }
-          // <= 6 hours free
-        } else {
-          // Extra Person - Full Charge
-          calculatedAmount += calculateStandardPrice(durationHours);
-        }
+    const period = activeSub.plan.period;
+    const quota = getQuotaForPlan(period);
+
+    if (quota) {
+      totalQuotaHours = quota.maxHours;
+      usedHours = activeSub.usedHours || 0;
+      remainingHours = Math.max(0, totalQuotaHours - usedHours);
+      const maxCoveredGuests = quota.maxCoveredGuests;
+
+      // Calculate covered guests (first 2) and extra guests (3+)
+      const coveredGuests = Math.min(guests, maxCoveredGuests);
+      const extraGuests = Math.max(0, guests - maxCoveredGuests);
+
+      // Hours that the subscription can cover for this booking
+      const freeHours = Math.min(payableHours, remainingHours);
+      const excessHours = Math.max(0, payableHours - remainingHours);
+
+      // Cost for covered guests
+      let coveredGuestCost = 0;
+      if (excessHours > 0) {
+        // Covered guests pay standard rate for excess hours only
+        coveredGuestCost = calculateStandardPrice(excessHours) * coveredGuests;
       }
-      finalAmount = calculatedAmount;
+      // Free hours cost nothing for covered guests
+
+      // Cost for extra guests (full standard rate, no subscription benefit)
+      const extraGuestCost = extraGuests > 0 ? calculateStandardPrice(durationHours) * extraGuests : 0;
+
+      finalAmount = coveredGuestCost + extraGuestCost;
+      hoursToDebit = freeHours; // Only debit hours that are actually used for free
+
       if (finalAmount === 0) {
         paymentStatus = 'PAID';
         paymentId = `SUBSCRIPTION_${activeSub._id}`;
       }
-    } else if (['week', 'month', 'year'].includes(activeSub.plan.period)) {
-      // Full coverage
-      finalAmount = 0;
-      paymentStatus = 'PAID';
-      paymentId = `SUBSCRIPTION_${activeSub._id}`;
+    } else {
+      // Unknown plan period (e.g. 'year' — skip for now), full price
+      finalAmount = basePrice;
     }
   } else {
     // No valid subscription -> Full Price
     finalAmount = basePrice;
   }
 
+  // 3. Handle Promo Code (Only if no active subscription covering the booking or if promo allows it)
+  let promoApplied = null;
+  let promoError = null;
+  let promoDiscount = 0;
+
+  if (promoCode) {
+    const promoQuery = {
+      code: String(promoCode).toUpperCase().trim(),
+      is_active: true,
+    };
+
+    let promo = await PromoCode.findOne({ ...promoQuery, is_global: true });
+    if (!promo && entityId) {
+      promo = await PromoCode.findOne({ ...promoQuery, entity_id: entityId, is_global: false });
+    }
+
+    if (!promo) {
+      promoError = 'Promo code not found';
+    } else if (!promo.apply_to_bookings) {
+      promoError = 'This promo code is not applicable to bookings';
+    } else if (promo.valid_until && promo.valid_until < new Date()) {
+      promoError = 'Promo code has expired';
+    } else if (promo.max_uses > 0 && promo.current_uses >= promo.max_uses) {
+      promoError = 'Promo code has reached its usage limit';
+    } else {
+      // Check special promo restrictions
+      if (promo.special_promo_config?.is_special) {
+        if (activeSub) {
+          promoError = 'This promo code cannot be used with an active subscription';
+        } else if (promo.special_promo_config?.one_time_per_user) {
+          const hasUsed = promo.used_by_users?.some(
+            (usage) => usage.user_id.toString() === userId.toString()
+          );
+          if (hasUsed) {
+            promoError = 'You have already used this promo code';
+          }
+        }
+
+        // Check booking constraints
+        if (!promoError && promo.special_promo_config?.max_booking_hours && durationHours > promo.special_promo_config.max_booking_hours) {
+          promoError = `This promo code is only valid for bookings up to ${promo.special_promo_config.max_booking_hours} hours`;
+        }
+
+        if (!promoError && promo.special_promo_config?.max_guests && guests && guests > promo.special_promo_config.max_guests) {
+          promoError = `This promo code is only valid for up to ${promo.special_promo_config.max_guests} guests`;
+        }
+      }
+
+      // Apply discount if no errors
+      if (!promoError) {
+        if (promo.discount_type === 'free_hours') {
+          promoDiscount = finalAmount;
+          finalAmount = 0;
+        } else if (promo.discount_type === 'percentage') {
+          promoDiscount = Math.round((finalAmount * promo.discount_value) / 100);
+          finalAmount -= promoDiscount;
+        } else if (promo.discount_type === 'fixed_amount') {
+          promoDiscount = Math.min(promo.discount_value, finalAmount);
+          finalAmount -= promoDiscount;
+        }
+
+        promoApplied = {
+          promo_id: promo._id,
+          promo_code: promo.code,
+          promo_type: promo.discount_type,
+          discount_amount: promoDiscount,
+          promo_obj: promo, // Passing the full object so downstream controllers can use it
+        };
+      }
+    }
+  }
+
+  // Final check: if price drops to 0 via promo (and not already paid by sub)
+  if (finalAmount === 0 && paymentStatus !== 'PAID') {
+    paymentStatus = 'PAID';
+    paymentId = promoApplied ? 'PROMO_FREE' : 'FREE';
+  }
+
   return {
     finalAmount,
-    basePrice, // useful for reference
+    basePrice,
     paymentStatus,
     paymentId,
-    activeSubscription: activeSub
+    activeSubscription: activeSub,
+    // Quota tracking
+    hoursToDebit,
+    remainingHours,
+    totalQuotaHours,
+    usedHours,
+    // Promo Info
+    promoApplied,
+    promoError,
+    promoDiscount,
   };
 };
 
 module.exports = {
   calculateStandardPrice,
+  getQuotaForPlan,
   getActiveSubscriptionForBooking,
   calculateFinalBookingPrice
 };

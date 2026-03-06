@@ -11,6 +11,7 @@ const {
   getAllBookings,
   extendBookingHours,
   rescheduleBooking,
+  getConfirmedBookingsForEntity,
 } = require('../controllers/booking');
 const { calculateBookingPrice } = require('../controllers/priceController');
 
@@ -1328,5 +1329,8 @@ router.get('/bookings/all', getAllBookings);
  *           curl -X GET "http://localhost:3000/api/bookings/filter?booking_start_date=2025-12-01&status=CONFIRMED" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/bookings/filter', filterBookings);
+
+// ─── Confirmed bookings for food ordering ─────────────────────────────────────
+router.get('/bookings/confirmed-for-entity/:entityId', getConfirmedBookingsForEntity);
 
 module.exports = router;

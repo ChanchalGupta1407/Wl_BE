@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const ActiveSubscription = require('../models/activeSubscription');
 const Plan = require('../models/plan');
 const CreditPoint = require('../models/creditpoint');
@@ -363,10 +362,4 @@ const runSubscriptionRecovery = async () => {
     }
 };
 
-const scheduleSubscriptionRecovery = () => {
-    // Run every 10 minutes
-    cron.schedule('*/10 * * * *', runSubscriptionRecovery);
-    logger.info('[SubscriptionRecovery] Scheduled subscription recovery cron (every 10 minutes)');
-};
-
-module.exports = { scheduleSubscriptionRecovery, runSubscriptionRecovery };
+module.exports = { runSubscriptionRecovery };

@@ -284,6 +284,10 @@ const bookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isEndReminderSent: {
+      type: Boolean,
+      default: false,
+    },
 
     // Refund tracking
     refund_amount: {
@@ -312,6 +316,11 @@ const bookingSchema = new mongoose.Schema(
       type: Date,
       required: false,
     },
+    // Subscription quota hours consumed by this booking (for reversal on cancel)
+    subscription_hours_used: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
@@ -327,6 +336,9 @@ bookingSchema.index({ entity_id: 1, starts_at: 1 });
 bookingSchema.index({ user_id: 1, starts_at: 1 });
 bookingSchema.index({ starts_at: 1, ends_at: 1 });
 bookingSchema.index({ booking_status: 1 });
+
+// Compound index for overlap check (Entity + Status + Time)
+bookingSchema.index({ entity_id: 1, booking_status: 1, starts_at: 1, ends_at: 1 });
 
 // ─── Helper: pad number to 2-digit string ───
 const pad2 = (n) => String(n).padStart(2, '0');

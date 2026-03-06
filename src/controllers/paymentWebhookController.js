@@ -71,6 +71,17 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           amount: paymentDetails.amount / 100, // Convert from paise to rupees
           date: new Date(paymentDetails.created_at * 1000),
         };
+        
+        // Push this payment into payment history
+        subscription.paymentHistory.push({
+          paymentId: paymentDetails.id,
+          amount: paymentDetails.amount / 100,
+          currency: paymentDetails.currency,
+          method: paymentDetails.method,
+          status: 'captured',
+          date: new Date(paymentDetails.created_at * 1000),
+        });
+
         await subscription.save();
 
         let subscriberEmail;
@@ -253,6 +264,18 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       if (subscription) {
         subscription.status = 'active';
         subscription.paymentDetails.status = 'captured'; // Update payment status within subscription
+        
+        // Ensure payload.payment.entity has these properties
+        const paymentEntity = payload.payment.entity;
+        subscription.paymentHistory.push({
+          paymentId: paymentEntity.id,
+          amount: paymentEntity.amount / 100, // Convert from paise
+          currency: paymentEntity.currency,
+          method: paymentEntity.method,
+          status: 'captured',
+          date: new Date(paymentEntity.created_at * 1000),
+        });
+
         await subscription.save();
 
         let subscriberEmail;
