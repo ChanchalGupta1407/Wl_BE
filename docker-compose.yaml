@@ -27,6 +27,10 @@ services:
         limits:
           memory: 384M
     restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3000']
       interval: 30s
