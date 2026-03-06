@@ -1,16 +1,36 @@
 version: '3.8'
 
+# ============================================================
+# WorkLeisure Backend - Multi-Environment Docker Compose
+# ============================================================
+# All environments (dev, stage, prod) run on the same EC2.
+#
+# DEV: Split into api + worker (has ROLE support in code)
+# STAGE/PROD: Single container each (no ROLE split yet)
+#
+# When stage/prod branches get the ROLE code, split them too.
+# Image tags are updated by CI/CD via sed before deploying.
+# ============================================================
+
 services:
-  workleisure-restaurant-be:
-    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/workleisure-restaurant-be:0.0.1
+
+  # ==========================================================
+  # PRODUCTION — Single container (port 3000)
+  # No ROLE split until main branch has the ROLE code
+  # ==========================================================
+  wl-prod:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/workleisure-restaurant-be:latest
+    container_name: wl-prod
     ports:
       - '3000:3000'
     environment:
-      NODE_ENV: 'production'
-      DB_URL: 'mongodb+srv://yagyansh9999:BVfpsdYXMhU8upCp@cluster0.0ya1y.mongodb.net/restaurant-portal'
       PORT: '3000'
-      JWT_SECRET: 'bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4='
-      REFRESH_TOKEN_SECRET: 'qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY='
+    env_file:
+      - .env.prod
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     restart: always
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3000']
@@ -19,6 +39,87 @@ services:
       retries: 3
     networks:
       - workleisure-network
+
+  # ==========================================================
+  # STAGING — Single container (port 3003)
+  # No ROLE split until stage branch has the ROLE code
+  # ==========================================================
+  wl-stage:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/stage-workleisure:latest
+    container_name: wl-stage
+    ports:
+      - '3003:3000'
+    environment:
+      PORT: '3000'
+    env_file:
+      - .env.stage
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    restart: always
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - workleisure-network
+
+  # ==========================================================
+  # DEVELOPMENT — Split into API + Worker (ports 3002)
+  # This branch has the ROLE-based code in server.js
+  # ==========================================================
+  wl-dev-api:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/dev-workleisure:latest
+    container_name: wl-dev-api
+    ports:
+      - '3002:3000'
+    environment:
+      ROLE: 'api'
+      PORT: '3000'
+    env_file:
+      - .env.dev
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: always
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - workleisure-network
+
+  wl-dev-worker:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/dev-workleisure:latest
+    container_name: wl-dev-worker
+    environment:
+      ROLE: 'worker'
+    env_file:
+      - .env.dev
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    restart: always
+    networks:
+      - workleisure-network
+
+  # ==========================================================
+  # CHATBOT
+  # ==========================================================
+  chatbot:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/chatbot:0.0.21
+    container_name: wl-chatbot
+    ports:
+      - '8001:8000'
+    restart: always
+    networks:
+      - workleisure-network
+
 networks:
   workleisure-network:
     driver: bridge

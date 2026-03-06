@@ -11,6 +11,7 @@ const { sendEmail } = require('../helper/emailService');
 const { getWifiCredentials } = require('../services/wifiService');
 
 const { sendNotification } = require('../utils/fcmSender');
+const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 
 
 
@@ -173,14 +174,8 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
     const timeText = minutesLeft <= 0 ? 'now' : `in ${minutesLeft} minutes`;
     const user = booking.user_id;
     const entity = booking.entity_id;
-    const bookingTimeFormatted = booking.starts_at
-      .toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
-
-    const bookingDateFormatted = booking.starts_at.toLocaleDateString('en-GB');
+    const bookingTimeFormatted = formatTimeIST(booking.starts_at);
+    const bookingDateFormatted = formatDateIST(booking.starts_at);
 
     const entityName = entity?.business_name || entity?.name || 'WorkLeisure';
     const customerName = user?.name || 'Professional';
@@ -320,23 +315,41 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
     entityName = 'your workspace',
     itemCount = 0,
     totalAmount = 0,
+    isScheduled = false,
+    scheduledFor = null,
   } = orderDetails;
+
+  let fcmTitle = '🔔 New Food Order!';
+  let fcmBody = `${customerName} placed an order (${itemCount} item${itemCount !== 1 ? 's' : ''}) — ₹${totalAmount}`;
+
+  if (isScheduled && scheduledFor) {
+    const scheduledTime = new Date(scheduledFor).toLocaleTimeString('en-IN', {
+      hour: '2-digit', minute: '2-digit', hour12: true,
+    });
+    const scheduledDate = new Date(scheduledFor).toLocaleDateString('en-IN', {
+      day: 'numeric', month: 'short',
+    });
+    fcmTitle = '📅 Scheduled Food Order!';
+    fcmBody = `${customerName} pre-ordered (${itemCount} item${itemCount !== 1 ? 's' : ''}) — ₹${totalAmount}. Prepare by ${scheduledTime}, ${scheduledDate}`;
+  }
 
   // Notify entity owner (real-time + push + in-app)
   await createAndQueueNotification(
     entityOwnerId,
     NOTIFICATION_TYPES.FOOD_ORDER,
     'food_order_placed_owner',
-    { customerName, orderNumber, itemCount, totalAmount },
-    '🔔 New Food Order!',
-    `${customerName} placed an order (${itemCount} item${itemCount !== 1 ? 's' : ''}) — ₹${totalAmount}`,
+    { customerName, orderNumber, itemCount, totalAmount, isScheduled, scheduledFor: scheduledFor?.toString() },
+    fcmTitle,
+    fcmBody,
     {
       orderId: orderId?.toString(),
       orderNumber,
-      type: 'food_order_new',
+      type: isScheduled ? 'food_order_scheduled' : 'food_order_new',
+      isScheduled: isScheduled.toString(),
+      scheduledFor: scheduledFor?.toISOString() || '',
     },
     null, // no bookingId
-    `New Food Order #${orderNumber} – ${entityName}`,
+    `${isScheduled ? 'Scheduled' : 'New'} Food Order #${orderNumber} – ${entityName}`,
     'food_order_placed_owner_email',
     {
       ownerName: 'Owner',
@@ -345,6 +358,8 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
       itemCount,
       totalAmount,
       entityName,
+      isScheduled,
+      scheduledFor: scheduledFor?.toISOString() || '',
     },
   );
 }

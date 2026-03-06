@@ -52,7 +52,16 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
             state: 'State',
             type: 'Cafe',
             walletBalance: 0,
-            location: { type: 'Point', coordinates: [77.123, 28.456] }
+            location: { type: 'Point', coordinates: [77.123, 28.456] },
+            weeklyAvailability: {
+                Monday: { open: '00:00', close: '23:59', status: 'Open' },
+                Tuesday: { open: '00:00', close: '23:59', status: 'Open' },
+                Wednesday: { open: '00:00', close: '23:59', status: 'Open' },
+                Thursday: { open: '00:00', close: '23:59', status: 'Open' },
+                Friday: { open: '00:00', close: '23:59', status: 'Open' },
+                Saturday: { open: '00:00', close: '23:59', status: 'Open' },
+                Sunday: { open: '00:00', close: '23:59', status: 'Open' }
+            }
         });
 
         const table = await Table.create({

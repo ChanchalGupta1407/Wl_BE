@@ -13,6 +13,8 @@ const {
   toggleAvailability,
   getMenuByEntity,
   getBuyingCategories,
+  generateItemDescription,
+  generateItemImage,
 } = require('../controllers/Menu');
 
 // ─── Public Endpoints ─────────────────────────────────────────────────────────
@@ -59,5 +61,9 @@ router.patch('/menuitems/:id/toggle-availability', toggleAvailability);
 
 // Upload menu file for AI extraction
 router.post('/menu/upload-extract', uploadAndExtractMenu);
+
+// AI Generation Endpoints
+router.post('/menu/generate-description', generateItemDescription);
+router.post('/menu/generate-image', generateItemImage);
 
 module.exports = router;

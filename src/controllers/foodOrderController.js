@@ -5,6 +5,7 @@ const Booking = require('../models/booking');
 const User = require('../models/user');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const razorpayService = require('../services/razorpayService'); // Added razorpayService
 const {
   notifyFoodOrderPlaced,
   notifyFoodOrderStatusUpdate,
@@ -27,18 +28,25 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
   const entity = await Entity.findById(entityId);
   if (!entity) return error(res, 404, 'Entity not found.');
 
-  // Validate booking if provided
-  if (bookingId) {
-    const booking = await Booking.findOne({
-      _id: bookingId,
-      user_id: userId,
-      entity_id: entityId,
-      booking_status: 'CONFIRMED',
-    });
-    if (!booking) {
-      return error(res, 400, 'No active confirmed booking found for this entity.');
-    }
+  // Booking is REQUIRED for food orders
+  if (!bookingId) {
+    return error(res, 400, 'An active booking is required to place a food order.');
   }
+
+  const booking = await Booking.findOne({
+    _id: bookingId,
+    user_id: userId,
+    entity_id: entityId,
+    booking_status: 'CONFIRMED',
+  });
+  if (!booking) {
+    return error(res, 400, 'No confirmed booking found for this entity.');
+  }
+
+  // Determine if order is scheduled (booking hasn't started yet)
+  const now = new Date();
+  const isScheduledOrder = booking.starts_at > now;
+  const scheduledFor = isScheduledOrder ? booking.starts_at : null;
 
   // Validate items and calculate totals
   if (!items || !Array.isArray(items) || items.length === 0) {
@@ -119,11 +127,27 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     resolvedPaymentMethod = 'partial';
   }
 
+  // Handle Razorpay Order Creation if taking online payment
+  let razorpayOrderDetails = null;
+  if (finalAmount > 0 && ['razorpay', 'partial'].includes(resolvedPaymentMethod)) {
+    try {
+      const rpOrder = await razorpayService.createRazorpayOrder(finalAmount, 'INR');
+      razorpayOrderDetails = {
+        id: rpOrder.id,
+        amount: rpOrder.amount,
+        currency: rpOrder.currency,
+      };
+    } catch (rpErr) {
+      logger.error('Failed to create Razorpay Order for Food Order: %O', rpErr);
+      return error(res, 500, 'Payment initialization failed. Please try again.');
+    }
+  }
+
   // Create the order
   const order = new FoodOrder({
     customer: userId,
     entity: entityId,
-    booking: bookingId || null,
+    booking: bookingId,
     items: orderItems,
     totalAmount,
     creditsUsed,
@@ -131,16 +155,34 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     status: 'PLACED',
     paymentStatus: finalAmount === 0 ? 'PAID' : 'PENDING',
     paymentMethod: resolvedPaymentMethod,
+    paymentId: razorpayOrderDetails ? razorpayOrderDetails.id : null,
     orderType: orderType || 'dine-in',
     specialInstructions: specialInstructions || '',
+    scheduledFor,
+    isScheduled: isScheduledOrder,
   });
 
   await order.save();
 
-  // Deduct credits if used
-  if (creditsUsed > 0) {
+  // Deduct credits if used AND there is no pending online payment
+  // If payment is pending, we deduct credits ONLY after successful verification
+  if (creditsUsed > 0 && finalAmount === 0) {
     await User.findByIdAndUpdate(userId, {
       $inc: { 'creditPoints.balance': -creditsUsed },
+    });
+  }
+
+  // If we need a razorpay checkout, stop here and return the order details + RP order
+  if (razorpayOrderDetails) {
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Pending Payment | Details: Food order created, awaiting Razorpay verification.`);
+    return res.json({
+      success: true,
+      statusCode: 201,
+      message: 'Order created. Pending payment verification.',
+      data: {
+        order,
+        razorpayOrder: razorpayOrderDetails,
+      },
     });
   }
 
@@ -162,14 +204,91 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
         entityName: entityDoc?.name || 'Workspace',
         itemCount: orderItems.length,
         totalAmount: order.finalAmount,
+        isScheduled: isScheduledOrder,
+        scheduledFor,
       });
     }
   } catch (notifErr) {
     console.error('Food order notification error:', notifErr);
   }
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Success | Details: Food order placed successfully`);
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Success | Details: Food order placed successfully (Free / Credits only)`);
   success(res, 201, 'Food order placed successfully', { order: populated });
+});
+
+// ─── VERIFY PAYMENT ───────────────────────────────────────────────────────────
+
+exports.verifyFoodOrderPayment = asyncErrorHandler(async (req, res) => {
+  const { foodOrderId, orderId, paymentId, signature } = req.body;
+  const userId = req.user.user_id;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Details: Verifying payment for food order ${foodOrderId}`);
+
+  const order = await FoodOrder.findById(foodOrderId);
+  if (!order) return error(res, 404, 'Food order not found.');
+  if (order.customer.toString() !== userId.toString()) return error(res, 403, 'Unauthorized.');
+
+  // Check if already paid
+  if (order.paymentStatus === 'PAID') {
+    return success(res, 200, 'Payment already verified.', { order });
+  }
+
+  // Verify Signature
+  const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+  if (!isValid) {
+    logger.warn(`Invalid signature for food order ${foodOrderId}`);
+    return error(res, 400, 'Invalid payment signature.');
+  }
+
+  // Confirm payment via Razorpay API
+  try {
+    const payment = await razorpayService.fetchPayment(paymentId);
+    if (payment.status !== 'captured') {
+        return error(res, 400, 'Payment not captured. Please contact support.');
+    }
+  } catch (err) {
+      logger.error('Error fetching Razorpay payment: %O', err);
+      // Wait and don't fail immediately, webhook might catch it later, but for user UX, return err
+      return error(res, 500, 'Could not verify payment status with payment gateway.');
+  }
+
+  order.paymentStatus = 'PAID';
+  order.paymentId = paymentId; // Store actual payment processing ID here
+
+  // Now deduct credits if this was a partial payment
+  if (order.creditsUsed > 0 && order.paymentMethod === 'partial') {
+    await User.findByIdAndUpdate(userId, {
+      $inc: { 'creditPoints.balance': -order.creditsUsed },
+    });
+  }
+
+  await order.save();
+
+  // Populate data for notification
+  const populated = await FoodOrder.findById(order._id)
+    .populate('customer', 'name email')
+    .populate('entity', 'name');
+
+  // Trigger Entity Owner Notification
+  try {
+    const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
+    const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
+    if (ownerId) {
+      await notifyFoodOrderPlaced(ownerId, {
+        orderId: populated._id,
+        orderNumber: populated.orderNumber,
+        customerName: populated.customer?.name || 'Customer',
+        entityName: entityDoc?.name || 'Workspace',
+        itemCount: populated.items.length,
+        totalAmount: populated.finalAmount,
+      });
+    }
+  } catch (notifErr) {
+    console.error('Food order notification error (post-payment):', notifErr);
+  }
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Status: Success | Details: Payment verified for food order ${foodOrderId}`);
+  success(res, 200, 'Payment verified and order confirmed successfully.', { order: populated });
 });
 
 // ─── GET ORDER BY ID ──────────────────────────────────────────────────────────

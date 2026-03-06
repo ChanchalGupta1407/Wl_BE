@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const mongoose = require('mongoose');
 const WalletTransaction = require('../models/walletTransaction');
 const User = require('../models/user');
@@ -253,10 +252,4 @@ const runWalletTransactionExpiry = async () => {
     }
 };
 
-const scheduleWalletTransactionExpiry = () => {
-    // Run every 15 minutes
-    cron.schedule('*/15 * * * *', runWalletTransactionExpiry);
-    logger.info('[WalletRecovery] Scheduled wallet transaction recovery cron (every 15 minutes)');
-};
-
-module.exports = { scheduleWalletTransactionExpiry, runWalletTransactionExpiry };
+module.exports = { runWalletTransactionExpiry };

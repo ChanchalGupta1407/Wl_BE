@@ -47,12 +47,16 @@ const foodOrderSchema = new mongoose.Schema(
       required: true,
     },
 
-    // Optional link to an active booking
+    // Required link to a confirmed booking
     booking: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Booking',
-      default: null,
+      required: true,
     },
+
+    // Scheduling: for future bookings, when the food should be ready
+    scheduledFor: { type: Date, default: null },
+    isScheduled: { type: Boolean, default: false },
 
     items: {
       type: [foodOrderItemSchema],

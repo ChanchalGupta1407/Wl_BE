@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const Booking = require('../models/booking');
@@ -476,10 +475,4 @@ const runPaymentRecovery = async () => {
     }
 };
 
-const schedulePaymentRecovery = () => {
-    // Run every 5 minutes
-    cron.schedule('*/5 * * * *', runPaymentRecovery);
-    logger.info('[PaymentRecovery] Scheduled payment recovery cron (every 5 minutes)');
-};
-
-module.exports = { schedulePaymentRecovery, runPaymentRecovery };
+module.exports = { runPaymentRecovery };

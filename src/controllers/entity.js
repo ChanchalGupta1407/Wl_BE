@@ -28,6 +28,19 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 const { success, error } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
+const { entityCache } = require('../utils/cache');
+
+/**
+ * Helper to invalidate entity-related cache
+ * @param {string} entityId 
+ */
+const invalidateEntityCache = (entityId) => {
+  if (entityId) {
+    const cacheKey = `entity_v2_${entityId}`;
+    entityCache.del(cacheKey);
+    logger.info(`[CACHE] Invalidated cache for entity: ${entityId}`);
+  }
+};
 
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
@@ -909,42 +922,62 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   const feedbackLimit = parseInt(req.query.feedbackLimit) || 5;
   const feedbackSkip = (feedbackPage - 1) * feedbackLimit;
 
-  // First get the entity with basic info
-  const entity = await Entity.findById(entityId)
-    .populate('amenities.amenity', '_id type value description icon isActive createdAt')
-    .populate('spacetypes.spacetype', '_id type value description icon isActive createdAt')
-    .populate({
-      path: 'feedback',
-      populate: [
-        {
-          path: 'userId',
-          select: 'name email profileImage',
-        },
-        {
-          path: 'replies',
-          populate: {
-            path: 'userId',
-            select: 'name email profileImage role',
-          },
-        },
-      ],
-      select: 'feedbackText ratings userId bookingId createdAt replies',
-      options: { sort: { createdAt: -1 } },
-    })
-    .populate('address')
-    .populate({
-      path: 'bookings',
-      select: 'starts_at ends_at table_no booking_status',
-    })
-    .populate('owner')
-    .populate({
-      path: 'tables',
-      select: 'table_no occupancy isAvailable',
-    })
-    .select('+pricePerHour +wifi');
+  const cacheKey = `entity_v2_${entityId}`;
+  let cachedData = entityCache.get(cacheKey);
 
-  const Table = require('../models/tables');
-  const allTablesForEntity = await Table.find({ entity: entityId }).select('table_no occupancy isAvailable');
+  let entity, allTablesForEntity, adminHighlights;
+
+  if (cachedData) {
+    ({ entity, allTablesForEntity, adminHighlights } = cachedData);
+  } else {
+    // First get the entity with basic info
+    entity = await Entity.findById(entityId)
+      .populate('amenities.amenity', '_id type value description icon isActive createdAt')
+      .populate('spacetypes.spacetype', '_id type value description icon isActive createdAt')
+      .populate({
+        path: 'feedback',
+        populate: [
+          {
+            path: 'userId',
+            select: 'name email profileImage',
+          },
+          {
+            path: 'replies',
+            populate: {
+              path: 'userId',
+              select: 'name email profileImage role',
+            },
+          },
+        ],
+        select: 'feedbackText ratings userId bookingId createdAt replies',
+        options: { sort: { createdAt: -1 } },
+      })
+      .populate('address')
+      .populate({
+        path: 'bookings',
+        select: 'starts_at ends_at table_no booking_status',
+      })
+      .populate('owner')
+      .populate({
+        path: 'tables',
+        select: 'table_no occupancy isAvailable',
+      })
+      .select('+pricePerHour +wifi')
+      .lean();
+
+    if (!entity) return error(res, 404, 'Entity not found');
+
+    const Table = require('../models/tables');
+    allTablesForEntity = await Table.find({ entity: entityId }).select('table_no occupancy isAvailable').lean();
+
+    // Admin + Custom Highlights
+    adminHighlights = await KeyHighlight.find({
+      entityId,
+      referenceId: { $ne: null },
+    }).populate('referenceId', '_id name icon').lean();
+
+    entityCache.set(cacheKey, { entity, allTablesForEntity, adminHighlights });
+  }
 
   //  Seat calculation
   let totalAvailableSeats = 0;
@@ -959,7 +992,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     entity.bookings.forEach((b) => {
       if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
 
-      if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
+      if (currentDateTime >= new Date(b.starts_at) && currentDateTime <= new Date(b.ends_at)) {
         if (b.table_no && Array.isArray(b.table_no)) {
           b.table_no.forEach(id => bookedTableIds.add(id.toString()));
         } else if (b.table_no) {
@@ -988,12 +1021,6 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
       });
     });
   }
-
-  // Admin + Custom Highlights
-  const adminHighlights = await KeyHighlight.find({
-    entityId,
-    referenceId: { $ne: null },
-  }).populate('referenceId', '_id name icon');
 
   const keyHighlights = [
     ...(entity.keyHighlights || [])
@@ -1397,6 +1424,8 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     return error(res, 404, 'Entity not found.');
   }
 
+  invalidateEntityCache(id);
+
   // SAFE NOTIFICATION
   if (updatedProfile?.owner?._id) {
     await createAndQueueNotification(
@@ -1434,6 +1463,8 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   if (!updatedEntity) {
     return error(res, 404, 'Entity not found.');
   }
+
+  invalidateEntityCache(entityId);
 
   success(res, 200, 'Entity timings updated successfully', { data: updatedEntity });
 });
@@ -1530,6 +1561,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     entity.activity_status = 'Deactive';
   }
   await entity.save();
+  invalidateEntityCache(entityId);
 
   // Send notification to entity owner
   if (entity.owner) {
@@ -1676,6 +1708,7 @@ exports.addRemoveSpaceType = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
+  invalidateEntityCache(entity._id);
   await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
@@ -1694,6 +1727,8 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
 
   entity.isDeleted = true;
   await entity.save();
+
+  invalidateEntityCache(entityId);
 
   success(res, 200, 'Entity soft deleted successfully', { id: entity._id, name: entity.name });
 });

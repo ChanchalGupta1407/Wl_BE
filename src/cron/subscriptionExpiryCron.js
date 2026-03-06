@@ -1,4 +1,3 @@
-const cron = require('node-cron');
 const ActiveSubscription = require('../models/activeSubscription');
 const User = require('../models/user');
 const Entity = require('../models/entity');
@@ -39,11 +38,6 @@ const runSubscriptionExpiryCheck = async () => {
     }
 };
 
-const scheduleSubscriptionExpiryCheck = () => {
-    // Run every hour
-    cron.schedule('0 * * * *', runSubscriptionExpiryCheck);
-};
-
-module.exports = { scheduleSubscriptionExpiryCheck, runSubscriptionExpiryCheck };
+module.exports = { runSubscriptionExpiryCheck };
 
 

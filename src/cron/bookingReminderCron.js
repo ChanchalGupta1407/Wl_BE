@@ -1,6 +1,6 @@
-const cron = require('node-cron');
 const Booking = require('../models/booking');
 const notificationHelper = require('../helper/notificationHelper');
+const { emitBookingEvent } = require('../utils/socketService');
 const logger = require('../utils/logger');
 
 
@@ -8,11 +8,11 @@ const runBookingReminder = async () => {
   try {
     const now = new Date();
 
-    // Simple: find bookings starting in the next ~15 minutes
+    // ─── Starting Soon (14–16 min window) ───
     const fourteenMinFromNow = new Date(now.getTime() + 14 * 60 * 1000);
     const sixteenMinFromNow = new Date(now.getTime() + 16 * 60 * 1000);
 
-    const query = {
+    const startingSoonQuery = {
       booking_status: 'CONFIRMED',
       starts_at: {
         $gte: fourteenMinFromNow,
@@ -21,38 +21,87 @@ const runBookingReminder = async () => {
       isReminderSent: { $ne: true },
     };
 
-    const bookings = await Booking.find(query).populate('user_id entity_id');
+    const startingSoon = await Booking.find(startingSoonQuery).populate('user_id entity_id');
 
-    if (bookings.length > 0) {
-      logger.info(`Found ${bookings.length} bookings for dynamic reminder.`);
+    if (startingSoon.length > 0) {
+      logger.info(`[BookingReminder] Found ${startingSoon.length} bookings starting soon.`);
 
-      for (const booking of bookings) {
+      for (const booking of startingSoon) {
         try {
-          // Calculate dynamically how many minutes are exactly left using starts_at
           const diffMs = booking.starts_at - now;
           let minutesLeft = Math.round(diffMs / (1000 * 60));
           if (minutesLeft < 0) minutesLeft = 0;
 
+          // Send email / push notification (existing behavior)
           await notificationHelper.sendBookingReminder(booking, minutesLeft);
+
+          // Emit socket event for real-time UI update
+          emitBookingEvent({
+            action: 'reminder',
+            booking: booking.toObject(),
+            userId: booking.user_id?._id,
+            entityOwnerId: booking.entity_id?.owner,
+            entityName: booking.entity_id?.name,
+            extra: { reminderType: 'startingSoon', minutesLeft },
+          });
 
           booking.isReminderSent = true;
           await booking.save();
-          logger.info(`Reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
+          logger.info(`[BookingReminder] Start reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
         } catch (err) {
-          logger.error(`Failed to send reminder for booking ${booking._id}:`, err);
+          logger.error(`[BookingReminder] Failed to send start reminder for booking ${booking._id}:`, err);
         }
       }
     }
-    return bookings.length;
+
+    // ─── Ending Soon (28–32 min window) ───
+    const twentyEightMinFromNow = new Date(now.getTime() + 28 * 60 * 1000);
+    const thirtyTwoMinFromNow = new Date(now.getTime() + 32 * 60 * 1000);
+
+    const endingSoonQuery = {
+      booking_status: 'CONFIRMED',
+      ends_at: {
+        $gte: twentyEightMinFromNow,
+        $lte: thirtyTwoMinFromNow,
+      },
+      isEndReminderSent: { $ne: true },
+    };
+
+    const endingSoon = await Booking.find(endingSoonQuery).populate('user_id entity_id');
+
+    if (endingSoon.length > 0) {
+      logger.info(`[BookingReminder] Found ${endingSoon.length} bookings ending soon.`);
+
+      for (const booking of endingSoon) {
+        try {
+          const diffMs = booking.ends_at - now;
+          let minutesLeft = Math.round(diffMs / (1000 * 60));
+          if (minutesLeft < 0) minutesLeft = 0;
+
+          // Emit socket event for real-time UI update
+          emitBookingEvent({
+            action: 'reminder',
+            booking: booking.toObject(),
+            userId: booking.user_id?._id,
+            entityOwnerId: booking.entity_id?.owner,
+            entityName: booking.entity_id?.name,
+            extra: { reminderType: 'endingSoon', minutesLeft },
+          });
+
+          booking.isEndReminderSent = true;
+          await booking.save();
+          logger.info(`[BookingReminder] End reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
+        } catch (err) {
+          logger.error(`[BookingReminder] Failed to send end reminder for booking ${booking._id}:`, err);
+        }
+      }
+    }
+
+    return startingSoon.length + endingSoon.length;
   } catch (error) {
-    logger.error('Error in Booking Reminder Cron:', error);
+    logger.error('[BookingReminder] Error in Booking Reminder Cron:', error);
     throw error;
   }
 };
 
-const scheduleBookingReminder = () => {
-  // Run every minute
-  cron.schedule('* * * * *', runBookingReminder);
-};
-
-module.exports = { scheduleBookingReminder, runBookingReminder };
+module.exports = { runBookingReminder };

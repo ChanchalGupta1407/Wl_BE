@@ -150,6 +150,17 @@ const activeSubscriptionSchema = new mongoose.Schema(
       card_id: String,
       created_at: Date,
     },
+    // Array to store history of all successful payments for this subscription
+    paymentHistory: [
+      {
+        paymentId: String,
+        amount: Number,
+        currency: String,
+        method: String,
+        status: String,
+        date: Date,
+      },
+    ],
     // Trial period information, if applicable
     trialEndDate: {
       type: Date,
@@ -166,6 +177,11 @@ const activeSubscriptionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Plan',
     },
+    // Subscription usage tracking
+    usedHours: {
+      type: Number,
+      default: 0,
+    },
     // Recovery tracking
     recoveryAttempts: {
       type: Number,
@@ -177,6 +193,8 @@ const activeSubscriptionSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+activeSubscriptionSchema.index({ status: 1, billingType: 1, endDate: 1 });
 
 const ActiveSubscription = mongoose.model('ActiveSubscription', activeSubscriptionSchema);
 module.exports = ActiveSubscription;

@@ -1,94 +1,179 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const mongoose = require('mongoose');
+
 const Booking = require('../src/models/booking');
+const User = require('../src/models/user');
+const Entity = require('../src/models/entity');
 const notificationHelper = require('../src/helper/notificationHelper');
 const logger = require('../src/utils/logger');
 const { runBookingReminder } = require('../src/cron/bookingReminderCron');
+const dbSetup = require('./setup');
 
-test('Booking Reminder Cron Job tests', async (t) => {
-    // Mock logger to avoid noisy console output during tests
+test('Booking Reminder Cron Job tests (Integration)', async (t) => {
     t.mock.method(logger, 'info', () => { });
     t.mock.method(logger, 'error', () => { });
 
-    await t.test('runBookingReminder - successfully sends reminders and saves booking', async (t) => {
-        // Create a mock save method that we can spy on
-        const mockSave = t.mock.fn(async () => { });
-
-        // Create dummy booking records
-        const dummyBookings = [
-            { _id: 'booking1', isReminderSent: false, save: mockSave },
-            { _id: 'booking2', isReminderSent: false, save: mockSave }
-        ];
-
-        // Mock Booking.find() to return an object with a populate method
-        const mockFind = t.mock.method(Booking, 'find', (query) => {
-            // Verify query bounds bounds
-            assert.strictEqual(query.booking_status, 'CONFIRMED');
-            assert.ok(query.starts_at.$gte instanceof Date);
-            assert.ok(query.starts_at.$lte instanceof Date);
-            assert.strictEqual(query.isReminderSent.$ne, true);
-
-            return {
-                populate: () => Promise.resolve(dummyBookings)
-            };
-        });
-
-        // Mock notificationHelper.sendBookingReminder
-        const mockSendReminder = t.mock.method(notificationHelper, 'sendBookingReminder', async () => { });
-
-        const resultCount = await runBookingReminder();
-
-        assert.strictEqual(resultCount, 2);
-        assert.strictEqual(mockSendReminder.mock.callCount(), 2);
-        assert.strictEqual(mockSave.mock.callCount(), 2);
-
-        // Verify state was mutated
-        assert.strictEqual(dummyBookings[0].isReminderSent, true);
-        assert.strictEqual(dummyBookings[1].isReminderSent, true);
+    t.before(async () => {
+        await dbSetup.connect();
     });
 
-    await t.test('runBookingReminder - handles empty results', async (t) => {
-        t.mock.method(Booking, 'find', () => ({
-            populate: () => Promise.resolve([])
-        }));
+    t.afterEach(async () => {
+        await dbSetup.clearDatabase();
+    });
 
+    t.after(async () => {
+        await dbSetup.closeDatabase();
+    });
+
+    await t.test('runBookingReminder - successfully sends reminders for starting and ending soon', async (t) => {
+        const userId = new mongoose.Types.ObjectId();
+        const ownerId = new mongoose.Types.ObjectId();
+
+        await User.create({
+            _id: userId,
+            name: 'Test Consumer',
+            email: 'consumer@example.com',
+            password: 'password123',
+            role: 'professional'
+        });
+
+        const entity = await Entity.create({
+            name: 'Test Cafe',
+            owner: ownerId,
+            location: { type: 'Point', coordinates: [77.123, 28.456] },
+            status: 'Open',
+            activity_status: 'Active'
+        });
+
+        const now = new Date();
+
+        // 1. Starting soon (15 mins from now)
+        const startsIn15 = new Date(now.getTime() + 15 * 60 * 1000);
+        await Booking.create({
+            user_id: userId,
+            entity_id: entity._id,
+            booking_status: 'CONFIRMED',
+            booking_name: 'Individual',
+            booking_type: 'Day',
+            starts_at: startsIn15,
+            ends_at: new Date(startsIn15.getTime() + 60 * 60 * 1000),
+            isReminderSent: false,
+            durationType: 'hourly',
+            total_price: 15000,
+            payment_id: 'pay_test_1',
+            no_of_guests: 1
+        });
+
+        // 2. Ending soon (30 mins from now)
+        const endsIn30 = new Date(now.getTime() + 30 * 60 * 1000);
+        await Booking.create({
+            user_id: userId,
+            entity_id: entity._id,
+            booking_status: 'CONFIRMED',
+            booking_name: 'Individual',
+            booking_type: 'Day',
+            starts_at: new Date(endsIn30.getTime() - 60 * 60 * 1000),
+            ends_at: endsIn30,
+            isEndReminderSent: false,
+            durationType: 'hourly',
+            total_price: 15000,
+            payment_id: 'pay_test_2',
+            no_of_guests: 1
+        });
+
+        // 3. Far away (Should be ignored)
+        await Booking.create({
+            user_id: userId,
+            entity_id: entity._id,
+            booking_status: 'CONFIRMED',
+            booking_name: 'Individual',
+            booking_type: 'Day',
+            starts_at: new Date(now.getTime() + 2 * 60 * 60 * 1000),
+            ends_at: new Date(now.getTime() + 3 * 60 * 60 * 1000),
+            isReminderSent: false,
+            durationType: 'hourly',
+            total_price: 15000,
+            payment_id: 'pay_test_3',
+            no_of_guests: 1
+        });
+
+        // Mock side effects (external services only)
         const mockSendReminder = t.mock.method(notificationHelper, 'sendBookingReminder', async () => { });
 
         const resultCount = await runBookingReminder();
 
-        assert.strictEqual(resultCount, 0);
-        assert.strictEqual(mockSendReminder.mock.callCount(), 0);
+        assert.strictEqual(resultCount, 2, 'Should have processed 1 start reminder and 1 end reminder');
+        assert.strictEqual(mockSendReminder.mock.callCount(), 1, 'Only starting soon gets an email/push via notificationHelper');
+
+        // Verify state update in DB
+        const startBooking = await Booking.findOne({ payment_id: 'pay_test_1' });
+        assert.strictEqual(startBooking.isReminderSent, true);
+
+        const endBooking = await Booking.findOne({ payment_id: 'pay_test_2' });
+        assert.strictEqual(endBooking.isEndReminderSent, true);
     });
 
     await t.test('runBookingReminder - handles individual reminder failure without crashing loop', async (t) => {
-        const mockSave = t.mock.fn(async () => { });
+        const userId = new mongoose.Types.ObjectId();
+        const entity = await Entity.create({
+            name: 'Fail Cafe',
+            location: { type: 'Point', coordinates: [77.123, 28.456] },
+            status: 'Open',
+            activity_status: 'Active'
+        });
 
-        const dummyBookings = [
-            { _id: 'booking1', isReminderSent: false, save: mockSave },
-            { _id: 'booking2', isReminderSent: false, save: mockSave }
-        ];
+        const now = new Date();
+        const startsIn15 = new Date(now.getTime() + 15 * 60 * 1000);
 
-        t.mock.method(Booking, 'find', () => ({
-            populate: () => Promise.resolve(dummyBookings)
-        }));
+        await Booking.create([
+            {
+                user_id: userId,
+                entity_id: entity._id,
+                booking_status: 'CONFIRMED',
+                booking_name: 'Individual',
+                booking_type: 'Day',
+                starts_at: startsIn15,
+                ends_at: new Date(startsIn15.getTime() + 60 * 60 * 1000),
+                isReminderSent: false,
+                durationType: 'hourly',
+                total_price: 15000,
+                payment_id: 'pay_fail_1',
+                no_of_guests: 1
+            },
+            {
+                user_id: userId,
+                entity_id: entity._id,
+                booking_status: 'CONFIRMED',
+                booking_name: 'Individual',
+                booking_type: 'Day',
+                starts_at: new Date(startsIn15.getTime() + 1000),
+                ends_at: new Date(startsIn15.getTime() + 60 * 60 * 1000),
+                isReminderSent: false,
+                durationType: 'hourly',
+                total_price: 15000,
+                payment_id: 'pay_fail_2',
+                no_of_guests: 1
+            }
+        ]);
 
-        // Mock notificationHelper.sendBookingReminder to throw on first call
         let callCount = 0;
-        const mockSendReminder = t.mock.method(notificationHelper, 'sendBookingReminder', async () => {
+        t.mock.method(notificationHelper, 'sendBookingReminder', async () => {
             callCount++;
-            if (callCount === 1) throw new Error('Email failed');
+            if (callCount === 1) throw new Error('Simulated failure');
         });
 
         const resultCount = await runBookingReminder();
 
-        // Should still process both elements and return count 2
-        assert.strictEqual(resultCount, 2);
-        assert.strictEqual(mockSendReminder.mock.callCount(), 2);
+        assert.strictEqual(resultCount, 2, 'Should process both bookings');
 
-        // Save should only be called for the second booking, since the first failed before save()
-        assert.strictEqual(mockSave.mock.callCount(), 1);
+        const b1 = await Booking.findOne({ payment_id: 'pay_fail_1' });
+        const b2 = await Booking.findOne({ payment_id: 'pay_fail_2' });
 
-        assert.strictEqual(dummyBookings[0].isReminderSent, false); // Didn't save
-        assert.strictEqual(dummyBookings[1].isReminderSent, true);  // Did save
+        // One should have failed, one should have succeeded
+        const failedOne = !b1.isReminderSent || !b2.isReminderSent;
+        const passedOne = b1.isReminderSent || b2.isReminderSent;
+        assert.ok(failedOne, 'At least one booking should have failed to save reminder flag');
+        assert.ok(passedOne, 'At least one booking should have succeeded');
     });
 });

@@ -199,19 +199,30 @@ exports.getPaymentHistory = asyncErrorHandler(async (req, res) => {
   const payments = await ActiveSubscription.find({
     subscriber: subscriberId,
     subscriberType: subscriberType,
-    'paymentDetails.paymentId': { $exists: true }, // Only fetch subscriptions with payment details
   })
-    .select('paymentDetails.amount paymentDetails.currency paymentDetails.method paymentDetails.created_at status')
-    .sort({ 'paymentDetails.created_at': -1 });
+    .select('paymentHistory status')
+    .sort({ createdAt: -1 });
 
   // Format the payments to be more user-friendly
-  const formattedPayments = payments.map((sub) => ({
-    amount: sub.paymentDetails.amount,
-    currency: sub.paymentDetails.currency,
-    method: sub.paymentDetails.method,
-    createdAt: sub.paymentDetails.created_at,
-    status: sub.status, // Include subscription status for context
-  }));
+  const formattedPayments = [];
+  
+  payments.forEach((sub) => {
+    if (sub.paymentHistory && sub.paymentHistory.length > 0) {
+      // If payment history array exists, push all of them
+      sub.paymentHistory.forEach((payment) => {
+        formattedPayments.push({
+          amount: payment.amount,
+          currency: payment.currency,
+          method: payment.method,
+          createdAt: payment.date,
+          status: payment.status || sub.status, // Fallback to sub status if payment status isn't available
+        });
+      });
+    }
+  });
+
+  // Sort all payments across all subscriptions by descending date
+  formattedPayments.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   success(res, 200, 'Payment history fetched successfully', {
     data: formattedPayments,
@@ -279,6 +290,14 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
       endDate: endDate,
       nextBillingDate: endDate,
       paymentGatewaySubscriptionId: `manual_${Date.now()}`,
+      paymentHistory: [{
+        paymentId: `manual_${Date.now()}`,
+        amount: plan.planPrice,
+        currency: 'INR',
+        method: 'manual',
+        status: 'captured',
+        date: now,
+      }],
     });
 
     await newActiveSubscription.save({ session });
@@ -386,6 +405,15 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       card_id: payment.card_id,
       created_at: new Date(payment.created_at * 1000),
     };
+
+    subscription.paymentHistory.push({
+      paymentId: razorpay_payment_id,
+      amount: payment.amount / 100,
+      currency: payment.currency,
+      method: payment.method,
+      status: 'captured',
+      date: new Date(payment.created_at * 1000),
+    });
 
     // Calculate end date based on plan period
     const plan = await Plan.findById(subscription.plan).session(session);

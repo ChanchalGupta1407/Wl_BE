@@ -9,13 +9,7 @@ const connectDB = require('./src/database/db');
 // Controller imports
 const messageController = require('./src/controllers/messageController'); // Controller for handling Socket.io messages
 const { startNotificationWorker } = require('./src/workers/notificationWorker'); // Import the worker
-const { scheduleCreditExpiryCheck } = require('./src/cron/creditExpiryCron'); // Import Cron Job
-const { scheduleBookingCompletion } = require('./src/cron/bookingCompletionCron'); // Import Booking Completion Cron
-const { scheduleSubscriptionExpiryCheck } = require('./src/cron/subscriptionExpiryCron'); // Import Subscription Expiry Cron
-const { scheduleBookingReminder } = require('./src/cron/bookingReminderCron'); // Import Booking Reminder Cron
-const { schedulePaymentRecovery } = require('./src/cron/paymentRecoveryCron'); // Import Payment Recovery Cron
-const { scheduleSubscriptionRecovery } = require('./src/cron/subscriptionRecoveryCron'); // Import Subscription Recovery Cron
-const { scheduleWalletTransactionExpiry } = require('./src/cron/walletTransactionExpiryCron'); // Import Wallet Transaction Recovery Cron
+const { initCrons } = require('./src/cron/cronManager'); // Import Centralized Cron Manager
 
 // Utility imports
 const { setIoInstance } = require('./src/utils/socketService'); // Utility to manage Socket.io instance globally
@@ -83,24 +77,25 @@ io.on('connection', (socket) => {
 });
 
 // Start the HTTP server to listen for incoming requests
-httpServer.listen(process.env.PORT, () => {
-  console.log(`Server running on port ${process.env.PORT}`); // Log server start for confirmation
-});
-
-// Start the notification worker (only when NOT using direct notifications)
-// In local dev with USE_DIRECT_NOTIFICATIONS=true, notifications are sent directly without SQS
-if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
-  startNotificationWorker();
-  console.log('SQS Notification Worker started');
-} else {
-  console.log('[LOCAL MODE] SQS Worker disabled - using direct notifications');
+if (process.env.ROLE !== 'worker') {
+  httpServer.listen(process.env.PORT, () => {
+    console.log(`[API] Server running on port ${process.env.PORT}`); // Log server start for confirmation
+  });
 }
 
-// Start Scheduled Jobs
-scheduleCreditExpiryCheck();
-scheduleBookingCompletion();
-scheduleSubscriptionExpiryCheck();
-scheduleBookingReminder();
-schedulePaymentRecovery();
-scheduleSubscriptionRecovery();
-scheduleWalletTransactionExpiry();
+// Worker Logic
+if (process.env.ROLE !== 'api') {
+  // Start the notification worker (only when NOT using direct notifications)
+  // In local dev with USE_DIRECT_NOTIFICATIONS=true, notifications are sent directly without SQS
+  if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
+    startNotificationWorker();
+    console.log('[WORKER] SQS Notification Worker started');
+  } else {
+    console.log('[LOCAL MODE] SQS Worker disabled - using direct notifications');
+  }
+
+  // Start Scheduled Jobs
+  // Initialize Centralized Cron System
+  initCrons();
+  console.log('[WORKER] Centralized Cron System initialized');
+}

@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.1.56",
+  "version": "0.1.57",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC NODE_ENV=production node server.js",
@@ -11,10 +11,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "generate-swagger-schemas": "node scripts/generate-swagger-schemas.js",
-    "test": "cross-env NODE_ENV=test node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
-    "test:spec": "cross-env NODE_ENV=test node --test --test-reporter=spec --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
-    "test:verbose": "cross-env NODE_ENV=test LOG_LEVEL=info node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
-    "test:concurrency": "cross-env NODE_ENV=test node --test tests/bookingConcurrency.test.js"
+    "test": "node tests/globalTestRunner.js npm run test:internal",
+    "test:spec": "node tests/globalTestRunner.js npm run test:spec:internal",
+    "test:verbose": "node tests/globalTestRunner.js npm run test:verbose:internal",
+    "test:concurrency": "cross-env NODE_ENV=test node --test tests/bookingConcurrency.test.js",
+    "test:internal": "cross-env NODE_ENV=test node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
+    "test:spec:internal": "cross-env NODE_ENV=test node --test --test-reporter=spec --test-concurrency=1 tests/*.test.js tests/integration/*.test.js",
+    "test:verbose:internal": "cross-env NODE_ENV=test LOG_LEVEL=info node --test --test-concurrency=1 tests/*.test.js tests/integration/*.test.js"
   },
   "keywords": [],
   "author": "Yagyansh Sharma",
@@ -46,6 +49,7 @@
     "js-yaml": "^4.1.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.21.0",
+    "node-cache": "^5.1.2",
     "node-cron": "^4.2.1",
     "nodemailer": "^6.9.16",
     "nodemon": "^3.1.4",
@@ -58,7 +62,6 @@
     "winston": "^3.3.3"
   },
   "devDependencies": {
-    "mongodb-memory-server": "^10.0.0",
     "@babel/cli": "^7.28.3",
     "@babel/core": "^7.28.4",
     "@babel/node": "^7.28.0",
@@ -70,6 +73,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.5",
     "isobject": "^4.0.0",
+    "mongodb-memory-server": "^10.0.0",
     "p-try": "^3.0.0",
     "source-map": "^0.7.6",
     "source-map-support": "^0.5.21",
