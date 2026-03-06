@@ -12,6 +12,10 @@ services:
       JWT_SECRET: 'bJ+2XNLJ9ydRRs3MsNFlFf6JF4u2hxTSkbWZM4u2xt4='
       REFRESH_TOKEN_SECRET: 'qunI1DPOEyxUsLTeoP+KljsOVR8Nc/AkX57uOzulJkY='
     restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:3000']
       interval: 30s

@@ -99,9 +99,12 @@ jobs:
             aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
               | docker login --username AWS --password-stdin \$ECR_REGISTRY
 
+            # Pull the new image explicitly to bypass local cache
             docker pull \$ECR_REGISTRY:\$IMAGE_TAG || exit 1
 
+            # Update the image tag in the remote docker-compose.yaml
             sed -i "s|image: ${ECR_REGISTRY}:.*|image: ${ECR_REGISTRY}:${IMAGE_TAG}|g" /home/ec2-user/docker-compose.yaml
 
-            docker compose up -d || docker-compose up -d
+            # Restart the service
+            docker compose up -d --force-recreate || docker-compose up -d --force-recreate
           EOF
