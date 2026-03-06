@@ -62,6 +62,7 @@ const startNotificationWorker = () => {
             // we skip it and release it back to the queue for the correct worker.
             const currentEnv = process.env.NODE_ENV || 'development';
             if (notificationData.environment && notificationData.environment !== currentEnv) {
+              console.log(`[ENV SKIP] Msg: ${notificationId} Env: ${notificationData.environment} Current: ${currentEnv}`);
               logger.debug(`[ENV POLLING] Skipping notification ${notificationId} as it belongs to environment: ${notificationData.environment} (Current: ${currentEnv}). Releasing back to queue.`);
               
               const { ChangeMessageVisibilityCommand } = require('@aws-sdk/client-sqs');

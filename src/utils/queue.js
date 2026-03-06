@@ -85,8 +85,11 @@ const sendNotificationDirectly = async ({
   const jobId = `direct-${notificationId}`; // Create a pseudo job ID for logging consistency
   logger.info(`Processing direct notification: ${jobId} for notification ID: ${notificationId}`);
 
-  const targetUser = await User.findById(userId).select('notificationPreferences fcmToken email contact_no');
+  const targetUser = await User.findById(userId).select('name notificationPreferences fcmToken email contact_no');
   const notificationDoc = await Notification.findById(notificationId);
+  
+  console.log(`[DEBUG] Notification ${notificationId} for User: ${userId} (${targetUser?.name || 'Unknown'})`);
+  console.log(`[DEBUG] Target Email: ${targetUser?.email || 'MISSING'}`);
 
   if (!notificationDoc) {
     logger.warn(`Notification document ${notificationId} not found for job ${jobId}. Skipping.`);
@@ -229,6 +232,7 @@ const sendNotificationDirectly = async ({
     emailSubject &&
     emailTemplateName
   ) {
+    console.log(`[DEBUG] Sending Email to ${targetUser.email} using template ${emailTemplateName}`);
     try {
       const emailResponse = await sendEmail(
         targetUser.email,
