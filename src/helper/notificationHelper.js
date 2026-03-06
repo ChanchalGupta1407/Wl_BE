@@ -28,6 +28,7 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
   } = bookingDetails;
 
   // Notify the customer (in-app + email)
+  console.log(`[DEBUG] Publishing Customer Notification for ${customerId}`);
   await createAndQueueNotification(
     customerId,
     Booking,
@@ -49,6 +50,7 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
   );
 
   // Notify the entity owner (in-app + email)
+  console.log(`[DEBUG] Publishing Owner Notification for ${entityOwnerId}`);
   return await createAndQueueNotification(
     entityOwnerId,
     Booking,

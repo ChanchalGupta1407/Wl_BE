@@ -304,6 +304,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         .populate('owner');
 
       if (entityOwner?.owner) {
+        console.log(`[DEBUG] Attempting to send notifications. Owner: ${entityOwner.owner._id}, Customer: ${user_id}`);
         const customer = await User.findById(user_id).select('name').lean();
         const bookingDateFormatted = formatDateIST(startsAt);
         const bookingTimeStr = `${formatTimeIST(startsAt)} - ${formatTimeIST(endsAt)}`;
@@ -323,6 +324,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
             amount: finalAmount,
           }
         );
+        console.log(`[DEBUG] createBookingNotification completed for booking ${newBooking._id}`);
+      } else {
+        console.log(`[DEBUG] No owner found for entity ${entity_id}. Skipping notification.`);
       }
 
       logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addBooking | User: ${user_id} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
