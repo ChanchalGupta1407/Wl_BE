@@ -74,16 +74,19 @@ jobs:
             echo "services=wl-dev-api wl-dev-worker" >> $GITHUB_OUTPUT
             echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
             echo "port=3002" >> $GITHUB_OUTPUT
+            echo "env_file=.env.dev" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "stage" ]; then
             echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
             echo "services=wl-stage" >> $GITHUB_OUTPUT
             echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
             echo "port=3003" >> $GITHUB_OUTPUT
+            echo "env_file=.env.stage" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "main" ]; then
             echo "ecr_repo=workleisure-restaurant-be" >> $GITHUB_OUTPUT
             echo "services=wl-prod" >> $GITHUB_OUTPUT
             echo "sed_prefix=workleisure-restaurant-be" >> $GITHUB_OUTPUT
             echo "port=3000" >> $GITHUB_OUTPUT
+            echo "env_file=.env.prod" >> $GITHUB_OUTPUT
           fi
 
       - name: Authenticate Docker to ECR
@@ -107,6 +110,7 @@ jobs:
           SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
           SERVICES: ${{ steps.env_vars.outputs.services }}
           HOST_PORT: ${{ steps.env_vars.outputs.port }}
+          ENV_FILE: ${{ steps.env_vars.outputs.env_file }}
           ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
         run: |
           mkdir -p ~/.ssh
@@ -132,7 +136,13 @@ jobs:
             # Update ONLY this environment's image tag in docker-compose.yaml
             sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
 
-            # Ensure all env files exist (as empty files if missing) so docker compose validation passes
+            # CRITICAL CHECK: Verify the env file for THIS environment exists and is not empty
+            if [ ! -s ~/${ENV_FILE} ]; then
+              echo "ERROR: ~/${ENV_FILE} is missing or empty! Deployment stopped."
+              exit 1
+            fi
+
+            # Also ensure others exist (as empty) just to pass validation if they aren't used
             [ -f ~/.env.prod ] || touch ~/.env.prod
             [ -f ~/.env.stage ] || touch ~/.env.stage
             [ -f ~/.env.dev ] || touch ~/.env.dev
@@ -140,19 +150,15 @@ jobs:
             # Pull the new image
             docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
-            # TRANSITION: Find and stop ANY container using the host port to prevent allocation errors
-            echo "Checking for containers using port ${HOST_PORT}..."
-            CONTAINER_ID=\$(docker ps -q --filter "publish=${HOST_PORT}")
-            if [ ! -z "\$CONTAINER_ID" ]; then
-              echo "Stopping container \$CONTAINER_ID using port ${HOST_PORT}..."
-              docker stop \$CONTAINER_ID && docker rm \$CONTAINER_ID
-            fi
+            # TRANSITION: Force stop any container using the port
+            echo "Clearing port ${HOST_PORT}..."
+            docker rm -f \$(docker ps -aq --filter "publish=${HOST_PORT}") 2>/dev/null || true
 
             # Recreate ONLY the services for this environment (other envs untouched)
             if docker compose version >/dev/null 2>&1; then
-              docker compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+              docker compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
             else
-              docker-compose -f ~/docker-compose.yaml up -d --no-deps ${SERVICES}
+              docker-compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
             fi
 
           EOF
