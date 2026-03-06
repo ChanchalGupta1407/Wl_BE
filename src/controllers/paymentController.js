@@ -28,6 +28,8 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       pointsToRedeem = 0, // Add points redemption here
     } = req.body;
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Details: Initiating payment order for amount ${req.body.amount} ${currency}`);
+
     // Get user ID from the authenticated request
     const userId = req.user?.user_id;
     if (!userId) {
@@ -77,6 +79,8 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       bookingData: bookingData, // Store for recovery cron
     });
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${userId} | Status: Success | Details: Order created with ID ${order.id}`);
+
     res.json({
       success: true,
       order,
@@ -85,6 +89,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`);
     logger.error('Error creating payment order: %O', error);
     res.status(500).json({
       success: false,
@@ -105,6 +110,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       const transaction = await PaymentTransaction.findById(transactionId);
       if (!transaction) throw new Error('Transaction not found');
+
+      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${transaction.user} | Details: Verifying payment for transaction ${transactionId}`);
 
       const userId = transaction.user;
       const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
@@ -380,6 +387,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           timestamp: transaction.createdAt,
         },
       };
+
+      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
     });
 
     return res.json({
@@ -388,6 +397,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       ...result,
     });
   } catch (error) {
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | Status: Error | Details: ${error.message}`);
     logger.error('Error in verifyPaymentAndCreateBooking: %O', error);
 
     // If payment was captured but booking creation failed, mark for recovery

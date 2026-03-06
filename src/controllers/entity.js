@@ -660,7 +660,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         .populate({
           path: 'tables',
           select: '_id table_no occupancy available_seats isAvailable entity',
-          match: { isAvailable: true },
+          match: { isAvailable: { $ne: false } }, // Allow tables where isAvailable is not explicitly false
         })
         .populate({
           path: 'address',
@@ -695,7 +695,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     // Calculate dynamic available seats
     const currentDateTime = new Date();
-    const processedEntities = entities.map((entity) => {
+    const processedEntitiesRaw = await Promise.all(entities.map(async (entity) => {
       try {
         // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
         // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
@@ -716,15 +716,24 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           });
         }
 
+        const allTablesForEntity = await Table.find({ entity: entityObj._id }).select('table_no occupancy isAvailable').lean();
+
         let dynamicAvailableSeats = 0;
-        if (entity.tables && Array.isArray(entity.tables)) {
-          entity.tables.forEach((table) => {
+        let totalSeats = 0;
+
+        if (Array.isArray(allTablesForEntity)) {
+          allTablesForEntity.forEach((table) => {
+            const occupancy = table.occupancy || 0;
+            totalSeats += occupancy;
+
             if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
-              dynamicAvailableSeats += (table.occupancy || 0);
+              dynamicAvailableSeats += occupancy;
             }
           });
         }
 
+        entityObj.totalSeats = totalSeats;
+        entityObj.totalAvailableSeats = dynamicAvailableSeats;
         entityObj.available_seats = dynamicAvailableSeats;
         // Remove bookings from response to reduce payload size if not needed
         delete entityObj.bookings;
@@ -734,7 +743,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         logger.error('Error processing entity %s: %O', entity._id, err);
         return null;
       }
-    }).filter(Boolean); // Filter out any entities that failed processing
+    }));
+    
+    const processedEntities = processedEntitiesRaw.filter(Boolean); // Filter out any entities that failed processing
 
     const formattedEntities = processedEntities.map((entity) => { // Changed from entities.map to processedEntities.map
       const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
@@ -862,6 +873,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         distance: distance,
         pricePerHour: entity.pricePerHour || 0,
         feedback: feedbacks,
+        totalSeats: entity.totalSeats,
+        totalAvailableSeats: entity.totalAvailableSeats,
+        available_seats: entity.available_seats,
       };
     });
 

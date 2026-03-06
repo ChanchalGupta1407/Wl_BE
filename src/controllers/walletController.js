@@ -20,6 +20,8 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
 
   const professionalId = req.user.user_id; // Using user_id from req.user as per schema
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Details: Initiating purchase transaction for entity ${entityId} amount ${amount}`);
+
   if (!entityId || !amountInPaise || amountInPaise <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
   }
@@ -131,6 +133,8 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       );
     }
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Success | Details: Transaction completed`);
+
     res.status(201).json({
       success: true,
       message: 'Purchase transaction completed successfully',
@@ -139,12 +143,15 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Error | Details: ${error.message}`);
     return next(error);
   }
 });
 const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
   const { entityId, amount, pointsToRedeem = 0 } = req.body;
   const professionalId = req.user.user_id;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Details: Creating send money order for entity ${entityId}`);
 
   if (!entityId || !amount || amount <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
@@ -178,6 +185,8 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     orderId: order?.id || null,
   });
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Order created`);
+
   res.status(200).json({
     success: true,
     order,
@@ -190,6 +199,8 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
 const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
   const { orderId, paymentId, signature, transactionId, pointsToRedeem = 0 } = req.body;
   const professionalId = req.user.user_id;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`);
 
   const session = await mongoose.startSession();
   session.startTransaction();
@@ -294,6 +305,8 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       );
     }
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Status: Success | Details: Payment verified`);
+
     res.status(200).json({
       success: true,
       message: 'Payment completed successfully',
@@ -311,6 +324,8 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const amountInPaise = Math.round(amount * 100); // Convert to cents
 
   let entityId = req.user.entity_id;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Details: Requesting cashout ${amountInPaise}`);
 
   if (!entityId) {
     const userId = req.user.user_id;
@@ -388,6 +403,8 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     status: 'pending',
   });
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`);
+
   res.status(201).json({
     success: true,
     message: 'Cashout request created successfully',
@@ -417,6 +434,8 @@ const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
 
 const completeCashout = asyncHandler(async (req, res, next) => {
   const { transactionId } = req.body;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Details: Completing cashout for transaction ${transactionId}`);
 
   if (!transactionId) {
     return next(new ErrorHandler('Please provide transactionId', 400));
@@ -513,6 +532,8 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     await session.commitTransaction();
     session.endSession();
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Cashout initiated`);
+
     res.status(200).json({
       success: true,
       message: 'Cashout initiated successfully',
@@ -524,6 +545,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     session.endSession();
     // If Razorpay error, we might want to log it specifically
     logger.error('Cashout Error: %O', error);
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`);
     return next(new ErrorHandler(error.message || 'Cashout failed', 500));
   }
 });
@@ -698,6 +720,8 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
   const userId = req.user.user_id;
   const { amount } = req.body; // amount in base unit (e.g., INR)
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Details: Adding money ${amount}`);
+
   if (!amount || amount <= 0) {
     return error(res, 400, 'Amount must be a positive number');
   }
@@ -724,6 +748,8 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
     { $group: { _id: null, totalPoints: { $sum: '$points' } } },
   ]);
   const newCreditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Status: Success | Details: Added money successfully`);
 
   success(res, 200, 'Money added to wallet successfully', {
     newCreditBalance: newCreditBalance,

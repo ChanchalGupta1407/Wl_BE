@@ -178,7 +178,6 @@ router.post(
   '/feedback/booking/:bookingId',
   [
     // auth,
-    validateRequiredFields(['feedbackText']),
     validateBookingId
   ],
   submitFeedback

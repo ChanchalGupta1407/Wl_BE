@@ -11,6 +11,11 @@ const {
   searchUsers,
 } = require('../controllers/user');
 const {
+  toggleWishlist,
+  getWishlist,
+  getWishlistIds,
+} = require('../controllers/wishlistController');
+const {
   markNotificationAsOpened,
   getUserNotifications,
   clearUserNotifications
@@ -858,5 +863,10 @@ userRouter.put(
 );
 userRouter.delete('/profile/notifications/clear', clearUserNotifications);
 
+
+// Wishlist routes
+userRouter.post('/wishlist/:entityId', toggleWishlist);
+userRouter.get('/wishlist', getWishlist);
+userRouter.get('/wishlist/ids', getWishlistIds);
 
 module.exports = userRouter;

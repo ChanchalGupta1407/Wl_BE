@@ -114,7 +114,8 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
   const { date, startTime, endTime, excludeBookingId } = req.query;
 
   // Get all tables for this entity
-  const allTables = await Table.find({ entity: entityId, isAvailable: true });
+  // Use $ne: false so that tables created before the field existed are considered available
+  const allTables = await Table.find({ entity: entityId, isAvailable: { $ne: false } });
 
   if (!date || !startTime || !endTime) {
     // If no date/time provided, return all tables with isAvailable=true
