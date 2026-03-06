@@ -1,4 +1,6 @@
 const Entity = require('../models/entity');
+const Table = require('../models/tables');
+const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const {
@@ -75,7 +77,7 @@ function getCoordinates(req, useDefaults = true) {
  * @param {number} userLongitude - User's longitude in decimal degrees
  * @returns {Array} Sorted array of entities with distance information
  */
-function addDistanceAndSort(entities, userLatitude, userLongitude) {
+async function addDistanceAndSort(entities, userLatitude, userLongitude) {
   // First, add distance to each entity
   const entitiesWithDistance = entities.map((entity) => {
     if (!entity.location?.coordinates) {
@@ -129,8 +131,10 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
     return a.distance - b.distance;
   });
 
+  const currentDateTime = new Date();
+
   // Format the distance with appropriate unit (meters or kilometers)
-  return entitiesWithDistance.map((entity) => {
+  const populatedEntities = await Promise.all(entitiesWithDistance.map(async (entity) => {
     const entityObj = entity.toObject ? entity.toObject() : { ...entity };
 
     if (entity.distance === null) {
@@ -144,8 +148,58 @@ function addDistanceAndSort(entities, userLatitude, userLongitude) {
       entityObj.distance = `${km.replace(/\.0$/, '')} km`;
     }
     entityObj.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
+
+    // Calculate actual totalSeats and totalAvailableSeats
+    const allTablesForEntity = await Table.find({ entity: entityObj._id }).select('table_no occupancy isAvailable').lean();
+
+    let bookedTableIds = new Set();
+    const entityBookings = await Booking.find({
+      entity_id: entityObj._id,
+      booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+      starts_at: { $lte: currentDateTime },
+      ends_at: { $gte: currentDateTime }
+    }).select('table_no').lean();
+
+    entityBookings.forEach((b) => {
+      if (b.table_no && Array.isArray(b.table_no)) {
+        b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+      } else if (b.table_no) {
+        bookedTableIds.add(b.table_no.toString());
+      }
+    });
+
+    let totalAvailableSeats = 0;
+    let totalSeats = 0;
+    const tables = [];
+
+    if (Array.isArray(allTablesForEntity)) {
+      allTablesForEntity.forEach((table) => {
+        const occupancy = table.occupancy || 0;
+        totalSeats += occupancy; // sum of all seats
+
+        // Check if table is available AND not currently booked
+        if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+          totalAvailableSeats += occupancy;
+        }
+
+        tables.push({
+          _id: table._id,
+          table_no: table.table_no,
+          occupancy,
+          isAvailable: table.isAvailable,
+          isBookedNow: bookedTableIds.has(table._id.toString())
+        });
+      });
+    }
+
+    entityObj.tables = tables;
+    entityObj.totalSeats = totalSeats;
+    entityObj.totalAvailableSeats = totalAvailableSeats;
+
     return entityObj;
-  });
+  }));
+
+  return populatedEntities;
 }
 
 // Common entity query with population
@@ -164,7 +218,7 @@ function queryEntities(searchQuery, options = {}) {
     .populate({
       path: 'tables',
       select: 'table_no occupancy available_seats isAvailable entity',
-      match: { isAvailable: true }, // Only include available tables
+      match: { isAvailable: { $ne: false } }, // Include tables even if isAvailable is undefined
     })
     .populate({
       path: 'address',
@@ -270,7 +324,7 @@ exports.searchEntity = asyncErrorHandler(async (req, res) => {
     Entity.countDocuments(countQuery),
   ]);
   // Add distance and sort
-  const sortedEntities = addDistanceAndSort(entities, userLatitude, userLongitude);
+  const sortedEntities = await addDistanceAndSort(entities, userLatitude, userLongitude);
 
   success(res, 200, 'Search results fetched successfully', {
     data: sortedEntities,

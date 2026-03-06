@@ -48,6 +48,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   const user = req.user;
 
   // PROFESSIONAL ROLE ONLY
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addBooking | User: ${user?.user_id || 'unknown'} | Details: Initiating booking at entity ${req.body.entity_id}`);
   if (!checkRole(user.role, ['professional'])) {
     return error(res, 403, 'Only professionals are allowed to create bookings');
   }
@@ -330,6 +331,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         );
       }
 
+      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addBooking | User: ${user_id} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
       return success(res, 201, 'Booking created successfully', { data: newBooking });
 
     } catch (err) {
@@ -344,6 +346,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
           continue; 
         }
       }
+      logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: addBooking | User: ${user_id || 'unknown'} | Status: Error | Details: ${err.message}`);
       throw err;
     }
   }
@@ -750,6 +753,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { extendedHours, newEndDate, newEndTime } = req.body;
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: extendBookingHours | User: ${req.user?.user_id || 'unknown'} | Details: Extending booking ${bookingId} by ${extendedHours} hours`);
+
   const hours = Number(extendedHours);
 
   if (!hours || hours <= 0) {
@@ -939,6 +944,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     await session.commitTransaction();
     session.endSession();
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: extendBookingHours | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Booking ${bookingId} extended successfully`);
+
     return success(res, 200, 'Booking extended successfully', {
       booking,
       extendedHours: hours,
@@ -949,12 +956,15 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     session.endSession();
     // Re-throw if it's our custom error, otherwise wrap or let middleware handle
     // Assuming asyncErrorHandler catches thrown errors
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: extendBookingHours | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${err.message}`);
     throw err;
   }
 });
 exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { refund_type = 'credits' } = req.body; // 'payment_method' or 'credits'
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: cancelBooking | User: ${req.user?.user_id || 'unknown'} | Details: Cancelling booking ${bookingId} with refund type ${refund_type}`);
 
   // Only professionals can cancel their own bookings
   if (!checkRole(req.user.role, ['professional'])) {
@@ -1158,6 +1168,8 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
   } catch (notificationError) {
     console.error('Error sending cancellation confirmation to user:', notificationError);
   }
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: cancelBooking | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Booking ${bookingId} cancelled with refund amount ${refundAmount}`);
 
   success(res, 200, 'Booking canceled successfully', {
     data: booking,

@@ -10,6 +10,7 @@ const { success, error } = require('../utils/responseHandler');
 const subscriptionService = require('../services/subscriptionService');
 const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
+const logger = require('../utils/logger');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -40,12 +41,16 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
   const { planId } = req.body;
   const user = req.user;
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSubscription | User: ${user?.user_id || 'unknown'} | Details: Initiating subscription for plan ${planId}`);
+
   try {
     const result = await subscriptionService.createSubscription(planId, user);
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSubscription | User: ${user?.user_id || 'unknown'} | Status: Success | Details: Subscription initiated`);
     success(res, 201, 'Subscription initiated successfully. Please complete payment.', {
       data: result,
     });
   } catch (err) {
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: createSubscription | User: ${user?.user_id || 'unknown'} | Status: Error | Details: ${err.message}`);
     error(res, 400, err.message);
   }
 });
@@ -59,12 +64,15 @@ exports.cancelSubscription = asyncErrorHandler(async (req, res) => {
   const { subscriptionId } = req.params;
   const user = req.user;
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: cancelSubscription | User: ${user?.user_id || 'unknown'} | Details: Cancelling subscription ${subscriptionId}`);
+
   try {
     const updatedSubscription = await subscriptionService.cancelSubscription(subscriptionId, user);
     success(res, 200, 'Subscription cancelled successfully', {
       data: updatedSubscription,
     });
   } catch (err) {
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: cancelSubscription | User: ${user?.user_id || 'unknown'} | Status: Error | Details: ${err.message}`);
     error(res, 400, err.message);
   }
 });
@@ -300,6 +308,8 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
   const { razorpay_payment_id, razorpay_subscription_id, razorpay_order_id, razorpay_signature, subscriptionId } = req.body;
   const redirectUrl = process.env.FRONTEND_URL || 'https://workleisure.in'; // Define redirectUrl
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySubscriptionPayment | Details: Verifying payment for subscription ${subscriptionId}`);
+
   if (!razorpay_payment_id || !razorpay_signature || !subscriptionId) {
     return error(res, 400, 'Missing required payment verification fields.');
   }
@@ -433,6 +443,8 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySubscriptionPayment | Status: Success | Details: Subscription ${subscriptionId} activated`);
 
     return success(res, 200, 'Subscription activated successfully!', { data: subscription });
   } catch (err) {

@@ -10,6 +10,7 @@ const {
   notifyFoodOrderStatusUpdate,
   notifyFoodOrderCancelled,
 } = require('../helper/notificationHelper');
+const logger = require('../utils/logger');
 
 // ─── PLACE ORDER ──────────────────────────────────────────────────────────────
 
@@ -19,6 +20,8 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     specialInstructions, paymentMethod, creditsToUse = 0,
   } = req.body;
   const userId = req.user.user_id;
+
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Details: Placing food order at entity ${entityId}`);
 
   // Validate entity
   const entity = await Entity.findById(entityId);
@@ -165,6 +168,7 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     console.error('Food order notification error:', notifErr);
   }
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Success | Details: Food order placed successfully`);
   success(res, 201, 'Food order placed successfully', { order: populated });
 });
 
@@ -248,6 +252,8 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
   const { status, estimatedReadyTime } = req.body;
   const order = await FoodOrder.findById(req.params.id);
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Details: Updating food order ${req.params.id} to status ${status}`);
+
   if (!order) return error(res, 404, 'Order not found.');
 
   // Store previous status for transition validation
@@ -283,6 +289,7 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
     console.error('Food order status notification error:', notifErr);
   }
 
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Food order ${req.params.id} status updated to ${status}`);
   success(res, 200, `Order status updated to ${status}`, { order: populated });
 });
 

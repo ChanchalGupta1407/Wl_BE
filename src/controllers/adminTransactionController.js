@@ -147,8 +147,11 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     const { transactionId } = req.params;
     const { reason } = req.body;
 
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Details: Issuing manual refund for transaction ${transactionId}`);
+
     const transaction = await PaymentTransaction.findById(transactionId);
     if (!transaction) {
+        logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: Transaction not found`);
         return res.status(404).json({ success: false, message: 'Transaction not found' });
     }
 
@@ -193,6 +196,8 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     await transaction.save();
 
     logger.info('[AdminRefund] Refund issued for transaction %s by admin %s. Refund ID: %s', transactionId, req.user.user_id, refund.id);
+
+    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Refund of ₹${refundAmount} issued successfully`);
 
     res.status(200).json({
         success: true,

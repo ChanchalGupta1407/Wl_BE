@@ -19,6 +19,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
   const signature = req.headers['x-razorpay-signature'];
 
+  // Add transaction logging immediately
+  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: handleRazorpayWebhook | Details: Received event ${req.body?.event || 'unknown'}`);
+
   // 1. Validate the webhook signature
   try {
     const isValidSignature = razorpayService.verifyWebhookSignature(req.body, signature, secret);
