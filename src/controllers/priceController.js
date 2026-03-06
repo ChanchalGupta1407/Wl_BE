@@ -192,11 +192,47 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  // Build subscriptionInfo for the frontend
+  let subscriptionInfo = null;
+  const activeSub = pricingResult?.activeSubscription;
+
+  if (activeSub && activeSub.plan) {
+    const plan = activeSub.plan;
+    const period = plan.period;
+    const finalPayable = Math.round(Math.max(0, payableAmount));
+    const savedAmount = Math.max(0, Math.round(originalAmount) - finalPayable);
+
+    subscriptionInfo = {
+      isActive: true,
+      planName: plan.name,
+      planPeriod: period,
+      endDate: activeSub.endDate,
+    };
+
+    if (period === 'day' || plan.name.toLowerCase().includes('day pass')) {
+      const guests = no_of_guests || 1;
+      const coveredGuests = Math.min(guests, 2);
+      const totalBookingHours = Math.ceil(duration);
+
+      subscriptionInfo.coverageType = 'day_pass';
+      subscriptionInfo.freeHoursPerGuest = 6;
+      subscriptionInfo.coveredGuests = coveredGuests;
+      subscriptionInfo.totalGuests = guests;
+      subscriptionInfo.excessHoursCharged = Math.max(0, totalBookingHours - 6);
+      subscriptionInfo.savedAmount = savedAmount;
+    } else {
+      // week / month / year — full coverage
+      subscriptionInfo.coverageType = 'full';
+      subscriptionInfo.savedAmount = savedAmount;
+    }
+  }
+
   success(res, 200, 'Price calculated successfully', {
     payableAmount: Math.round(Math.max(0, payableAmount)),
     originalAmount: Math.round(originalAmount),
     promoApplied,
     promoError,
     promoDiscount,
+    subscriptionInfo,
   });
 });
