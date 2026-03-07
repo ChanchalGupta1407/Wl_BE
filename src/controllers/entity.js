@@ -1774,17 +1774,25 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
       let itemToUpdate = null;
 
       if (type === 'amenity') {
-        const amenityDoc = await MasterData.findById(id).select('value description');
+        // Try to find by subdocument ID first, then by MasterData ID
+        const item = entity.amenities.id(id) || entity.amenities.find((a) => a.amenity && a.amenity.toString() === id);
+        const actualMasterDataId = item ? item.amenity : id;
+        itemToUpdate = item;
+
+        const amenityDoc = await MasterData.findById(actualMasterDataId).select('value description');
         title = amenityDoc ? amenityDoc.value : 'amenity image';
         extraInstructions =
           'Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.';
         updateField = 'amenities';
-        itemToUpdate = entity.amenities.find((a) => a.amenity.toString() === id);
       } else if (type === 'spaceType') {
-        const spaceTypeDoc = await MasterData.findById(id).select('value description');
+        // Try to find by subdocument ID first, then by MasterData ID
+        const item = entity.spacetypes.id(id) || entity.spacetypes.find((s) => s.spacetype && s.spacetype.toString() === id);
+        const actualMasterDataId = item ? item.spacetype : id;
+        itemToUpdate = item;
+
+        const spaceTypeDoc = await MasterData.findById(actualMasterDataId).select('value description');
         title = spaceTypeDoc ? spaceTypeDoc.value : 'space type image';
         updateField = 'spacetypes';
-        itemToUpdate = entity.spacetypes.find((s) => s.spacetype.toString() === id);
       } else if (type === 'gst') {
         title = 'GST Certificate';
         updateField = 'gst';
