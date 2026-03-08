@@ -24,7 +24,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id) ? new mongoose.Types.ObjectId(entity_id) : entity_id;
 
   const [bookingStatsResult, monthlyRevenueResult, salesOverTimeResult, heatmapResult, customerRetentionResult] = await Promise.all([
-    // 1. Combined Stats
+    // Combined Stats
     Booking.aggregate([
       { $match: { entity_id: entityIdObj } },
       {
@@ -35,7 +35,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       }
     ]),
     
-    // 2. Monthly Revenue (Keep existing, robust)
+    // Monthly Revenue
     Booking.aggregate([
       {
         $match: {
@@ -58,7 +58,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 3. Sales Over Time (Keep existing, robust)
+    // Sales Over Time
     Booking.aggregate([
       {
         $match: {
@@ -82,7 +82,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 4. Peak Heatmap
+    // Peak Heatmap
     Booking.aggregate([
       { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
       { $group: { 
@@ -92,7 +92,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       }
     ]),
 
-    // 5. Customer Retention (Repeated Customers vs One-time)
+    // Customer Retention
     Booking.aggregate([
       { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
       { $group: { _id: '$user_id', bookingsCount: { $sum: 1 } } },
@@ -212,8 +212,8 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
         total_revenue: totalRevenue,
       },
       sales_by_category: {
-        labels: ['Category A', 'Category B', 'Category C'], // Placeholder
-        data: [100, 200, 150], // Placeholder
+        labels: ['Category A', 'Category B', 'Category C'],
+        data: [100, 200, 150],
       },
       peak_heatmap: peakHeatmap,
       customer_retention_rate: parseFloat(retentionRate),
@@ -241,13 +241,13 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const now = new Date();
 
   const [
-    // Consolidated aggregations (1 query per model instead of many countDocuments)
+    // Consolidated aggregations
     userStatsResult,
     entityStatsResult,
     bookingStatsResult,
     supportTicketStatsResult,
     foodOrderStatsResult,
-    // Revenue aggregations (these are already efficient — keep as-is)
+    // Revenue aggregations
     bookingRevenueResult,
     subscriptionRevenueResult,
     expiredCreditRevenueResult,
@@ -259,7 +259,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     churnedSubscriptionsResult,
     gmvTrendResult,
   ] = await Promise.all([
-    // 1. User stats — single aggregation replaces 4 countDocuments + 1 newUsersToday
+    // User stats
     User.aggregate([
       { $match: { role: { $ne: 'admin' } } },
       {
@@ -273,7 +273,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 2. Entity stats — single aggregation replaces 4 countDocuments
+    // Entity stats
     Entity.aggregate([
       {
         $facet: {
@@ -290,7 +290,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 3. Booking stats — single aggregation replaces 4 countDocuments + ongoing
+    // Booking stats
     Booking.aggregate([
       {
         $facet: {
@@ -310,12 +310,12 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 4. Support ticket stats — single aggregation replaces 4 countDocuments
+    // Support ticket stats
     SupportTicket.aggregate([
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
 
-    // 5. Food order stats — single aggregation replaces 3 countDocuments
+    // Food order stats
     FoodOrder.aggregate([
       {
         $facet: {
@@ -328,7 +328,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 6. Booking revenue (kept as-is — already optimal)
+    // Booking revenue
     Booking.aggregate([
       { $match: { booking_status: { $in: ['COMPLETED', 'CANCELLED'] } } },
       {
@@ -347,13 +347,13 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // 7. Subscription revenue (kept as-is)
+    // Subscription revenue
     ActiveSubscription.aggregate([
       { $match: { status: { $in: ['active', 'cancelled', 'expired', 'past_due', 'pending_cancellation'] } } },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$paymentDetails.amount', 0] } } } },
     ]),
 
-    // 8. Expired credit revenue (kept as-is — needs $lookup)
+    // Expired credit revenue
     CreditPoint.aggregate([
       {
         $match: {
@@ -374,7 +374,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
 
-    // 9. Recent bookings (added .lean())
+    // Recent bookings
     Booking.find()
       .sort({ createdAt: -1 })
       .limit(10)
@@ -382,7 +382,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       .populate('user_id', 'name email')
       .lean(),
 
-    // 10. Top workspaces (kept as-is)
+    // Top workspaces
     Booking.aggregate([
       { $match: { booking_status: { $in: ['COMPLETED', 'CONFIRMED'] } } },
       { $group: { _id: '$entity_id', count: { $sum: 1 } } },
@@ -393,19 +393,19 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       { $project: { name: '$entity.name', count: 1 } },
     ]),
 
-    // 11. Average booking duration (kept as-is)
+    // Average booking duration
     Booking.aggregate([
       { $match: { booking_status: 'COMPLETED' } },
       { $group: { _id: null, avgDuration: { $avg: { $subtract: ['$ends_at', '$starts_at'] } } } },
     ]),
 
-    // 12. Active subscriptions breakdown (kept as-is)
+    // Active subscriptions breakdown
     ActiveSubscription.aggregate([
       { $match: { status: 'active' } },
       { $group: { _id: '$subscriberType', count: { $sum: 1 } } },
     ]),
 
-    // 13. Subscription Churn (last 30 days)
+    // Subscription Churn (last 30 days)
     ActiveSubscription.aggregate([
       { 
         $match: { 
@@ -416,7 +416,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       { $count: 'count' }
     ]),
 
-    // 14. GMV Trend (last 6 months booking revenue)
+    // GMV Trend (last 6 months booking revenue)
     Booking.aggregate([
       { $match: { 
           booking_status: { $in: ['COMPLETED', 'CONFIRMED'] },

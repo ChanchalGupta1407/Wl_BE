@@ -424,6 +424,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         logger.error('Entity owner booking notification failed: %O', ownerNotifErr);
       }
 
+      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
 
       return {
         booking: bookingWithDetails,
@@ -435,7 +436,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         },
       };
 
-      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
     });
 
     return res.json({
