@@ -274,22 +274,39 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         );
       }
 
-      if (finalAmount > 0) {
-        await CreditPoint.create(
-          [
-            {
-              userId: user_id,
-              bookingId: newBooking._id,
-              source: 'BOOKING',
-              sourceId: newBooking._id,
-              onModel: 'Booking',
-              amount: finalAmount,
-              points: Math.floor(finalAmount),
-              status: 'ACTIVE',
-            },
-          ],
-          { session }
-        );
+      // ─── Credit Reward Rules ───
+      // Only real money (Razorpay) counts for credit rewards.
+      // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
+      const realMoneyPaid = finalAmount;
+      if (realMoneyPaid > 0) {
+        let pointsToAward;
+        if (durationHours >= 3) {
+          // a) ≥ 3 hours: 1:1 points (1 point per rupee)
+          pointsToAward = Math.floor(realMoneyPaid);
+        } else {
+          // b) < 3 hours: 50 points per hour
+          pointsToAward = Math.floor(durationHours) * 50;
+        }
+        // c) reward can never exceed the real money amount
+        pointsToAward = Math.min(pointsToAward, Math.floor(realMoneyPaid));
+
+        if (pointsToAward > 0) {
+          await CreditPoint.create(
+            [
+              {
+                userId: user_id,
+                bookingId: newBooking._id,
+                source: 'BOOKING',
+                sourceId: newBooking._id,
+                onModel: 'Booking',
+                amount: realMoneyPaid,
+                points: pointsToAward,
+                status: 'ACTIVE',
+              },
+            ],
+            { session }
+          );
+        }
       }
 
       await session.commitTransaction();
