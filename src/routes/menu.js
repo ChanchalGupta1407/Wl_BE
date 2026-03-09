@@ -11,19 +11,14 @@ const {
   bulkCreateMenuItems,
   uploadAndExtractMenu,
   toggleAvailability,
-  getMenuByEntity,
-  getBuyingCategories,
   generateItemDescription,
   generateItemImage,
+  aiCategorizeItems,
+  bulkUpdateCategory,
+  checkDuplicates,
 } = require('../controllers/Menu');
 
-// ─── Public Endpoints ─────────────────────────────────────────────────────────
-
-// Get menu for a specific entity (customer-facing, grouped by category)
-router.get('/menu/entity/:entityId', getMenuByEntity);
-
-// Get available buying categories
-router.get('/menu/categories', getBuyingCategories);
+// NOTE: Public endpoints (getMenuByEntity, getBuyingCategories) are in menuPublic.js (before auth)
 
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
@@ -65,5 +60,16 @@ router.post('/menu/upload-extract', uploadAndExtractMenu);
 // AI Generation Endpoints
 router.post('/menu/generate-description', generateItemDescription);
 router.post('/menu/generate-image', generateItemImage);
+
+// ─── AI Categorization & Dedup ────────────────────────────────────────────────
+
+// AI-powered WL category suggestions
+router.post('/menuitems/ai-categorize', aiCategorizeItems);
+
+// Bulk update buying categories
+router.put('/menuitems/bulk-update-category', bulkUpdateCategory);
+
+// Check for duplicate items before bulk create
+router.post('/menuitems/check-duplicates', checkDuplicates);
 
 module.exports = router;

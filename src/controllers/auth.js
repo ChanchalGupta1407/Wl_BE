@@ -55,6 +55,7 @@ const sendVerification = async (email, token, name) => {
 exports.register = asyncErrorHandler(async (req, res) => {
   const session = await mongoose.startSession();
   session.startTransaction();
+  const pendingNotifications = [];
 
   try {
     let {
@@ -122,28 +123,30 @@ exports.register = asyncErrorHandler(async (req, res) => {
     );
 
     const newUser = await user.save({ session });
-    await sendVerification(email, token, name);
 
     if (['user', 'professional', 'employee'].includes(userRole)) {
       const admins = await User.find({ role: 'admin' }).session(session);
 
       for (const admin of admins) {
-        await createAndQueueNotification(
-          admin._id,
-          NOTIFICATION_TYPES.GENERAL,
-          NOTIFICATION_MESSAGES.NEW_USER_REGISTERED,
-          {
-            userName: newUser.name,
-            userRole: newUser.role,
-          },
-          NOTIFICATION_TITLES.NEW_USER_REGISTERED,
-          `${newUser.name} has registered as ${newUser.role}.`,
-          {
-            registeredUserId: newUser._id.toString(),
-            role: newUser.role,
-          },
-          admin
-        );
+        pendingNotifications.push({
+          type: 'createAndQueueNotification',
+          args: [
+            admin._id,
+            NOTIFICATION_TYPES.GENERAL,
+            NOTIFICATION_MESSAGES.NEW_USER_REGISTERED,
+            {
+              userName: newUser.name,
+              userRole: newUser.role,
+            },
+            NOTIFICATION_TITLES.NEW_USER_REGISTERED,
+            `${newUser.name} has registered as ${newUser.role}.`,
+            {
+              registeredUserId: newUser._id.toString(),
+              role: newUser.role,
+            },
+            admin
+          ]
+        });
       }
     }
 
@@ -175,34 +178,26 @@ exports.register = asyncErrorHandler(async (req, res) => {
         if (organisationOwner) {
           const notificationMessage = `${newUser.name} has accepted the invitation to join ${organisation.companyName}.`;
 
-          await sendGeneralNotification(
-            organisationOwner._id,
-            NOTIFICATION_TYPES.INVITATION,
-            NOTIFICATION_TYPES.INVITATION_ACCEPTED, // Correct templateName
-            { userName: newUser.name, organisationName: organisation.companyName }, // Correct templateData
-            NOTIFICATION_TITLES.INVITATION_ACCEPTED,
-            `User ${newUser.name} has accepted the invitation to join ${organisation.companyName}.`,
-            {
-              type: NOTIFICATION_TYPES.INVITATION,
-              invitedUserId: newUser._id.toString(),
-              userName: newUser.name,
-              companyName: organisation.companyName,
-            },
-            organisationOwner, // Pass the user object
-          );
+          pendingNotifications.push({
+            type: 'sendGeneralNotification',
+            args: [
+              organisationOwner._id,
+              NOTIFICATION_TYPES.INVITATION,
+              NOTIFICATION_TYPES.INVITATION_ACCEPTED, // Correct templateName
+              { userName: newUser.name, organisationName: organisation.companyName }, // Correct templateData
+              NOTIFICATION_TITLES.INVITATION_ACCEPTED,
+              `User ${newUser.name} has accepted the invitation to join ${organisation.companyName}.`,
+              {
+                type: NOTIFICATION_TYPES.INVITATION,
+                invitedUserId: newUser._id.toString(),
+                userName: newUser.name,
+                companyName: organisation.companyName,
+              },
+              organisationOwner, // Pass the user object
+            ]
+          });
 
-          // Send email notification
-          await sendEmail(
-            organisationOwner.email,
-            'Invitation Accepted',
-            'email_invitation_accepted',
-            {
-              userName: newUser.name,
-              companyName: organisation.companyName,
-              logo: process.env.LOGO_URL,
-              roundLogo: process.env.ROUND_LOGO,
-            },
-          );
+          // Note: Actual email moved outside transaction below
         }
       }
     }
@@ -295,28 +290,34 @@ exports.register = asyncErrorHandler(async (req, res) => {
         await newEntity.save({ session });
 
         // Notify new entity manager about entity submission
-        await createAndQueueNotification(
-          newUser._id,
-          NOTIFICATION_TYPES.GENERAL,
-          'entity_submitted_register',
-          { entityName: newEntity.name },
-          `Your Entity "${newEntity.name}" Submitted for Review`,
-          `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
-          { entityId: newEntity._id.toString() },
-        );
+        pendingNotifications.push({
+          type: 'createAndQueueNotification',
+          args: [
+            newUser._id,
+            NOTIFICATION_TYPES.GENERAL,
+            'entity_submitted_register',
+            { entityName: newEntity.name },
+            `Your Entity "${newEntity.name}" Submitted for Review`,
+            `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
+            { entityId: newEntity._id.toString() },
+          ]
+        });
 
         // Notify administrators about a new entity awaiting approval
         const admins = await User.find({ role: 'admin' });
         for (const admin of admins) {
-          await createAndQueueNotification(
-            admin._id,
-            NOTIFICATION_TYPES.GENERAL,
-            'new_entity_for_approval_register',
-            { entityName: newEntity.name },
-            `New Entity "${newEntity.name}" Awaiting Approval`,
-            `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
-            { entityId: newEntity._id.toString() },
-          );
+          pendingNotifications.push({
+            type: 'createAndQueueNotification',
+            args: [
+              admin._id,
+              NOTIFICATION_TYPES.GENERAL,
+              'new_entity_for_approval_register',
+              { entityName: newEntity.name },
+              `New Entity "${newEntity.name}" Awaiting Approval`,
+              `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
+              { entityId: newEntity._id.toString() },
+            ]
+          });
         }
       } catch (entityError) {
         throw entityError; // Re-throw to be caught by outer catch block
@@ -365,28 +366,34 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
 
       // Notify new organisation owner about organisation submission
-      await createAndQueueNotification(
-        newUser._id,
-        NOTIFICATION_TYPES.GENERAL,
-        'organisation_submitted_register',
-        { companyName: newOrg.companyName },
-        `Your Organisation "${newOrg.companyName}" Submitted for Review`,
-        `Your organisation "${newOrg.companyName}" has been successfully submitted and is awaiting review.`,
-        { organisationId: newOrg._id.toString() },
-      );
+      pendingNotifications.push({
+        type: 'createAndQueueNotification',
+        args: [
+          newUser._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'organisation_submitted_register',
+          { companyName: newOrg.companyName },
+          `Your Organisation "${newOrg.companyName}" Submitted for Review`,
+          `Your organisation "${newOrg.companyName}" has been successfully submitted and is awaiting review.`,
+          { organisationId: newOrg._id.toString() },
+        ]
+      });
 
       // Notify administrators about a new organisation awaiting approval
       const admins = await User.find({ role: 'admin' });
       for (const admin of admins) {
-        await createAndQueueNotification(
-          admin._id,
-          NOTIFICATION_TYPES.GENERAL,
-          'new_organisation_for_approval_register',
-          { companyName: newOrg.companyName },
-          `New Organisation "${newOrg.companyName}" Awaiting Approval`,
-          `A new organisation "${newOrg.companyName}" has been submitted and requires your approval.`,
-          { organisationId: newOrg._id.toString() },
-        );
+        pendingNotifications.push({
+          type: 'createAndQueueNotification',
+          args: [
+            admin._id,
+            NOTIFICATION_TYPES.GENERAL,
+            'new_organisation_for_approval_register',
+            { companyName: newOrg.companyName },
+            `New Organisation "${newOrg.companyName}" Awaiting Approval`,
+            `A new organisation "${newOrg.companyName}" has been submitted and requires your approval.`,
+            { organisationId: newOrg._id.toString() },
+          ]
+        });
       }
     }
 
@@ -399,6 +406,40 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
     await session.commitTransaction();
     session.endSession();
+
+    // 🔴 EXTERNAL CALLS EXECUTED SAFELY OUTSIDE THE TRANSACTION 🔴
+    for (const notification of pendingNotifications) {
+      if (notification.type === 'createAndQueueNotification') {
+        await createAndQueueNotification(...notification.args).catch(err => console.error('Error queuing notification:', err));
+      } else if (notification.type === 'sendGeneralNotification') {
+        await sendGeneralNotification(...notification.args).catch(err => console.error('Error sending general notification:', err));
+      }
+    }
+
+    await sendVerification(email, token, name);
+    
+    // Check if we need to send the delayed invitation email
+    if (invitedCompanyName) {
+      const invitation = await Invitation.findOne({ email: email, status: 'accepted' });
+      if (invitation) {
+        const organisation = await Organisation.findById(invitation.organisation);
+        const organisationOwner = await User.findById(organisation?.owner);
+        if (organisationOwner && organisation) {
+          // Send email notification outside transaction
+          await sendEmail(
+            organisationOwner.email,
+            'Invitation Accepted',
+            'email_invitation_accepted',
+            {
+              userName: newUser.name,
+              companyName: organisation.companyName,
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
+          );
+        }
+      }
+    }
 
     let organisationData = null;
     if (userRole === 'organisation') {

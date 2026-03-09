@@ -202,6 +202,26 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
 
   logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`);
 
+  // 1. Validate payment signature outside of transaction
+  if (orderId && paymentId && signature) {
+    const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+    if (!isValid) return next(new ErrorHandler('Invalid payment signature', 400));
+  }
+
+  // 2. Fetch payment details from Razorpay outside of transaction
+  let payment = null;
+  if (paymentId && paymentId !== 'CREDIT_ONLY') {
+    try {
+      payment = await razorpayService.fetchPayment(paymentId);
+      if (payment.status !== 'captured') {
+        return next(new ErrorHandler('Payment failed', 400));
+      }
+    } catch (err) {
+      logger.error('Error fetching Razorpay payment: %O', err);
+      return next(new ErrorHandler('Could not verify payment status with payment gateway', 500));
+    }
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
@@ -238,13 +258,7 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       if (!orderId || !paymentId || !signature) {
         throw new ErrorHandler('Missing payment verification fields', 400);
       }
-      const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
-      if (!isValid) throw new ErrorHandler('Invalid payment signature', 400);
-
-      const payment = await razorpayService.fetchPayment(paymentId);
-      if (payment.status !== 'captured') {
-        throw new ErrorHandler('Payment failed', 400);
-      }
+      
       walletTransaction.status = 'completed';
     }
 
@@ -444,8 +458,10 @@ const completeCashout = asyncHandler(async (req, res, next) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
+  let entity;
+  let walletTransaction;
   try {
-    const walletTransaction = await WalletTransaction.findById(transactionId).session(session);
+    walletTransaction = await WalletTransaction.findById(transactionId).session(session);
 
     if (!walletTransaction) {
       throw new ErrorHandler('Wallet transaction not found', 404);
@@ -454,7 +470,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Invalid transaction for cashout completion', 400);
     }
 
-    const entity = await Entity.findById(walletTransaction.entityId).session(session);
+    entity = await Entity.findById(walletTransaction.entityId).session(session);
     if (!entity) {
       throw new ErrorHandler('Entity not found', 404);
     }
@@ -464,6 +480,29 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Insufficient wallet balance', 400);
     }
 
+    walletTransaction.status = 'processing'; // Set to processing initially
+    await walletTransaction.save({ session });
+
+    // Decrement entity's walletBalance atomically and update lastCashoutDate
+    await Entity.findByIdAndUpdate(
+      walletTransaction.entityId,
+      {
+        $inc: { walletBalance: -walletTransaction.amount },
+        $set: { lastCashoutDate: new Date() }
+      },
+      { session, new: true },
+    );
+
+    await session.commitTransaction();
+    session.endSession();
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(new ErrorHandler(error.message || 'Cashout initialization failed', 500));
+  }
+
+  // --- OUTSIDE TRANSACTION: External Razorpay calls ---
+  try {
     // 1. Create/Get Contact
     let contactId = entity.razorpayAccount?.contactId;
     if (!contactId) {
@@ -476,8 +515,8 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       );
       contactId = contactResponse.id;
 
-      // Update Entity with Contact ID (outside this transaction or part of it? Part of it is safer)
-      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.contactId': contactId }, { session });
+      // Update Entity with Contact ID 
+      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.contactId': contactId });
     }
 
     // 2. Create/Get Fund Account
@@ -494,16 +533,10 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       );
       fundAccountId = fundAccountResponse.id;
 
-      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.fundAccountId': fundAccountId }, { session });
+      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.fundAccountId': fundAccountId });
     }
 
     // 3. Initiate Payout
-    // Note: Razorpay Payouts are usually asynchronous.
-    // We will set status to 'processing' and deduct balance immediately.
-    // If it fails later (webhook), we refund.
-
-    // We need to use the account number from our config or let Razorpay pick the default.
-    // Assuming we are using the primary account attached to the API key.
     const payoutResponse = await razorpayService.createPayout(
       process.env.RAZORPAY_ACCOUNT_NUMBER, // Ensure this env var is set or handle it
       fundAccountId,
@@ -515,22 +548,8 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       walletTransaction._id.toString()
     );
 
-    walletTransaction.status = 'processing'; // Set to processing initially
     walletTransaction.payoutId = payoutResponse.id;
-    await walletTransaction.save({ session });
-
-    // Decrement entity's walletBalance atomically and update lastCashoutDate
-    await Entity.findByIdAndUpdate(
-      walletTransaction.entityId,
-      {
-        $inc: { walletBalance: -walletTransaction.amount },
-        $set: { lastCashoutDate: new Date() }
-      },
-      { session, new: true },
-    );
-
-    await session.commitTransaction();
-    session.endSession();
+    await walletTransaction.save();
 
     logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Cashout initiated`);
 
@@ -541,12 +560,21 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       payout: payoutResponse
     });
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
-    // If Razorpay error, we might want to log it specifically
-    logger.error('Cashout Error: %O', error);
-    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`);
-    return next(new ErrorHandler(error.message || 'Cashout failed', 500));
+    // If Razorpay error, refund the previously deducted balance
+    logger.error('Cashout Error (Razorpay): %O', error);
+    
+    walletTransaction.status = 'failed';
+    walletTransaction.failureReason = typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
+    await walletTransaction.save();
+
+    // Refund the entity
+    await Entity.findByIdAndUpdate(
+      walletTransaction.entityId,
+      { $inc: { walletBalance: walletTransaction.amount } }
+    );
+
+    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message} - Wallet balance refunded`);
+    return next(new ErrorHandler(error.message || 'Cashout failed at payment gateway', 500));
   }
 });
 

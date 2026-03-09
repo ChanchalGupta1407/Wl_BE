@@ -115,6 +115,10 @@ if (!admin.apps.length) {
 app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
+// Public menu routes (no auth required)
+const menuPublicRoutes = require('./routes/menuPublic');
+app.use('/api', menuPublicRoutes);
+
 // Secure the Swagger UI with basic authentication
 if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
     app.use(

@@ -510,6 +510,7 @@ entitySchema.set('toObject', {
 });
 
 entitySchema.index({ location: '2dsphere' });
+entitySchema.index({ isDeleted: 1, audit_status: 1 });
 
 entitySchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;
