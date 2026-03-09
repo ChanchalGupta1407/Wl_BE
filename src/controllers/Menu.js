@@ -240,7 +240,7 @@ Rules:
     }
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+      modelId: process.env.BEDROCK_MODEL_ID,
       messages: [{ role: 'user', content }],
       inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
     });
@@ -454,7 +454,7 @@ Return ONLY the JSON array, no other text.`;
     });
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_VISION_MODEL_ID || process.env.BEDROCK_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || process.env.BEDROCK_MODEL_ID,
       messages: [{ role: 'user', content: [{ text: prompt }] }],
       inferenceConfig: { maxTokens: 2048, temperature: 0.2 },
     });
