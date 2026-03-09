@@ -11,7 +11,7 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
-const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
 const ActiveSubscription = require('../models/activeSubscription');
 const logger = require('../utils/logger');
 
@@ -331,7 +331,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }
 
       let actualPointsRedeemed = 0;
-
       if (pointsToRedeem > 0) {
         const userCreditBalanceResult = await CreditPoint.aggregate([
           { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
@@ -358,12 +357,15 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           { session }
         );
 
-        actualPointsRedeemed = pointsToRedeem;
+        actualPointsRedeemed = pointsToRedeem;  // eslint-disable-line no-const-assign
         newBooking.points_redeemed = actualPointsRedeemed;
         await newBooking.save({ session });
       }
 
-      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+      // ─── Credit Reward Rules ───
+      // Only real money (Razorpay) counts for credit rewards.
+      // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
+      const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
 
       if (pointsEarned > 0) {
         await CreditPoint.create(

@@ -26,7 +26,7 @@ const ErrorHandler = require('../utils/errorHandler');
 const razorpayService = require('../services/razorpayService');
 const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
 const PaymentTransaction = require('../models/paymentTransaction');
-const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
 const { getDaySchedule } = require('../utils/availabilityUtils');
 const { validateBookingTimes } = require('../utils/bookingValidator');
 
@@ -277,20 +277,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       // ─── Credit Reward Rules ───
       // Only real money (Razorpay) counts for credit rewards.
       // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
-      const realMoneyPaid = finalAmount;
-      if (realMoneyPaid > 0) {
-        let pointsToAward;
-        if (durationHours >= 3) {
-          // a) ≥ 3 hours: 1:1 points (1 point per rupee)
-          pointsToAward = Math.floor(realMoneyPaid);
-        } else {
-          // b) < 3 hours: 50 points per hour
-          pointsToAward = Math.floor(durationHours) * 50;
-        }
-        // c) reward can never exceed the real money amount
-        pointsToAward = Math.min(pointsToAward, Math.floor(realMoneyPaid));
+      const pointsToAward = calculatePointsEarned(finalAmount, durationHours);
 
-        if (pointsToAward > 0) {
+      if (pointsToAward > 0) {
           await CreditPoint.create(
             [
               {
@@ -299,14 +288,13 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
                 source: 'BOOKING',
                 sourceId: newBooking._id,
                 onModel: 'Booking',
-                amount: realMoneyPaid,
+                amount: finalAmount,
                 points: pointsToAward,
                 status: 'ACTIVE',
               },
             ],
             { session }
           );
-        }
       }
 
       await session.commitTransaction();
