@@ -36,15 +36,15 @@ services:
       - workleisure-network
 
   # ==========================================================
-  # STAGING — Single container (port 3003)
-  # No ROLE split until stage branch has the ROLE code
+  # STAGING — Split into API + Worker (ports 3003)
   # ==========================================================
-  wl-stage:
+  wl-stage-api:
     image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/stage-workleisure:latest
-    container_name: wl-stage
+    container_name: wl-stage-api
     ports:
       - '3003:3000'
     environment:
+      ROLE: 'api'
       PORT: '3000'
     env_file:
       - .env.stage
@@ -58,6 +58,21 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+    networks:
+      - workleisure-network
+
+  wl-stage-worker:
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/stage-workleisure:latest
+    container_name: wl-stage-worker
+    environment:
+      ROLE: 'worker'
+    env_file:
+      - .env.stage
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    restart: always
     networks:
       - workleisure-network
 

@@ -78,7 +78,7 @@ jobs:
             echo "env_file=.env.dev" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "stage" ]; then
             echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
-            echo "services=wl-stage" >> $GITHUB_OUTPUT
+            echo "services=wl-stage-api wl-stage-worker" >> $GITHUB_OUTPUT
             echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
             echo "port=3003" >> $GITHUB_OUTPUT
             echo "env_file=.env.stage" >> $GITHUB_OUTPUT
