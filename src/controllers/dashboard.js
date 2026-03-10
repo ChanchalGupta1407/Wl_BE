@@ -357,21 +357,17 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     CreditPoint.aggregate([
       {
         $match: {
-          status: 'EXPIRED',
-          source: { $in: ['PURCHASE', 'MANUAL_ADD'] },
+          status: 'EXPIRED'
         },
       },
       {
-        $lookup: {
-          from: 'users',
-          localField: 'userId',
-          foreignField: '_id',
-          as: 'user',
-        },
+        $group: { 
+          _id: null, 
+          total: { 
+            $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] } 
+          } 
+        }
       },
-      { $unwind: '$user' },
-      { $match: { 'user.role': { $in: ['entity', 'entity_manager'] } } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
     ]),
 
     // Recent bookings
