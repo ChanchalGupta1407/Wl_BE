@@ -106,14 +106,15 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
 
   // 1. Validate payment signature outside of transaction
-  if (orderId && paymentId && signature) {
+  const isFreeBooking = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
+  if (orderId && paymentId && signature && !isFreeBooking) {
     const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
     if (!isValid) return res.status(400).json({ success: false, message: 'Invalid payment signature' });
   }
 
   // 2. Fetch payment details from Razorpay outside of transaction
   let payment = null;
-  if (paymentId && paymentId !== 'CREDIT_ONLY') {
+  if (paymentId && !isFreeBooking) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
       if (payment.status !== 'captured') {

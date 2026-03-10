@@ -203,14 +203,15 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
   logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`);
 
   // 1. Validate payment signature outside of transaction
-  if (orderId && paymentId && signature) {
+  const isFreeTransaction = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
+  if (orderId && paymentId && signature && !isFreeTransaction) {
     const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
     if (!isValid) return next(new ErrorHandler('Invalid payment signature', 400));
   }
 
   // 2. Fetch payment details from Razorpay outside of transaction
   let payment = null;
-  if (paymentId && paymentId !== 'CREDIT_ONLY') {
+  if (paymentId && !isFreeTransaction) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
       if (payment.status !== 'captured') {
