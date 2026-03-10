@@ -240,7 +240,7 @@ Rules:
     }
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+      modelId: process.env.BEDROCK_MODEL_ID,
       messages: [{ role: 'user', content }],
       inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
     });
@@ -389,6 +389,240 @@ exports.generateItemImage = asyncErrorHandler(async (req, res) => {
     return error(res, 500, 'Image generation failed.');
   }
 });
+
+// ─── AI CATEGORIZATION (Admin) ────────────────────────────────────────────────
+
+/**
+ * POST /menuitems/ai-categorize
+ * Uses Bedrock to suggest buyingCategory for menu items.
+ * Body: { itemIds: string[] } — items to categorize
+ */
+exports.aiCategorizeItems = asyncErrorHandler(async (req, res) => {
+  const { itemIds } = req.body;
+
+  if (!itemIds || !Array.isArray(itemIds) || itemIds.length === 0) {
+    return error(res, 400, 'itemIds array is required.');
+  }
+
+  // Cap at 50 items per request to avoid huge prompts
+  const items = await Menu.find({ _id: { $in: itemIds.slice(0, 50) } })
+    .select('name description category foodType buyingCategory')
+    .lean();
+
+  if (items.length === 0) {
+    return error(res, 404, 'No menu items found for the given IDs.');
+  }
+
+  const buyingCatList = BUYING_CATEGORIES.join(', ');
+  const itemsList = items.map((item, i) => 
+    `${i + 1}. "${item.name}" (category: ${item.category || 'N/A'}, foodType: ${item.foodType || 'N/A'}, description: ${item.description || 'N/A'})`
+  ).join('\n');
+
+  const prompt = `You are a food menu categorization expert for WorkLeisure, a coworking-cafe platform.
+
+WorkLeisure has these fixed buying categories:
+${buyingCatList}
+
+Here are the category descriptions:
+- "Complementary Meals": Light snacks and small bites included with workspace bookings
+- "Workleisure Combo Meals": Value combo meals designed for working professionals
+- "Breakfast Meals": Morning breakfast items (eggs, toast, cereal, pancakes, etc.)
+- "Gym Freaks Meals": High protein, healthy fitness-focused meals
+- "Foody Meals": Regular lunch/dinner main course dishes
+- "Healthy Meals": Low calorie, nutritious, diet-friendly meals
+- "Fresh Meals": Fresh salads, smoothies, fresh juice items
+- "Jain Meals": Jain food (no onion, garlic, root vegetables)
+- "Chai Sutta": Tea, coffee and light snacks like biscuits, cookies
+- "Beer with Chakna": Alcoholic beverages and bar snacks
+- "Friends Drinks": Non-alcoholic beverages, mocktails, shakes, soft drinks
+- "Party Drinks": Party-size beverages, cocktails, pitchers
+- "Other": Items that don't clearly fit elsewhere
+
+Categorize each item below into the MOST appropriate buying category:
+${itemsList}
+
+Return a JSON array with objects: {"id": "<item_id>", "suggestedCategory": "<buying_category>"}
+Return ONLY the JSON array, no other text.`;
+
+  try {
+    const client = new BedrockRuntimeClient({
+      region: process.env.AWS_REGION,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+      },
+    });
+
+    const command = new ConverseCommand({
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || process.env.BEDROCK_MODEL_ID,
+      messages: [{ role: 'user', content: [{ text: prompt }] }],
+      inferenceConfig: { maxTokens: 2048, temperature: 0.2 },
+    });
+
+    const response = await client.send(command);
+    const modelOutput = response?.output?.message?.content?.[0]?.text || '[]';
+
+    let suggestions = [];
+    try {
+      const cleanOutput = modelOutput
+        .replace(/```json\n?/g, '')
+        .replace(/```\n?/g, '')
+        .trim();
+      suggestions = JSON.parse(cleanOutput);
+    } catch (parseErr) {
+      console.error('Failed to parse AI categorization:', parseErr);
+      return error(res, 422, 'Could not parse AI categorization response.');
+    }
+
+    // Map item IDs properly (AI returns index-based, we need actual _ids)
+    const result = items.map((item, i) => ({
+      _id: item._id,
+      name: item.name,
+      currentCategory: item.buyingCategory,
+      suggestedCategory: suggestions[i]?.suggestedCategory || 'Other',
+    }));
+
+    success(res, 200, `AI categorization suggestions for ${result.length} items`, { suggestions: result });
+  } catch (err) {
+    console.error('Bedrock categorization error:', err);
+    return error(res, 500, 'AI categorization failed. Please try again.');
+  }
+});
+
+/**
+ * PUT /menuitems/bulk-update-category
+ * Bulk updates buyingCategory for multiple items.
+ * Body: { updates: [{ _id: string, buyingCategory: string }] }
+ */
+exports.bulkUpdateCategory = asyncErrorHandler(async (req, res) => {
+  const { updates } = req.body;
+
+  if (!updates || !Array.isArray(updates) || updates.length === 0) {
+    return error(res, 400, 'Updates array is required.');
+  }
+
+  const bulkOps = updates
+    .filter((u) => u._id && BUYING_CATEGORIES.includes(u.buyingCategory))
+    .map((u) => ({
+      updateOne: {
+        filter: { _id: u._id },
+        update: { $set: { buyingCategory: u.buyingCategory } },
+      },
+    }));
+
+  if (bulkOps.length === 0) {
+    return error(res, 400, 'No valid updates provided. Ensure all buyingCategory values are valid.');
+  }
+
+  const result = await Menu.bulkWrite(bulkOps);
+  success(res, 200, `${result.modifiedCount} items updated successfully`, {
+    modifiedCount: result.modifiedCount,
+  });
+});
+
+// ─── DUPLICATE CHECKING ───────────────────────────────────────────────────────
+
+/**
+ * POST /menuitems/check-duplicates
+ * Checks extracted items against existing menu items for the same entity.
+ * Body: { items: [{name, price, ...}], entityId: string }
+ * Returns: { newItems: [...], duplicates: [{extracted, existing}], similar: [{extracted, existing}] }
+ */
+exports.checkDuplicates = asyncErrorHandler(async (req, res) => {
+  const { items, entityId } = req.body;
+
+  if (!items || !Array.isArray(items) || items.length === 0) {
+    return error(res, 400, 'Items array is required.');
+  }
+  if (!entityId) {
+    return error(res, 400, 'entityId is required.');
+  }
+
+  // Get all existing items for this entity
+  const existingItems = await Menu.find({ entity: entityId })
+    .select('name price category foodType buyingCategory description')
+    .lean();
+
+  // Build a map of lowercase names for fast lookup
+  const existingNameMap = {};
+  existingItems.forEach((item) => {
+    const key = item.name.toLowerCase().trim();
+    if (!existingNameMap[key]) existingNameMap[key] = [];
+    existingNameMap[key].push(item);
+  });
+
+  const newItems = [];
+  const duplicates = [];
+  const similar = [];
+
+  items.forEach((extracted, idx) => {
+    const extractedName = (extracted.name || '').toLowerCase().trim();
+    
+    // Check for exact match (case-insensitive)
+    if (existingNameMap[extractedName]) {
+      duplicates.push({
+        extractedIndex: idx,
+        extracted,
+        existing: existingNameMap[extractedName][0],
+      });
+      return;
+    }
+
+    // Check for similar names (simple substring / token matching)
+    let bestMatch = null;
+    let bestScore = 0;
+
+    existingItems.forEach((existing) => {
+      const existingName = existing.name.toLowerCase().trim();
+      const score = calculateSimilarity(extractedName, existingName);
+      if (score > bestScore && score >= 0.6) {
+        bestScore = score;
+        bestMatch = existing;
+      }
+    });
+
+    if (bestMatch) {
+      similar.push({
+        extractedIndex: idx,
+        extracted,
+        existing: bestMatch,
+        similarity: Math.round(bestScore * 100),
+      });
+    } else {
+      newItems.push({ ...extracted, extractedIndex: idx });
+    }
+  });
+
+  success(res, 200, 'Duplicate check completed', {
+    newItems,
+    duplicates,
+    similar,
+    summary: {
+      total: items.length,
+      new: newItems.length,
+      duplicates: duplicates.length,
+      similar: similar.length,
+    },
+  });
+});
+
+/**
+ * Simple similarity score between two strings using token overlap (Jaccard-like).
+ */
+function calculateSimilarity(a, b) {
+  if (!a || !b) return 0;
+  
+  const tokensA = new Set(a.split(/\s+/).filter(Boolean));
+  const tokensB = new Set(b.split(/\s+/).filter(Boolean));
+  
+  if (tokensA.size === 0 || tokensB.size === 0) return 0;
+  
+  let intersection = 0;
+  tokensA.forEach((t) => { if (tokensB.has(t)) intersection++; });
+  
+  const union = new Set([...tokensA, ...tokensB]).size;
+  return intersection / union;
+}
 
 // ─── UTILITIES ────────────────────────────────────────────────────────────────
 

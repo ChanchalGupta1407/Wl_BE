@@ -21,6 +21,7 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
     t.mock.method(logger, 'warn', () => { });
     t.mock.method(logger, 'error', () => { });
     t.mock.method(emailService, 'sendEmail', async () => { });
+    process.env.ADMIN_ALERT_EMAIL = 'solutionsdeotech@gmail.com';
 
     t.before(async () => {
         await dbSetup.connect();
@@ -38,33 +39,25 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
     const PLAN_ID = new mongoose.Types.ObjectId();
 
     async function seedDatabase() {
+        await dbSetup.clearDatabase();
         await User.create({
             _id: USER_ID,
-            name: 'Recovery Sub User',
-            email: 'recsub@example.com',
-            password: 'hashedTestPswd123',
+            name: 'Test User',
+            email: 'solutionsdeotech@gmail.com',
+            mobile: '9999999999',
+            password: 'password123',
             role: 'professional',
-            mobileNo: '1111111111'
+            isVerified: true,
+            isEmailVerified: true
         });
-
         await Plan.create({
             _id: PLAN_ID,
-            planId: 'monthly_plan',
-            name: 'Monthly Plan',
+            planId: 'plan_123',
+            name: 'Test Plan',
             userType: 'individual',
             period: 'month',
-            planPrice: 1500,
-            features: [],
+            planPrice: 500,
             isActive: true
-        });
-
-        // Ensure creditpoints collection exists to avoid CatalogChange error in transactions
-        await CreditPoint.create({
-            userId: USER_ID,
-            points: 0,
-            amount: 0,
-            source: 'SYSTEM',
-            status: 'INACTIVE'
         });
     }
 
@@ -115,15 +108,15 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
 
         const twentyFiveHoursAgo = new Date(Date.now() - 25 * 60 * 60 * 1000);
 
-        const dummySub = await ActiveSubscription.create({
+        const sub = await ActiveSubscription.create({
+            _id: new mongoose.Types.ObjectId(),
             plan: PLAN_ID,
             status: 'pending_payment',
-            paymentGatewaySubscriptionId: 'sub_rzp_789',
+            paymentGatewaySubscriptionId: 'sub_123',
             subscriberType: 'User',
-            subscriber: USER_ID,
-            recoveryAttempts: 0
+            subscriber: USER_ID
         });
-        await ActiveSubscription.collection.updateOne({ _id: dummySub._id }, { $set: { createdAt: twentyFiveHoursAgo } });
+        await ActiveSubscription.collection.updateOne({ _id: sub._id }, { $set: { createdAt: twentyFiveHoursAgo } });
 
         // Let's pretend Razorpay says it's halted or still pending
         t.mock.method(razorpayService, 'fetchSubscription', async () => ({
@@ -134,11 +127,111 @@ test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {
 
         assert.strictEqual(result.failed, 1);
 
-        const failedSub = await ActiveSubscription.findById(dummySub._id);
-        assert.strictEqual(failedSub.status, 'failed_payment'); // Cron transitions state
+        const updatedSub = await ActiveSubscription.findById(sub._id);
+        assert.strictEqual(updatedSub.status, 'failed_payment'); // Cron transitions state
 
         // Ensure User was NOT linked
         const user = await User.findById(USER_ID);
         assert.strictEqual(user.activeSubscription, undefined);
+    });
+    
+    await t.test('runSubscriptionRecovery - recovers one-time subscription if order payment captured', async (t) => {
+        await seedDatabase();
+        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+        const SUB_ID = new mongoose.Types.ObjectId();
+
+        const dummySub = await ActiveSubscription.create({
+            _id: SUB_ID,
+            plan: PLAN_ID,
+            status: 'pending_payment',
+            billingType: 'one_time',
+            paymentGatewayOrderId: 'order_one_time_123',
+            subscriberType: 'User',
+            subscriber: USER_ID,
+            recoveryAttempts: 0
+        });
+        await ActiveSubscription.collection.updateOne({ _id: SUB_ID }, { $set: { createdAt: twoHoursAgo } });
+
+        // Mock Razorpay orders.fetchPayments
+        t.mock.method(razorpayService.razorpay.orders, 'fetchPayments', async () => ({
+            items: [{ 
+                status: 'captured', 
+                id: 'pay_one_time_123', 
+                amount: 150000,
+                created_at: Math.floor(Date.now() / 1000)
+            }]
+        }));
+
+        const result = await runSubscriptionRecovery();
+
+        assert.strictEqual(result.recovered, 1);
+
+        const updatedSub = await ActiveSubscription.findById(SUB_ID);
+        assert.strictEqual(updatedSub.status, 'active');
+        assert.strictEqual(updatedSub.paymentDetails.paymentId, 'pay_one_time_123');
+    });
+
+    await t.test('runSubscriptionRecovery - concurrency safety via processing_cron flag', async (t) => {
+        await seedDatabase();
+
+        const thirtyOneMinAgo = new Date(Date.now() - 31 * 60 * 1000);
+        const sub = await ActiveSubscription.create({
+            plan: PLAN_ID,
+            status: 'pending_payment',
+            paymentGatewaySubscriptionId: 'sub_locked_123',
+            subscriberType: 'User',
+            subscriber: USER_ID,
+            processing_cron: true, // Already locked
+        });
+        await ActiveSubscription.collection.updateOne({ _id: sub._id }, { $set: { createdAt: thirtyOneMinAgo } });
+
+        const result = await runSubscriptionRecovery();
+
+        assert.strictEqual(result.recovered, 0);
+        assert.strictEqual(result.skipped, 1);
+    });
+
+    await t.test('runSubscriptionRecovery - awards different points for different plan periods', async (t) => {
+        await seedDatabase();
+        
+        const periods = [
+            { period: 'day', expectedPoints: 150 },
+            { period: 'week', expectedPoints: 450 },
+            { period: 'month', expectedPoints: 1250 }
+        ];
+
+        for (const { period, expectedPoints } of periods) {
+            const plan = await Plan.create({
+                planId: `${period}_plan_test`,
+                name: `${period} Plan`,
+                userType: 'individual',
+                period: period,
+                planPrice: 500,
+                isActive: true
+            });
+
+            const sub = await ActiveSubscription.create({
+                plan: plan._id,
+                status: 'pending_payment',
+                paymentGatewaySubscriptionId: `sub_${period}_123`,
+                subscriberType: 'User',
+                subscriber: USER_ID
+            });
+            await ActiveSubscription.collection.updateOne({ _id: sub._id }, { $set: { createdAt: new Date(Date.now() - 35 * 60 * 1000) } });
+
+            t.mock.method(razorpayService, 'fetchSubscription', async () => ({
+                status: 'active',
+                payment_id: `pay_${period}_123`
+            }));
+
+            await runSubscriptionRecovery();
+
+            const credits = await CreditPoint.findOne({ 
+                userId: USER_ID, 
+                sourceId: sub._id,
+                points: expectedPoints 
+            });
+            assert.ok(credits, `Should have awarded ${expectedPoints} points for ${period} plan`);
+        }
     });
 });

@@ -26,7 +26,7 @@ const ErrorHandler = require('../utils/errorHandler');
 const razorpayService = require('../services/razorpayService');
 const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
 const PaymentTransaction = require('../models/paymentTransaction');
-const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
 const { getDaySchedule } = require('../utils/availabilityUtils');
 const { validateBookingTimes } = require('../utils/bookingValidator');
 
@@ -274,22 +274,27 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         );
       }
 
-      if (finalAmount > 0) {
-        await CreditPoint.create(
-          [
-            {
-              userId: user_id,
-              bookingId: newBooking._id,
-              source: 'BOOKING',
-              sourceId: newBooking._id,
-              onModel: 'Booking',
-              amount: finalAmount,
-              points: Math.floor(finalAmount),
-              status: 'ACTIVE',
-            },
-          ],
-          { session }
-        );
+      // ─── Credit Reward Rules ───
+      // Only real money (Razorpay) counts for credit rewards.
+      // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
+      const pointsToAward = calculatePointsEarned(finalAmount, durationHours);
+
+      if (pointsToAward > 0) {
+          await CreditPoint.create(
+            [
+              {
+                userId: user_id,
+                bookingId: newBooking._id,
+                source: 'BOOKING',
+                sourceId: newBooking._id,
+                onModel: 'Booking',
+                amount: finalAmount,
+                points: pointsToAward,
+                status: 'ACTIVE',
+              },
+            ],
+            { session }
+          );
       }
 
       await session.commitTransaction();

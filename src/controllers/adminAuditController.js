@@ -13,14 +13,25 @@ const updateNestedAuditStatus = async (
   refFieldName, // New argument
 ) => {
   const updateQuery = {};
-  updateQuery[`${arrayName}.$.status`] = newStatus;
-  updateQuery[`${arrayName}.$.isVerified`] = newStatus === 'Approved';
-  updateQuery[`${arrayName}.$.verificationResult`] = rejectionReason;
+  updateQuery[`${arrayName}.$[elem].status`] = newStatus;
+  updateQuery[`${arrayName}.$[elem].isVerified`] = newStatus === 'Approved';
+  updateQuery[`${arrayName}.$[elem].verificationResult`] = rejectionReason;
+
+  const targetId = mongoose.Types.ObjectId.isValid(itemId)
+    ? new mongoose.Types.ObjectId(itemId)
+    : itemId;
 
   const entity = await Entity.findOneAndUpdate(
-    { _id: entityId, [`${arrayName}.${refFieldName}`]: itemId }, // Use refFieldName here
+    { _id: entityId },
     { $set: updateQuery },
-    { new: true },
+    {
+      new: true,
+      arrayFilters: [
+        {
+          $or: [{ 'elem._id': targetId }, { [`elem.${refFieldName}`]: targetId }],
+        },
+      ],
+    },
   );
   return entity;
 };

@@ -265,12 +265,40 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
     promoApplied,
     promoError,
     promoDiscount,
+    payableHours,
   };
+};
+
+/**
+ * Calculates credit points earned from a booking based on real money paid and duration.
+ * 
+ * Rules:
+ * - < 3 payable hours: 50 points per payable hour (ceil'd, matches billing)
+ * - >= 3 payable hours: 1 point per rupee paid
+ * - Reward cannot exceed the real money paid
+ * 
+ * @param {number} realMoneyPaid - The actual INR amount paid out of pocket
+ * @param {number} durationHours - The duration of the booking in hours
+ * @returns {number} The rounded points earned
+ */
+const calculatePointsEarned = (realMoneyPaid, durationHours) => {
+  if (!realMoneyPaid || realMoneyPaid <= 0) return 0;
+
+  const payableHours = Math.ceil(durationHours);
+  let pointsEarned = 0;
+  if (payableHours >= 3) {
+    pointsEarned = Math.floor(realMoneyPaid);
+  } else {
+    pointsEarned = payableHours * 50;
+  }
+  
+  return Math.min(pointsEarned, Math.floor(realMoneyPaid));
 };
 
 module.exports = {
   calculateStandardPrice,
   getQuotaForPlan,
   getActiveSubscriptionForBooking,
-  calculateFinalBookingPrice
+  calculateFinalBookingPrice,
+  calculatePointsEarned
 };

@@ -65,17 +65,20 @@ exports.validateBookingTimes = ({
       const [ch, cm] = schedule.close.split(':').map(Number);
       const openMin = oh * 60 + om;
       const closeMin = ch * 60 + cm;
+      const overnight = closeMin < openMin;
 
-      // Handle non-overnight limits
-      if (closeMin > openMin) {
-        if (!isExtension && targetMinutes < openMin) {
-          throw new ErrorHandler(`Booking start time is before workspace opening time (${schedule.open})`, 400);
-        }
-        
-        const endMinutes = endsAt.getUTCHours() * 60 + endsAt.getUTCMinutes();
-        if (endMinutes > closeMin) {
-          throw new ErrorHandler(`Booking end time exceeds workspace closing time (${schedule.close})`, 400);
-        }
+      const isTimeInWindow = (min) => {
+        if (overnight) return min >= openMin || min <= closeMin;
+        return min >= openMin && min <= closeMin;
+      };
+
+      if (!isExtension && !isTimeInWindow(targetMinutes)) {
+        throw new ErrorHandler(`Booking start time is outside workspace operating hours (${schedule.open} - ${schedule.close})`, 400);
+      }
+      
+      const endMinutes = endsAt.getUTCHours() * 60 + endsAt.getUTCMinutes();
+      if (!isTimeInWindow(endMinutes)) {
+        throw new ErrorHandler(`Booking end time exceeds workspace closing time (${schedule.close})`, 400);
       }
     }
   }

@@ -45,7 +45,6 @@ const runSubscriptionRecovery = async () => {
         const thirtyMinAgo = new Date(Date.now() - 30 * 60 * 1000);
         const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-        // Find stuck subscriptions (pending_payment for >30 minutes)
         const stuckSubscriptions = await ActiveSubscription.find({
             status: 'pending_payment',
             createdAt: { $lt: thirtyMinAgo },
