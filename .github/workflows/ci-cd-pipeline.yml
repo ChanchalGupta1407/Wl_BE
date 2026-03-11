@@ -6,6 +6,10 @@ on:
       - dev
       - stage
       - main
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/workflows/**'
 
 # Global env removed, moved to jobs/steps
 
