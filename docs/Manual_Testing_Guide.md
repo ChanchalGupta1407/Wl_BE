@@ -1,4 +1,4 @@
-# Workleisure: Comprehensive Manual Testing Guide
+# Workleisure: Comprehensive Testing Guide
 
 This document outlines the step-by-step manual test cases required to verify the core business logic and user flows across the Workleisure platform. It covers the three primary roles: Workplace Professional (WP), Entity Manager (EM), and Administrator (Admin).
 
