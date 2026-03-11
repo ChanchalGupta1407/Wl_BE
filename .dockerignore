@@ -1,4 +1,3 @@
-node_modules
 .git
 .github
 .gitignore
@@ -11,7 +10,6 @@ docs
 *.txt
 *.md
 docker-compose.yaml
-Dockerfile
 build.sh
 .coderabbit.yaml
 .prettierrc.json
