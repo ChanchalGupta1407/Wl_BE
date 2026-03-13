@@ -4,6 +4,7 @@ const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
+const { invalidateEntityCache } = require('../utils/cache');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.params.entityId;
@@ -58,6 +59,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   }
   entity.tables.push(...savedTables);
   await entity.save();
+  invalidateEntityCache(entity._id);
   await checkAndMarkOnboardingComplete(entity);
 
   return success(res, 201, 'Tables added successfully', {
@@ -201,6 +203,7 @@ exports.updateTableForRestaurant = asyncErrorHandler(async (req, res) => {
   if (!updatedTable) {
     return error(res, 404, 'Table not found');
   }
+  invalidateEntityCache(updatedTable.entity);
   success(res, 200, 'Table updated successfully', { data: updatedTable });
 });
 exports.deleteTableById = asyncErrorHandler(async (req, res) => {
@@ -214,6 +217,7 @@ exports.deleteTableById = asyncErrorHandler(async (req, res) => {
   if (!deletedTable) {
     return error(res, 404, 'Table not found');
   }
+  invalidateEntityCache(deletedTable.entity);
   success(res, 200, 'Table deleted successfully');
 });
 // Exports are already defined using exports.functionName

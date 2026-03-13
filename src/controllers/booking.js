@@ -389,7 +389,7 @@ exports.getBookingById = asyncErrorHandler(async function (req, res) {
  * @param {object} res - The response object.
  */
 exports.getAllBookings = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, userId, entityId, status, startDate, endDate } = req.query;
+  const { page = 1, limit = 10, userId, entityId, status, startDate, endDate, search } = req.query;
 
   // Auto-complete expired bookings before fetching
   await updateExpiredBookings(userId ? { user_id: userId } : {});
@@ -400,6 +400,22 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   }
   if (entityId) {
     query.entity_id = entityId;
+  }
+
+  // Search by user name/email or entity name
+  if (search) {
+    const searchRegex = new RegExp(search, 'i');
+    const [matchingUsers, matchingEntities] = await Promise.all([
+      User.find({ $or: [{ name: searchRegex }, { email: searchRegex }] }).select('_id').lean(),
+      Entity.find({ $or: [{ name: searchRegex }, { business_name: searchRegex }] }).select('_id').lean(),
+    ]);
+    const userIds = matchingUsers.map((u) => u._id);
+    const entityIds = matchingEntities.map((e) => e._id);
+    query.$or = [];
+    if (userIds.length) query.$or.push({ user_id: { $in: userIds } });
+    if (entityIds.length) query.$or.push({ entity_id: { $in: entityIds } });
+    // If no matches found, ensure no results are returned
+    if (!query.$or.length) query.$or.push({ _id: null });
   }
   if (status) {
     query.booking_status = status;

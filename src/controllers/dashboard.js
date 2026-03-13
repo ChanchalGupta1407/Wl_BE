@@ -586,7 +586,18 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
         $facet: {
           total: [{ $match: { booking_status: { $ne: 'REJECTED' } } }, { $count: 'count' }],
           upcoming: [
-            { $match: { starts_at: { $gte: new Date(now.setHours(0, 0, 0, 0)) }, booking_status: { $nin: ['CANCELLED', 'COMPLETED'] } } },
+            { 
+              $match: { 
+                starts_at: { 
+                  $gte: (() => {
+                    const startOfToday = new Date(now);
+                    startOfToday.setHours(0, 0, 0, 0);
+                    return startOfToday;
+                  })()
+                }, 
+                booking_status: { $nin: ['CANCELLED', 'COMPLETED'] } 
+              } 
+            },
             { $count: 'count' }
           ],
           completed: [{ $match: { ends_at: { $lt: now }, booking_status: 'COMPLETED' } }, { $count: 'count' }],

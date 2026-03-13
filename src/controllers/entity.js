@@ -17,30 +17,15 @@ const nearbyConfig = require('../config/nearbyConfig');
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
 
-const {
-  getEntityTimeStatus,
-  calculateDistance,
-  buildBaseQuery,
-} = require('../utils/currentStatus');
+const { getEntityTimeStatus, calculateDistance, buildBaseQuery } = require('../utils/currentStatus');
 const { invokeBedrockImageAnalysis } = require('../services/bedrockService');
+const { performAiAudit } = require('../services/aiAuditService');
 require('dotenv').config();
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 const { success, error } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
-const { entityCache } = require('../utils/cache');
-
-/**
- * Helper to invalidate entity-related cache
- * @param {string} entityId 
- */
-const invalidateEntityCache = (entityId) => {
-  if (entityId) {
-    const cacheKey = `entity_v2_${entityId}`;
-    entityCache.del(cacheKey);
-    logger.info(`[CACHE] Invalidated cache for entity: ${entityId}`);
-  }
-};
+const { entityCache, invalidateEntityCache } = require('../utils/cache');
 
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
@@ -1670,6 +1655,7 @@ exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   }
 
   await entity.save();
+  invalidateEntityCache(entity._id);
   await checkAndMarkOnboardingComplete(entity);
   success(res, 200, message, { data: entity });
 });
@@ -1815,41 +1801,27 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
       let isRejected = false;
 
       let bedrockResponse = null; // Declare bedrockResponse here
+      let aiAuditResult = null; // Declare local AI result
 
       if (type === 'gst') {
         // For GST, we don't use Bedrock image analysis
-
         isVerified = true; // Assume verified if uploaded
-
         verificationReason = 'GST certificate uploaded. Manual verification may be required.';
       } else {
-        bedrockResponse = await invokeBedrockImageAnalysis(
-          imageUrl,
-
-          process.env.BEDROCK_VISION_MODEL_ID,
-
-          {
-            type,
-
-            title,
-
-            extraInstructions,
-          },
-        );
-
-        isVerified = bedrockResponse?.isVerified === true;
-
-        isRejected = !isVerified;
-
-        if (
-          bedrockResponse?.verificationResults?.rawResponse?.output?.message?.content?.[0]?.text
-        ) {
-          verificationReason =
-            bedrockResponse.verificationResults.rawResponse.output.message.content[0].text.trim();
-        } else if (bedrockResponse?.verificationResults?.error) {
-          verificationReason = `Bedrock Error: ${bedrockResponse.verificationResults.error}`;
+        // Try Local Heuristic AI Audit first
+        aiAuditResult = await performAiAudit(imageUrl, title || type);
+        
+        if (aiAuditResult.success && aiAuditResult.status !== "Uncertain") {
+          isVerified = aiAuditResult.isVerified;
+          isRejected = !isVerified;
+          verificationReason = aiAuditResult.reasoning;
+          logger.info(`Local AI Audit for ${type} ${title}: ${aiAuditResult.status} (Score: ${aiAuditResult.confidenceScore})`);
         } else {
-          verificationReason = 'Could not determine verification reason from Bedrock response.';
+          // Fallback to Bedrock DISABLED
+          logger.info(`Local AI uncertain or failed for ${type} ${title}. Bedrock fallback is disabled.`);
+          isVerified = false;
+          isRejected = false; // Set to false to indicate "Review" status
+          verificationReason = aiAuditResult.reasoning || "Local AI uncertain. Manual verification required.";
         }
       }
 
@@ -1858,12 +1830,20 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
 
       // Update entity document based on verification type
       if (type === 'amenity' && itemToUpdate) {
-        itemToUpdate.status = isRejected ? 'Rejected' : 'Approved';
+        if (!isVerified && !isRejected) {
+          itemToUpdate.status = 'Review';
+        } else {
+          itemToUpdate.status = isRejected ? 'Rejected' : 'Approved';
+        }
         itemToUpdate.isVerified = isVerified;
         itemToUpdate.imageUrl = imageUrl;
         itemToUpdate.verificationResult = verificationReason;
       } else if (type === 'spaceType' && itemToUpdate) {
-        itemToUpdate.status = isRejected ? 'Rejected' : 'Approved';
+        if (!isVerified && !isRejected) {
+          itemToUpdate.status = 'Review';
+        } else {
+          itemToUpdate.status = isRejected ? 'Rejected' : 'Approved';
+        }
         itemToUpdate.isVerified = isVerified;
         itemToUpdate.imageUrl = imageUrl;
         itemToUpdate.verificationResult = verificationReason;
@@ -1882,9 +1862,10 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         title,
         imageUrl,
         verificationDetails: verificationReason,
-        status: isRejected ? 'Rejected' : 'Approved',
+        status: !isVerified && !isRejected ? 'Review' : (isRejected ? 'Rejected' : 'Approved'),
         isVerified: isVerified,
-        bedrockVerified: bedrockResponse ? bedrockResponse.isVerified === true : false,
+        bedrockVerified: false, // Bedrock is disabled
+        localAiVerified: aiAuditResult ? aiAuditResult.isVerified : false,
       });
     } catch (err) {
       logger.error('Verification failed for %s %s: %O', type, id, err);
@@ -1901,6 +1882,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
   // --- Save entity ---
   try {
     await entity.save({ validateBeforeSave: false });
+    invalidateEntityCache(entity._id);
   } catch (saveError) {
     logger.error('Failed to save entity after verification: %O', saveError);
     return res.status(500).json({
@@ -2042,6 +2024,7 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
       amount: onboardingFee,
     };
     await entity.save();
+    invalidateEntityCache(entity._id);
 
     success(res, 200, 'Onboarding payment order created', {
       data: {
@@ -2092,6 +2075,7 @@ exports.verifyOnboardingPayment = asyncErrorHandler(async (req, res) => {
   entity.onboardingPayment.paymentId = paymentId;
   entity.onboardingPayment.paidAt = new Date();
   await entity.save();
+  invalidateEntityCache(entity._id);
 
   // Send notification to entity owner
   if (entity.owner) {
@@ -2140,6 +2124,7 @@ exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
     paidAt: new Date(),
   };
   await entity.save();
+  invalidateEntityCache(entity._id);
 
   success(res, 200, 'Onboarding payment waived successfully', {
     entityId: entity._id,
