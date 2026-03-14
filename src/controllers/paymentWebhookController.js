@@ -7,6 +7,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const emailService = require('../helper/emailService');
 const razorpayService = require('../services/razorpayService');
+const pricingService = require('../services/pricingService');
 const logger = require('../utils/logger');
 
 
@@ -66,7 +67,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         subscription.status = 'active';
         subscription.endDate = newEndDate;
         subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
-        subscription.usedHours = 0; // Reset hour quota for the new billing cycle
+        
+        // Reset hour quota for the new billing cycle but carry over any excess un-used hours
+        const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+        const totalHours = quota ? quota.maxHours : 0;
+        subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
+        
         subscription.lastPayment = {
           paymentId: paymentDetails.id,
           amount: paymentDetails.amount / 100, // Convert from paise to rupees
