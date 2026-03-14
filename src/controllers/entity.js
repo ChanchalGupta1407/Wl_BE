@@ -1811,17 +1811,44 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         // Try Local Heuristic AI Audit first
         aiAuditResult = await performAiAudit(imageUrl, title || type);
         
-        if (aiAuditResult.success && aiAuditResult.status !== "Uncertain") {
-          isVerified = aiAuditResult.isVerified;
-          isRejected = !isVerified;
-          verificationReason = aiAuditResult.reasoning;
-          logger.info(`Local AI Audit for ${type} ${title}: ${aiAuditResult.status} (Score: ${aiAuditResult.confidenceScore})`);
+        if (aiAuditResult.success && aiAuditResult.status === "Approved") {
+          isVerified = true;
+          isRejected = false;
+          verificationReason = aiAuditResult.reasoning || "Verified by System Audit.";
+          logger.info(`Local Audit Verified for ${type} ${title}: (Score: ${aiAuditResult.confidenceScore})`);
         } else {
-          // Fallback to Bedrock DISABLED
-          logger.info(`Local AI uncertain or failed for ${type} ${title}. Bedrock fallback is disabled.`);
-          isVerified = false;
-          isRejected = false; // Set to false to indicate "Review" status
-          verificationReason = aiAuditResult.reasoning || "Local AI uncertain. Manual verification required.";
+          // Fallback to Bedrock if Local AI is Rejected, Review, or Uncertain
+          const reasonPrefix = aiAuditResult.status === "Uncertain" 
+            ? "Local AI uncertain" 
+            : `Local AI ${aiAuditResult.status} (Score: ${aiAuditResult.confidenceScore || 0})`;
+            
+          logger.info(`${reasonPrefix} for ${type} ${title}. Falling back to Bedrock.`);
+          
+          try {
+            bedrockResponse = await invokeBedrockImageAnalysis(
+              imageUrl, 
+              process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0", 
+              { type, title }
+            );
+
+            if (bedrockResponse && bedrockResponse.isVerified !== undefined) {
+              isVerified = bedrockResponse.isVerified;
+              isRejected = !isVerified;
+              verificationReason = isVerified 
+                ? "Verified by System Audit (Fallback)." 
+                : `Rejected by System Audit (Fallback): ${bedrockResponse.verificationResults?.reason || "Image quality or relevance issues"}`;
+              logger.info(`Bedrock Fallback result for ${type} ${title}: ${isVerified ? 'Verified' : 'Rejected'}`);
+            } else {
+              isVerified = false;
+              isRejected = false; // Set to false to indicate "Review" status
+              verificationReason = "System analysis did not return a definitive result. Manual review required.";
+            }
+          } catch (err) {
+            logger.error(`Bedrock fallback failed for ${type} ${title}:`, err);
+            isVerified = false;
+            isRejected = false;
+            verificationReason = "Audit failed (Local & Fallback). Manual review required.";
+          }
         }
       }
 
@@ -1838,6 +1865,8 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         itemToUpdate.isVerified = isVerified;
         itemToUpdate.imageUrl = imageUrl;
         itemToUpdate.verificationResult = verificationReason;
+        itemToUpdate.bedrockVerified = bedrockResponse ? bedrockResponse.isVerified : false;
+        itemToUpdate.localAiVerified = aiAuditResult ? aiAuditResult.isVerified : false;
       } else if (type === 'spaceType' && itemToUpdate) {
         if (!isVerified && !isRejected) {
           itemToUpdate.status = 'Review';
@@ -1847,12 +1876,16 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         itemToUpdate.isVerified = isVerified;
         itemToUpdate.imageUrl = imageUrl;
         itemToUpdate.verificationResult = verificationReason;
+        itemToUpdate.bedrockVerified = bedrockResponse ? bedrockResponse.isVerified : false;
+        itemToUpdate.localAiVerified = aiAuditResult ? aiAuditResult.isVerified : false;
       } else if (type === 'gst') {
         entity.gst.gstNumber = gstNumber;
         entity.gst.fileUrl = imageUrl; // Use fileUrl as per model, but still receive imageUrl from frontend
         entity.gst.status = isRejected ? 'Rejected' : 'Approved';
         entity.gst.verificationResult = verificationReason;
         entity.gst.isVerified = isVerified;
+        entity.gst.bedrockVerified = bedrockResponse ? bedrockResponse.isVerified : false;
+        entity.gst.localAiVerified = aiAuditResult ? aiAuditResult.isVerified : false;
         entity.gst.uploadedAt = new Date();
       }
 
@@ -1864,7 +1897,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         verificationDetails: verificationReason,
         status: !isVerified && !isRejected ? 'Review' : (isRejected ? 'Rejected' : 'Approved'),
         isVerified: isVerified,
-        bedrockVerified: false, // Bedrock is disabled
+        bedrockVerified: bedrockResponse ? bedrockResponse.isVerified : false,
         localAiVerified: aiAuditResult ? aiAuditResult.isVerified : false,
       });
     } catch (err) {

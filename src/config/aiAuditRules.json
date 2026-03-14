@@ -3,36 +3,43 @@
     {
       "name": "Meeting Room",
       "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "review_threshold": 0.50,
       "proxies": [
-        { "label": "dining table", "weight": 0.5, "is_required": true, "missing_penalty": 0.30 },
-        { "label": "chair", "weight": 0.3, "is_required": true, "missing_penalty": 0.20 },
+        { "label": "dining table", "weight": 0.3, "is_required": true, "missing_penalty": 0.30 },
+        { "label": "chair", "weight": 0.2, "is_required": true, "missing_penalty": 0.20 },
+        { "label": "Whiteboard", "weight": 0.5, "is_required": false },
+        { "label": "Projector", "weight": 0.4, "is_required": false },
         { "label": "tv", "weight": 0.2, "is_required": false }
       ]
     },
     {
       "name": "Parking",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
         { "label": "car", "weight": 0.6, "is_required": false },
         { "label": "truck", "weight": 0.4, "is_required": false },
-        { "label": "bus", "weight": 0.4, "is_required": false }
+        { "label": "motorcycle", "weight": 0.4, "is_required": false },
+        { "label": "bicycle", "weight": 0.3, "is_required": false }
       ]
     },
     {
       "name": "Charging Plug",
-      "approve_threshold": 0.70,
-      "review_threshold": 0.40,
+      "approve_threshold": 0.60,
+      "review_threshold": 0.30,
       "proxies": [
-        { "label": "laptop", "weight": 0.5, "is_required": false },
-        { "label": "cell phone", "weight": 0.5, "is_required": false }
+        { "label": "Power Outlet", "weight": 0.9, "is_required": false },
+        { "label": "Electric Plug", "weight": 0.8, "is_required": false },
+        { "label": "Power Strip", "weight": 0.8, "is_required": false },
+        { "label": "USB Port", "weight": 0.7, "is_required": false },
+        { "label": "laptop", "weight": 0.3, "is_required": false },
+        { "label": "cell phone", "weight": 0.3, "is_required": false }
       ]
     },
     {
       "name": "Restrooms",
       "approve_threshold": 0.85,
-      "review_threshold": 0.65,
+      "review_threshold": 0.60,
       "proxies": [
         { "label": "toilet", "weight": 0.7, "is_required": true, "missing_penalty": 0.40 },
         { "label": "sink", "weight": 0.3, "is_required": true, "missing_penalty": 0.20 }
@@ -40,59 +47,79 @@
     },
     {
       "name": "Printer",
-      "approve_threshold": 0.90,
-      "review_threshold": 0.10,
-      "proxies": []
+      "approve_threshold": 0.80,
+      "review_threshold": 0.30,
+      "proxies": [
+        { "label": "Printer", "weight": 0.9, "is_required": false },
+        { "label": "Scanner", "weight": 0.8, "is_required": false },
+        { "label": "Paper Stack", "weight": 0.4, "is_required": false },
+        { "label": "laptop", "weight": 0.2, "is_required": false }
+      ]
     },
     {
       "name": "Mineral Water",
       "approve_threshold": 0.80,
       "review_threshold": 0.50,
       "proxies": [
-        { "label": "bottle", "weight": 1.0, "is_required": true, "missing_penalty": 0.50 }
+        { "label": "Water Dispenser", "weight": 0.9, "is_required": false },
+        { "label": "bottle", "weight": 0.6, "is_required": false }
       ]
     },
     {
       "name": "Tea",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "cup", "weight": 0.9, "is_required": true, "missing_penalty": 0.40 }
+        { "label": "Kettle", "weight": 0.8, "is_required": false },
+        { "label": "cup", "weight": 0.5, "is_required": false }
       ]
     },
     {
       "name": "Coffee",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "cup", "weight": 0.9, "is_required": true, "missing_penalty": 0.40 }
+        { "label": "Coffee Machine", "weight": 0.9, "is_required": false },
+        { "label": "cup", "weight": 0.5, "is_required": false }
       ]
     },
     {
       "name": "Wheel chair Access",
-      "approve_threshold": 0.90,
-      "review_threshold": 0.10,
-      "proxies": []
+      "approve_threshold": 0.70,
+      "review_threshold": 0.30,
+      "proxies": [
+        { "label": "Wheelchair Ramp", "weight": 0.9, "is_required": false },
+        { "label": "Elevator", "weight": 0.8, "is_required": false },
+        { "label": "Braille Sign", "weight": 0.7, "is_required": false }
+      ]
     },
     {
       "name": "24 x 7 Access",
-      "approve_threshold": 0.95,
-      "review_threshold": 0.05,
-      "proxies": []
+      "approve_threshold": 0.80,
+      "review_threshold": 0.20,
+      "proxies": [
+        { "label": "clock", "weight": 0.6, "is_required": false },
+        { "label": "tv", "weight": 0.4, "is_required": false }
+      ]
     },
     {
       "name": "Air Conditioning",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "remote", "weight": 1.0, "is_required": true, "missing_penalty": 0.50 }
+        { "label": "Air Conditioner", "weight": 0.9, "is_required": false },
+        { "label": "Ceiling Fan", "weight": 0.6, "is_required": false },
+        { "label": "remote", "weight": 0.4, "is_required": false }
       ]
     },
     {
       "name": "Late Night Hours",
-      "approve_threshold": 0.95,
-      "review_threshold": 0.05,
-      "proxies": []
+      "approve_threshold": 0.80,
+      "review_threshold": 0.20,
+      "proxies": [
+        { "label": "clock", "weight": 0.6, "is_required": false },
+        { "label": "tv", "weight": 0.4, "is_required": false }
+      ]
     },
     {
       "name": "Lockers",
@@ -100,13 +127,13 @@
       "review_threshold": 0.30,
       "proxies": [
         { "label": "backpack", "weight": 0.5, "is_required": false },
-        { "label": "handbag", "weight": 0.5, "is_required": false }
+        { "label": "handbag", "weight": 0.4, "is_required": false }
       ]
     },
     {
       "name": "Drinks",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
         { "label": "wine glass", "weight": 0.5, "is_required": false },
         { "label": "bottle", "weight": 0.5, "is_required": false }
@@ -114,11 +141,13 @@
     },
     {
       "name": "Event Space",
-      "approve_threshold": 0.75,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "chair", "weight": 0.6, "is_required": true, "missing_penalty": 0.30 },
-        { "label": "person", "weight": 0.4, "is_required": false }
+        { "label": "Stage", "weight": 0.7, "is_required": false },
+        { "label": "Microphone", "weight": 0.6, "is_required": false },
+        { "label": "Projector", "weight": 0.5, "is_required": false },
+        { "label": "chair", "weight": 0.2, "is_required": false }
       ]
     },
     {
@@ -141,27 +170,39 @@
     },
     {
       "name": "Pool Table",
-      "approve_threshold": 0.90,
-      "review_threshold": 0.10,
-      "proxies": []
+      "approve_threshold": 0.70,
+      "review_threshold": 0.30,
+      "proxies": [
+        { "label": "Pool Table", "weight": 0.9, "is_required": false },
+        { "label": "Cue", "weight": 0.7, "is_required": false },
+        { "label": "sports ball", "weight": 0.3, "is_required": false }
+      ]
     },
     {
       "name": "Swimming Pool",
-      "approve_threshold": 0.90,
-      "review_threshold": 0.10,
-      "proxies": []
+      "approve_threshold": 0.70,
+      "review_threshold": 0.20,
+      "proxies": [
+        { "label": "person", "weight": 0.5, "is_required": false },
+        { "label": "bench", "weight": 0.3, "is_required": false }
+      ]
     },
     {
       "name": "Smoking",
-      "approve_threshold": 0.95,
-      "review_threshold": 0.05,
-      "proxies": []
+      "approve_threshold": 0.80,
+      "review_threshold": 0.20,
+      "proxies": [
+        { "label": "person", "weight": 0.4, "is_required": false }
+      ]
     },
     {
       "name": "Wifi",
-      "approve_threshold": 0.95,
-      "review_threshold": 0.05,
-      "proxies": []
+      "approve_threshold": 0.80,
+      "review_threshold": 0.10,
+      "proxies": [
+        { "label": "laptop", "weight": 0.5, "is_required": false },
+        { "label": "cell phone", "weight": 0.5, "is_required": false }
+      ]
     },
     {
       "name": "Stay",
@@ -172,32 +213,22 @@
       ]
     },
     {
-      "name": "Studio",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.50,
-      "proxies": [
-        { "label": "tv", "weight": 0.4, "is_required": false },
-        { "label": "laptop", "weight": 0.4, "is_required": false },
-        { "label": "chair", "weight": 0.2, "is_required": false }
-      ]
-    },
-    {
       "name": "Outdoor",
       "approve_threshold": 0.70,
       "review_threshold": 0.40,
       "proxies": [
-        { "label": "bench", "weight": 0.5, "is_required": false },
-        { "label": "potted plant", "weight": 0.3, "is_required": false },
-        { "label": "umbrella", "weight": 0.2, "is_required": false }
+        { "label": "bench", "weight": 0.4, "is_required": false },
+        { "label": "potted plant", "weight": 0.3, "is_required": false }
       ]
     },
     {
       "name": "Game Zone",
-      "approve_threshold": 0.75,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "tv", "weight": 0.6, "is_required": true },
-        { "label": "couch", "weight": 0.4, "is_required": false }
+        { "label": "tv", "weight": 0.5, "is_required": true },
+        { "label": "couch", "weight": 0.4, "is_required": false },
+        { "label": "remote", "weight": 0.2, "is_required": false }
       ]
     },
     {
@@ -210,9 +241,17 @@
       ]
     },
     {
+      "name": "Nature Friendly",
+      "approve_threshold": 0.80,
+      "review_threshold": 0.50,
+      "proxies": [
+        { "label": "potted plant", "weight": 0.9, "is_required": true, "missing_penalty": 0.50 }
+      ]
+    },
+    {
       "name": "Cafe",
       "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "review_threshold": 0.50,
       "proxies": [
         { "label": "cup", "weight": 0.4, "is_required": true },
         { "label": "chair", "weight": 0.3, "is_required": true },
@@ -222,7 +261,7 @@
     {
       "name": "Bar",
       "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "review_threshold": 0.50,
       "proxies": [
         { "label": "wine glass", "weight": 0.5, "is_required": true },
         { "label": "bottle", "weight": 0.5, "is_required": true }
@@ -230,17 +269,17 @@
     },
     {
       "name": "Lounge",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "couch", "weight": 0.6, "is_required": true },
-        { "label": "chair", "weight": 0.4, "is_required": false }
+        { "label": "couch", "weight": 0.5, "is_required": true },
+        { "label": "chair", "weight": 0.3, "is_required": false }
       ]
     },
     {
       "name": "Club",
-      "approve_threshold": 0.75,
-      "review_threshold": 0.50,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
         { "label": "wine glass", "weight": 0.5, "is_required": false },
         { "label": "person", "weight": 0.5, "is_required": false }
@@ -249,16 +288,16 @@
     {
       "name": "Restroom",
       "approve_threshold": 0.85,
-      "review_threshold": 0.65,
+      "review_threshold": 0.60,
       "proxies": [
-        { "label": "toilet", "weight": 0.7, "is_required": true },
-        { "label": "sink", "weight": 0.3, "is_required": true }
+        { "label": "toilet", "weight": 0.7, "is_required": true, "missing_penalty": 0.40 },
+        { "label": "sink", "weight": 0.3, "is_required": true, "missing_penalty": 0.20 }
       ]
     },
     {
       "name": "Hotel",
-      "approve_threshold": 0.85,
-      "review_threshold": 0.65,
+      "approve_threshold": 0.80,
+      "review_threshold": 0.50,
       "proxies": [
         { "label": "bed", "weight": 0.8, "is_required": true },
         { "label": "tv", "weight": 0.2, "is_required": false }
@@ -266,42 +305,43 @@
     },
     {
       "name": "Shared Space",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "laptop", "weight": 0.4, "is_required": true },
-        { "label": "chair", "weight": 0.3, "is_required": true },
-        { "label": "dining table", "weight": 0.3, "is_required": true }
+        { "label": "laptop", "weight": 0.3, "is_required": true },
+        { "label": "chair", "weight": 0.2, "is_required": true },
+        { "label": "dining table", "weight": 0.3, "is_required": true },
+        { "label": "Whiteboard", "weight": 0.4, "is_required": false }
       ]
     },
     {
-      "name": "Quiet Zone",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "name": "Quite Zone",
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "laptop", "weight": 0.5, "is_required": false },
-        { "label": "book", "weight": 0.5, "is_required": false }
+        { "label": "laptop", "weight": 0.4, "is_required": false },
+        { "label": "book", "weight": 0.4, "is_required": false }
       ]
     },
     {
       "name": "Food Prep Area",
-      "approve_threshold": 0.85,
-      "review_threshold": 0.65,
+      "approve_threshold": 0.80,
+      "review_threshold": 0.50,
       "proxies": [
-        { "label": "microwave", "weight": 0.3, "is_required": false },
-        { "label": "oven", "weight": 0.3, "is_required": false },
+        { "label": "Stove", "weight": 0.5, "is_required": false },
+        { "label": "Kettle", "weight": 0.3, "is_required": false },
         { "label": "refrigerator", "weight": 0.2, "is_required": false },
-        { "label": "sink", "weight": 0.2, "is_required": true }
+        { "label": "sink", "weight": 0.4, "is_required": true }
       ]
     },
     {
-      "name": "Collaborative Tables",
-      "approve_threshold": 0.80,
-      "review_threshold": 0.60,
+      "name": "Collabrative Tabels",
+      "approve_threshold": 0.70,
+      "review_threshold": 0.40,
       "proxies": [
-        { "label": "dining table", "weight": 0.5, "is_required": true },
+        { "label": "dining table", "weight": 0.4, "is_required": true },
         { "label": "chair", "weight": 0.3, "is_required": true },
-        { "label": "laptop", "weight": 0.2, "is_required": false }
+        { "label": "Whiteboard", "weight": 0.3, "is_required": false }
       ]
     }
   ],
