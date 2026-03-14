@@ -66,6 +66,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         subscription.status = 'active';
         subscription.endDate = newEndDate;
         subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
+        subscription.usedHours = 0; // Reset hour quota for the new billing cycle
         subscription.lastPayment = {
           paymentId: paymentDetails.id,
           amount: paymentDetails.amount / 100, // Convert from paise to rupees

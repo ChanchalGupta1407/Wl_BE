@@ -35,18 +35,21 @@ const getQuotaForPlan = (period) => {
  */
 const getActiveSubscriptionForBooking = async (userId, bookingStartFull, bookingEndFull) => {
   // Check for Active Subscription involving 'active' OR 'pending_cancellation' status
+  // Sort by earliest expiration first, then newest creation
   const activeSubs = await ActiveSubscription.find({
     subscriber: userId,
     status: { $in: ['active', 'pending_cancellation'] },
-  }).populate('plan');
+  }).populate('plan').sort({ endDate: 1, createdAt: -1 });
 
   let activeSub = null;
+  let exhaustedButValidSub = null;
 
   for (const sub of activeSubs) {
     if (!sub.plan) continue;
 
-    const subStart = new Date(sub.startDate);
-    const subEnd = new Date(sub.endDate);
+    const subStart = sub.startDate ? new Date(sub.startDate) : new Date(0);
+    // If endDate is missing, treat it as far future (infinity)
+    const subEnd = sub.endDate ? new Date(sub.endDate) : new Date('9999-12-31T23:59:59.999Z');
 
     // For week, month, and year plans, align start to beginning of day and end to end of day.
     if (['week', 'month', 'year'].includes(sub.plan.period)) {
@@ -64,12 +67,25 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
 
     // Strict check: Execution must be fully within subscription period
     if (bookingStartAbsolute >= subStart && bookingEndAbsolute <= subEnd) {
-      activeSub = sub;
-      break;
+      const quota = getQuotaForPlan(sub.plan.period);
+      if (quota) {
+        const remainingHours = Math.max(0, quota.maxHours - (sub.usedHours || 0));
+        if (remainingHours > 0) {
+          activeSub = sub;
+          break; // Found earliest expiring valid subscription with quota remaining
+        } else if (!exhaustedButValidSub) {
+          // Keep the first matching exhausted subscription as a fallback
+          exhaustedButValidSub = sub;
+        }
+      } else {
+        // Plans without a specific hour quota (like assumed unlimited)
+        activeSub = sub;
+        break;
+      }
     }
   }
 
-  return activeSub;
+  return activeSub || exhaustedButValidSub;
 };
 
 /**
