@@ -84,9 +84,12 @@ At the end, append a short reason why it was verified or rejected.`;
     const modelOutput = result?.output?.message?.content?.[0]?.text || result?.outputText || '';
 
     let isVerified = false;
-    const upperCaseOutput = modelOutput.toUpperCase();
+    const upperCaseOutput = modelOutput.toUpperCase().trim();
 
-    if (upperCaseOutput.includes('VERIFIED')) {
+    // Handle bolded and leading "VERIFIED" which Nova often returns
+    if (upperCaseOutput.startsWith('VERIFIED') || upperCaseOutput.startsWith('**VERIFIED**')) {
+      isVerified = true;
+    } else if (upperCaseOutput.includes('VERIFIED') && !upperCaseOutput.includes('NOT VERIFIED')) {
       isVerified = true;
     } else if (upperCaseOutput.includes('REJECTED')) {
       isVerified = false;
@@ -100,7 +103,7 @@ At the end, append a short reason why it was verified or rejected.`;
         rawResponse: result,
         prompt: prompt,
         imageUrl: imageUrl,
-        reason: JSON.stringify(result), // Store the entire rawResponse as text
+        reason: modelOutput || 'No response from Bedrock', 
       },
     };
   } catch (error) {

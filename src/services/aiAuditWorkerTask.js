@@ -158,6 +158,14 @@ function calculateHeuristicScore(detections, targetType) {
   let status = "Rejected";
   if (score >= approveThreshold) status = "Approved";
   else if (score >= reviewThreshold) status = "Review";
+  
+  // IF THE SCORE IS 0 AND NO PENALTIES APPLIED, WE JUST DON'T KNOW
+  if (score === 0 && penaltyTotal === 0 && proxyContribution === 0) {
+    status = "Uncertain";
+    reasoning.push("No relevant visual markers found. Marking as Uncertain.");
+  }
 
-  return { isVerified: score >= approveThreshold, confidenceScore: score, status, reasoning: reasoning.join(". "), detections };
+  const finalReasoning = reasoning.length > 0 ? reasoning.join(". ") : "No specific visual markers identified by the system.";
+
+  return { isVerified: score >= approveThreshold, confidenceScore: score, status, reasoning: finalReasoning, detections };
 }

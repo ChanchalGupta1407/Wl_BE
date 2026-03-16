@@ -11,6 +11,7 @@ const subscriptionService = require('../services/subscriptionService');
 const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
+const pricingService = require('../services/pricingService');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -166,8 +167,24 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
     return success(res, 200, 'No active subscription found.', { data: null });
   }
 
+  // Calculate generic quota tracking for the frontend
+  let totalHours = null;
+  let remainingHours = null;
+
+  if (subscription.plan && subscription.plan.period) {
+    const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+    if (quota) {
+      totalHours = quota.maxHours;
+      remainingHours = totalHours - (subscription.usedHours || 0);
+    }
+  }
+
   success(res, 200, 'Subscription status fetched successfully', {
-    data: subscription,
+    data: {
+      ...subscription.toObject(),
+      totalHours,
+      remainingHours,
+    },
   });
 });
 
