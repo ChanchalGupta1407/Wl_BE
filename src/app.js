@@ -44,6 +44,7 @@ const visitorRoutes = require('./routes/visitor');
 const adminRoutes = require('./routes/admin');
 const supportTicketRoutes = require('./routes/supportTicket');
 const cronRoutes = require('./routes/cron');
+const docsRoutes = require('./routes/docs');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -115,6 +116,10 @@ if (!admin.apps.length) {
 app.use('/api', commonRoutes);
 app.use('/api/webhooks', webhookRoutes);
 
+// Public menu routes (no auth required)
+const menuPublicRoutes = require('./routes/menuPublic');
+app.use('/api', menuPublicRoutes);
+
 // Secure the Swagger UI with basic authentication
 if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
     app.use(
@@ -159,6 +164,19 @@ if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
             },
         }),
     );
+    
+    // Secure the Documentation Hub with the same basic authentication
+    app.use(
+        '/docs',
+        basicAuth({
+            users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
+            challenge: true,
+        }),
+        docsRoutes,
+    );
+} else {
+    // Fallback without auth if not configured
+    app.use('/docs', docsRoutes);
 }
 
 // Apply authentication middleware to routes that require it

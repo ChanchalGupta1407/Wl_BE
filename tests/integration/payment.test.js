@@ -158,4 +158,57 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
         assert.strictEqual(newBooking.booking_status, 'CONFIRMED');
         assert.strictEqual(newBooking.payment_id, tx._id.toString()); // Controller sets payment_id to transaction._id
     });
+
+    await t.test('POST /api/payment/verify-and-create-booking - successful verification with CREDIT_ONLY (free booking)', async (t) => {
+        await seedDatabase();
+
+        const tx = await PaymentTransaction.create({
+            user: USER_ID,
+            paymentId: null,
+            orderId: 'order_free_123',
+            amount: 500,
+            finalAmount: 0,
+            status: 'pending'
+        });
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'professional',
+            isOtpAuth: false
+        }));
+
+        const response = await request(app)
+            .post('/api/payment/verify-and-create-booking')
+            .set('Authorization', 'Bearer fake_token')
+            .send({
+                orderId: 'order_free_123',
+                paymentId: 'CREDIT_ONLY',
+                signature: 'N/A',
+                transactionId: tx._id.toString(),
+                bookingData: {
+                    entity_id: ENTITY_ID.toString(),
+                    booking_type: 'Day',
+                    booking_name: 'Individual',
+                    durationType: 'hourly',
+                    starts_at: new Date(Date.now() + 86400000).toISOString(),
+                    ends_at: new Date(Date.now() + 90000000).toISOString(),
+                    table_no: [TABLE_ID.toString()],
+                    no_of_guests: 2
+                }
+            });
+
+        assert.strictEqual(response.status, 200, `Expected 200, got ${response.status}`);
+        assert.strictEqual(response.body.success, true);
+
+        // Verify DB updates
+        const updatedTx = await PaymentTransaction.findById(tx._id);
+        assert.strictEqual(updatedTx.status, 'completed');
+        assert.strictEqual(updatedTx.paymentId, 'CREDIT_ONLY');
+        assert.ok(updatedTx.bookingId); 
+
+        const newBooking = await Booking.findById(updatedTx.bookingId);
+        assert.ok(newBooking);
+        assert.strictEqual(newBooking.booking_status, 'CONFIRMED');
+        assert.strictEqual(newBooking.payment_id, tx._id.toString()); 
+    });
 });

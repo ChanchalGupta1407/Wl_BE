@@ -11,7 +11,7 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
-const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
 const ActiveSubscription = require('../models/activeSubscription');
 const logger = require('../utils/logger');
 
@@ -103,17 +103,45 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
 
 // ✅ Verify payment & create booking (Step 2)
 exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
+  const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
+
+  // 1. Validate payment signature outside of transaction
+  const isFreeBooking = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
+  if (orderId && paymentId && signature && !isFreeBooking) {
+    const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+    if (!isValid) return res.status(400).json({ success: false, message: 'Invalid payment signature' });
+  }
+
+  // 2. Fetch payment details from Razorpay outside of transaction
+  let payment = null;
+  if (paymentId && !isFreeBooking) {
+    try {
+      payment = await razorpayService.fetchPayment(paymentId);
+      if (payment.status !== 'captured') {
+        return res.status(400).json({ success: false, message: 'Payment failed - status not captured' });
+      }
+    } catch (err) {
+      logger.error('Error fetching Razorpay payment: %O', err);
+      return res.status(500).json({ success: false, message: 'Could not verify payment status with payment gateway' });
+    }
+  }
+
   const session = await mongoose.startSession();
 
   try {
     const result = await session.withTransaction(async (session) => {
-      const { orderId, paymentId, signature, transactionId, bookingData: rawData } = req.body;
       const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
       const transaction = await PaymentTransaction.findById(transactionId);
       if (!transaction) throw new Error('Transaction not found');
 
       logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${transaction.user} | Details: Verifying payment for transaction ${transactionId}`);
+
+      // Idempotency check: Ensure the transaction hasn't already been processed
+      if (transaction.status === 'completed' && transaction.bookingId) {
+        const bookingWithDetails = await Booking.findById(transaction.bookingId).session(session);
+        return { isDuplicate: true, booking: bookingWithDetails, transaction: { amount: transaction.amount, finalAmount: transaction.finalAmount, status: transaction.status, timestamp: transaction.createdAt } };
+      }
 
       const userId = transaction.user;
       const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
@@ -142,15 +170,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           throw new Error('Missing payment verification fields');
         }
 
-        const isValid = razorpayService.verifyPaymentSignature(
-          orderId,
-          paymentId,
-          signature
-        );
-        if (!isValid) throw new Error('Invalid payment signature');
-
-        const payment = await razorpayService.fetchPayment(paymentId);
-
         transaction.paymentId = paymentId;
         transaction.status = payment.status === 'captured' ? 'completed' : 'failed';
         transaction.razorpaySignature = signature;
@@ -165,10 +184,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           bank_transaction_id: payment.bank_transaction_id,
         };
         await transaction.save({ session });
-
-        if (payment.status !== 'captured') {
-          throw new Error('Payment failed - status not captured');
-        }
       }
 
       // Parse starts_at/ends_at from booking data
@@ -317,7 +332,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }
 
       let actualPointsRedeemed = 0;
-
       if (pointsToRedeem > 0) {
         const userCreditBalanceResult = await CreditPoint.aggregate([
           { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
@@ -344,12 +358,15 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           { session }
         );
 
-        actualPointsRedeemed = pointsToRedeem;
+        actualPointsRedeemed = pointsToRedeem;  // eslint-disable-line no-const-assign
         newBooking.points_redeemed = actualPointsRedeemed;
         await newBooking.save({ session });
       }
 
-      const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+      // ─── Credit Reward Rules ───
+      // Only real money (Razorpay) counts for credit rewards.
+      // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
+      const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
 
       if (pointsEarned > 0) {
         await CreditPoint.create(
@@ -410,6 +427,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         logger.error('Entity owner booking notification failed: %O', ownerNotifErr);
       }
 
+      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
 
       return {
         booking: bookingWithDetails,
@@ -421,12 +439,11 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         },
       };
 
-      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
     });
 
     return res.json({
       success: true,
-      message: 'Payment successful and booking created!',
+      message: result.isDuplicate ? 'Booking already exists!' : 'Payment successful and booking created!',
       ...result,
     });
   } catch (error) {

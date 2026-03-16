@@ -362,6 +362,8 @@ const entitySchema = new mongoose.Schema(
           default: 'Pending',
         },
         isVerified: { type: Boolean, default: false },
+        bedrockVerified: { type: Boolean, default: false },
+        localAiVerified: { type: Boolean, default: false },
         imageUrl: { type: String },
         verificationResult: { type: String, default: '' },
       },
@@ -381,6 +383,8 @@ const entitySchema = new mongoose.Schema(
         },
         imageUrl: { type: String },
         isVerified: { type: Boolean, default: false },
+        bedrockVerified: { type: Boolean, default: false },
+        localAiVerified: { type: Boolean, default: false },
         verificationResult: { type: String, default: '' },
       },
     ],
@@ -395,6 +399,8 @@ const entitySchema = new mongoose.Schema(
         default: 'Pending',
       },
       isVerified: { type: Boolean, default: false },
+      bedrockVerified: { type: Boolean, default: false },
+      localAiVerified: { type: Boolean, default: false },
       verificationResult: { type: String, default: '' },
       uploadedAt: { type: Date, default: Date.now },
     },
@@ -510,6 +516,7 @@ entitySchema.set('toObject', {
 });
 
 entitySchema.index({ location: '2dsphere' });
+entitySchema.index({ isDeleted: 1, audit_status: 1 });
 
 entitySchema.methods.updateRating = function (newRating) {
   this.totalRating += newRating;

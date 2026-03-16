@@ -6,6 +6,10 @@ on:
       - dev
       - stage
       - main
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '.github/workflows/**'
 
 # Global env removed, moved to jobs/steps
 
@@ -72,7 +76,7 @@ jobs:
 
           if [ "$BRANCH" = "dev" ]; then
             echo "ecr_repo=dev-workleisure" >> $GITHUB_OUTPUT
-            echo "services=wl-dev-api wl-dev-worker" >> $GITHUB_OUTPUT
+            echo "services=wl-dev" >> $GITHUB_OUTPUT
             echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
             echo "port=3002" >> $GITHUB_OUTPUT
             echo "env_file=.env.dev" >> $GITHUB_OUTPUT

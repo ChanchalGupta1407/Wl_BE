@@ -101,7 +101,9 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
         await seedDatabase();
 
         // Partially mock pricing service and subscriptions
-        t.mock.method(ActiveSubscription, 'find', () => ({ populate: async () => [] }));
+        t.mock.method(ActiveSubscription, 'find', () => ({
+            populate: () => ({ sort: async () => [] })
+        }));
         t.mock.method(pricingService, 'calculateFinalBookingPrice', async () => ({
             finalAmount: 150,
             activeSubscription: null,
@@ -183,7 +185,7 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
 
         const req = {
             params: { entityId: ENTITY_ID.toHexString() },
-            query: { date: '2025-12-01', startTime: '10:00', endTime: '12:00' }
+            query: { startDateIso: startsAt.toISOString(), endDateIso: endsAt.toISOString() }
         };
 
         const resData = await new Promise(resolve => getAvailableTables(req, createMockRes(resolve), (err) => resolve({ success: false, message: err.message })));

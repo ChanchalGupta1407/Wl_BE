@@ -179,7 +179,24 @@ const attemptBookingCreation = async (transaction) => {
         }
 
         // Award credit points for the payment
-        const pointsEarned = finalAmount > 0 ? Math.floor(finalAmount) : 0;
+        const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
+        const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+        const entityForPricing = await Entity.findById(bookingData.entity_id).session(session);
+
+        const pricingResult = await calculateFinalBookingPrice(
+            userId,
+            bookingData.booking_type,
+            startsAt,
+            endsAt,
+            durationHours,
+            bookingData.no_of_guests,
+            entityForPricing ? entityForPricing.weeklyAvailability : null,
+            bookingData.promo_code,
+            bookingData.entity_id
+        );
+
+        const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
+
         if (pointsEarned > 0) {
             await CreditPoint.create(
                 [{
@@ -233,7 +250,7 @@ const sendAdminAlert = async (subject, details) => {
     try {
         const adminEmail = process.env.ADMIN_ALERT_EMAIL || process.env.EMAIL_USER;
         if (!adminEmail) return;
-        await sendEmail(
+        await emailService.sendEmail(
             adminEmail,
             `[ALERT] ${subject}`,
             'general_notification',

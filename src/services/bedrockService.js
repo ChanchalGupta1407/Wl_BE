@@ -1,7 +1,6 @@
 // bedrockClient.js
-import { BedrockRuntimeClient, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
-import fetch from 'node-fetch';
-
+const { BedrockRuntimeClient, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
+const fetch = require('node-fetch');
 const client = new BedrockRuntimeClient({
   region: process.env.AWS_REGION,
   credentials: {
@@ -25,7 +24,7 @@ const fetchImageAsBase64 = async (imageUrl) => {
   }
 };
 
-export const invokeBedrockImageAnalysis = async (imageUrl, modelId, verificationContext = {}) => {
+exports.invokeBedrockImageAnalysis = async (imageUrl, modelId, verificationContext = {}) => {
   const contextType = verificationContext.type || 'item';
   const contextTitle = verificationContext.title || 'this image';
   const extraInstructions = verificationContext.extraInstructions || '';
@@ -85,9 +84,12 @@ At the end, append a short reason why it was verified or rejected.`;
     const modelOutput = result?.output?.message?.content?.[0]?.text || result?.outputText || '';
 
     let isVerified = false;
-    const upperCaseOutput = modelOutput.toUpperCase();
+    const upperCaseOutput = modelOutput.toUpperCase().trim();
 
-    if (upperCaseOutput.includes('VERIFIED')) {
+    // Handle bolded and leading "VERIFIED" which Nova often returns
+    if (upperCaseOutput.startsWith('VERIFIED') || upperCaseOutput.startsWith('**VERIFIED**')) {
+      isVerified = true;
+    } else if (upperCaseOutput.includes('VERIFIED') && !upperCaseOutput.includes('NOT VERIFIED')) {
       isVerified = true;
     } else if (upperCaseOutput.includes('REJECTED')) {
       isVerified = false;
@@ -101,7 +103,7 @@ At the end, append a short reason why it was verified or rejected.`;
         rawResponse: result,
         prompt: prompt,
         imageUrl: imageUrl,
-        reason: JSON.stringify(result), // Store the entire rawResponse as text
+        reason: modelOutput || 'No response from Bedrock', 
       },
     };
   } catch (error) {

@@ -4,6 +4,7 @@ const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
+const { invalidateEntityCache } = require('../utils/cache');
 
 exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.params.entityId;
@@ -58,6 +59,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   }
   entity.tables.push(...savedTables);
   await entity.save();
+  invalidateEntityCache(entity._id);
   await checkAndMarkOnboardingComplete(entity);
 
   return success(res, 201, 'Tables added successfully', {
@@ -111,14 +113,29 @@ exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
  */
 exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
   const entityId = req.params.entityId;
-  const { date, startTime, endTime, excludeBookingId } = req.query;
+  const { date, startTime, endTime, excludeBookingId, startDateIso, endDateIso } = req.query;
 
   // Get all tables for this entity
   // Use $ne: false so that tables created before the field existed are considered available
   const allTables = await Table.find({ entity: entityId, isAvailable: { $ne: false } });
 
-  if (!date || !startTime || !endTime) {
-    // If no date/time provided, return all tables with isAvailable=true
+  let queryStart, queryEnd;
+
+  if (startDateIso && endDateIso) {
+    queryStart = new Date(startDateIso);
+    queryEnd = new Date(endDateIso);
+  } else if (date && startTime && endTime) {
+    // Legacy fallback, assume IST timezone (+05:30)
+    queryStart = new Date(`${date}T${startTime}:00+05:30`);
+    queryEnd = new Date(`${date}T${endTime}:00+05:30`);
+    
+    if (queryEnd <= queryStart) {
+      queryEnd.setDate(queryEnd.getDate() + 1);
+    }
+  }
+
+  if (!queryStart || !queryEnd || isNaN(queryStart.getTime()) || isNaN(queryEnd.getTime())) {
+    // If no valid date/time provided, return all tables with isAvailable=true
     const totalSeats = allTables.reduce((sum, table) => sum + (table.occupancy || 0), 0);
     return success(res, 200, 'All available tables fetched', {
       availableTables: allTables,
@@ -126,13 +143,6 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
       totalTables: allTables.length,
     });
   }
-
-  // Parse the date and times to create unified datetime range for the query
-  const checkDate = new Date(date);
-  const [sh, sm] = startTime.split(':').map(Number);
-  const [eh, em] = endTime.split(':').map(Number);
-  const queryStart = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate(), sh, sm));
-  const queryEnd = new Date(Date.UTC(checkDate.getUTCFullYear(), checkDate.getUTCMonth(), checkDate.getUTCDate(), eh, em));
 
   const query = {
     entity_id: entityId,
@@ -193,6 +203,7 @@ exports.updateTableForRestaurant = asyncErrorHandler(async (req, res) => {
   if (!updatedTable) {
     return error(res, 404, 'Table not found');
   }
+  invalidateEntityCache(updatedTable.entity);
   success(res, 200, 'Table updated successfully', { data: updatedTable });
 });
 exports.deleteTableById = asyncErrorHandler(async (req, res) => {
@@ -206,6 +217,7 @@ exports.deleteTableById = asyncErrorHandler(async (req, res) => {
   if (!deletedTable) {
     return error(res, 404, 'Table not found');
   }
+  invalidateEntityCache(deletedTable.entity);
   success(res, 200, 'Table deleted successfully');
 });
 // Exports are already defined using exports.functionName

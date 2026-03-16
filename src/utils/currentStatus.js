@@ -55,6 +55,11 @@ const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = nu
   const openMinutes = parseInt(openParts[0], 10) * 60 + parseInt(openParts[1] || '0', 10);
   const closeMinutes = parseInt(closeParts[0], 10) * 60 + parseInt(closeParts[1] || '0', 10);
 
+  if (closeMinutes < openMinutes) {
+    // Overnight: e.g. 18:00 (1080) to 02:00 (120)
+    return currentMinutes >= openMinutes || currentMinutes <= closeMinutes ? 'Open' : 'Closed';
+  }
+
   return currentMinutes >= openMinutes && currentMinutes <= closeMinutes ? 'Open' : 'Closed';
 };
 
