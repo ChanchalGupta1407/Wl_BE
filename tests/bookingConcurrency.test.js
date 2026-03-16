@@ -101,7 +101,9 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
         await seedDatabase();
 
         // Partially mock pricing service and subscriptions
-        t.mock.method(ActiveSubscription, 'find', () => ({ populate: async () => [] }));
+        t.mock.method(ActiveSubscription, 'find', () => ({
+            populate: () => ({ sort: async () => [] })
+        }));
         t.mock.method(pricingService, 'calculateFinalBookingPrice', async () => ({
             finalAmount: 150,
             activeSubscription: null,

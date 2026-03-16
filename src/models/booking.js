@@ -113,7 +113,7 @@
  *           example: 50
  *         payment_status:
  *           type: string
- *           enum: [PAID, paid_with_credits]
+ *           enum: [PAID, paid_with_credits, waiver_by_promo, waiver_by_subscription]
  *           description: Status of the payment for the booking
  *           example: PAID
  *         payment_id:
@@ -265,7 +265,7 @@ const bookingSchema = new mongoose.Schema(
 
     payment_status: {
       type: String,
-      enum: ['PAID', 'paid_with_credits', 'waiver_by_promo'],
+      enum: ['PAID', 'paid_with_credits', 'waiver_by_promo', 'waiver_by_subscription'],
     },
     payment_id: {
       type: String,

@@ -2,6 +2,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const Entity = require('../models/entity');
 const mongoose = require('mongoose');
+const { invalidateEntityCache } = require('../utils/cache');
 
 // Helper function to find and update audit status for nested arrays
 const updateNestedAuditStatus = async (
@@ -33,6 +34,7 @@ const updateNestedAuditStatus = async (
       ],
     },
   );
+  if (entity) invalidateEntityCache(entityId);
   return entity;
 };
 
@@ -44,6 +46,7 @@ const updateGstAuditStatus = async (entityId, newStatus, rejectionReason = '') =
   updateQuery['gst.verificationResult'] = rejectionReason;
 
   const entity = await Entity.findByIdAndUpdate(entityId, { $set: updateQuery }, { new: true });
+  if (entity) invalidateEntityCache(entityId);
   return entity;
 };
 
@@ -156,6 +159,8 @@ exports.getAllAudits = asyncErrorHandler(async (req, res) => {
               _id: '$amenities._id',
               status: '$amenities.status',
               isVerified: '$amenities.isVerified',
+              bedrockVerified: '$amenities.bedrockVerified',
+              localAiVerified: '$amenities.localAiVerified',
               verificationResult: '$amenities.verificationResult',
               imageUrl: '$amenities.imageUrl',
               amenity: '$amenities.amenityDetails',
@@ -172,7 +177,10 @@ exports.getAllAudits = asyncErrorHandler(async (req, res) => {
               _id: '$spacetypes._id',
               status: '$spacetypes.status',
               isVerified: '$spacetypes.isVerified',
+              bedrockVerified: '$spacetypes.bedrockVerified',
+              localAiVerified: '$spacetypes.localAiVerified',
               verificationResult: '$spacetypes.verificationResult',
+              imageUrl: '$spacetypes.imageUrl',
               spacetype: '$spacetypes.spacetypeDetails',
             },
             '$$REMOVE',

@@ -1,0 +1,16 @@
+.git
+.github
+.gitignore
+.env
+.vscode
+.serena
+.gemini
+tests
+docker-compose.yaml
+build.sh
+.coderabbit.yaml
+.prettierrc.json
+eslint.config.js
+rest-api.http
+swagger-output.json
+*.py
