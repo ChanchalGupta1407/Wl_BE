@@ -51,7 +51,7 @@ const htmlToPlainText = (html) => {
 const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
-  let { isTransactional = false, replyTo } = options;
+  let { isTransactional = true, replyTo } = options;
 
   // Intercept emails during tests to prevent SMTP failures and logs clutter
   if (process.env.NODE_ENV === 'test') {
