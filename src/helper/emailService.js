@@ -82,7 +82,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         headers: {
           'X-Mailer': 'Workleisure Mailer',
           ...(isTransactional
-            ? { 'X-Priority': '1' } // High priority for transactional emails
+            ? {} // Omit high priority for transactional emails; default is safer
             : {
                 'List-Unsubscribe': `<mailto:${process.env.EMAIL_USER}?subject=unsubscribe>`,
                 Precedence: 'bulk',
