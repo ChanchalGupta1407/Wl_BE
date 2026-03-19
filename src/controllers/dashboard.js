@@ -10,6 +10,8 @@ const { success, error } = require('../utils/responseHandler');
 const mongoose = require('mongoose');
 const { dashboardCache } = require('../utils/cache');
 const logger = require('../utils/logger');
+const WalletTransaction = require('../models/walletTransaction');
+
 
 /**
  * @description Retrieves dashboard-specific data based on the authenticated user's role.
@@ -258,7 +260,9 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     activeSubscriptionsResult,
     churnedSubscriptionsResult,
     gmvTrendResult,
+    qrRevenueResult,
   ] = await Promise.all([
+
     // User stats
     User.aggregate([
       { $match: { role: { $ne: 'admin' } } },
@@ -328,9 +332,14 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // Booking revenue
+    // Booking revenue (excludes non-cash bookings, keeps legacy null status)
     Booking.aggregate([
-      { $match: { booking_status: { $in: ['COMPLETED', 'CANCELLED'] } } },
+      { 
+        $match: { 
+          booking_status: { $in: ['COMPLETED', 'CANCELLED'] },
+          payment_status: { $nin: ['paid_with_credits', 'waiver_by_promo', 'waiver_by_subscription'] }
+        } 
+      },
       {
         $group: {
           _id: null,
@@ -347,25 +356,21 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
     ]),
 
-    // Subscription revenue
+    // Subscription revenue (using paymentDetails.amount as paymentHistory is currently empty)
     ActiveSubscription.aggregate([
-      { $match: { status: { $in: ['active', 'cancelled', 'expired', 'past_due', 'pending_cancellation'] } } },
+      { $match: { status: { $in: ['active', 'cancelled', 'expired', 'pending_cancellation'] } } },
       { $group: { _id: null, total: { $sum: { $ifNull: ['$paymentDetails.amount', 0] } } } },
     ]),
 
-    // Expired credit revenue
+    // Expired credits (unredeemed points that expired — not cash revenue, shown separately)
     CreditPoint.aggregate([
+      { $match: { status: 'EXPIRED' } },
       {
-        $match: {
-          status: 'EXPIRED'
-        },
-      },
-      {
-        $group: { 
-          _id: null, 
-          total: { 
-            $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] } 
-          } 
+        $group: {
+          _id: null,
+          total: {
+            $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] }
+          }
         }
       },
     ]),
@@ -427,7 +432,14 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       },
       { $sort: { '_id.year': 1, '_id.month': 1 } }
     ]),
+
+    // QR Revenue (WalletTransaction type 'purchase')
+    WalletTransaction.aggregate([
+      { $match: { type: 'purchase', status: 'completed' } },
+      { $group: { _id: null, totalPaise: { $sum: '$amount' } } },
+    ]),
   ]);
+
 
   // ── Extract user stats from facet result ──
   const userStats = userStatsResult[0];
@@ -479,10 +491,13 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   // ── Revenue ──
   const bookingRevenue = bookingRevenueResult.length > 0 ? bookingRevenueResult[0].total : 0;
   const subscriptionRevenue = subscriptionRevenueResult.length > 0 ? subscriptionRevenueResult[0].total : 0;
-  const expiredCreditRevenue = expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
+  const qrRevenue = qrRevenueResult.length > 0 ? (qrRevenueResult[0].totalPaise / 100) : 0;
+  const expiredCreditsReleased = expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
   const avgDurationMs = avgDurationResult.length > 0 ? avgDurationResult[0].avgDuration : 0;
   const avgDurationHours = Math.round((avgDurationMs / (1000 * 60 * 60)) * 10) / 10;
-  const totalRevenue = bookingRevenue + subscriptionRevenue + expiredCreditRevenue;
+  // Total revenue = actual cash collected (bookings + subscriptions + QR). Expired credits shown separately.
+  const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue;
+
 
   // ── Active subscriptions breakdown ──
   const totalActiveSubscriptions = activeSubscriptionsResult.reduce((acc, curr) => acc + curr.count, 0);
@@ -503,7 +518,9 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     total_revenue: totalRevenue,
     booking_revenue: bookingRevenue,
     subscription_revenue: subscriptionRevenue,
-    expired_credit_revenue: expiredCreditRevenue,
+    qr_revenue: qrRevenue,
+    expired_credits_released: expiredCreditsReleased,
+
     total_bookings: totalBookings,
     confirmed_bookings: confirmedBookings,
     completed_bookings: completedBookings,
