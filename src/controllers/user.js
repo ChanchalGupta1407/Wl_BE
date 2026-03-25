@@ -74,7 +74,11 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         address: user.address,
         workLocation: user.workLocation,
         bio: user.bio,
+        company: user.company,
+        linkedin: user.linkedin,
+        website: user.website,
         profile_img: user.profile_img,
+        communitySettings: user.communitySettings,
       },
     };
   } else {
@@ -143,6 +147,10 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     referral_code,
     isNewUser,
     bio,
+    company,
+    linkedin,
+    website,
+    communitySettings,
     address,
     workLocation,
   } = req.body;
@@ -155,6 +163,10 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     referral_code,
     isNewUser,
     bio,
+    company,
+    linkedin,
+    website,
+    communitySettings,
   };
 
   // Handle Address (single)

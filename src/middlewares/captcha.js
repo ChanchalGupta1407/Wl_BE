@@ -13,6 +13,13 @@ const verifyRecaptcha = async (req, res, next) => {
     return next();
   }
 
+  const recaptchaResponse = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
+
+  // Explicitly handle the frontend dev-bypass token
+  if (recaptchaResponse === 'dev-bypass-token' && process.env.NODE_ENV !== 'production') {
+    return next();
+  }
+
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({
@@ -21,8 +28,6 @@ const verifyRecaptcha = async (req, res, next) => {
       errors: errors.array()
     });
   }
-
-  const recaptchaResponse = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
 
   if (!recaptchaResponse) {
     return res.status(400).json({

@@ -617,7 +617,7 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
             },
             { $count: 'count' }
           ],
-          completed: [{ $match: { ends_at: { $lt: now }, booking_status: 'COMPLETED' } }, { $count: 'count' }],
+          completed: [{ $match: { booking_status: 'COMPLETED' } }, { $count: 'count' }],
           cancelled: [{ $match: { booking_status: 'CANCELLED' } }, { $count: 'count' }],
         }
       }
