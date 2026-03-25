@@ -130,6 +130,14 @@ test('Community API Integration Tests (Refined)', async (t) => {
 
         // requester is someone else entirely
         const REQUESTER_ID = new mongoose.Types.ObjectId();
+        await User.create({
+            _id: REQUESTER_ID,
+            name: 'Requester User',
+            email: 'requester@example.com',
+            password: 'password123',
+            role: 'professional'
+        });
+
         t.mock.method(jwt, 'verify', () => ({
             user_id: REQUESTER_ID.toString(),
             role: 'professional'
