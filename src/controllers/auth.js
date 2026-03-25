@@ -1,4 +1,5 @@
 require('dotenv').config();
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user');
@@ -843,6 +844,11 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
+  // Google-only users who never set a password can't use change password
+  if (user.authProvider === 'google' && !user.password) {
+    return error(res, 400, 'Your account uses Google Sign-In. Please use "Forgot Password" to set a password first.');
+  }
+
   const isMatch = await bcrypt.compare(oldPassword, user.password);
   if (!isMatch) {
     return error(res, 401, 'Old password is incorrect');
@@ -881,11 +887,10 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     let user = await User.findOne({ email: userEmail });
 
     if (!user) {
-      // Create new user with Google auth
+      // Create new user with Google auth — no password needed since schema allows it for google provider
       user = await User.create({
         name: name || userEmail.split('@')[0],
         email: userEmail,
-        password: await bcrypt.hash(Math.random().toString(36), 10), // Random password
         photoURL: photoURL,
         role: 'professional', // Default role for new Google users
         isVerified: true, // Google users are auto-verified
@@ -894,7 +899,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         isNewUser: true,
       });
     } else {
-      // Update existing user
+      // Existing user logging in via Google
       if (!user.isVerified) {
         user.isVerified = true; // Auto-verify if logging in via Google
       }
@@ -903,9 +908,19 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         return error(res, 401, 'User is blocked. Please contact support.');
       }
 
+      // Tag existing user as Google auth user if they weren't already
+      if (user.authProvider !== 'google') {
+        user.authProvider = 'google';
+      }
+
       // Update photo if available
       if (photoURL && !user.photoURL) {
         user.photoURL = photoURL;
+      }
+
+      // Mark as returning user
+      if (user.isNewUser) {
+        user.isNewUser = false;
       }
     }
 
@@ -1007,6 +1022,28 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
 
   } catch (err) {
     logger.error('Google login error: %O', err);
-    return error(res, 500, 'Google authentication failed');
+
+    // Firebase token verification errors
+    if (err.code?.startsWith('auth/')) {
+      if (err.code === 'auth/id-token-expired') {
+        return error(res, 401, 'Google token expired. Please try again.');
+      }
+      if (err.code === 'auth/argument-error') {
+        return error(res, 400, 'Invalid Google token format.');
+      }
+      return error(res, 401, 'Google authentication failed. Please try again.');
+    }
+
+    // Mongoose duplicate key error
+    if (err.code === 11000) {
+      return error(res, 409, 'An account with this email already exists.');
+    }
+
+    // Mongoose validation errors
+    if (err.name === 'ValidationError') {
+      return error(res, 400, `Validation failed: ${err.message}`);
+    }
+
+    return error(res, 500, 'Google authentication failed. Please try again later.');
   }
 });
