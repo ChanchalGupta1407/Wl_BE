@@ -36,7 +36,11 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
     {},
     'Booking Confirmation',
     'Your booking has been created.',
-    { bookingId: bookingId.toString() },
+    {
+      bookingId: bookingId.toString(),
+      entityId: (bookingDetails.entityId || '').toString(), // Assuming entityId might be passed in bookingDetails
+      promptCommunityCheckIn: true,
+    },
     bookingId,
     // Email params for the customer
     `Booking Confirmed – ${entityName}`,
@@ -190,7 +194,11 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
       { entityName },
       'Booking Reminder',
       `Your booking at ${entityName} starts ${timeText}.`,
-      { bookingId: booking._id.toString() },
+      {
+        bookingId: booking._id.toString(),
+        entityId: entity._id.toString(),
+        promptCommunityCheckIn: true,
+      },
       booking._id,
     );
 

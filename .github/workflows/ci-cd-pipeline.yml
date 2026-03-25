@@ -77,19 +77,19 @@ jobs:
           if [ "$BRANCH" = "dev" ]; then
             echo "ecr_repo=dev-workleisure" >> $GITHUB_OUTPUT
             echo "services=wl-dev" >> $GITHUB_OUTPUT
-            echo "tag_var=WL_DEV_TAG" >> $GITHUB_OUTPUT
+            echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
             echo "port=3002" >> $GITHUB_OUTPUT
             echo "env_file=.env.dev" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "stage" ]; then
             echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
             echo "services=wl-stage" >> $GITHUB_OUTPUT
-            echo "tag_var=WL_STAGE_TAG" >> $GITHUB_OUTPUT
+            echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
             echo "port=3003" >> $GITHUB_OUTPUT
             echo "env_file=.env.stage" >> $GITHUB_OUTPUT
           elif [ "$BRANCH" = "main" ]; then
             echo "ecr_repo=workleisure-restaurant-be" >> $GITHUB_OUTPUT
             echo "services=wl-prod" >> $GITHUB_OUTPUT
-            echo "tag_var=WL_PROD_TAG" >> $GITHUB_OUTPUT
+            echo "sed_prefix=workleisure-restaurant-be" >> $GITHUB_OUTPUT
             echo "port=3000" >> $GITHUB_OUTPUT
             echo "env_file=.env.prod" >> $GITHUB_OUTPUT
           fi
@@ -101,19 +101,21 @@ jobs:
 
       - name: Build Docker Image
         run: |
-          IMAGE="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker build -t $IMAGE .
+          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE_LATEST="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:latest"
+          docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
 
       - name: Push Docker Image to ECR
         run: |
-          IMAGE="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker push $IMAGE
+          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE_LATEST="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:latest"
+          docker push $IMAGE_TAG
+          docker push $IMAGE_LATEST
 
       - name: Deploy to EC2
         env:
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
-          ECR_REPO: ${{ steps.env_vars.outputs.ecr_repo }}
-          TAG_VAR: ${{ steps.env_vars.outputs.tag_var }}
+          SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
           SERVICES: ${{ steps.env_vars.outputs.services }}
           HOST_PORT: ${{ steps.env_vars.outputs.port }}
           ENV_FILE: ${{ steps.env_vars.outputs.env_file }}
@@ -139,14 +141,8 @@ jobs:
             aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
               | docker login --username AWS --password-stdin ${ECR_REGISTRY}
 
-            # Update ONLY this environment's tag variable in the persistent env file
-            # This preserves other environments' tags
-            touch ~/docker-compose.env
-            sed -i "/^${TAG_VAR}=/d" ~/docker-compose.env
-            echo "${TAG_VAR}=${IMAGE_TAG}" >> ~/docker-compose.env
-
-            echo "Current docker-compose.env:"
-            cat ~/docker-compose.env
+            # Update ONLY this environment's image tag in docker-compose.yaml
+            sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
 
             # CRITICAL CHECK: Verify the env file for THIS environment exists and is not empty
             if [ ! -s ~/${ENV_FILE} ]; then
@@ -160,7 +156,7 @@ jobs:
             [ -f ~/.env.dev ] || touch ~/.env.dev
 
             # Pull the new image
-            docker pull ${ECR_REGISTRY}/${ECR_REPO}:${IMAGE_TAG} || exit 1
+            docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
 
             # TRANSITION: Force stop any container using the port
             echo "Clearing port ${HOST_PORT}..."
@@ -168,9 +164,9 @@ jobs:
 
             # Recreate ONLY the services for this environment (other envs untouched)
             if docker compose version >/dev/null 2>&1; then
-              docker compose -f ~/docker-compose.yaml --env-file ~/docker-compose.env up -d --no-deps --force-recreate ${SERVICES}
+              docker compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
             else
-              docker-compose -f ~/docker-compose.yaml --env-file ~/docker-compose.env up -d --no-deps --force-recreate ${SERVICES}
+              docker-compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
             fi
 
           EOF
