@@ -13,7 +13,7 @@ services:
   # PRODUCTION (Consolidated)
   # ==========================================================
   wl-prod:
-    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/workleisure-restaurant-be:latest
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/workleisure-restaurant-be:${WL_PROD_TAG:-latest}
     container_name: wl-prod
     ports:
       - '3000:3000'
@@ -38,7 +38,7 @@ services:
   # STAGING (Consolidated)
   # ==========================================================
   wl-stage:
-    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/stage-workleisure:latest
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/stage-workleisure:${WL_STAGE_TAG:-latest}
     container_name: wl-stage
     ports:
       - '3003:3000'
@@ -63,7 +63,7 @@ services:
   # DEVELOPMENT (Consolidated)
   # ==========================================================
   wl-dev:
-    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/dev-workleisure:latest
+    image: 767397799972.dkr.ecr.ap-south-1.amazonaws.com/dev-workleisure:${WL_DEV_TAG:-latest}
     container_name: wl-dev
     ports:
       - '3002:3000'
