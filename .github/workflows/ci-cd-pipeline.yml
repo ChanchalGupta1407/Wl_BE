@@ -101,13 +101,16 @@ jobs:
 
       - name: Build Docker Image
         run: |
-          IMAGE="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker build -t $IMAGE .
+          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE_LATEST="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:latest"
+          docker build -t $IMAGE_TAG -t $IMAGE_LATEST .
 
       - name: Push Docker Image to ECR
         run: |
-          IMAGE="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker push $IMAGE
+          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
+          IMAGE_LATEST="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:latest"
+          docker push $IMAGE_TAG
+          docker push $IMAGE_LATEST
 
       - name: Deploy to EC2
         env:
