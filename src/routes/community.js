@@ -11,6 +11,12 @@ const {
   blockConnection,
   reportConnection,
   getAbuseMetrics,
+  getCommunityPosts,
+  createCommunityPost,
+  getEntityGroupChat,
+  voteInPoll,
+  getGlobalPosts,
+  getMyPosts,
 } = require('../controllers/communityController');
 
 /**
@@ -127,6 +133,188 @@ router.delete('/check-out', checkOut);
  *         description: Internal server error
  */
 router.get('/venue/:venueId/people', getPeopleAtVenue);
+
+// ─── Feed (Posts) ───────────────────────────────────────────────────────────
+
+/**
+ * @swagger
+ * /community/venue/{venueId}/posts:
+ *   get:
+ *     summary: Get community posts for a venue
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: venueId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: List of posts
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/venue/:venueId/posts', getCommunityPosts);
+
+/**
+ * @swagger
+ * /community/posts/global:
+ *   get:
+ *     summary: Get all community posts globally
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Global posts
+ */
+router.get('/posts/global', getGlobalPosts);
+
+/**
+ * @swagger
+ * /community/posts/me:
+ *   get:
+ *     summary: Get my community posts
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: My posts
+ */
+router.get('/posts/me', getMyPosts);
+
+/**
+ * @swagger
+ * /community/venue/{venueId}/posts:
+ *   post:
+ *     summary: Create a community post for a venue
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: venueId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - content
+ *             properties:
+ *               content:
+ *                 type: string
+ *               images:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *               tags:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       201:
+ *         description: Post created
+ *       400:
+ *         description: Bad request
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/venue/:venueId/posts', createCommunityPost);
+
+/**
+ * @swagger
+ * /community/posts/{postId}/vote:
+ *   put:
+ *     summary: Vote in a community poll
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: postId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - optionId
+ *             properties:
+ *               optionId:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Vote recorded
+ *       400:
+ *         description: Already voted
+ *       404:
+ *         description: Poll not found
+ *       500:
+ *         description: Internal server error
+ */
+router.put('/posts/:postId/vote', voteInPoll);
+
+// ─── Entity Group Chat ──────────────────────────────────────────────────────
+
+/**
+ * @swagger
+ * /community/venue/{venueId}/chat:
+ *   get:
+ *     summary: Get or create the main group chat for an entity
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: venueId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Conversation ID
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/venue/:venueId/chat', getEntityGroupChat);
 
 // ─── Connection Requests ────────────────────────────────────────────────────
 

@@ -54,6 +54,16 @@ io.on('connection', (socket) => {
   socket.on('getUserConversations', () => messageController.getUserConversations(socket));
   socket.on('typing', (data) => messageController.handleTyping(socket, data));
   socket.on('markMessagesAsRead', (conversationId) => messageController.markMessagesAsRead(socket, conversationId));
+  
+  // Community & Room Handlers
+  socket.on('joinRoom', (room) => {
+    socket.join(room);
+    console.log(`[SOCKET] User ${socket.user.user_id} joined room: ${room}`);
+  });
+  socket.on('leaveRoom', (room) => {
+    socket.leave(room);
+    console.log(`[SOCKET] User ${socket.user.user_id} left room: ${room}`);
+  });
 });
 
 // --- EXECUTION STRATEGY ---

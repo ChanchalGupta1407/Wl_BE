@@ -2,6 +2,7 @@ const VenuePresence = require('../models/venuePresence');
 const Connection = require('../models/connection');
 const Conversation = require('../models/conversation');
 const User = require('../models/user');
+const CommunityPost = require('../models/communityPost');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { emitPresenceUpdate, emitConnectionEvent } = require('../utils/socketService');
@@ -610,6 +611,246 @@ const getAbuseMetrics = async (req, res) => {
   }
 };
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// COMMUNITY POSTS (FEED)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/community/venue/:venueId/posts
+ * Returns recent community posts for a venue
+ */
+const getCommunityPosts = async (req, res) => {
+  try {
+    const { venueId } = req.params;
+    const { page = 1, limit = 20 } = req.query;
+
+    const query = venueId === 'global' ? { isGlobal: true } : { entity: venueId };
+
+    const posts = await CommunityPost.find(query)
+      .populate('author', COMMUNITY_SELECT_FIELDS)
+      .populate('entity', 'name business_name address')
+      .populate('comments.author', COMMUNITY_SELECT_FIELDS)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(parseInt(limit))
+      .lean();
+
+    const total = await CommunityPost.countDocuments(query);
+
+    return res.status(200).json({
+      success: true,
+      data: posts,
+      pagination: {
+        total,
+        page: parseInt(page),
+        pages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    logger.error('Get community posts error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+/**
+ * GET /api/community/posts/global
+ * Returns recent community posts from all venues
+ */
+const getGlobalPosts = async (req, res) => {
+  try {
+    const { page = 1, limit = 20 } = req.query;
+
+    const posts = await CommunityPost.find({})
+      .populate('author', COMMUNITY_SELECT_FIELDS)
+      .populate('entity', 'name business_name address')
+      .populate('comments.author', COMMUNITY_SELECT_FIELDS)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(parseInt(limit))
+      .lean();
+
+    const total = await CommunityPost.countDocuments({});
+
+    return res.status(200).json({
+      success: true,
+      data: posts,
+      pagination: {
+        total,
+        page: parseInt(page),
+        pages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    logger.error('Get global posts error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+/**
+ * GET /api/community/posts/me
+ * Returns the current user's community posts
+ */
+const getMyPosts = async (req, res) => {
+  try {
+    const userId = req.user.user_id;
+    const { page = 1, limit = 20 } = req.query;
+
+    const posts = await CommunityPost.find({ author: userId })
+      .populate('author', COMMUNITY_SELECT_FIELDS)
+      .populate('entity', 'name business_name address')
+      .populate('comments.author', COMMUNITY_SELECT_FIELDS)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(parseInt(limit))
+      .lean();
+
+    const total = await CommunityPost.countDocuments({ author: userId });
+
+    return res.status(200).json({
+      success: true,
+      data: posts,
+      pagination: {
+        total,
+        page: parseInt(page),
+        pages: Math.ceil(total / limit),
+      },
+    });
+  } catch (error) {
+    logger.error('Get my posts error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+/**
+ * POST /api/community/venue/:venueId/posts
+ * Create a new community post
+ * Body: { content, images, tags }
+ */
+const createCommunityPost = async (req, res) => {
+  try {
+    const { venueId } = req.params;
+    const userId = req.user.user_id;
+    const { content, images = [], tags = [], poll, isGlobal } = req.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      return res.status(400).json({ success: false, message: 'Post content is required' });
+    }
+
+    const postData = {
+      content: content.trim(),
+      author: userId,
+      images,
+      tags,
+      isGlobal: isGlobal || venueId === 'global',
+    };
+
+    if (venueId && venueId !== 'global' && venueId !== 'undefined') {
+      postData.entity = venueId;
+    }
+
+    if (poll && poll.question && Array.isArray(poll.options)) {
+      postData.poll = {
+        question: poll.question,
+        options: poll.options.map((opt) => ({ text: opt, votes: [] })),
+        expiresAt: poll.expiresAt || new Date(Date.now() + 24 * 60 * 60 * 1000), // Default 24h
+      };
+    }
+
+    const post = await CommunityPost.create(postData);
+
+    const populatedPost = await CommunityPost.findById(post._id)
+      .populate('author', COMMUNITY_SELECT_FIELDS)
+      .lean();
+
+    return res.status(201).json({ success: true, data: populatedPost });
+  } catch (error) {
+    logger.error('Create community post error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+/**
+ * PUT /api/community/posts/:postId/vote
+ * Vote in a poll
+ * Body: { optionId }
+ */
+const voteInPoll = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const userId = req.user.user_id;
+    const { optionId } = req.body;
+
+    const post = await CommunityPost.findById(postId);
+    if (!post || !post.poll) {
+      return res.status(404).json({ success: false, message: 'Poll not found' });
+    }
+
+    // Check if user already voted in this poll
+    const alreadyVoted = post.poll.options.some((opt) =>
+      opt.votes.includes(userId),
+    );
+    if (alreadyVoted) {
+      return res.status(400).json({ success: false, message: 'Already voted in this poll' });
+    }
+
+    // Find the option and add the vote
+    const option = post.poll.options.id(optionId);
+    if (!option) {
+      return res.status(404).json({ success: false, message: 'Option not found' });
+    }
+
+    option.votes.push(userId);
+    await post.save();
+
+    return res.status(200).json({ success: true, data: post });
+  } catch (error) {
+    logger.error('Vote in poll error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ENTITY GROUP CHAT
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/community/venue/:venueId/chat
+ * Get or automatically create the main group chat for an entity
+ */
+const getEntityGroupChat = async (req, res) => {
+  try {
+    const { venueId } = req.params;
+    const userId = req.user.user_id;
+
+    // We use a specific naming convention to identify the entity's global chat
+    // Note: In a full implementation, you might want to link this to the Entity model directly.
+    const chatName = `EntityChat_${venueId}`;
+
+    let conversation = await Conversation.findOne({ name: chatName, type: 'group' });
+
+    if (!conversation) {
+      // Create it if it doesn't exist. Let's make the first user the admin for now (or a system admin).
+      conversation = await Conversation.create({
+        participants: [userId],
+        type: 'group',
+        name: chatName,
+        admin: userId, 
+      });
+    } else {
+      // Ensure current user is in participants
+      if (!conversation.participants.includes(userId)) {
+        conversation.participants.push(userId);
+        await conversation.save();
+      }
+    }
+
+    return res.status(200).json({ success: true, data: { conversationId: conversation._id } });
+  } catch (error) {
+    logger.error('Get entity group chat error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
 module.exports = {
   checkIn,
   checkOut,
@@ -620,4 +861,10 @@ module.exports = {
   blockConnection,
   reportConnection,
   getAbuseMetrics,
+  getCommunityPosts,
+  createCommunityPost,
+  getEntityGroupChat,
+  voteInPoll,
+  getGlobalPosts,
+  getMyPosts,
 };
