@@ -49,14 +49,30 @@ router.post(
       }
 
       const fileName = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}`;
+      const isImage = fileMimetype.startsWith('image/');
+      
+      // Upload original file
       const data = await uploadStreamToS3(uploadedFile.data, fileName, fileMimetype);
+      
+      let optimizedImageUrl = null;
+      if (isImage) {
+        try {
+          // Upload optimized WebP version
+          const optimizedData = await uploadStreamToS3(uploadedFile.data, fileName, fileMimetype, true);
+          optimizedImageUrl = optimizedData.Location;
+        } catch (optError) {
+          console.error('Failed to upload optimized version:', optError);
+          // Don't fail the whole request if optimization fails
+        }
+      }
 
       res.status(200).json({
         success: true,
         message: 'File uploaded successfully',
         data: {
           fileUrl: data.Location,
-          imageUrl: data.Location,
+          imageUrl: data.Location, // Kept for backward compatibility
+          optimizedImageUrl: optimizedImageUrl, // New field
           fileName: data.Key,
           fileType: fileMimetype,
           fileSize: req.headers['content-length'],
