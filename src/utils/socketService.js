@@ -69,10 +69,33 @@ const emitBookingUpdate = (userId, data = {}) => {
   });
 };
 
+// ─── Community: venue presence update ───
+const emitPresenceUpdate = (entityId, presenceData) => {
+  const room = `community:venue:${entityId}`;
+  if (notificationInterceptor) {
+    return notificationInterceptor(room, 'community:presenceUpdate', presenceData);
+  }
+  if (ioInstance) {
+    ioInstance.to(room).emit('community:presenceUpdate', presenceData);
+  }
+};
+
+// ─── Community: connection event (request/accept) ───
+const emitConnectionEvent = (userId, eventType, data = {}) => {
+  if (notificationInterceptor) {
+    return notificationInterceptor(userId, `community:${eventType}`, data);
+  }
+  if (ioInstance) {
+    ioInstance.to(userId.toString()).emit(`community:${eventType}`, data);
+  }
+};
+
 module.exports = {
   emitNotification,
   emitBookingEvent,
   emitBookingUpdate,
+  emitPresenceUpdate,
+  emitConnectionEvent,
   setIoInstance,
   setNotificationInterceptor,
 };

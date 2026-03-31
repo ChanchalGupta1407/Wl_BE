@@ -682,7 +682,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           select: 'starts_at ends_at table_no booking_status',
         })
         .select(
-          'name email address location opening_time closing_time status amenities spacetypes tables images weeklyAvailability keyHighlights mockReview pricePerHour bookings'
+          'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings'
         )
         .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
         .skip(skip)
@@ -824,6 +824,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           entity: t.entity,
         })),
         images: entity.images || [],
+        optimizedImages: entity.optimizedImages || [],
         amenities: (entity.amenities || []).map((a) => ({
           amenity: a.amenity
             ? {
@@ -1066,6 +1067,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     latitude: entity.location?.coordinates?.[1] ?? null,
     longitude: entity.location?.coordinates?.[0] ?? null,
     images: entity.images,
+    optimizedImages: entity.optimizedImages,
     opening_time: entity.opening_time,
     closing_time: entity.closing_time,
     status: entity.status,

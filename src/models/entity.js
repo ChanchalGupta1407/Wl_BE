@@ -159,6 +159,12 @@
  *             type: string
  *           description: Array of image URLs for the entity
  *           example: ["https://example.com/entity_img1.jpg", "https://example.com/entity_img2.jpg"]
+ *         optimizedImages:
+ *           type: array
+ *           items:
+ *             type: string
+ *           description: Array of optimized (WebP) image URLs for the entity
+ *           example: ["https://example.com/entity_img1_optimized.webp"]
  *         owner:
  *           type: string
  *           description: ID of the User who owns this entity
@@ -409,6 +415,7 @@ const entitySchema = new mongoose.Schema(
     bookings: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Booking' }],
     customers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Customer' }],
     images: [{ type: String }],
+    optimizedImages: [{ type: String }],
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     activeSubscription: {
       type: mongoose.Schema.Types.ObjectId,

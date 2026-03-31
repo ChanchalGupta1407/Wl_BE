@@ -198,7 +198,9 @@ const UserSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: true,
+      required: function() {
+        return this.authProvider !== 'google';
+      },
     },
     contact_no: {
       type: String,
@@ -229,6 +231,15 @@ const UserSchema = new mongoose.Schema(
       ],
       required: true,
       index: true,
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
+    photoURL: {
+      type: String,
+      default: null,
     },
     entity_id: {
       type: mongoose.Schema.Types.ObjectId,
@@ -306,6 +317,37 @@ const UserSchema = new mongoose.Schema(
     bio: {
       type: String,
       default: null,
+    },
+    company: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    linkedin: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    website: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    communitySettings: {
+      defaultVisibility: {
+        type: Boolean,
+        default: false, // Always off by default — explicit opt-in
+      },
+      hideMyRegularStatus: {
+        type: Boolean,
+        default: false,
+      },
+      regularsOptOut: [
+        {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'Entity',
+        },
+      ],
     },
     monthlyCreditPoints: {
       type: Number,

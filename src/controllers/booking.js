@@ -327,6 +327,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
             guests: no_of_guests || 1,
             bookingType: booking_type,
             amount: finalAmount,
+            entityId: entity_id,
           }
         );
         console.log(`[DEBUG] createBookingNotification completed for booking ${newBooking._id}`);
