@@ -16,7 +16,12 @@ const {
   getEntity,
   getEntityById,
 } = require('../controllers/entity');
-const { sendOtp, verifyOtp } = require('../controllers/otpController');
+const {
+  sendOtp,
+  verifyOtp,
+  sendEmailOtp,
+  verifyEmailOtpAndLogin,
+} = require('../controllers/otpController');
 const { verifyIdTokenAndLogin } = require('./firebaseAuth');
 const { getRecommendedEntity, searchEntity } = require('../controllers/Recommendation');
 const { getAvailablePlans } = require('../controllers/subscriptionController');
@@ -675,6 +680,8 @@ router.post(
  *           curl -X POST http://localhost:3000/api/verify-otp -H 'Content-Type: application/json' -d '{"contact_no": "+919876543210", "otp": "123456"}'
  * */
 router.post('/verify-otp', verifyOtp);
+router.post('/send-email-otp', sendEmailOtp);
+router.post('/verify-email-otp-login', verifyEmailOtpAndLogin);
 
 /**
  * @swagger

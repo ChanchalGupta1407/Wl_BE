@@ -1,0 +1,39 @@
+<div style="padding: 10px 0 26px;">
+  <p style="font-size: 16px; color: #1f2937; margin: 0 0 16px;">
+    Hi <strong>{{name}}</strong>,
+  </p>
+  <div style="margin: 0 0 22px; border-radius: 22px; background: linear-gradient(135deg, #0f766e 0%, #14b8a6 100%); padding: 28px 24px; text-align: center;">
+    <div style="margin: 0 auto 14px; width: 58px; height: 58px; line-height: 58px; border-radius: 999px; background: rgba(255,255,255,0.14); color: #ffffff; font-size: 28px; font-weight: 700;">
+      &#10003;
+    </div>
+    <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: rgba(255,255,255,0.78);">
+      Verification Complete
+    </p>
+    <h2 style="margin: 0; font-size: 28px; line-height: 1.25; color: #ffffff; font-weight: 700;">
+      You are signed in
+    </h2>
+  </div>
+
+  
+  <p style="font-size: 15px; color: #475569; line-height: 1.8; margin: 0 0 16px;">
+    Your email verification was successful, and your Workleisure sign-in is now complete.
+  </p>
+
+  <div style="margin: 0 0 18px; border-radius: 18px; background: #f8fffe; border: 1px solid #c7f9f1; padding: 18px 20px;">
+    <p style="margin: 0; font-size: 15px; color: #0f172a; line-height: 1.8;">
+      You can now <strong>{{action}}</strong>{{#if eventTitle}} for <strong>{{eventTitle}}</strong>{{/if}}.
+    </p>
+  </div>
+
+  {{#if isNewUser}}
+  <div style="margin: 0 0 18px; border-radius: 18px; background: #fff7ed; border: 1px solid #fed7aa; padding: 18px 20px;">
+    <p style="margin: 0; font-size: 14px; color: #9a3412; line-height: 1.8;">
+      Complete your professional profile to unlock event hosting and event joining.
+    </p>
+  </div>
+  {{/if}}
+
+  <p style="font-size: 13px; color: #64748b; line-height: 1.8; margin: 0;">
+    If this sign-in was not done by you, please secure your account immediately.
+  </p>
+</div>

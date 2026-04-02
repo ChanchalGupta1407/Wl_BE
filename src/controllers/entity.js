@@ -867,6 +867,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           verificationResult: null,
           uploadedAt: null,
         },
+        allowEventHosting: entity.allowEventHosting !== false,
         activity_status: entity.activity_status || 'Inactive',
         currentStatus: currentStatus,
         distance: distance,
@@ -1078,6 +1079,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     pricePerHour: entity.pricePerHour || 0,
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
+    allowEventHosting: entity.allowEventHosting !== false,
     amenities: (entity.amenities || []).map((a) => ({
       _id: a.amenity?._id,
       type: a.amenity?.type,
@@ -1211,6 +1213,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     pricePerHour: entity.pricePerHour || 0,
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
+    allowEventHosting: entity.allowEventHosting !== false,
     amenities: (entity.amenities || []).map((a) => ({
       _id: a.amenity?._id,
       type: a.amenity?.type,
@@ -1544,6 +1547,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   entity.audit_status = status;
   if (status === 'Approved') {
     entity.activity_status = 'Active';
+    entity.status = 'Open';
   } else {
     entity.activity_status = 'Deactive';
   }

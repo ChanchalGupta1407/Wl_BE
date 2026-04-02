@@ -4,10 +4,11 @@ const path = require('path');
 const logger = require('./logger');
 
 const templates = {}; // Cache for compiled templates
+const shouldCacheTemplates = process.env.NODE_ENV === 'production';
 
 // Helper to load and compile a template file
 const getCompiledTemplate = async (templateName) => {
-  if (templates[templateName]) {
+  if (shouldCacheTemplates && templates[templateName]) {
     return templates[templateName];
   }
 
@@ -15,7 +16,9 @@ const getCompiledTemplate = async (templateName) => {
     const templatePath = path.join(__dirname, '../templates', `${templateName}.hbs`);
     const templateContent = await fs.readFile(templatePath, 'utf8');
     const compiledTemplate = Handlebars.compile(templateContent);
-    templates[templateName] = compiledTemplate;
+    if (shouldCacheTemplates) {
+      templates[templateName] = compiledTemplate;
+    }
     return compiledTemplate;
   } catch (error) {
     logger.error(`Error loading template ${templateName}:`, error);
