@@ -27,6 +27,7 @@ npm run dev
 ```
 - **API URL:** `http://localhost:3000/api`
 - **Port:** 3000
+- **Required:** Copy `.env.example` to `.env` and fill in the required values (see Environment Variables below).
 
 ### 3. Frontend Setup
 ```bash
@@ -44,6 +45,29 @@ flutter run
 ```
 - **Tip:** In Debug mode, use the **Env** button to point the app to `http://10.0.2.2:5173` if running on an Android emulator.
 
+### 5. Docker Setup (Alternative)
+```bash
+cd workleisure_restaurant_BE
+docker build -t wl-backend .
+docker run -p 3000:3000 --env-file .env wl-backend
+```
+
+---
+
+## 🔑 Environment Variables
+The backend requires the following categories of environment variables in `.env`:
+
+| Category | Key Variables |
+| :--- | :--- |
+| **Database** | `MONGODB_URI` |
+| **Firebase** | `FIREBASE_TYPE`, `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL` |
+| **Razorpay** | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
+| **AWS** | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `NOTIFICATION_SQS_QUEUE_URL` |
+| **JWT** | `JWT_SECRET`, `JWT_REFRESH_SECRET` |
+| **Swagger** | `SWAGGER_USER`, `SWAGGER_PASSWORD` |
+| **Docs Hub** | `DOCS_USER`, `DOCS_PASSWORD` |
+| **General** | `NODE_ENV`, `PORT`, `FRONTEND_URL` |
+
 ---
 
 ## 🛠 Coding Conventions & Guidelines
@@ -58,12 +82,34 @@ Because we deal with physical inventory (Tables/Desks), we use **pessimistic loc
 - **Mobile:** Primarily a WebView wrapper; native logic is minimal and handles QR/File bridges.
 
 ### 📅 Background Tasks
-All scheduled tasks (Credit expiry, Subscription recovery) are located in `src/cron/`. Ensure you check the `cronManager.js` to see how they are initialized.
+All scheduled tasks (Credit expiry, Subscription recovery) are located in `src/cron/`. Ensure you check the `cronManager.js` to see how they are initialized. The `notificationWorker.js` in `src/workers/` handles async SQS notification processing.
+
+### 🧪 Running Tests
+```bash
+NODE_ENV=test npx cross-env npx jest --test-concurrency=1
+```
+- Uses `MongoMemoryReplSet` for transaction support in tests.
+- See `test/setup.js` for configuration details.
+
+---
+
+## 🌐 Developer Tools & Docs
+
+| Tool | URL | Auth |
+| :--- | :--- | :--- |
+| **Swagger API Docs** | `http://localhost:3000/api-docs` | Basic Auth (`SWAGGER_USER/SWAGGER_PASSWORD`) |
+| **Documentation Hub** | `http://localhost:3000/docs` | Basic Auth (`DOCS_USER/DOCS_PASSWORD`) |
 
 ---
 
 ## 📂 Where do I find...?
 - **API Routes:** `src/routes/`
 - **DB Models:** `src/models/`
-- **Frontend Features:** `src/features/`
-- **Mobile Home Logic:** `lib/home_page.dart`
+- **Controllers:** `src/controllers/`
+- **Services:** `src/services/`
+- **Middleware:** `src/middlewares/`
+- **Cron Jobs:** `src/cron/`
+- **Workers:** `src/workers/`
+- **Config:** `src/config/`
+- **Frontend Features:** `src/features/` (in FE repo)
+- **Mobile Home Logic:** `lib/home_page.dart` (in Mobile repo)
