@@ -2,6 +2,9 @@ const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
 const Entity = require('../models/entity');
 const mongoose = require('mongoose');
+const PaymentTransaction = require('../models/paymentTransaction');
+const razorpayService = require('../services/razorpayService');
+const logger = require('../utils/logger');
 
 const asValidDate = (value) => {
   if (!value) return null;
@@ -867,5 +870,326 @@ exports.rejectVenueEvent = async (req, res, next) => {
       .json({ success: true, message: 'Event rejected', data: formatEventForClient(updated) });
   } catch (error) {
     next(error);
+  }
+};
+
+// =======================
+//   Event Payment Methods
+// =======================
+
+// Create payment order for event registration
+exports.createEventPaymentOrder = async (req, res, next) => {
+  try {
+    const {
+      amount,
+      currency = 'INR',
+      eventId,
+      bookedSeats = 1,
+    } = req.body;
+
+    const userId = req.user?.user_id;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated. Please log in again.',
+      });
+    }
+
+    // Validate event exists and is available for registration
+    const event = await Event.findById(eventId);
+    if (!event) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    if (event.status !== 'Approved') {
+      return res.status(400).json({ success: false, message: 'Event is not available for registration' });
+    }
+
+    // Check if event has available seats
+    const currentRegistrations = await EventRegistration.countDocuments({
+      eventId,
+      joinedStatus: 'Confirmed'
+    });
+    
+    if (currentRegistrations + bookedSeats > event.capacity) {
+      return res.status(400).json({ success: false, message: 'Not enough seats available' });
+    }
+
+    logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: createEventPaymentOrder | User: ${userId} | Event: ${eventId} | Amount: ${amount}`);
+
+    // Create Razorpay order or fake order for free events
+    let order;
+    let transactionStatus = 'pending';
+
+    if (amount > 0) {
+      order = await razorpayService.createRazorpayOrder(amount, currency);
+    } else {
+      // If amount is 0, bypass Razorpay and simulate a successful order
+      order = {
+        id: `order_free_${Date.now()}`,
+        amount: 0,
+        currency: currency,
+        status: 'captured',
+      };
+      transactionStatus = 'completed'; // Mark as completed if no payment is needed
+    }
+
+    // Create payment transaction record
+    const transaction = new PaymentTransaction({
+      user: userId,
+      amount: amount,
+      currency,
+      orderId: order.id,
+      status: transactionStatus,
+      type: 'event_registration',
+      metadata: {
+        eventId,
+        bookedSeats,
+      },
+    });
+
+    await transaction.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Payment order created successfully',
+      order,
+      transactionId: transaction._id,
+      finalAmount: amount,
+    });
+  } catch (error) {
+    logger.error('Error creating event payment order:', error);
+    next(error);
+  }
+};
+
+// Verify payment and finalize event registration
+exports.verifyEventPaymentAndRegister = async (req, res, next) => {
+  const { orderId, paymentId, signature, transactionId } = req.body;
+
+  // Handle free event registration
+  const isFreeEvent = paymentId === 'FREE';
+  if (isFreeEvent) {
+    const session = await mongoose.startSession();
+    try {
+      const result = await session.withTransaction(async (session) => {
+        const userId = req.user?.user_id;
+        if (!userId) {
+          throw new Error('User not authenticated');
+        }
+
+        const transaction = await PaymentTransaction.findById(transactionId).session(session);
+        if (!transaction) {
+          throw new Error('Transaction not found');
+        }
+
+        if (transaction.status === 'completed') {
+          // Check if registration already exists
+          const eventId = transaction.metadata?.eventId;
+        const bookedSeats = transaction.metadata?.bookedSeats || 1;
+
+        if (!eventId) {
+          throw new Error('Transaction metadata missing eventId');
+        }
+
+        const existingRegistration = await EventRegistration.findOne({
+            eventId,
+            userId,
+          }).session(session);
+
+          if (existingRegistration) {
+            return {
+              success: true,
+              message: 'Already registered for this event',
+              data: { registration: existingRegistration },
+            };
+          }
+        }
+
+        // Update transaction status
+        transaction.status = 'completed';
+        transaction.paymentId = paymentId;
+        transaction.completedAt = new Date();
+        await transaction.save({ session });
+
+        // Get event details
+        const event = await Event.findById(eventId).session(session);
+        if (!event) {
+          throw new Error('Event not found');
+        }
+
+        // Check seat availability again
+        const currentRegistrations = await EventRegistration.countDocuments({
+          eventId: event._id,
+          joinedStatus: 'Confirmed'
+        }).session(session);
+
+        if (currentRegistrations + bookedSeats > event.capacity) {
+          throw new Error('Not enough seats available');
+        }
+
+        // Create event registration
+        const registration = new EventRegistration({
+          eventId: event._id,
+          userId,
+          bookedSeats,
+          totalAmount: transaction.amount,
+          paymentStatus: 'Free',
+          paymentMethod: 'free',
+          joinedStatus: 'Confirmed',
+        });
+
+        await registration.save({ session });
+
+        logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id} | Type: Free`);
+
+        return {
+          success: true,
+          message: 'Event registration completed successfully',
+          data: {
+            registration,
+            transaction: {
+              amount: transaction.amount,
+              status: transaction.status,
+              completedAt: transaction.completedAt,
+            },
+          },
+        };
+      });
+
+      res.status(200).json(result);
+    } catch (error) {
+      logger.error('Error registering for free event:', error);
+      res.status(400).json({
+        success: false,
+        message: error.message || 'Free event registration failed',
+      });
+    } finally {
+      await session.endSession();
+    }
+    return;
+  }
+
+  const session = await mongoose.startSession();
+
+  try {
+    const result = await session.withTransaction(async (session) => {
+      const userId = req.user?.user_id;
+      if (!userId) {
+        throw new Error('User not authenticated');
+      }
+
+      // Validate payment signature
+      if (orderId && paymentId && signature) {
+        const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
+        if (!isValid) {
+          throw new Error('Invalid payment signature');
+        }
+      }
+
+      // Fetch and validate transaction
+      const transaction = await PaymentTransaction.findById(transactionId).session(session);
+      if (!transaction) {
+        throw new Error('Transaction not found');
+      }
+
+      const eventId = transaction.metadata?.eventId;
+      const bookedSeats = transaction.metadata?.bookedSeats || 1;
+
+      if (!eventId) {
+        throw new Error('Transaction metadata missing eventId');
+      }
+
+      if (transaction.status === 'completed') {
+        // Check if registration already exists
+        const existingRegistration = await EventRegistration.findOne({
+          eventId,
+          userId,
+        }).session(session);
+
+        if (existingRegistration) {
+          return {
+            success: true,
+            message: 'Already registered for this event',
+            data: { registration: existingRegistration },
+          };
+        }
+      }
+
+      // Verify payment with Razorpay
+      let payment = null;
+      if (paymentId) {
+        try {
+          payment = await razorpayService.fetchPayment(paymentId);
+          if (payment.status !== 'captured') {
+            throw new Error('Payment failed - status not captured');
+          }
+        } catch (err) {
+          logger.error('Error fetching Razorpay payment:', err);
+          throw new Error('Could not verify payment status with payment gateway');
+        }
+      }
+
+      // Update transaction status
+      transaction.status = 'completed';
+      transaction.paymentId = paymentId;
+      transaction.completedAt = new Date();
+      await transaction.save({ session });
+
+      // Get event details
+      const event = await Event.findById(eventId).session(session);
+      if (!event) {
+        throw new Error('Event not found');
+      }
+
+      // Check seat availability again
+      const currentRegistrations = await EventRegistration.countDocuments({
+        eventId: event._id,
+        joinedStatus: 'Confirmed'
+      }).session(session);
+
+      if (currentRegistrations + bookedSeats > event.capacity) {
+        throw new Error('Not enough seats available');
+      }
+
+      // Create event registration
+      const registration = new EventRegistration({
+        eventId: event._id,
+        userId,
+        bookedSeats,
+        totalAmount: transaction.amount,
+        paymentStatus: 'Paid',
+        paymentMethod: 'online',
+        orderId,
+        paymentId,
+      });
+
+      await registration.save({ session });
+
+      logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id}`);
+
+      return {
+        success: true,
+        message: 'Event registration completed successfully',
+        data: {
+          registration,
+          transaction: {
+            amount: transaction.amount,
+            status: transaction.status,
+            completedAt: transaction.completedAt,
+          },
+        },
+      };
+    });
+
+    res.status(200).json(result);
+  } catch (error) {
+    logger.error('Error verifying event payment and registering:', error);
+    res.status(400).json({
+      success: false,
+      message: error.message || 'Payment verification failed',
+    });
+  } finally {
+    await session.endSession();
   }
 };

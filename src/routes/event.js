@@ -32,8 +32,22 @@ router.post('/events', auth, eventController.createEvent);
 // Update event (Approve/Reject or host edits)
 router.put('/events/:id', auth, eventController.updateEvent);
 
-// Register for an event
+// Register for an event (free or pay-at-venue)
 router.post('/events/:id/register', auth, eventController.registerForEvent);
+
+// =======================
+//   Event Payment Routes (Razorpay Integration)
+// =======================
+
+// Create payment order for event registration
+router.post('/events/payment/create-order', auth, eventController.createEventPaymentOrder);
+
+// Verify payment and finalize event registration
+router.post(
+  '/events/payment/verify-and-register',
+  auth,
+  eventController.verifyEventPaymentAndRegister,
+);
 
 // =======================
 //   Public or Filtered Routes
@@ -44,6 +58,5 @@ router.get('/events', eventController.getEvents);
 
 // Get a single event by ID
 router.get('/events/:id', eventController.getEventById);
-
 
 module.exports = router;

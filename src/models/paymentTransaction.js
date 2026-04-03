@@ -170,6 +170,18 @@ const paymentTransactionSchema = new mongoose.Schema(
     workspace: String,
     bookingType: String,
     durationType: String,
+    metadata: {
+      eventId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Event',
+      },
+      bookedSeats: {
+        type: Number,
+      },
+      paymentMethod: {
+        type: String,
+      },
+    },
     // Store original booking request data for recovery cron
     bookingData: {
       type: mongoose.Schema.Types.Mixed,
