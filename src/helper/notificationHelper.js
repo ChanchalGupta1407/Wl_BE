@@ -245,7 +245,7 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
     try {
       let wifi = null;
       try {
-        wifi = await getWifiCredentials(entity._id);
+        wifi = await getWifiCredentials(entity._id || entity);
       } catch (wifiErr) {
         // WiFi not configured for this entity, continue with basic template
       }
