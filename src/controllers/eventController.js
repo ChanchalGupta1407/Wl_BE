@@ -1,0 +1,871 @@
+const Event = require('../models/event');
+const EventRegistration = require('../models/eventRegistration');
+const Entity = require('../models/entity');
+const mongoose = require('mongoose');
+
+const asValidDate = (value) => {
+  if (!value) return null;
+  const nextDate = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
+};
+
+const pad2 = (value) => String(value).padStart(2, '0');
+
+const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, endTime } = {}) => {
+  const normalizedStart = asValidDate(startDateTime);
+  const normalizedEnd = asValidDate(endDateTime);
+
+  if (date && startTime && endTime) {
+    return {
+      startDateTime: normalizedStart,
+      endDateTime: normalizedEnd,
+      date,
+      startTime,
+      endTime,
+    };
+  }
+
+  if (normalizedStart && normalizedEnd) {
+    return {
+      startDateTime: normalizedStart,
+      endDateTime: normalizedEnd,
+      date: normalizedStart.toISOString().slice(0, 10),
+      startTime: `${pad2(normalizedStart.getUTCHours())}:${pad2(normalizedStart.getUTCMinutes())}`,
+      endTime: `${pad2(normalizedEnd.getUTCHours())}:${pad2(normalizedEnd.getUTCMinutes())}`,
+    };
+  }
+
+  if (date && startTime && endTime) {
+    const derivedStart = asValidDate(`${date}T${startTime}`);
+    let derivedEnd = asValidDate(`${date}T${endTime}`);
+
+    if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
+      derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    if (derivedStart && derivedEnd) {
+      return {
+        startDateTime: derivedStart,
+        endDateTime: derivedEnd,
+        date,
+        startTime,
+        endTime,
+      };
+    }
+  }
+
+  return {
+    startDateTime: null,
+    endDateTime: null,
+    date: date || '',
+    startTime: startTime || '',
+    endTime: endTime || '',
+  };
+};
+
+const formatEventForClient = (eventDoc) => {
+  const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
+  const venue = event.venue || null;
+  const host = event.host || null;
+
+  const address = venue?.address || null;
+  const fullAddress =
+    address?.formattedAddress ||
+    [address?.street, address?.city, address?.state, address?.pincode, address?.country]
+      .filter(Boolean)
+      .join(', ');
+
+  // Flatten fields your frontend event UI reads directly.
+  event.venueName = venue?.name || event.venueName || '';
+  event.venueAddress = fullAddress || event.venueAddress || '';
+  event.hostName = host?.name || event.hostName || '';
+  event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
+  event.images = Array.isArray(event.images)
+    ? event.images.filter(Boolean)
+    : event.image
+      ? [event.image]
+      : [];
+  event.image = event.image || event.images[0] || null;
+  const normalizedSchedule = buildEventDateFields(event);
+  event.startDateTime = normalizedSchedule.startDateTime;
+  event.endDateTime = normalizedSchedule.endDateTime;
+  event.date = normalizedSchedule.date;
+  event.startTime = normalizedSchedule.startTime;
+  event.endTime = normalizedSchedule.endTime;
+  event.adminNotes = event.adminNotes || event.internalNotes || '';
+  event.venueNotes = event.venueNotes || '';
+
+  event.location = {
+    search: event.location?.search || address?.city || venue?.name || '',
+    fullAddress: event.location?.fullAddress || fullAddress || '',
+    city: event.location?.city || address?.city || '',
+    state: event.location?.state || address?.state || '',
+    postalCode: event.location?.postalCode || address?.pincode || '',
+  };
+
+  return event;
+};
+
+const populateAttendees = {
+  path: 'attendees',
+  populate: { path: 'user', select: 'name email profile_img' },
+};
+
+const isEventPast = (event = {}) => {
+  const eventEnd = asValidDate(event.endDateTime) || buildEventDateFields(event).endDateTime;
+  if (!eventEnd) return false;
+
+  return eventEnd.getTime() < Date.now();
+};
+
+// Create a new event
+exports.createEvent = async (req, res, next) => {
+  try {
+    const {
+      title,
+      tagline,
+      description,
+      category,
+      startDateTime,
+      endDateTime,
+      date,
+      startTime,
+      endTime,
+      capacity,
+      pricingType,
+      price,
+      rules,
+      venueId,
+      image,
+      images,
+      internalNotes,
+      adminNotes,
+      venueNotes,
+      groupingOffers,
+      questionnaire,
+      coupons,
+      location,
+      visibility,
+    } = req.body;
+
+    const hostId = req.user.user_id;
+
+    const normalizedCapacity = Number(capacity);
+    if (!Number.isFinite(normalizedCapacity) || normalizedCapacity < 1) {
+      return res.status(400).json({ success: false, message: 'capacity must be a number >= 1' });
+    }
+
+    // Validate venue exists
+    const venue = await Entity.findById(venueId);
+    if (!venue) {
+      return res.status(404).json({ success: false, message: 'Venue not found' });
+    }
+
+    const normalizedImages = Array.isArray(images) ? images.filter(Boolean) : image ? [image] : [];
+    const primaryImage = normalizedImages[0] || image || null;
+    const normalizedSchedule = buildEventDateFields({
+      startDateTime,
+      endDateTime,
+      date,
+      startTime,
+      endTime,
+    });
+
+    const newEvent = new Event({
+      title,
+      tagline: tagline || '',
+      description,
+      category: Array.isArray(category) ? category : category ? [category] : [],
+      startDateTime: normalizedSchedule.startDateTime,
+      endDateTime: normalizedSchedule.endDateTime,
+      date: normalizedSchedule.date,
+      startTime: normalizedSchedule.startTime,
+      endTime: normalizedSchedule.endTime,
+      capacity: normalizedCapacity,
+      remainingSeats: normalizedCapacity, // initially full capacity
+      pricingType: pricingType || (Number(price) > 0 ? 'Paid' : 'Free'),
+      price: Number(price) || 0,
+      rules: rules || '',
+      venueId,
+      hostId,
+      createdBy: hostId,
+      image: primaryImage,
+      images: normalizedImages,
+      status: 'Pending Approval', // Default status for new events
+      venueApprovalStatus: 'Pending',
+      internalNotes:
+        typeof adminNotes === 'string'
+          ? adminNotes
+          : typeof internalNotes === 'string'
+            ? internalNotes
+            : '',
+      adminNotes:
+        typeof adminNotes === 'string'
+          ? adminNotes
+          : typeof internalNotes === 'string'
+            ? internalNotes
+            : '',
+      venueNotes: typeof venueNotes === 'string' ? venueNotes : '',
+      groupingOffers: Array.isArray(groupingOffers) ? groupingOffers : [],
+      questionnaire: typeof questionnaire === 'string' ? questionnaire : '',
+      coupons: Array.isArray(coupons) ? coupons : [],
+      location: location || {
+        search: '',
+        fullAddress: '',
+        city: '',
+        state: '',
+        postalCode: '',
+      },
+      visibility: visibility || 'public',
+    });
+
+    await newEvent.save();
+
+    const populated = await Event.findById(newEvent._id)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img');
+
+    res.status(201).json({
+      success: true,
+      message: 'Event created and pending approval',
+      data: formatEventForClient(populated),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get all events with filters
+exports.getEvents = async (req, res, next) => {
+  try {
+    const { venueId, category, hostId } = req.query;
+
+    // Public listing: only approved + public events should be visible to others.
+
+    // Public listing: admin-approved public events should be visible even if
+    // venue/entity review is still pending.
+    // Admin moderation uses separate endpoints under `/api/admin`.
+    let query = {
+      isDeleted: false,
+      visibility: 'public',
+      status: 'Approved',
+      // venueApprovalStatus: 'Approved',
+    };
+
+    if (venueId) query.venueId = venueId;
+    // Keep `status`/`visibility` from public queries ignored to avoid leaking pending/private events.
+    if (category) query.category = { $in: [category] };
+    if (hostId) query.hostId = hostId;
+
+    const events = await Event.find(query)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate({
+        path: 'attendees',
+        populate: { path: 'user', select: 'name email profile_img' },
+      })
+      .sort({ startDateTime: 1, date: 1, startTime: 1 });
+
+    res.status(200).json({
+      success: true,
+      data: events.map(formatEventForClient),
+      count: events.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get single event by ID
+exports.getEventById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const event = await Event.findOne({
+      _id: id,
+      isDeleted: false,
+      visibility: 'public',
+      status: 'Approved',
+      // venueApprovalStatus: 'Approved',
+    })
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate({
+        path: 'attendees',
+        populate: { path: 'user', select: 'name email profile_img' },
+      });
+
+    if (!event || event.isDeleted) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: formatEventForClient(event),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Update an Event (also used for approving/rejecting)
+exports.updateEvent = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const updateData = { ...(req.body || {}) };
+
+    if ('images' in updateData || 'image' in updateData) {
+      const normalizedImages = Array.isArray(updateData.images)
+        ? updateData.images.filter(Boolean)
+        : updateData.image
+          ? [updateData.image]
+          : [];
+
+      updateData.images = normalizedImages;
+      updateData.image = normalizedImages[0] || updateData.image || null;
+    }
+
+    if (
+      'startDateTime' in updateData ||
+      'endDateTime' in updateData ||
+      'date' in updateData ||
+      'startTime' in updateData ||
+      'endTime' in updateData
+    ) {
+      const normalizedSchedule = buildEventDateFields({
+        startDateTime: updateData.startDateTime,
+        endDateTime: updateData.endDateTime,
+        date: updateData.date,
+        startTime: updateData.startTime,
+        endTime: updateData.endTime,
+      });
+
+      updateData.startDateTime = normalizedSchedule.startDateTime;
+      updateData.endDateTime = normalizedSchedule.endDateTime;
+      updateData.date = normalizedSchedule.date;
+      updateData.startTime = normalizedSchedule.startTime;
+      updateData.endTime = normalizedSchedule.endTime;
+    }
+
+    // Check if the event exists
+    const event = await Event.findById(id);
+    if (!event || event.isDeleted) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    const userId = req.user?.user_id?.toString();
+    const isAdmin = req.user?.role === 'admin';
+    const isHost = event.hostId?.toString() === userId;
+
+    if (!isAdmin && !isHost) {
+      return res
+        .status(403)
+        .json({ success: false, message: 'Not authorized to update this event' });
+    }
+
+    if (isHost) {
+      // Hosts can only edit while the event is pending/rejected, and cannot directly change moderation state.
+      if (!['Pending Approval', 'Rejected'].includes(event.status)) {
+        return res.status(403).json({
+          success: false,
+          message: `Event cannot be edited while status is ${event.status}`,
+        });
+      }
+
+      // Prevent hosts from tampering with moderation/seat bookkeeping.
+      // Any meaningful changes should re-trigger approval.
+      const {
+        status: _ignoredStatus,
+        isDeleted: _ignoredIsDeleted,
+        internalNotes: _ignoredInternalNotes,
+        hostId: _ignoredHostId,
+        createdBy: _ignoredCreatedBy,
+        venueId: _ignoredVenueId,
+        capacity: hostCapacity,
+        remainingSeats: _ignoredRemainingSeats,
+        ...hostEditable
+      } = updateData || {};
+
+      const nextEventPatch = {
+        ...hostEditable,
+        status: 'Pending Approval',
+        venueApprovalStatus: 'Pending',
+        visibility: hostEditable?.visibility || event.visibility || 'public',
+      };
+
+      // Allow capacity edits only when there are no existing registrations.
+      // This keeps `remainingSeats` consistent with existing bookings.
+      if (hostCapacity !== undefined) {
+        const normalizedCapacity = Number(hostCapacity);
+        if (!Number.isFinite(normalizedCapacity) || normalizedCapacity < 1) {
+          return res
+            .status(400)
+            .json({ success: false, message: 'capacity must be a number >= 1' });
+        }
+
+        const registrationsCount = await EventRegistration.countDocuments({ eventId: id });
+        if (registrationsCount > 0) {
+          return res.status(403).json({
+            success: false,
+            message: 'Capacity cannot be changed after registrations have been made',
+          });
+        }
+
+        nextEventPatch.capacity = normalizedCapacity;
+        nextEventPatch.remainingSeats = normalizedCapacity;
+      }
+
+      const updatedEvent = await Event.findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            ...nextEventPatch,
+          },
+        },
+        { new: true, runValidators: true },
+      )
+        .populate('venue', 'name address')
+        .populate('host', 'name email profile_img');
+
+      return res.status(200).json({
+        success: true,
+        message: 'Event updated and resubmitted for approval',
+        data: formatEventForClient(updatedEvent),
+      });
+    }
+
+    // Admin can update any field (including moderation state/internal notes) via this route.
+    // For approve/reject flows, prefer the dedicated `/api/admin/events/:id/approve|reject` endpoints.
+
+    const updatedEvent = await Event.findByIdAndUpdate(
+      id,
+      { $set: updateData },
+      { new: true, runValidators: true },
+    )
+      .populate('venue', 'name address')
+      .populate('host', 'name email profile_img');
+
+    res.status(200).json({
+      success: true,
+      message: 'Event updated successfully',
+      data: formatEventForClient(updatedEvent),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Register for an Event
+exports.registerForEvent = async (req, res, next) => {
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  try {
+    const { id: eventId } = req.params;
+    const { bookedSeats = 1, paymentMethod = '', customPaymentStatus } = req.body;
+    const userId = req.user.user_id;
+    const normalizedBookedSeats = Number(bookedSeats);
+
+    if (!Number.isFinite(normalizedBookedSeats) || normalizedBookedSeats < 1) {
+      throw new Error('bookedSeats must be a positive number');
+    }
+
+    const event = await Event.findById(eventId).session(session);
+
+    if (!event || event.isDeleted) {
+      throw new Error('Event not found');
+    }
+
+    if (event.status !== 'Approved' || event.visibility !== 'public') {
+      throw new Error('Event is not open for registration');
+    }
+
+    if (event.remainingSeats < normalizedBookedSeats) {
+      throw new Error('Not enough seats available');
+    }
+
+    // Check if user is already registered to avoid duplicates if required, or allow multiple
+    const existingRegistration = await EventRegistration.findOne({ eventId, userId }).session(
+      session,
+    );
+    if (existingRegistration) {
+      throw new Error(
+        'User is already registered for this event. Please update your existing booking if needed.',
+      );
+    }
+
+    const totalAmount = event.pricingType === 'Paid' ? event.price * normalizedBookedSeats : 0;
+
+    let paymentStatus = 'Free';
+    if (totalAmount > 0) {
+      if (customPaymentStatus) paymentStatus = customPaymentStatus;
+      else paymentStatus = paymentMethod === 'pay-at-venue' ? 'Pending' : 'Paid';
+    }
+
+    const registration = new EventRegistration({
+      eventId,
+      userId,
+      bookedSeats: normalizedBookedSeats,
+      totalAmount,
+      paymentMethod,
+      paymentStatus,
+      joinedStatus: 'Confirmed',
+    });
+
+    await registration.save({ session });
+
+    // Deduct remaining seats atomically (race-safe).
+    const seatsUpdated = await Event.findOneAndUpdate(
+      { _id: eventId, remainingSeats: { $gte: normalizedBookedSeats } },
+      { $inc: { remainingSeats: -normalizedBookedSeats } },
+      { session, new: true },
+    );
+
+    if (!seatsUpdated) {
+      throw new Error('Not enough seats available');
+    }
+
+    await session.commitTransaction();
+    session.endSession();
+
+    // Re-fetch registration to populate with event data
+    const populatedReg = await EventRegistration.findById(registration._id).populate('event');
+
+    res.status(201).json({
+      success: true,
+      message: 'Registered successfully',
+      data: populatedReg,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    // Return custom 400 for generic validation errors
+    const message = (error?.message || '').toLowerCase();
+    if (
+      error?.code === 11000 ||
+      message.includes('duplicate') ||
+      message.includes('seats') ||
+      message.includes('not open') ||
+      message.includes('already')
+    ) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    next(error);
+  }
+};
+
+// Get User's Events (Hosted and Joined)
+exports.getMyEvents = async (req, res, next) => {
+  try {
+    const userId = req.user.user_id;
+
+    // 1. Get Hosted Events (show all events hosted by current user, regardless of venue audit state)
+    const hostedEvents = await Event.find({ hostId: userId, isDeleted: false })
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights status activity_status audit_status',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate({
+        path: 'attendees',
+        populate: { path: 'user', select: 'name email profile_img' },
+      })
+      .sort({ startDateTime: 1, date: 1, startTime: 1 });
+
+    const filteredHostedEvents = hostedEvents;
+
+    // 2. Get Joined Events
+    const registrations = await EventRegistration.find({ userId })
+      .populate({
+        path: 'event',
+        match: { isDeleted: false },
+        populate: [
+          {
+            path: 'venue',
+            select:
+              'name address location images keyHighlights status activity_status audit_status',
+            populate: {
+              path: 'address',
+              select: 'formattedAddress street city state pincode country',
+            },
+          },
+          { path: 'host', select: 'name email profile_img' },
+        ],
+      })
+      .sort({ createdAt: -1 });
+
+    // Filter out registrations where event might have been deleted
+    const joinedEvents = registrations
+      .filter((reg) => reg.event != null)
+      // Format the structure to look nice for frontend
+      .map((reg) => ({
+        ...formatEventForClient(reg.event),
+        joinedStatus: reg.joinedStatus,
+        bookedSeats: reg.bookedSeats,
+        totalAmount: reg.totalAmount,
+        paymentMethod: reg.paymentMethod,
+        paymentStatus: reg.paymentStatus,
+        registrationId: reg._id,
+      }));
+
+    res.status(200).json({
+      success: true,
+      data: {
+        hosted: filteredHostedEvents.map(formatEventForClient),
+        joined: joinedEvents,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Get events pending approval for entity manager's venue
+exports.getVenuePendingEvents = async (req, res, next) => {
+  try {
+    const userId = req.user.user_id;
+    const userRole = req.user.role;
+    const userEntityId = req.user.entity_id;
+
+    // Only allow entity managers to access this endpoint
+    if (userRole !== 'entity_manager') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only entity managers can access venue pending events',
+      });
+    }
+
+    // Check if user has an associated entity
+    if (!userEntityId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Entity manager must have an associated entity',
+      });
+    }
+
+    const { page = 1, limit = 50 } = req.query;
+    const parsedPage = Number(page) || 1;
+    const parsedLimit = Number(limit) || 50;
+    const skip = (parsedPage - 1) * parsedLimit;
+
+    // Get events pending approval at this entity manager's venue
+    const query = {
+      venueId: userEntityId,
+      isDeleted: false,
+      status: { $in: ['Pending Approval', 'Approved'] },
+      venueApprovalStatus: { $ne: 'Rejected' },
+    };
+
+    const eventsQuery = Event.find(query)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate(populateAttendees)
+      .sort({ createdAt: -1 });
+
+    const [events, total] = await Promise.all([
+      eventsQuery.skip(skip).limit(parsedLimit),
+      Event.countDocuments(query),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: events.map(formatEventForClient),
+      count: events.length,
+      pagination: {
+        total,
+        page: parsedPage,
+        pages: parsedLimit > 0 ? Math.ceil(total / parsedLimit) : 1,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Approve event for entity manager's venue
+exports.approveVenueEvent = async (req, res, next) => {
+  try {
+    const { id: eventId } = req.params;
+    const { venueNotes, internalNotes, visibility } = req.body || {};
+    const userRole = req.user.role;
+    const userEntityId = req.user.entity_id;
+
+    // Only allow entity managers to access this endpoint
+    if (userRole !== 'entity_manager') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only entity managers can approve events',
+      });
+    }
+
+    // Check if user has an associated entity
+    if (!userEntityId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Entity manager must have an associated entity',
+      });
+    }
+
+    const event = await Event.findById(eventId);
+    if (!event) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    // Check if the event belongs to this entity manager's venue
+    if (event.venueId.toString() !== userEntityId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only approve events at your venue',
+      });
+    }
+
+    if (isEventPast(event)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Past events cannot be approved',
+      });
+    }
+
+    // Check if event is in pending status
+    if (event.status !== 'Pending Approval') {
+      return res.status(400).json({
+        success: false,
+        message: 'Event is not pending approval',
+      });
+    }
+
+    event.venueApprovalStatus = 'Approved';
+    event.visibility = visibility || event.visibility || 'public';
+    const nextVenueNotes =
+      typeof venueNotes === 'string'
+        ? venueNotes
+        : typeof internalNotes === 'string'
+          ? internalNotes
+          : null;
+    if (nextVenueNotes !== null) {
+      event.venueNotes = nextVenueNotes;
+    }
+
+    await event.save();
+
+    const updated = await Event.findById(eventId)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate(populateAttendees);
+
+    return res
+      .status(200)
+      .json({
+        success: true,
+        message: 'Venue approved event and sent it to admin review',
+        data: formatEventForClient(updated),
+      });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Reject event for entity manager's venue
+exports.rejectVenueEvent = async (req, res, next) => {
+  try {
+    const { id: eventId } = req.params;
+    const { venueNotes, internalNotes, visibility } = req.body || {};
+    const userRole = req.user.role;
+    const userEntityId = req.user.entity_id;
+
+    // Only allow entity managers to access this endpoint
+    if (userRole !== 'entity_manager') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only entity managers can reject events',
+      });
+    }
+
+    // Check if user has an associated entity
+    if (!userEntityId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Entity manager must have an associated entity',
+      });
+    }
+
+    const event = await Event.findById(eventId);
+    if (!event) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    // Check if the event belongs to this entity manager's venue
+    if (event.venueId.toString() !== userEntityId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only reject events at your venue',
+      });
+    }
+
+    if (isEventPast(event)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Past events cannot be rejected',
+      });
+    }
+
+    // Check if event is in pending status
+    if (event.status !== 'Pending Approval') {
+      return res.status(400).json({
+        success: false,
+        message: 'Event is not pending approval',
+      });
+    }
+
+    event.venueApprovalStatus = 'Rejected';
+    event.status = 'Rejected';
+    event.visibility = visibility || 'private';
+    const nextVenueNotes =
+      typeof venueNotes === 'string'
+        ? venueNotes
+        : typeof internalNotes === 'string'
+          ? internalNotes
+          : null;
+    if (nextVenueNotes !== null) {
+      event.venueNotes = nextVenueNotes;
+    }
+
+    await event.save();
+
+    const updated = await Event.findById(eventId)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate(populateAttendees);
+
+    return res
+      .status(200)
+      .json({ success: true, message: 'Event rejected', data: formatEventForClient(updated) });
+  } catch (error) {
+    next(error);
+  }
+};

@@ -1,107 +1,4 @@
 {
-  "Menu": {
-    "type": "object",
-    "properties": {
-      "name": {
-        "type": "object"
-      },
-      "description": {
-        "type": "object"
-      },
-      "price": {
-        "type": "object"
-      },
-      "category": {
-        "type": "object"
-      },
-      "image": {
-        "type": "object"
-      },
-      "entity": {
-        "type": "object"
-      },
-      "isAvailable": {
-        "type": "object"
-      },
-      "createdAt": {
-        "type": "object"
-      },
-      "_id": {
-        "type": "string",
-        "format": "uuid"
-      },
-      "__v": {
-        "type": "number"
-      }
-    },
-    "required": [
-      "name",
-      "price",
-      "category",
-      "entity"
-    ]
-  },
-  "Referral": {
-    "type": "object",
-    "required": [
-      "referrer",
-      "referredEntity",
-      "referralCodeUsed"
-    ],
-    "properties": {
-      "_id": {
-        "type": "string",
-        "description": "The auto-generated ID of the referral",
-        "example": "60d0fe4f5311236168a109c0"
-      },
-      "referrer": {
-        "type": "string",
-        "description": "ID of the user who made the referral",
-        "example": "60d0fe4f5311236168a109c1"
-      },
-      "referredEntity": {
-        "type": "string",
-        "description": "ID of the entity that was referred",
-        "example": "60d0fe4f5311236168a109c2"
-      },
-      "referralCodeUsed": {
-        "type": "string",
-        "description": "The referral code used",
-        "example": "REF123"
-      },
-      "status": {
-        "type": "string",
-        "enum": [
-          "Pending",
-          "Approved",
-          "Rejected",
-          "Paid"
-        ],
-        "description": "Current status of the referral",
-        "example": "Pending"
-      },
-      "earnings": {
-        "type": "number",
-        "description": "Earnings generated from this referral",
-        "example": 100
-      },
-      "payoutStatus": {
-        "type": "string",
-        "enum": [
-          "Pending",
-          "Paid"
-        ],
-        "description": "Status of the payout for this referral",
-        "example": "Pending"
-      },
-      "referredAt": {
-        "type": "string",
-        "format": "date-time",
-        "description": "Timestamp when the referral was made",
-        "example": "2025-12-01T10:00:00.000Z"
-      }
-    }
-  },
   "ActiveSubscription": {
     "type": "object",
     "required": [
@@ -352,10 +249,10 @@
         "type": "string",
         "enum": [
           "Weekly",
-          "Daily"
+          "Day"
         ],
-        "description": "Type of booking (e.g., Weekly, Daily)",
-        "example": "Daily"
+        "description": "Type of booking (e.g., Weekly, Day)",
+        "example": "Day"
       },
       "booking_name": {
         "type": "string",
@@ -469,7 +366,9 @@
         "type": "string",
         "enum": [
           "PAID",
-          "paid_with_credits"
+          "paid_with_credits",
+          "waiver_by_promo",
+          "waiver_by_subscription"
         ],
         "description": "Status of the payment for the booking",
         "example": "PAID"
@@ -503,6 +402,136 @@
         "format": "date-time",
         "description": "Timestamp when the booking was last updated",
         "example": "2025-12-01T11:00:00.000Z"
+      }
+    }
+  },
+  "CommunityPost": {
+    "type": "object",
+    "required": [
+      "content",
+      "author",
+      "entity"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the post"
+      },
+      "content": {
+        "type": "string",
+        "description": "The text content of the post"
+      },
+      "author": {
+        "type": "string",
+        "description": "The User ID of the post creator"
+      },
+      "entity": {
+        "type": "string",
+        "description": "The Entity ID where the post is made"
+      },
+      "images": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of image URLs attached to the post"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of tags (e.g.,"
+      },
+      "likes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of User IDs who liked the post"
+      },
+      "comments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "author": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            },
+            "createdAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "description": "Array of comment subdocuments"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    }
+  },
+  "Connection": {
+    "type": "object",
+    "required": [
+      "fromUser",
+      "toUser"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "Auto-generated ID",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "fromUser": {
+        "type": "string",
+        "description": "ID of the user who sent the connection interest",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "toUser": {
+        "type": "string",
+        "description": "ID of the user receiving the connection interest",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "venueId": {
+        "type": "string",
+        "description": "ID of the venue where they discovered each other",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "accepted",
+          "ignored",
+          "blocked"
+        ],
+        "description": "Current status of the connection request",
+        "example": "pending"
+      },
+      "conversationId": {
+        "type": "string",
+        "description": "ID of auto-created Conversation on accept",
+        "example": "60d0fe4f5311236168a109c4"
+      },
+      "respondedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "When the recipient responded to the request",
+        "example": "2026-03-20T12:00:00.000Z"
+      },
+      "reportReason": {
+        "type": "string",
+        "description": "Reason if the user was reported for abuse",
+        "example": "Spam messages"
       }
     }
   },
@@ -619,6 +648,21 @@
       "expiryDate": {
         "type": "object"
       },
+      "expiryWarningSent": {
+        "type": "object"
+      },
+      "source": {
+        "type": "object"
+      },
+      "sourceId": {
+        "type": "object"
+      },
+      "onModel": {
+        "type": "object"
+      },
+      "remarks": {
+        "type": "object"
+      },
       "createdAt": {
         "type": "object"
       },
@@ -637,6 +681,77 @@
       "userId",
       "points",
       "amount"
+    ]
+  },
+  "DataArchive": {
+    "type": "object",
+    "properties": {
+      "originalId": {
+        "type": "object"
+      },
+      "collectionName": {
+        "type": "object"
+      },
+      "data": {
+        "type": "object"
+      },
+      "archivedAt": {
+        "type": "object"
+      },
+      "originalCreatedAt": {
+        "type": "object"
+      },
+      "originalUpdatedAt": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "originalId",
+      "collectionName",
+      "data"
+    ]
+  },
+  "DevWhitelist": {
+    "type": "object",
+    "properties": {
+      "email": {
+        "type": "object"
+      },
+      "name": {
+        "type": "object"
+      },
+      "isActive": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "email"
     ]
   },
   "EnquirySchema": {
@@ -963,6 +1078,16 @@
           "https://example.com/entity_img2.jpg"
         ]
       },
+      "optimizedImages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of optimized (WebP) image URLs for the entity",
+        "example": [
+          "https://example.com/entity_img1_optimized.webp"
+        ]
+      },
       "owner": {
         "type": "string",
         "description": "ID of the User who owns this entity",
@@ -1081,6 +1206,216 @@
       }
     }
   },
+  "Event": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "object"
+      },
+      "tagline": {
+        "type": "object"
+      },
+      "description": {
+        "type": "object"
+      },
+      "category": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "date": {
+        "type": "object"
+      },
+      "startTime": {
+        "type": "object"
+      },
+      "endTime": {
+        "type": "object"
+      },
+      "capacity": {
+        "type": "object"
+      },
+      "remainingSeats": {
+        "type": "object"
+      },
+      "pricingType": {
+        "type": "object"
+      },
+      "price": {
+        "type": "object"
+      },
+      "status": {
+        "type": "object"
+      },
+      "rules": {
+        "type": "object"
+      },
+      "internalNotes": {
+        "type": "object"
+      },
+      "groupingOffers": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "object"
+          },
+          "price": {
+            "type": "object"
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "people"
+        ]
+      },
+      "questionnaire": {
+        "type": "object"
+      },
+      "coupons": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "object"
+          },
+          "discountType": {
+            "type": "object"
+          },
+          "discountValue": {
+            "type": "object"
+          },
+          "maxTotalUses": {
+            "type": "object"
+          },
+          "maxUsesPerUser": {
+            "type": "object"
+          },
+          "expiryDate": {
+            "type": "object"
+          },
+          "isActive": {
+            "type": "object"
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        }
+      },
+      "venueId": {
+        "type": "object"
+      },
+      "hostId": {
+        "type": "object"
+      },
+      "createdBy": {
+        "type": "object"
+      },
+      "image": {
+        "type": "object"
+      },
+      "location.search": {
+        "type": "object"
+      },
+      "location.fullAddress": {
+        "type": "object"
+      },
+      "location.city": {
+        "type": "object"
+      },
+      "location.state": {
+        "type": "object"
+      },
+      "location.postalCode": {
+        "type": "object"
+      },
+      "visibility": {
+        "type": "object"
+      },
+      "isDeleted": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "title",
+      "description",
+      "date",
+      "startTime",
+      "endTime",
+      "capacity",
+      "remainingSeats",
+      "venueId",
+      "hostId",
+      "createdBy"
+    ]
+  },
+  "EventRegistration": {
+    "type": "object",
+    "properties": {
+      "eventId": {
+        "type": "object"
+      },
+      "userId": {
+        "type": "object"
+      },
+      "bookedSeats": {
+        "type": "object"
+      },
+      "totalAmount": {
+        "type": "object"
+      },
+      "paymentStatus": {
+        "type": "object"
+      },
+      "paymentMethod": {
+        "type": "object"
+      },
+      "joinedStatus": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "eventId",
+      "userId",
+      "bookedSeats",
+      "totalAmount"
+    ]
+  },
   "Feedback": {
     "type": "object",
     "required": [
@@ -1164,6 +1499,166 @@
         "example": "2025-12-01T11:00:00.000Z"
       }
     }
+  },
+  "FoodOrder": {
+    "type": "object",
+    "properties": {
+      "orderNumber": {
+        "type": "object"
+      },
+      "customer": {
+        "type": "object"
+      },
+      "entity": {
+        "type": "object"
+      },
+      "booking": {
+        "type": "object"
+      },
+      "scheduledFor": {
+        "type": "object"
+      },
+      "isScheduled": {
+        "type": "object"
+      },
+      "items": {
+        "type": "object",
+        "properties": {
+          "menuItem": {
+            "type": "object"
+          },
+          "name": {
+            "type": "object"
+          },
+          "price": {
+            "type": "object"
+          },
+          "quantity": {
+            "type": "object"
+          },
+          "customizations": {
+            "type": "object",
+            "properties": {
+              "groupName": {
+                "type": "object"
+              },
+              "selected": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "object"
+                  },
+                  "extraPrice": {
+                    "type": "object"
+                  },
+                  "_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "__v": {
+                    "type": "number"
+                  }
+                }
+              },
+              "_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "__v": {
+                "type": "number"
+              }
+            }
+          },
+          "subtotal": {
+            "type": "object"
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "menuItem",
+          "name",
+          "price",
+          "quantity",
+          "subtotal"
+        ]
+      },
+      "totalAmount": {
+        "type": "object"
+      },
+      "creditsUsed": {
+        "type": "object"
+      },
+      "discountAmount": {
+        "type": "object"
+      },
+      "finalAmount": {
+        "type": "object"
+      },
+      "status": {
+        "type": "object"
+      },
+      "paymentStatus": {
+        "type": "object"
+      },
+      "paymentMethod": {
+        "type": "object"
+      },
+      "paymentId": {
+        "type": "object"
+      },
+      "orderType": {
+        "type": "object"
+      },
+      "specialInstructions": {
+        "type": "object"
+      },
+      "estimatedReadyTime": {
+        "type": "object"
+      },
+      "completedAt": {
+        "type": "object"
+      },
+      "cancelledAt": {
+        "type": "object"
+      },
+      "cancellationReason": {
+        "type": "object"
+      },
+      "refundAmount": {
+        "type": "object"
+      },
+      "refundStatus": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "orderNumber",
+      "customer",
+      "entity",
+      "booking",
+      "items",
+      "totalAmount",
+      "finalAmount"
+    ]
   },
   "Invitation": {
     "type": "object",
@@ -1316,6 +1811,120 @@
         "example": "2025-12-01T10:00:00.000Z"
       }
     }
+  },
+  "Menu": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "object"
+      },
+      "description": {
+        "type": "object"
+      },
+      "price": {
+        "type": "object"
+      },
+      "category": {
+        "type": "object"
+      },
+      "buyingCategory": {
+        "type": "object"
+      },
+      "foodType": {
+        "type": "object"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "preparationTime": {
+        "type": "object"
+      },
+      "servingSize": {
+        "type": "object"
+      },
+      "customizations": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "object"
+          },
+          "required": {
+            "type": "object"
+          },
+          "maxSelections": {
+            "type": "object"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "object"
+              },
+              "extraPrice": {
+                "type": "object"
+              },
+              "_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "__v": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "label"
+            ]
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "isRecommended": {
+        "type": "object"
+      },
+      "isAvailable": {
+        "type": "object"
+      },
+      "sortOrder": {
+        "type": "object"
+      },
+      "image": {
+        "type": "object"
+      },
+      "entity": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "name",
+      "price",
+      "category",
+      "entity"
+    ]
   },
   "Message": {
     "type": "object",
@@ -1611,6 +2220,53 @@
       }
     }
   },
+  "PaymentMethod": {
+    "type": "object",
+    "properties": {
+      "user": {
+        "type": "object"
+      },
+      "cardType": {
+        "type": "object"
+      },
+      "last4": {
+        "type": "object"
+      },
+      "expirationMonth": {
+        "type": "object"
+      },
+      "expirationYear": {
+        "type": "object"
+      },
+      "cardholderName": {
+        "type": "object"
+      },
+      "isDefault": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "user",
+      "cardType",
+      "last4",
+      "expirationMonth",
+      "expirationYear",
+      "cardholderName"
+    ]
+  },
   "PaymentTransaction": {
     "type": "object",
     "required": [
@@ -1702,7 +2358,7 @@
       "bookingType": {
         "type": "string",
         "description": "Type of booking",
-        "example": "Daily"
+        "example": "Day"
       },
       "durationType": {
         "type": "string",
@@ -1875,6 +2531,161 @@
       }
     }
   },
+  "PromoCodes": {
+    "type": "object",
+    "properties": {
+      "entity_id": {
+        "type": "object"
+      },
+      "is_global": {
+        "type": "object"
+      },
+      "code": {
+        "type": "object"
+      },
+      "discount_type": {
+        "type": "object"
+      },
+      "discount_value": {
+        "type": "object"
+      },
+      "max_uses": {
+        "type": "object"
+      },
+      "current_uses": {
+        "type": "object"
+      },
+      "free_hours_value": {
+        "type": "object"
+      },
+      "special_promo_config.is_special": {
+        "type": "object"
+      },
+      "special_promo_config.one_time_per_user": {
+        "type": "object"
+      },
+      "special_promo_config.max_booking_hours": {
+        "type": "object"
+      },
+      "special_promo_config.max_guests": {
+        "type": "object"
+      },
+      "used_by_users": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "object"
+          },
+          "used_at": {
+            "type": "object"
+          },
+          "booking_id": {
+            "type": "object"
+          },
+          "_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "__v": {
+            "type": "number"
+          }
+        }
+      },
+      "voucher_image": {
+        "type": "object"
+      },
+      "apply_to_bookings": {
+        "type": "object"
+      },
+      "apply_to_fnb_orders": {
+        "type": "object"
+      },
+      "valid_until": {
+        "type": "object"
+      },
+      "is_active": {
+        "type": "object"
+      },
+      "createdAt": {
+        "type": "object"
+      },
+      "updatedAt": {
+        "type": "object"
+      },
+      "_id": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "__v": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "code",
+      "discount_value"
+    ]
+  },
+  "Referral": {
+    "type": "object",
+    "required": [
+      "referrer",
+      "referredEntity",
+      "referralCodeUsed"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the referral",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "referrer": {
+        "type": "string",
+        "description": "ID of the user who made the referral",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "referredEntity": {
+        "type": "string",
+        "description": "ID of the entity that was referred",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "referralCodeUsed": {
+        "type": "string",
+        "description": "The referral code used",
+        "example": "REF123"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Approved",
+          "Rejected",
+          "Paid"
+        ],
+        "description": "Current status of the referral",
+        "example": "Pending"
+      },
+      "earnings": {
+        "type": "number",
+        "description": "Earnings generated from this referral",
+        "example": 100
+      },
+      "payoutStatus": {
+        "type": "string",
+        "enum": [
+          "Pending",
+          "Paid"
+        ],
+        "description": "Status of the payout for this referral",
+        "example": "Pending"
+      },
+      "referredAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the referral was made",
+        "example": "2025-12-01T10:00:00.000Z"
+      }
+    }
+  },
   "Reply": {
     "type": "object",
     "required": [
@@ -1902,6 +2713,106 @@
         "format": "date-time",
         "description": "Timestamp when the reply was created",
         "example": "2025-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  "SupportTicket": {
+    "type": "object",
+    "required": [
+      "userId",
+      "category",
+      "subject",
+      "description"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "The auto-generated ID of the support ticket",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "userId": {
+        "type": "string",
+        "description": "ID of the user who raised the ticket",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "bookingId": {
+        "type": "string",
+        "description": "Optional ID of the booking associated with this ticket",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "category": {
+        "type": "string",
+        "enum": [
+          "BOOKING_ISSUE",
+          "PAYMENT_DISPUTE",
+          "TECHNICAL_ISSUE",
+          "OTHER"
+        ],
+        "description": "Category of the support ticket",
+        "example": "BOOKING_ISSUE"
+      },
+      "subject": {
+        "type": "string",
+        "description": "Subject line of the ticket",
+        "example": "Unable to check in"
+      },
+      "description": {
+        "type": "string",
+        "description": "Detailed description of the issue",
+        "example": "I arrived at the venue but the staff said my booking was not in their system."
+      },
+      "images": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Array of image URLs uploaded as evidence",
+        "example": [
+          "https://s3.amazonaws.com/bucket/image1.jpg"
+        ]
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "OPEN",
+          "IN_PROGRESS",
+          "RESOLVED",
+          "CLOSED"
+        ],
+        "description": "Current status of the ticket",
+        "example": "OPEN"
+      },
+      "priority": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "description": "Priority level of the ticket",
+        "example": "MEDIUM"
+      },
+      "adminResponse": {
+        "type": "string",
+        "description": "Response from admin",
+        "example": "We have investigated and credited your account."
+      },
+      "adminId": {
+        "type": "string",
+        "description": "ID of the admin who responded",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the ticket was created",
+        "example": "2025-12-01T10:00:00.000Z"
+      },
+      "updatedAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Timestamp when the ticket was last updated",
+        "example": "2025-12-01T11:00:00.000Z"
       }
     }
   },
@@ -2098,11 +3009,6 @@
         "description": "ID of the active subscription",
         "example": "60d0fe4f5311236168a109c4"
       },
-      "creditsBalance": {
-        "type": "number",
-        "description": "Credit balance for individual professionals",
-        "example": 100
-      },
       "organisation": {
         "type": "string",
         "description": "ID of the associated organization if the user is an employee",
@@ -2170,11 +3076,6 @@
         "type": "number",
         "description": "Monthly credit points allocated to the user",
         "example": 500
-      },
-      "creditPoints": {
-        "type": "number",
-        "description": "Total credit points available to the user",
-        "example": 1200
       },
       "isDeleted": {
         "type": "boolean",
@@ -2252,6 +3153,59 @@
             "example": "08:00"
           }
         }
+      }
+    }
+  },
+  "VenuePresence": {
+    "type": "object",
+    "required": [
+      "userId",
+      "entityId",
+      "date"
+    ],
+    "properties": {
+      "_id": {
+        "type": "string",
+        "description": "Auto-generated ID",
+        "example": "60d0fe4f5311236168a109c0"
+      },
+      "userId": {
+        "type": "string",
+        "description": "ID of the user who checked in",
+        "example": "60d0fe4f5311236168a109c1"
+      },
+      "entityId": {
+        "type": "string",
+        "description": "ID of the venue (Entity)",
+        "example": "60d0fe4f5311236168a109c2"
+      },
+      "bookingId": {
+        "type": "string",
+        "description": "ID of the associated booking (if auto-prompted)",
+        "example": "60d0fe4f5311236168a109c3"
+      },
+      "date": {
+        "type": "string",
+        "format": "date",
+        "description": "UTC date of check-in (no time component)",
+        "example": "2026-03-20"
+      },
+      "isActive": {
+        "type": "boolean",
+        "description": "Whether the user is currently visible at this venue",
+        "example": true
+      },
+      "checkedInAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Exact time the user checked in",
+        "example": "2026-03-20T10:00:00.000Z"
+      },
+      "checkedOutAt": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Exact time the user checked out (null if still active)",
+        "example": null
       }
     }
   },

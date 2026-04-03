@@ -42,11 +42,13 @@ const notificationPreferencesRoutes = require('./routes/notificationPreferences'
 const triggerTimeRoutes = require('./routes/todayTimer');
 const visitorRoutes = require('./routes/visitor');
 const adminRoutes = require('./routes/admin');
+const adminEventsRoutes = require('./routes/adminEvents');
 const supportTicketRoutes = require('./routes/supportTicket');
 const cronRoutes = require('./routes/cron');
 const docsRoutes = require('./routes/docs');
 const devToolsRoutes = require('./routes/devTools'); // Import dev tools routes
 const communityRoutes = require('./routes/community');
+const eventRoutes = require('./routes/event');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -194,8 +196,10 @@ if (isDevToolsAllowed) {
 
 // Apply authentication middleware to routes that require it
 app.use('/api', trackRoutes);
+app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
 app.use(auth);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminEventsRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);

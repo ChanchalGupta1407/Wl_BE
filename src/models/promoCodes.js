@@ -10,6 +10,13 @@ const promoCodeSchema = new mongoose.Schema(
       default: null,
     },
 
+    event_id: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Event',
+      required: false,
+      default: null,
+    },
+
     // Global promo flag (for platform-wide promos like ISTART)
     is_global: {
       type: Boolean,
@@ -79,6 +86,10 @@ const promoCodeSchema = new mongoose.Schema(
     },
 
     apply_to_fnb_orders: {
+      type: Boolean,
+      default: false,
+    },
+    apply_to_events: {
       type: Boolean,
       default: false,
     },
