@@ -1,5 +1,65 @@
 const Event = require('../models/event');
 
+const asValidDate = (value) => {
+  if (!value) return null;
+  const nextDate = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
+};
+
+const pad2 = (value) => String(value).padStart(2, '0');
+
+const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, endTime } = {}) => {
+  const normalizedStart = asValidDate(startDateTime);
+  const normalizedEnd = asValidDate(endDateTime);
+
+  if (date && startTime && endTime && normalizedStart && normalizedEnd) {
+    return {
+      startDateTime: normalizedStart,
+      endDateTime: normalizedEnd,
+      date,
+      startTime,
+      endTime,
+    };
+  }
+
+  if (normalizedStart && normalizedEnd) {
+    return {
+      startDateTime: normalizedStart,
+      endDateTime: normalizedEnd,
+      date: normalizedStart.toISOString().slice(0, 10),
+      startTime: `${pad2(normalizedStart.getUTCHours())}:${pad2(normalizedStart.getUTCMinutes())}`,
+      endTime: `${pad2(normalizedEnd.getUTCHours())}:${pad2(normalizedEnd.getUTCMinutes())}`,
+    };
+  }
+
+  if (date && startTime && endTime) {
+    const derivedStart = asValidDate(`${date}T${startTime}`);
+    let derivedEnd = asValidDate(`${date}T${endTime}`);
+
+    if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
+      derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    if (derivedStart && derivedEnd) {
+      return {
+        startDateTime: derivedStart,
+        endDateTime: derivedEnd,
+        date,
+        startTime,
+        endTime,
+      };
+    }
+  }
+
+  return {
+    startDateTime: null,
+    endDateTime: null,
+    date: date || '',
+    startTime: startTime || '',
+    endTime: endTime || '',
+  };
+};
+
 const formatEventForClient = (eventDoc) => {
   const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
   const venue = event.venue || null;
@@ -20,6 +80,12 @@ const formatEventForClient = (eventDoc) => {
       ? [event.image]
       : [];
   event.image = event.image || event.images[0] || null;
+  const normalizedSchedule = buildEventDateFields(event);
+  event.startDateTime = normalizedSchedule.startDateTime;
+  event.endDateTime = normalizedSchedule.endDateTime;
+  event.date = normalizedSchedule.date;
+  event.startTime = normalizedSchedule.startTime;
+  event.endTime = normalizedSchedule.endTime;
   event.adminNotes = event.adminNotes || event.internalNotes || '';
   event.venueNotes = event.venueNotes || '';
 
@@ -40,11 +106,8 @@ const populateAttendees = {
 };
 
 const isEventPast = (event = {}) => {
-  const eventDate = typeof event.date === 'string' ? event.date : '';
-  if (!eventDate) return false;
-
-  const eventEnd = new Date(`${eventDate}T${event.endTime || event.startTime || '23:59'}`);
-  if (Number.isNaN(eventEnd.getTime())) return false;
+  const eventEnd = asValidDate(event.endDateTime) || buildEventDateFields(event).endDateTime;
+  if (!eventEnd) return false;
 
   return eventEnd.getTime() < Date.now();
 };
@@ -73,6 +136,8 @@ exports.createAdminEvent = async (req, res, next) => {
       tagline,
       description,
       category,
+      startDateTime,
+      endDateTime,
       date,
       startTime,
       endTime,
@@ -102,6 +167,13 @@ exports.createAdminEvent = async (req, res, next) => {
 
     const normalizedImages = Array.isArray(images) ? images.filter(Boolean) : image ? [image] : [];
     const primaryImage = normalizedImages[0] || image || null;
+    const normalizedSchedule = buildEventDateFields({
+      startDateTime,
+      endDateTime,
+      date,
+      startTime,
+      endTime,
+    });
     const nextAdminNotes =
       typeof adminNotes === 'string'
         ? adminNotes
@@ -114,9 +186,11 @@ exports.createAdminEvent = async (req, res, next) => {
       tagline: tagline || '',
       description,
       category: Array.isArray(category) ? category : category ? [category] : [],
-      date,
-      startTime,
-      endTime,
+      startDateTime: normalizedSchedule.startDateTime,
+      endDateTime: normalizedSchedule.endDateTime,
+      date: normalizedSchedule.date,
+      startTime: normalizedSchedule.startTime,
+      endTime: normalizedSchedule.endTime,
       capacity: normalizedCapacity,
       remainingSeats: normalizedCapacity,
       pricingType: pricingType || (Number(price) > 0 ? 'Paid' : 'Free'),
@@ -370,10 +444,10 @@ exports.adminUpdateEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot be edited' });
     }
 
-    if (existingEvent.status !== 'Approved') {
+    if (!['Pending Approval', 'Pending'].includes(existingEvent.status)) {
       return res.status(400).json({
         success: false,
-        message: 'Only approved upcoming events can be edited',
+        message: 'Only pending upcoming events can be edited',
       });
     }
 
@@ -386,6 +460,28 @@ exports.adminUpdateEvent = async (req, res, next) => {
 
       updateData.images = normalizedImages;
       updateData.image = normalizedImages[0] || updateData.image || null;
+    }
+
+    if (
+      'startDateTime' in updateData ||
+      'endDateTime' in updateData ||
+      'date' in updateData ||
+      'startTime' in updateData ||
+      'endTime' in updateData
+    ) {
+      const normalizedSchedule = buildEventDateFields({
+        startDateTime: updateData.startDateTime,
+        endDateTime: updateData.endDateTime,
+        date: updateData.date,
+        startTime: updateData.startTime,
+        endTime: updateData.endTime,
+      });
+
+      updateData.startDateTime = normalizedSchedule.startDateTime;
+      updateData.endDateTime = normalizedSchedule.endDateTime;
+      updateData.date = normalizedSchedule.date;
+      updateData.startTime = normalizedSchedule.startTime;
+      updateData.endTime = normalizedSchedule.endTime;
     }
 
     const updated = await populateEvent(Event.findOneAndUpdate(

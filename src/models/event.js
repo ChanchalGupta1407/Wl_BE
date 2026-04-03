@@ -1,5 +1,13 @@
 const mongoose = require('mongoose');
 
+const pad2 = (value) => String(value).padStart(2, '0');
+
+const asValidDate = (value) => {
+  if (!value) return null;
+  const nextDate = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
+};
+
 const EventSchema = new mongoose.Schema(
   {
     title: {
@@ -22,6 +30,16 @@ const EventSchema = new mongoose.Schema(
         trim: true,
       },
     ],
+    startDateTime: {
+      type: Date,
+      required: true,
+      index: true,
+    },
+    endDateTime: {
+      type: Date,
+      required: true,
+      index: true,
+    },
     date: {
       type: String, // YYYY-MM-DD
       required: true,
@@ -70,7 +88,7 @@ const EventSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
-    // Legacy shared notes field kept for backward compatibility
+    // Shared internal notes field
     internalNotes: {
       type: String,
       default: '',
@@ -132,6 +150,7 @@ const EventSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    // Primary cover image derived from the first item in `images`
     image: {
       type: String,
       default: null,
@@ -162,6 +181,58 @@ const EventSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+EventSchema.pre('validate', function (next) {
+  try {
+    const startDateTime = asValidDate(this.startDateTime);
+    const endDateTime = asValidDate(this.endDateTime);
+
+    if (startDateTime && endDateTime && this.date && this.startTime && this.endTime) {
+      this.startDateTime = startDateTime;
+      this.endDateTime = endDateTime;
+    } else if (startDateTime && endDateTime) {
+      this.startDateTime = startDateTime;
+      this.endDateTime = endDateTime;
+      this.date = startDateTime.toISOString().slice(0, 10);
+      this.startTime = `${pad2(startDateTime.getUTCHours())}:${pad2(startDateTime.getUTCMinutes())}`;
+      this.endTime = `${pad2(endDateTime.getUTCHours())}:${pad2(endDateTime.getUTCMinutes())}`;
+    } else if (this.date && this.startTime && this.endTime) {
+      const derivedStart = asValidDate(`${this.date}T${this.startTime}`);
+      let derivedEnd = asValidDate(`${this.date}T${this.endTime}`);
+
+      if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
+        derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
+      }
+
+      if (derivedStart && derivedEnd) {
+        this.startDateTime = derivedStart;
+        this.endDateTime = derivedEnd;
+      }
+    }
+
+    if (!(this.startDateTime instanceof Date) || Number.isNaN(this.startDateTime.getTime())) {
+      return next(new Error('startDateTime must be a valid date'));
+    }
+
+    if (!(this.endDateTime instanceof Date) || Number.isNaN(this.endDateTime.getTime())) {
+      return next(new Error('endDateTime must be a valid date'));
+    }
+
+    if (this.endDateTime <= this.startDateTime) {
+      return next(new Error('endDateTime must be later than startDateTime'));
+    }
+
+    this.images = Array.isArray(this.images) ? this.images.filter(Boolean) : [];
+    if (!this.images.length && this.image) {
+      this.images = [this.image];
+    }
+    this.image = this.image || this.images[0] || null;
+
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 // Virtual for getting the Entity's name/address if populated
 EventSchema.virtual('venue', {
