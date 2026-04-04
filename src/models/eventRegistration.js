@@ -64,6 +64,11 @@ const EventRegistrationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       required: false,
     },
+    reminderEmailsSent: {
+      threeDays: { type: Boolean, default: false },
+      oneDay: { type: Boolean, default: false },
+      fourHours: { type: Boolean, default: false },
+    },
   },
   { timestamps: true }
 );

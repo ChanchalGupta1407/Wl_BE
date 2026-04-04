@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { optionalAuth } = require('../middlewares/optionalAuth');
 const eventController = require('../controllers/eventController');
 
 /**
@@ -56,7 +57,7 @@ router.post(
 // Get all events (can be filtered via query params like ?venueId=...&status=...)
 router.get('/events', eventController.getEvents);
 
-// Get a single event by ID
-router.get('/events/:id', eventController.getEventById);
+// Get a single event by ID (optional auth: host / venue manager / admin may view non-public pending events)
+router.get('/events/:id', optionalAuth, eventController.getEventById);
 
 module.exports = router;

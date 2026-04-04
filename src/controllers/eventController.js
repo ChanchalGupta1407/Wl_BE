@@ -5,6 +5,11 @@ const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const razorpayService = require('../services/razorpayService');
 const logger = require('../utils/logger');
+const {
+  sendEventCreatedToHost,
+  sendEventModerationToHost,
+  notifyUserJoinedEvent,
+} = require('../helper/eventEmailHelper');
 
 const asValidDate = (value) => {
   if (!value) return null;
@@ -107,6 +112,19 @@ const formatEventForClient = (eventDoc) => {
   };
 
   return event;
+};
+
+const maybeNotifyEventJoin = (result, userId) => {
+  if (
+    result?.success &&
+    result?.message === 'Event registration completed successfully' &&
+    result?.data?.registration &&
+    userId
+  ) {
+    const reg = result.data.registration;
+    const eid = reg.eventId?._id ?? reg.eventId;
+    void notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1);
+  }
 };
 
 const populateAttendees = {
@@ -237,6 +255,8 @@ exports.createEvent = async (req, res, next) => {
       message: 'Event created and pending approval',
       data: formatEventForClient(populated),
     });
+
+    void sendEventCreatedToHost(newEvent._id);
   } catch (error) {
     next(error);
   }
@@ -292,31 +312,66 @@ exports.getEventById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const event = await Event.findOne({
+    const populatePaths = {
+      path: 'venue',
+      select: 'name address location images keyHighlights',
+      populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+    };
+
+    const publicEvent = await Event.findOne({
       _id: id,
       isDeleted: false,
       visibility: 'public',
       status: 'Approved',
-      // venueApprovalStatus: 'Approved',
     })
-      .populate({
-        path: 'venue',
-        select: 'name address location images keyHighlights',
-        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
-      })
+      .populate(populatePaths)
       .populate('host', 'name email profile_img')
       .populate({
         path: 'attendees',
         populate: { path: 'user', select: 'name email profile_img' },
       });
 
-    if (!event || event.isDeleted) {
+    if (publicEvent) {
+      return res.status(200).json({
+        success: true,
+        data: formatEventForClient(publicEvent),
+      });
+    }
+
+    const user = req.user;
+    if (!user?.user_id) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
 
-    res.status(200).json({
+    const managedEvent = await Event.findOne({
+      _id: id,
+      isDeleted: false,
+    })
+      .populate(populatePaths)
+      .populate('host', 'name email profile_img')
+      .populate({
+        path: 'attendees',
+        populate: { path: 'user', select: 'name email profile_img' },
+      });
+
+    if (!managedEvent) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    const uid = user.user_id.toString();
+    const isAdmin = user.role === 'admin';
+    const isHost = managedEvent.hostId?.toString() === uid;
+    const venueId = managedEvent.venueId?.toString();
+    const userEntityId = user.entity_id?.toString();
+    const isVenueManager = user.role === 'entity_manager' && userEntityId && venueId === userEntityId;
+
+    if (!(isAdmin || isHost || isVenueManager)) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    return res.status(200).json({
       success: true,
-      data: formatEventForClient(event),
+      data: formatEventForClient(managedEvent),
     });
   } catch (error) {
     next(error);
@@ -545,6 +600,8 @@ exports.registerForEvent = async (req, res, next) => {
 
     // Re-fetch registration to populate with event data
     const populatedReg = await EventRegistration.findById(registration._id).populate('event');
+
+    void notifyUserJoinedEvent(eventId, userId, normalizedBookedSeats);
 
     res.status(201).json({
       success: true,
@@ -777,6 +834,13 @@ exports.approveVenueEvent = async (req, res, next) => {
       .populate('host', 'name email profile_img')
       .populate(populateAttendees);
 
+    void sendEventModerationToHost(eventId, {
+      decision: 'approved',
+      source: 'venue',
+      pendingAdminReview: true,
+      notes: nextVenueNotes || '',
+    });
+
     return res
       .status(200)
       .json({
@@ -864,6 +928,12 @@ exports.rejectVenueEvent = async (req, res, next) => {
       })
       .populate('host', 'name email profile_img')
       .populate(populateAttendees);
+
+    void sendEventModerationToHost(eventId, {
+      decision: 'rejected',
+      source: 'venue',
+      notes: nextVenueNotes || '',
+    });
 
     return res
       .status(200)
@@ -983,16 +1053,14 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
           throw new Error('Transaction not found');
         }
 
-        if (transaction.status === 'completed') {
-          // Check if registration already exists
-          const eventId = transaction.metadata?.eventId;
+        const eventId = transaction.metadata?.eventId;
         const bookedSeats = transaction.metadata?.bookedSeats || 1;
-
         if (!eventId) {
           throw new Error('Transaction metadata missing eventId');
         }
 
-        const existingRegistration = await EventRegistration.findOne({
+        if (transaction.status === 'completed') {
+          const existingRegistration = await EventRegistration.findOne({
             eventId,
             userId,
           }).session(session);
@@ -1058,6 +1126,7 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       });
 
       res.status(200).json(result);
+      maybeNotifyEventJoin(result, req.user?.user_id);
     } catch (error) {
       logger.error('Error registering for free event:', error);
       res.status(400).json({
@@ -1183,6 +1252,7 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
     });
 
     res.status(200).json(result);
+    maybeNotifyEventJoin(result, req.user?.user_id);
   } catch (error) {
     logger.error('Error verifying event payment and registering:', error);
     res.status(400).json({

@@ -11,6 +11,8 @@ const { runSubscriptionRecovery } = require('./subscriptionRecoveryCron');
 const { runWalletTransactionExpiry } = require('./walletTransactionExpiryCron');
 const { runVendorPaymentReminder } = require('./vendorPaymentReminderCron');
 const { runDataArchival } = require('./dataArchivalCron');
+const { runEventReminder } = require('./eventReminderCron');
+const { runVerificationReminder } = require('./verificationReminderCron');
 
 /**
  * Executes tasks sequentially to prevent database contention.
@@ -63,9 +65,19 @@ const initCrons = () => {
         runSubscriptionExpiryCheck().catch(err => logger.error('[CronManager] Error in subscriptionExpiry:', err));
     });
 
+    // 5b. Event reminders + discovery broadcast (hourly, offset from booking reminders)
+    cron.schedule('7 * * * *', () => {
+        runEventReminder().catch(err => logger.error('[CronManager] Error in eventReminder:', err));
+    });
+
     // 6. Daily Tasks (9:00 AM)
     cron.schedule('0 9 * * *', () => {
         runCreditExpiryCheck().catch(err => logger.error('[CronManager] Error in creditExpiry:', err));
+    });
+
+    // 6b. Unverified account reminders (daily 10:00 AM)
+    cron.schedule('0 10 * * *', () => {
+        runVerificationReminder().catch(err => logger.error('[CronManager] Error in verificationReminder:', err));
     });
 
     // 7. Weekly Tasks (Monday 10:00 AM)

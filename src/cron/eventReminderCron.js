@@ -1,0 +1,135 @@
+const Event = require('../models/event');
+const EventRegistration = require('../models/eventRegistration');
+const User = require('../models/user');
+const logger = require('../utils/logger');
+const {
+  sendEventReminder,
+  sendEventDiscoveryBroadcast,
+} = require('../helper/eventEmailHelper');
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const inThreeDayWindow = (ms) => ms > 60 * HOUR_MS && ms <= 84 * HOUR_MS;
+const inOneDayWindow = (ms) => ms > 10 * HOUR_MS && ms <= 30 * HOUR_MS;
+const inFourHourWindow = (ms) => ms > 2 * HOUR_MS && ms <= 6 * HOUR_MS;
+
+const timingKeys = ['threeDays', 'oneDay', 'fourHours'];
+
+const inWindow = (ms, timingKey) => {
+  if (timingKey === 'threeDays') return inThreeDayWindow(ms);
+  if (timingKey === 'oneDay') return inOneDayWindow(ms);
+  return inFourHourWindow(ms);
+};
+
+/**
+ * Sends staged event reminders (host + attendees) and a 4h discovery broadcast to all opted-in users.
+ */
+const runEventReminder = async () => {
+  try {
+    const now = Date.now();
+    const horizon = new Date(now + 84 * HOUR_MS);
+
+    const events = await Event.find({
+      isDeleted: false,
+      status: 'Approved',
+      visibility: 'public',
+      startDateTime: { $gt: new Date(now + 2 * HOUR_MS), $lte: horizon },
+    }).populate('host', 'name email');
+
+    if (!events.length) return 0;
+
+    let sent = 0;
+
+    for (const event of events) {
+      const ms = event.startDateTime.getTime() - now;
+      const host = event.host;
+
+      for (const timingKey of timingKeys) {
+        if (!inWindow(ms, timingKey)) continue;
+        const field = `hostReminderEmailsSent.${timingKey}`;
+        const claimed = await Event.findOneAndUpdate(
+          { _id: event._id, [field]: { $ne: true } },
+          { $set: { [field]: true } },
+        );
+        if (!claimed) continue;
+        if (host?.email) {
+          await sendEventReminder({
+            eventId: event._id,
+            toEmail: host.email,
+            recipientName: host.name,
+            perspective: 'host',
+            timingKey,
+          });
+          sent += 1;
+        }
+      }
+
+      if (inFourHourWindow(ms)) {
+        const claimedBroadcast = await Event.findOneAndUpdate(
+          { _id: event._id, eventBroadcastFourHoursSent: { $ne: true } },
+          { $set: { eventBroadcastFourHoursSent: true } },
+        );
+        if (claimedBroadcast) {
+          const registeredIds = await EventRegistration.distinct('userId', {
+            eventId: event._id,
+            joinedStatus: 'Confirmed',
+          });
+          const registeredSet = new Set(registeredIds.map((id) => id.toString()));
+
+          const audience = await User.find({
+            isDeleted: { $ne: true },
+            isBlocked: { $ne: true },
+            email: { $exists: true, $nin: [null, ''] },
+            role: { $nin: ['archived_employee'] },
+            'notificationPreferences.receiveEmailNotifications': { $ne: false },
+          }).select('email name isVerified');
+
+          for (const u of audience) {
+            if (registeredSet.has(u._id.toString())) continue;
+            await sendEventDiscoveryBroadcast(u.email, u.name, event._id, u.isVerified === true);
+            sent += 1;
+          }
+        }
+      }
+
+      const regs = await EventRegistration.find({
+        eventId: event._id,
+        joinedStatus: 'Confirmed',
+      }).populate({ path: 'userId', select: 'email name' });
+
+      for (const reg of regs) {
+        const attendee = reg.userId;
+        const email = attendee?.email;
+        if (!email) continue;
+
+        for (const timingKey of timingKeys) {
+          if (!inWindow(ms, timingKey)) continue;
+          const field = `reminderEmailsSent.${timingKey}`;
+          const claimedReg = await EventRegistration.findOneAndUpdate(
+            { _id: reg._id, [field]: { $ne: true } },
+            { $set: { [field]: true } },
+          );
+          if (!claimedReg) continue;
+          await sendEventReminder({
+            eventId: event._id,
+            toEmail: email,
+            recipientName: attendee.name,
+            perspective: 'attendee',
+            timingKey,
+          });
+          sent += 1;
+        }
+      }
+    }
+
+    if (sent > 0) {
+      logger.info(`[EventReminder] Dispatched ${sent} event reminder email(s).`);
+    }
+    return sent;
+  } catch (err) {
+    logger.error('[EventReminder] Cron error:', err);
+    throw err;
+  }
+};
+
+module.exports = { runEventReminder };
