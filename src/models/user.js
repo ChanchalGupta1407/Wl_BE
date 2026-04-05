@@ -467,6 +467,10 @@ const UserSchema = new mongoose.Schema(
         ref: 'Entity',
       },
     ],
+    lastVerificationReminderSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );

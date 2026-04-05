@@ -178,6 +178,15 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    hostReminderEmailsSent: {
+      threeDays: { type: Boolean, default: false },
+      oneDay: { type: Boolean, default: false },
+      fourHours: { type: Boolean, default: false },
+    },
+    eventBroadcastFourHoursSent: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

@@ -5849,4 +5849,398 @@
 {"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-02 14:40:00"}
 {"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-02 14:40:00"}
 {"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-02 14:40:00"}
-{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-02 14:40:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-02 14:40:00"}{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 05:46:03"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 05:46:04"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 05:46:04"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 05:46:04"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 05:46:04"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 05:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 05:55:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 05:55:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 05:55:04"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 05:55:04"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 05:55:05"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 05:55:05"}
+{"code":"ETIMEOUT","hostname":"_mongodb._tcp.development.wjidldk.mongodb.net","level":"error","message":"MongoDB connection failed querySrv ETIMEOUT _mongodb._tcp.development.wjidldk.mongodb.net","stack":"Error: querySrv ETIMEOUT _mongodb._tcp.development.wjidldk.mongodb.net\n    at QueryReqWrap.onresolve [as oncomplete] (node:internal/dns/promises:294:17)","syscall":"querySrv","timestamp":"2026-04-03 05:57:11"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:01:52"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:01:54"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:01:54"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:01:54"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:01:54"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:05:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:10:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:14:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:14:01"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:14:01"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:14:01"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:14:01"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:15:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:15:10"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:15:11"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:15:11"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:15:11"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:15:11"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:15:34"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:15:36"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:15:36"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:15:36"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:15:36"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:16:42"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:16:47"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:16:47"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:16:47"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:16:48"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:16:54"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:16:55"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:16:55"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:16:55"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:16:56"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:20:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:25:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 06:30:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:30:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:30:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 06:30:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 06:30:01"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 06:30:02"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:30:02"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:30:02"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:30:03"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:30:03"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:35:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:40:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:45:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:49:53"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 06:49:54"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 06:49:54"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 06:49:54"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 06:49:54"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 06:55:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"Running Subscription Expiry Check...","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:00:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:05:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:10:00"}
+{"level":"info","message":"[DASHBOARD] Fetching fresh admin dashboard data (forceRefresh: false)","timestamp":"2026-04-03 07:11:09"}
+{"level":"info","message":"[DASHBOARD CACHE] Admin dashboard data cached","timestamp":"2026-04-03 07:11:11"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:15:00"}
+{"level":"info","message":"[DASHBOARD CACHE] Serving admin dashboard from cache","timestamp":"2026-04-03 07:15:08"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:20:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:25:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 07:26:50"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 07:26:52"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 07:26:52"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 07:26:52"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 07:26:52"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:30:00"}
+{"level":"info","message":"[DASHBOARD] Fetching fresh admin dashboard data (forceRefresh: false)","timestamp":"2026-04-03 07:33:56"}
+{"level":"info","message":"[DASHBOARD CACHE] Admin dashboard data cached","timestamp":"2026-04-03 07:34:01"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:35:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:40:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:45:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 07:47:39"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 07:47:40"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 07:47:40"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 07:47:40"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 07:47:41"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 07:55:00"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:29:28"}
+{"code":"EREFUSED","hostname":"development.wjidldk.mongodb.net","level":"error","message":"MongoDB connection failed queryTxt EREFUSED development.wjidldk.mongodb.net","stack":"Error: queryTxt EREFUSED development.wjidldk.mongodb.net\n    at QueryReqWrap.onresolve [as oncomplete] (node:internal/dns/promises:294:17)","syscall":"queryTxt","timestamp":"2026-04-03 08:29:36"}
+{"level":"info","message":"Email sent successfully to chanchalgupta1415+2@gmail.com with template email_otp_login (attempt 1)","timestamp":"2026-04-03 08:31:15"}
+{"level":"info","message":"Email sent successfully to chanchalgupta1415+2@gmail.com with template email_otp_confirmation (attempt 1)","timestamp":"2026-04-03 08:31:32"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:37:53"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:37:53"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 08:37:53"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 08:37:53"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 08:37:53"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:39:10"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:39:12"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 08:39:12"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 08:39:12"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 08:39:12"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:39:26"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 08:39:27"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 08:39:27"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 08:39:27"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 08:39:27"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:40:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:45:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:50:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 08:55:00"}
+{"level":"info","message":"Received 1 messages from SQS.","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"Processing SQS message for notification ID: 69cf819073c255925ed01332","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[ENV POLLING] Skipping notification 69cf819073c255925ed01332 as it belongs to environment: dev (Current: development). Releasing back to queue.","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"Running Subscription Expiry Check...","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"Running Credit Point Expiry Check...","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"Received 1 messages from SQS.","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"Processing SQS message for notification ID: 69cf819073c255925ed0132a","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[ENV POLLING] Skipping notification 69cf819073c255925ed0132a as it belongs to environment: dev (Current: development). Releasing back to queue.","timestamp":"2026-04-03 09:00:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"Received 1 messages from SQS.","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"Processing SQS message for notification ID: 69cf8191790943415a2aeb0e","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"Processing direct notification: direct-69cf8191790943415a2aeb0e for notification ID: 69cf8191790943415a2aeb0e","timestamp":"2026-04-03 09:00:01"}
+{"level":"info","message":"Socket.io notification emitted for job direct-69cf8191790943415a2aeb0e to user 69c61c55acf4071c85db6f15","timestamp":"2026-04-03 09:00:02"}
+{"level":"info","message":"Found 0 expiring credit entries (excluding entities).","timestamp":"2026-04-03 09:00:02"}
+{"level":"info","message":"Successfully processed and deleted SQS message for notification ID: 69cf8191790943415a2aeb0e","timestamp":"2026-04-03 09:00:02"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 09:03:06"}
+{"level":"info","message":"MongoDB connected","timestamp":"2026-04-03 09:03:10"}
+{"level":"info","message":"Notification worker started, polling SQS with long polling (20s wait)...","timestamp":"2026-04-03 09:03:10"}
+{"level":"info","message":"[CronManager] Initializing centralized cron system...","timestamp":"2026-04-03 09:03:10"}
+{"level":"info","message":"[CronManager] All crons scheduled successfully.","timestamp":"2026-04-03 09:03:10"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:05:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:05:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:05:01"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:05:01"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:05:01"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:05:01"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:10:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:15:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:20:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:25:00"}
+{"level":"info","message":"[EVENT PAYMENT] [2026-04-03T09:27:04.223Z] Action: createEventPaymentOrder | User: 6992eb6426a3b3b8e5a1afb3 | Event: 69ce75ccb3a24e1057828f9e | Amount: 200 INR","timestamp":"2026-04-03 09:27:04"}
+{"level":"info","message":"[EVENT PAYMENT] [2026-04-03T09:27:05.447Z] Action: createEventPaymentOrder | User: 6992eb6426a3b3b8e5a1afb3 | Status: Success | Order ID: order_SYyD3b1GdGijt6","timestamp":"2026-04-03 09:27:05"}
+{"level":"info","message":"[EVENT PAYMENT] [2026-04-03T09:27:57.364Z] Action: verifyEventPaymentAndRegister | User: 6992eb6426a3b3b8e5a1afb3 | Registration: 69cf87e91c066bc41ccf8b7c | Details: Processing payment verification","timestamp":"2026-04-03 09:27:57"}
+{"level":"info","message":"[EVENT PAYMENT] [2026-04-03T09:27:57.877Z] Action: verifyEventPaymentAndRegister | User: 6992eb6426a3b3b8e5a1afb3 | Status: Success | Registration finalized","timestamp":"2026-04-03 09:27:57"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 09:30:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:05:00"}
+{"level":"info","message":"[SubscriptionRecovery] Running subscription recovery cron...","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[SubscriptionRecovery] No stuck subscriptions found.","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 10:10:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:10:01"}
+{"level":"info","message":"[CronManager] Starting sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[BookingCompletion] Running Booking Completion Cron Job...","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[WalletRecovery] Running Wallet Transaction Recovery Cron Job...","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[BookingCompletion] Updated 0 bookings to COMPLETED.","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[PaymentRecovery] Running payment recovery cron...","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[WalletRecovery] No orphaned pending wallet transactions found.","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[PaymentRecovery] No orphaned transactions found.","timestamp":"2026-04-03 10:15:00"}
+{"level":"info","message":"[CronManager] Finished sequential execution for group: 5-Minute Cleanup","timestamp":"2026-04-03 10:15:00"}

@@ -33,12 +33,41 @@ const EventRegistrationSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      default: '', // e.g., 'pay-at-venue'
+      default: '', // e.g., 'pay-at-venue', 'online'
     },
     joinedStatus: {
       type: String,
       enum: ['Confirmed', 'Cancelled'],
       default: 'Confirmed',
+    },
+    // Payment Gateway Fields (for online payments)
+    orderId: {
+      type: String,
+      required: false, // Only for paid registrations
+    },
+    paymentId: {
+      type: String,
+      required: false, // Only after payment success
+    },
+    razorpaySignature: {
+      type: String,
+      required: false, // Only after payment success
+    },
+    // Track actual paid amount (after discounts if any)
+    paidAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    // Store raw Razorpay payment details
+    rawRazorpayDetails: {
+      type: mongoose.Schema.Types.Mixed,
+      required: false,
+    },
+    reminderEmailsSent: {
+      threeDays: { type: Boolean, default: false },
+      oneDay: { type: Boolean, default: false },
+      fourHours: { type: Boolean, default: false },
     },
   },
   { timestamps: true }

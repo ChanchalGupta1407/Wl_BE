@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { optionalAuth } = require('../middlewares/optionalAuth');
 const eventController = require('../controllers/eventController');
 
 /**
@@ -32,8 +33,22 @@ router.post('/events', auth, eventController.createEvent);
 // Update event (Approve/Reject or host edits)
 router.put('/events/:id', auth, eventController.updateEvent);
 
-// Register for an event
+// Register for an event (free or pay-at-venue)
 router.post('/events/:id/register', auth, eventController.registerForEvent);
+
+// =======================
+//   Event Payment Routes (Razorpay Integration)
+// =======================
+
+// Create payment order for event registration
+router.post('/events/payment/create-order', auth, eventController.createEventPaymentOrder);
+
+// Verify payment and finalize event registration
+router.post(
+  '/events/payment/verify-and-register',
+  auth,
+  eventController.verifyEventPaymentAndRegister,
+);
 
 // =======================
 //   Public or Filtered Routes
@@ -42,8 +57,7 @@ router.post('/events/:id/register', auth, eventController.registerForEvent);
 // Get all events (can be filtered via query params like ?venueId=...&status=...)
 router.get('/events', eventController.getEvents);
 
-// Get a single event by ID
-router.get('/events/:id', eventController.getEventById);
-
+// Get a single event by ID (optional auth: host / venue manager / admin may view non-public pending events)
+router.get('/events/:id', optionalAuth, eventController.getEventById);
 
 module.exports = router;

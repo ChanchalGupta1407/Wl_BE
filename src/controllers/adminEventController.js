@@ -1,4 +1,9 @@
 const Event = require('../models/event');
+const {
+  sendEventCreatedToHost,
+  sendEventCreatedToEntity,
+  sendEventModerationToHost,
+} = require('../helper/eventEmailHelper');
 
 const asValidDate = (value) => {
   if (!value) return null;
@@ -223,6 +228,9 @@ exports.createAdminEvent = async (req, res, next) => {
 
     const populated = await populateEvent(Event.findById(newEvent._id));
 
+    void sendEventCreatedToHost(newEvent._id);
+    void sendEventCreatedToEntity(newEvent._id);
+
     return res.status(201).json({
       success: true,
       message: 'Admin event created successfully',
@@ -323,6 +331,12 @@ exports.approveEvent = async (req, res, next) => {
 
     const updated = await populateEvent(Event.findById(eventId));
 
+    void sendEventModerationToHost(eventId, {
+      decision: 'approved',
+      source: 'admin',
+      notes: nextAdminNotes || '',
+    });
+
     return res
       .status(200)
       .json({ success: true, message: 'Event approved', data: formatEventForClient(updated) });
@@ -363,6 +377,12 @@ exports.rejectEvent = async (req, res, next) => {
     await event.save();
 
     const updated = await populateEvent(Event.findById(eventId));
+
+    void sendEventModerationToHost(eventId, {
+      decision: 'rejected',
+      source: 'admin',
+      notes: nextAdminNotes || '',
+    });
 
     return res
       .status(200)
