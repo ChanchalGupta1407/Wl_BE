@@ -5,6 +5,11 @@ const User = require('../models/user');
 
 const { sendNotification, notifyProfessionals } = require('../helper/notificationHelper');
 
+const isProfessionalProfileComplete = (user) =>
+  user?.role !== 'professional'
+    ? true
+    : Boolean(user?.name && user?.email && user?.contact_no && user?.address);
+
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {
   try {
@@ -78,6 +83,7 @@ const verifyIdTokenAndLogin = async (req, res) => {
         entity_id: user.entity_id,
         isNewUser: user.isNewUser,
         referral_code: user.referral_code,
+        profileComplete: isProfessionalProfileComplete(user),
       },
     });
   } catch (error) {

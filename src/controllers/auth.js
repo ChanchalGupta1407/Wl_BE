@@ -46,6 +46,11 @@ const sendVerification = async (email, token, name) => {
   }
 };
 
+const isProfessionalProfileComplete = (user) =>
+  user?.role !== 'professional'
+    ? true
+    : Boolean(user?.name && user?.email && user?.contact_no && user?.address);
+
 /**
  * @description Handles user registration for different roles (professional, entity_manager, organisation).
  * It creates a new user, and if applicable, an associated entity or organisation, and sends a verification email.
@@ -573,6 +578,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     email: user.email,
     role: user.role,
     isNewUser: user.isNewUser,
+    profileComplete: isProfessionalProfileComplete(user),
   };
 
   if (user.entity_id) {
@@ -975,6 +981,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       role: user.role,
       isNewUser: user.isNewUser,
       photoURL: user.photoURL,
+      profileComplete: isProfessionalProfileComplete(user),
     };
 
     if (user.entity_id) {

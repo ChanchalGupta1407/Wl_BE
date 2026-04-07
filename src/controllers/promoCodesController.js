@@ -18,6 +18,7 @@ exports.createPromoCode = async (req, res) => {
   try {
     const {
       entity_id,
+      event_id,
       code,
       discount_type,
       discount_value,
@@ -26,6 +27,7 @@ exports.createPromoCode = async (req, res) => {
       valid_until,
       apply_to_bookings,
       apply_to_fnb_orders,
+      apply_to_events,
       voucher_image_url,
       is_global,
       special_promo_config,
@@ -50,6 +52,7 @@ exports.createPromoCode = async (req, res) => {
 
     const promo = await PromoCode.create({
       entity_id: is_global ? null : entity_id,
+      event_id: event_id || null,
       is_global: !!is_global,
       code: code.toUpperCase(),
       discount_type: discount_type || 'percentage',
@@ -59,6 +62,7 @@ exports.createPromoCode = async (req, res) => {
       valid_until,
       apply_to_bookings: !!apply_to_bookings,
       apply_to_fnb_orders: !!apply_to_fnb_orders,
+      apply_to_events: !!apply_to_events,
       voucher_image: voucherImageUrl,
       special_promo_config: special_promo_config || null,
     });
@@ -187,6 +191,7 @@ exports.updatePromoCode = async (req, res) => {
     const { id } = req.params;
     const {
       entity_id,
+      event_id,
       code,
       discount_type,
       discount_value,
@@ -194,6 +199,7 @@ exports.updatePromoCode = async (req, res) => {
       voucher_image_url,
       apply_to_bookings,
       apply_to_fnb_orders,
+      apply_to_events,
       valid_until,
       is_active,
     } = req.body;
@@ -206,6 +212,7 @@ exports.updatePromoCode = async (req, res) => {
 
     // Update fields if provided (keep existing values otherwise)
     if (entity_id !== undefined) promo.entity_id = entity_id;
+    if (event_id !== undefined) promo.event_id = event_id || null;
     if (code !== undefined) promo.code = String(code).toUpperCase().trim();
     if (discount_type !== undefined) promo.discount_type = discount_type;
     if (discount_value !== undefined) promo.discount_value = Number(discount_value);
@@ -213,6 +220,7 @@ exports.updatePromoCode = async (req, res) => {
     if (voucher_image_url !== undefined) promo.voucher_image = voucher_image_url || null;
     if (apply_to_bookings !== undefined) promo.apply_to_bookings = Boolean(apply_to_bookings);
     if (apply_to_fnb_orders !== undefined) promo.apply_to_fnb_orders = Boolean(apply_to_fnb_orders);
+    if (apply_to_events !== undefined) promo.apply_to_events = Boolean(apply_to_events);
     if (valid_until !== undefined) promo.valid_until = valid_until ? new Date(valid_until) : null;
     if (is_active !== undefined) promo.is_active = Boolean(is_active);
 

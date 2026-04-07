@@ -1,0 +1,26 @@
+<div style="padding: 10px 0 26px;">
+  <p style="font-size: 16px; color: #1f2937; margin: 0 0 16px;">
+    Hello <strong>{{recipientName}}</strong>,
+  </p>
+  <p style="font-size: 15px; color: #334155; line-height: 1.7; margin: 0 0 18px;">
+    A new event has been scheduled at your venue on Workleisure. Please review the details below.
+  </p>
+  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:20px;">
+    <tr style="background:#f0fdfa;">
+      <td colspan="2" style="padding:14px 16px;font-size:17px;font-weight:700;color:#0f766e;">{{eventTitle}}</td>
+    </tr>
+    <tr><td style="padding:12px 16px;font-weight:600;color:#334155;width:36%;">Host</td><td style="padding:12px 16px;">{{hostName}}</td></tr>
+    <tr style="background:#fafafa;"><td style="padding:12px 16px;font-weight:600;">Date & Time</td><td style="padding:12px 16px;">{{dateLine}}<br/><span style="font-size:14px;color:#64748b;">{{timeLine}}</span></td></tr>
+    <tr><td style="padding:12px 16px;font-weight:600;">Capacity</td><td style="padding:12px 16px;">{{capacity}}</td></tr>
+    <tr style="background:#fafafa;"><td style="padding:12px 16px;font-weight:600;">Pricing</td><td style="padding:12px 16px;">{{pricingType}}{{#if price}} — {{price}}{{/if}}</td></tr>
+  </table>
+  <p style="font-size:13px;color:#64748b;line-height:1.6;margin:0 0 16px;text-align:center;">Sign in to your Workleisure venue account, then open the link below.</p>
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:24px auto 12px;">
+    <tr>
+      <td align="center" bgcolor="#0f766e" style="border-radius:10px;">
+        <a href="{{{joinUrl}}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">Open event</a>
+      </td>
+    </tr>
+  </table>
+  
+</div>

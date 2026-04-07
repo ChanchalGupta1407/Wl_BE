@@ -24,13 +24,20 @@ Scheduled tasks are managed internally via a `cron` system (`src/cron/`), ensuri
 *   **Hygiene:** `creditExpiryCron.js`, `dataArchivalCron.js`.
 *   **Transactional:** `bookingCompletionCron.js`, `paymentRecoveryCron.js`.
 *   **Subscriptions:** `subscriptionExpiryCron.js`, `subscriptionRecoveryCron.js`.
-*   **Communication:** `bookingReminderCron.js`.
+*   **Communication:** `bookingReminderCron.js`, `vendorPaymentReminderCron.js`.
+*   **Financial:** `walletTransactionExpiryCron.js`.
 
-## 4. Third-Party Integrations
+## 4. Background Workers
+*   **Notification Worker (`src/workers/notificationWorker.js`)**: Long-polls AWS SQS for queued notification payloads and dispatches them via FCM, SNS SMS, or In-App DB. Supports multi-environment filtering to prevent dev/production cross-processing.
+
+## 5. Third-Party Integrations
 | Service | Purpose |
 | :--- | :--- |
 | **AWS S3** | Media storage (User profiles, Entity images, Menus). |
-| **AWS SNS** | SMS dispatch for authentication and critical alerts. |
+| **AWS SNS** | SMS dispatch for authentication and critical alerts. Also used as notification fanout to SQS. |
+| **AWS SQS** | Message queue for asynchronous notification processing via the Notification Worker. |
+| **AWS Bedrock** | AI image analysis for automated entity amenity audits (via `bedrockService.js`). |
 | **Firebase** | Cross-platform Push Notifications (FCM) and optional Social Auth. |
 | **Razorpay** | Payment Gateway, Subscription billing, and automated Payouts (Bank transfers). |
 | **CloudFront** | Global edge distribution and SSL termination. |
+| **Google Analytics 4** | Platform analytics and event tracking (via `g4aService.js`). |
