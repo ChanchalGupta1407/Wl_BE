@@ -105,7 +105,7 @@ const limiter = rateLimit({
   max: 100,
   standardHeaders: true, 
   legacyHeaders: false,
-  validate: { xForwardedForHeader: false }, 
+  validate: false, 
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',

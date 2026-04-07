@@ -11,8 +11,8 @@ const createLimiter = ({ windowMs, max, message }) =>
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: buildRateLimitKey,
-    // Explicitly tell express-rate-limit that we know we are using req.ip as a fallback
-    validate: { xForwardedForHeader: false }, 
+    // Disable built-in validation to stop IPv6 warnings in the console
+    validate: false, 
     message: {
       success: false,
       message,
