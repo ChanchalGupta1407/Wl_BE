@@ -2,6 +2,11 @@ const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
 const { optionalAuth } = require('../middlewares/optionalAuth');
+const {
+  eventRegistrationLimiter,
+  eventPaymentOrderLimiter,
+  eventPaymentVerificationLimiter,
+} = require('../middlewares/rateLimit');
 const eventController = require('../controllers/eventController');
 
 /**
@@ -34,19 +39,28 @@ router.post('/events', auth, eventController.createEvent);
 router.put('/events/:id', auth, eventController.updateEvent);
 
 // Register for an event (free or pay-at-venue)
-router.post('/events/:id/register', auth, eventController.registerForEvent);
+router.post('/events/:id/register', auth, eventRegistrationLimiter, eventController.registerForEvent);
 
 // =======================
 //   Event Payment Routes (Razorpay Integration)
 // =======================
 
+// Calculate event pricing preview for checkout
+router.post('/events/payment/calculate-price', auth, eventController.calculateEventPrice);
+
 // Create payment order for event registration
-router.post('/events/payment/create-order', auth, eventController.createEventPaymentOrder);
+router.post(
+  '/events/payment/create-order',
+  auth,
+  eventPaymentOrderLimiter,
+  eventController.createEventPaymentOrder,
+);
 
 // Verify payment and finalize event registration
 router.post(
   '/events/payment/verify-and-register',
   auth,
+  eventPaymentVerificationLimiter,
   eventController.verifyEventPaymentAndRegister,
 );
 

@@ -122,6 +122,39 @@ test('PromoCodes API Integration Tests (In-Memory DB)', async (t) => {
         assert.strictEqual(response.body.discountInfo.discount_percentage, 20);
     });
 
+    await t.test('POST /api/promo-codes/validateForBooking - validates promo correctly via namespaced route', async (t) => {
+        await seedDatabase();
+
+        t.mock.method(jwt, 'verify', () => ({
+            user_id: USER_ID.toString(),
+            role: 'professional',
+            isOtpAuth: false
+        }));
+
+        await PromoCode.create({
+            entity_id: ENTITY_ID,
+            code: 'TEST20NS',
+            is_active: true,
+            apply_to_bookings: true,
+            discount_type: 'percentage',
+            discount_value: 20,
+            valid_until: new Date(Date.now() + 86400000)
+        });
+
+        const response = await request(app)
+            .post('/api/promo-codes/validateForBooking')
+            .set('Authorization', 'Bearer fake_token')
+            .send({
+                code: 'TEST20NS',
+                user_id: USER_ID.toString(),
+                entity_id: ENTITY_ID.toString()
+            })
+            .expect(200);
+
+        assert.strictEqual(response.body.success, true);
+        assert.strictEqual(response.body.discountInfo.discount_percentage, 20);
+    });
+
     await t.test('POST /api/validateForBooking - rejects expired promo', async (t) => {
         await seedDatabase();
 

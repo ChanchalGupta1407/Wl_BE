@@ -4,7 +4,7 @@ const express = require('express');
 const fileUpload = require('express-fileupload');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
-// const rateLimit = require('express-rate-limit');
+const rateLimit = require('express-rate-limit');
 const basicAuth = require('express-basic-auth');
 
 // Middleware imports
@@ -59,6 +59,7 @@ const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnip
 const swaggerSpec = require('./config/swagger');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // CORS configuration for allowing specific origins to access the API
@@ -97,6 +98,20 @@ app.use(fileUpload());
 
 // Apply security headers
 app.use(helmet());
+
+// Global rate limiting to prevent abuse
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, 
+  max: 100,
+  standardHeaders: true, 
+  legacyHeaders: false,
+  validate: false, 
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+  },
+});
+app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
@@ -204,6 +219,7 @@ app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
 app.use('/api', promoCodeRoutes);
+app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);

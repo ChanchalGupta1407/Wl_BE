@@ -26,6 +26,31 @@ const EventRegistrationSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    seatPrice: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    subtotal: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    couponCode: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    couponDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    groupOfferPeople: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
     paymentStatus: {
       type: String,
       enum: ['Free', 'Pending', 'Paid', 'Failed'],
