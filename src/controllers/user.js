@@ -21,7 +21,7 @@ const isProfessionalLead = (user) =>
   user?.role === 'professional' &&
   user?.isVerified === true &&
   user?.isDeleted !== true &&
-  (user?.isNewUser === true || !user?.contact_no || !user?.address);
+  (user?.isNewUser === true || !user?.contact_no);
 
 const createLeadActivity = ({ type = 'system', text, actor = 'admin', date = new Date() }) => ({
   type,
@@ -204,8 +204,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
     Boolean(
       userRecord?.name &&
         userRecord?.email &&
-        userRecord?.contact_no &&
-        (userRecord?.address?.city || userRecord?.address?.street),
+        userRecord?.contact_no,
     );
 
   let userQuery = User.findById(user_id)
@@ -443,7 +442,7 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
       ? updateData.address
       : req.user?.address;
 
-    if (nextName && nextEmail && nextContact && nextAddress) {
+    if (nextName && nextEmail && nextContact) {
       updateData.isNewUser = false;
     }
   }
