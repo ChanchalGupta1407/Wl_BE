@@ -97,6 +97,17 @@ const formatEventForClient = (eventDoc) => {
   event.internalNotes = event.internalNotes || '';
   event.adminNotes = event.adminNotes || '';
   event.venueNotes = event.venueNotes || '';
+  event.changeRequest = {
+    status: event.changeRequest?.status || 'none',
+    requestedBy: event.changeRequest?.requestedBy || null,
+    requestedAt: event.changeRequest?.requestedAt || null,
+    sections: event.changeRequest?.sections || '',
+    details: event.changeRequest?.details || '',
+    images: Array.isArray(event.changeRequest?.images)
+      ? event.changeRequest.images.filter(Boolean)
+      : [],
+    resolvedAt: event.changeRequest?.resolvedAt || null,
+  };
 
   event.location = {
     search: event.location?.search || address?.city || venue?.name || '',

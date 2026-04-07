@@ -125,7 +125,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
 
     const token = jwt.sign(
       { id: user._id, email: user.email },
-      process.env.JWT_SECRET
+      process.env.JWT_SECRET,
+      { expiresIn: '24h' }
     );
 
     const newUser = await user.save({ session });
@@ -423,7 +424,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     }
 
     await sendVerification(email, token, name);
-    
+
     // Check if we need to send the delayed invitation email
     if (invitedCompanyName) {
       const invitation = await Invitation.findOne({ email: email, status: 'accepted' });
@@ -518,7 +519,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (!user.isVerified) {
-    return error(res, 401, 'User is not verified. Please verify your email.');
+    return error(res, 401, 'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.');
   }
 
   if (user.status === 'Block') {
@@ -717,7 +718,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email: email.toLowerCase() });
 
   if (!user) {
-    return error(res, 400, 'User not found. Please provide a valid email address.');
+    return success(res, 200, 'If this email is registered, you will receive a password reset link.');
   }
 
   if (!user.isVerified) {
@@ -735,7 +736,47 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     roundLogo: process.env.ROUND_LOGO,
   }, { isTransactional: true });
 
-  return success(res, 200, 'Password reset link sent to your email');
+  return success(res, 200, 'If this email is registered, you will receive a password reset link.');
+});
+
+/**
+ * @description Resends the email verification link to a user.
+ * @route POST /api/auth/resend-verification
+ * @param {object} req - The request object containing the user's email.
+ * @param {object} res - The response object.
+ */
+exports.resendVerification = asyncErrorHandler(async (req, res) => {
+  const { email } = req.body;
+  
+  if (!email || typeof email !== 'string' || !email.trim()) {
+    return error(res, 400, 'Email is required');
+  }
+
+  const user = await User.findOne({ email: email.toLowerCase() });
+
+  if (!user) {
+    return success(res, 200, 'If this email is registered, a new verification link will be sent.');
+  }
+
+  if (user.isVerified) {
+    return error(res, 400, 'Email is already verified');
+  }
+
+  const token = jwt.sign(
+    { id: user._id, email: user.email },
+    process.env.JWT_SECRET,
+    { expiresIn: '24h' }
+  );
+
+  const verificationLink = `${process.env.FRONTEND_URL}verify-email/${token}`;
+  
+  await sendEmail(user.email, 'Account Verification', 'email_verification', {
+    verificationLink,
+    logo: process.env.LOGO_URL,
+    roundLogo: process.env.ROUND_LOGO
+  }, { isTransactional: true });
+
+  success(res, 200, 'Verification email resent successfully');
 });
 
 /**

@@ -134,5 +134,9 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Indexes for notification feed queries
+notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, opened: 1 });
+
 const Notification = mongoose.model('Notification', notificationSchema);
 module.exports = Notification;

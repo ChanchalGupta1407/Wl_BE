@@ -86,6 +86,40 @@ const EventSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    changeRequest: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'completed'],
+        default: 'none',
+      },
+      requestedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      requestedAt: {
+        type: Date,
+        default: null,
+      },
+      sections: {
+        type: String,
+        default: '',
+      },
+      details: {
+        type: String,
+        default: '',
+      },
+      images: [
+        {
+          type: String,
+          trim: true,
+        },
+      ],
+      resolvedAt: {
+        type: Date,
+        default: null,
+      },
+    },
     // Optional structured offer tiers shown in the frontend
     groupingOffers: [
       {
@@ -234,6 +268,21 @@ EventSchema.virtual('attendees', {
 // Enable virtuals in the JSON output
 EventSchema.set('toJSON', { virtuals: true });
 EventSchema.set('toObject', { virtuals: true });
+
+// Index for events-per-venue listing
+EventSchema.index({ venueId: 1, status: 1 });
+
+// --- Soft-delete query middleware ---
+EventSchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+EventSchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
 
 const Event = mongoose.model('Event', EventSchema);
 module.exports = Event;

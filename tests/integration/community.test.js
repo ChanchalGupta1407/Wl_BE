@@ -40,7 +40,8 @@ test('Community API Integration Tests (Refined)', async (t) => {
             password: 'password123',
             role: 'professional',
             linkedin: 'https://linkedin.com/in/test',
-            website: 'https://test.com'
+            website: 'https://test.com',
+            photoURL: 'https://google.com/photo.jpg'
         });
 
         const otherUser = await User.create({
@@ -159,6 +160,7 @@ test('Community API Integration Tests (Refined)', async (t) => {
         assert.ok(foundInHereNow, 'USER_ID should be in hereNow as requester is different');
         assert.strictEqual(foundInHereNow.linkedin, 'https://linkedin.com/in/test', 'LinkedIn should be present');
         assert.strictEqual(foundInHereNow.website, 'https://test.com', 'Website should be present');
+        assert.strictEqual(foundInHereNow.photoURL, 'https://google.com/photo.jpg', 'photoURL should be present');
 
         // 2. Verify regulars filter (otherUser should be there)
         assert.ok(Array.isArray(res.body.data.regulars), 'regulars should be an array');

@@ -392,8 +392,8 @@ exports.getBookingById = asyncErrorHandler(async function (req, res) {
 exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, userId, entityId, status, startDate, endDate, search } = req.query;
 
-  // Auto-complete expired bookings before fetching
-  await updateExpiredBookings(userId ? { user_id: userId } : {});
+  // Auto-complete expired bookings asynchronously
+  updateExpiredBookings(userId ? { user_id: userId } : {}).catch(err => logger.error('Auto-update expired bookings failed:', err));
 
   let query = {};
   if (userId) {
@@ -451,32 +451,6 @@ exports.getAllBookings = asyncErrorHandler(async (req, res) => {
   });
 });
 /**
- * @description Updates the status of a booking (e.g., 'Pending', 'Confirmed', 'Cancelled', 'Completed'). This is an administrative action.
- * @route PUT /api/bookings/:bookingId/status
- * @param {object} req - The request object containing the booking ID in params and the new status in body.
- * @param {object} res - The response object.
- */
-exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
-  const { bookingId } = req.params;
-  const { status } = req.body;
-
-  if (!status || !['PENDING', 'CONFIRMED', 'CANCELLED', 'COMPLETED'].includes(status)) {
-    return error(res, 400, 'Invalid status provided.');
-  }
-
-  const booking = await Booking.findByIdAndUpdate(bookingId, { status }, { new: true })
-    .populate('user_id', 'name email')
-    .populate('entity_id', 'name');
-
-  if (!booking) {
-    return error(res, 404, 'Booking not found');
-  }
-
-  success(res, 200, `Booking status updated to ${status} successfully`, {
-    data: booking,
-  });
-});
-/**
  * @description Deletes a booking by its ID. This is an administrative action.
  * @route DELETE /api/bookings/:bookingId
  * @param {object} req - The request object containing the booking ID in params.
@@ -493,8 +467,8 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
 exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
   const { userId } = req.params;
 
-  // Auto-complete expired bookings for this user
-  await updateExpiredBookings({ user_id: userId });
+  // Auto-complete expired bookings asynchronously
+  updateExpiredBookings({ user_id: userId }).catch(err => logger.error('Auto-update expired bookings failed:', err));
 
   const { status } = req.query; // Get status from query parameters
   let filter = {};
@@ -529,19 +503,27 @@ exports.getBookingByUser = asyncErrorHandler(async function (req, res) {
     .lean();
 
   const now = new Date();
-  const bookingsWithFeedback = await Promise.all(
-    userBookings.map(async (booking) => {
-      const bObj = { ...booking };
-      const bookingEnd = new Date(bObj.ends_at);
-      if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
-        const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
-        bObj.hasFeedback = !!feedbackExists;
-      } else {
-        bObj.hasFeedback = false;
-      }
-      return bObj;
-    })
-  );
+  
+  const completedOrPastBookingIds = userBookings
+    .filter(b => b.booking_status === 'COMPLETED' || new Date(b.ends_at) < now)
+    .map(b => b._id);
+    
+  let feedbackSet = new Set();
+  if (completedOrPastBookingIds.length > 0) {
+    const feedbacks = await Feedback.find({ bookingId: { $in: completedOrPastBookingIds } }).select('bookingId').lean();
+    feedbackSet = new Set(feedbacks.map(f => f.bookingId.toString()));
+  }
+
+  const bookingsWithFeedback = userBookings.map((booking) => {
+    const bObj = { ...booking };
+    const bookingEnd = new Date(bObj.ends_at);
+    if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
+      bObj.hasFeedback = feedbackSet.has(bObj._id.toString());
+    } else {
+      bObj.hasFeedback = false;
+    }
+    return bObj;
+  });
 
   success(res, 200, "User's bookings fetched", { data: bookingsWithFeedback });
 });
@@ -602,19 +584,26 @@ exports.getBookingsByType = asyncErrorHandler(async function (req, res) {
 
   const totalBookings = await Booking.countDocuments(filter);
 
-  const bookingsWithFeedback = await Promise.all(
-    bookings.map(async (booking) => {
-      const bObj = { ...booking };
-      const bookingEnd = new Date(bObj.ends_at);
-      if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
-        const feedbackExists = await Feedback.exists({ bookingId: bObj._id });
-        bObj.hasFeedback = !!feedbackExists;
-      } else {
-        bObj.hasFeedback = false;
-      }
-      return bObj;
-    })
-  );
+  const completedOrPastBookingIds = bookings
+    .filter(b => b.booking_status === 'COMPLETED' || new Date(b.ends_at) < now)
+    .map(b => b._id);
+    
+  let feedbackSet = new Set();
+  if (completedOrPastBookingIds.length > 0) {
+    const feedbacks = await Feedback.find({ bookingId: { $in: completedOrPastBookingIds } }).select('bookingId').lean();
+    feedbackSet = new Set(feedbacks.map(f => f.bookingId.toString()));
+  }
+
+  const bookingsWithFeedback = bookings.map((booking) => {
+    const bObj = { ...booking };
+    const bookingEnd = new Date(bObj.ends_at);
+    if (bObj.booking_status === 'COMPLETED' || bookingEnd < now) {
+      bObj.hasFeedback = feedbackSet.has(bObj._id.toString());
+    } else {
+      bObj.hasFeedback = false;
+    }
+    return bObj;
+  });
 
   success(res, 200, bookingsWithFeedback.length ? `Fetched ${type} bookings` : 'No record found', {
     data: bookingsWithFeedback,
@@ -706,6 +695,14 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const { status, extendedHours } = req.body;
 
+  // --- Status transition validation
+  const VALID_TRANSITIONS = {
+    PENDING: ['CONFIRMED', 'CANCELLED'],
+    CONFIRMED: ['COMPLETED', 'CANCELLED'],
+    COMPLETED: [],
+    CANCELLED: [],
+  };
+
   const booking = await Booking.findById(bookingId).populate('user_id').populate('entity_id');
   if (!booking) {
     return error(res, 404, 'Booking not found');
@@ -713,6 +710,12 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
 
   // Store old status for comparison
   const oldStatus = booking.booking_status;
+
+  // Validate the transition
+  const allowedTransitions = VALID_TRANSITIONS[oldStatus];
+  if (allowedTransitions && !allowedTransitions.includes(status)) {
+    return error(res, 400, `Cannot transition booking from ${oldStatus} to ${status}. Allowed transitions: ${allowedTransitions.join(', ') || 'none'}`);
+  }
 
   // Update booking status
   booking.booking_status = status;
@@ -873,6 +876,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     const { paid_amount, payment_method, paymentId, points_redeemed } = req.body;
     let extraPrice = 0;
     let pointsToDeduct = Number(points_redeemed) || 0;
+    let extensionHoursDebited = 0;
 
     // Conflict check for extended time
     const conflictingBooking = await Booking.findOne({
@@ -898,7 +902,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
       const activeSub = await getActiveSubscriptionForBooking(booking.user_id._id, booking.starts_at, newEndsAt);
 
-      let extensionHoursDebited = 0;
+      extensionHoursDebited = 0;
 
       if (activeSub && activeSub.plan) {
         const quota = getQuotaForPlan(activeSub.plan.period);

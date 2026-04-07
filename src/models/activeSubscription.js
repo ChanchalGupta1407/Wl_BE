@@ -195,6 +195,23 @@ const activeSubscriptionSchema = new mongoose.Schema(
 );
 
 activeSubscriptionSchema.index({ status: 1, billingType: 1, endDate: 1 });
+// Compound index for the most common query pattern (subscriber lookup by status)
+activeSubscriptionSchema.index({ subscriber: 1, subscriberType: 1, status: 1 });
+
+// --- Static: findActiveForSubscriber ---
+activeSubscriptionSchema.statics.findActiveForSubscriber = function (subscriberId, subscriberType) {
+  return this.findOne({
+    subscriber: subscriberId,
+    subscriberType,
+    status: 'active',
+    endDate: { $gt: new Date() },
+  }).populate('plan').sort({ createdAt: -1 });
+};
+
+// --- Virtual: isExpired ---
+activeSubscriptionSchema.virtual('isExpired').get(function () {
+  return this.endDate ? this.endDate < new Date() : false;
+});
 
 const ActiveSubscription = mongoose.model('ActiveSubscription', activeSubscriptionSchema);
 module.exports = ActiveSubscription;

@@ -26,7 +26,11 @@ const {
   sendEventCreatedToHost,
   sendEventModerationToHost,
   notifyUserJoinedEvent,
+  sendEventChangeRequestToAdmins,
 } = require('../helper/eventEmailHelper');
+const User = require('../models/user');
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 
 const populateAttendees = {
   path: 'attendees',
@@ -596,6 +600,98 @@ exports.getMyEvents = async (req, res, next) => {
         hosted: filteredHostedEvents.map(formatEventForClient),
         joined: joinedEvents,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.requestEventChange = async (req, res, next) => {
+  try {
+    const { id: eventId } = req.params;
+    const { sections = '', details = '', images = [] } = req.body || {};
+    const userId = req.user?.user_id;
+
+    const event = await Event.findById(eventId);
+    if (!event || event.isDeleted) {
+      console.log(`[REQUEST_CHANGE_404] Event not found or deleted: ${eventId}`);
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    if (String(event.hostId) !== String(userId)) {
+      console.log(`[REQUEST_CHANGE_403] User ${userId} is not host ${event.hostId}`);
+      return res.status(403).json({ success: false, message: 'Only the event host can request changes' });
+    }
+
+    if (event.status !== 'Approved') {
+      console.log(`[REQUEST_CHANGE_400] Event status is ${event.status}, must be Approved`);
+      return res.status(400).json({
+        success: false,
+        message: 'Change requests are available only for approved events',
+      });
+    }
+
+    if (isEventPast(event)) {
+      return res.status(400).json({ success: false, message: 'Past events cannot request changes' });
+    }
+
+    if (!String(details).trim()) {
+      return res.status(400).json({ success: false, message: 'Please describe the requested changes' });
+    }
+
+    event.changeRequest = {
+      status: 'pending',
+      requestedBy: userId,
+      requestedAt: new Date(),
+      sections: String(sections || '').trim(),
+      details: String(details || '').trim(),
+      images: Array.isArray(images) ? images.filter(Boolean) : [],
+      resolvedAt: null,
+    };
+
+    await event.save();
+
+    const admins = await User.find({ role: 'admin', isDeleted: false }).select('_id');
+    const notificationMessage =
+      `${event.title} has a new change request from the host.` +
+      (event.changeRequest.sections ? ` Sections: ${event.changeRequest.sections}.` : '');
+
+    await Promise.all(
+      admins.map((admin) =>
+        createAndQueueNotification(
+          admin._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'general_notification',
+          { message: notificationMessage },
+          'Event change request',
+          notificationMessage,
+          { eventId: event._id.toString() },
+          null,
+          'Event change request',
+          'general_notification',
+          { message: notificationMessage },
+        ),
+      ),
+    );
+
+    void sendEventChangeRequestToAdmins(eventId, event.changeRequest);
+
+    const populated = await Event.findById(eventId)
+      .populate({
+        path: 'venue',
+        select: 'name address location images keyHighlights',
+        populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+      })
+      .populate('host', 'name email profile_img')
+      .populate({
+        path: 'attendees',
+        populate: { path: 'user', select: 'name email profile_img' },
+      });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Change request sent to admin successfully',
+      data: formatEventForClient(populated),
     });
   } catch (error) {
     next(error);
