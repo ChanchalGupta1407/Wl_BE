@@ -18,7 +18,7 @@ const fileFilter = (mimetype) => {
   }
 };
 
-const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_SIZE_BYTES = 1 * 1024 * 1024;
 
 router.post(
   '/upload-document',
@@ -52,7 +52,7 @@ router.post(
       if (isImage && Number(uploadedFile.size || 0) > MAX_IMAGE_SIZE_BYTES) {
         return res.status(400).json({
           success: false,
-          message: 'Image size must be 2 MB or less.',
+          message: 'Image size must be 1 MB or less.',
         });
       }
 
