@@ -442,7 +442,8 @@ const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
 
   const transactions = await WalletTransaction.find({ entityId })
     .populate('professionalId', 'name email')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 
   success(res, 200, 'Entity wallet transactions fetched successfully', { data: transactions });
 });
@@ -622,7 +623,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   let lastCashoutDate = null;
 
   if (!entityId) {
-    const entity = await Entity.findOne({ owner: userId });
+    const entity = await Entity.findOne({ owner: userId }).lean();
     if (entity) {
       entityId = entity._id;
       entityWalletBalance = entity.walletBalance || 0;
@@ -630,7 +631,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
       lastCashoutDate = entity.lastCashoutDate;
     }
   } else {
-    const entity = await Entity.findById(entityId);
+    const entity = await Entity.findById(entityId).lean();
     if (entity) {
       entityWalletBalance = entity.walletBalance || 0;
       cashoutFrequency = entity.cashoutFrequency;
@@ -638,40 +639,9 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
     }
   }
 
-  // If walletBalance is 0, calculate from transactions as fallback
-  if (entityWalletBalance === 0 && entityId) {
-    const transactionSum = await WalletTransaction.aggregate([
-      {
-        $match: {
-          entityId: new mongoose.Types.ObjectId(entityId),
-          status: 'completed'
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          totalPurchases: {
-            $sum: {
-              $cond: [{ $eq: ['$type', 'purchase'] }, '$amount', 0]
-            }
-          },
-          totalCashouts: {
-            $sum: {
-              $cond: [{ $eq: ['$type', 'cashout-request'] }, '$amount', 0]
-            }
-          }
-        }
-      }
-    ]);
-
-    if (transactionSum.length > 0) {
-      entityWalletBalance = transactionSum[0].totalPurchases - transactionSum[0].totalCashouts;
-      logger.info('[Wallet] Calculated balance from transactions: purchases=%s, cashouts=%s, balance=%s', transactionSum[0].totalPurchases, transactionSum[0].totalCashouts, entityWalletBalance);
-
-      // Sync the calculated balance back to Entity
-      await Entity.findByIdAndUpdate(entityId, { walletBalance: entityWalletBalance });
-    }
-  }
+  // NOTE: Removed unsafe recalculation fallback (audit fix #5).
+  // walletBalance via $inc operations is the source of truth.
+  // If drift is suspected, use a dedicated admin reconciliation endpoint.
 
   logger.info('[Wallet] Final entityWalletBalance: %s', entityWalletBalance);
 
@@ -686,7 +656,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 const getPaymentMethods = asyncHandler(async (req, res) => {
   const userId = req.user.user_id;
 
-  const paymentMethods = await PaymentMethod.find({ user: userId });
+  const paymentMethods = await PaymentMethod.find({ user: userId }).lean();
 
   success(res, 200, 'Payment methods fetched successfully', { data: paymentMethods });
 });
@@ -728,7 +698,8 @@ const getWalletTransactions = asyncHandler(async (req, res) => {
 
   const transactions = await WalletTransaction.find({ professionalId: userId })
     .populate('entityId', 'name')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 
   success(res, 200, 'Wallet transactions fetched successfully', { data: transactions });
 });
@@ -740,7 +711,8 @@ const getAllCashoutRequests = asyncHandler(async (req, res) => {
       select: 'name email walletBalance owner',
       populate: { path: 'owner', select: 'name' },
     })
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
 
   success(res, 200, 'Cashout requests fetched successfully', { data: requests });
 });

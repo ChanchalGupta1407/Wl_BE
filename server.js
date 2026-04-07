@@ -13,6 +13,7 @@ console.log('PORT:', process.env.PORT);
 const connectDB = require('./src/database/db');
 const messageController = require('./src/controllers/messageController');
 const { setIoInstance } = require('./src/utils/socketService');
+const { initializeChangeStreams } = require('./src/services/changeStreams');
 const socketAuth = require('./src/middlewares/socketAuth');
 const app = require('./src/app');
 
@@ -44,6 +45,10 @@ const io = new Server(httpServer, {
 });
 
 setIoInstance(io);
+
+// Initialize Change Streams now that DB is connected and io is ready (Audit Fix Phase 4)
+initializeChangeStreams(io);
+
 io.use(socketAuth);
 
 io.on('connection', (socket) => {

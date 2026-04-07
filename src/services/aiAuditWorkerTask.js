@@ -1,3 +1,4 @@
+/* global AbortController */
 const ort = require('onnxruntime-node');
 const sharp = require('sharp');
 const fetch = require('node-fetch');
@@ -24,17 +25,15 @@ let session = null;
  * Handle input from the parent process via IPC (Inter-Process Communication)
  */
 process.on('message', async (data) => {
-  const { imageUrl, targetType } = data;
-  console.log(`[AI CHILD] Processing image ${imageUrl} for target ${targetType}`);
+  const { id, imageUrl, targetType } = data;
+  console.log(`[AI CHILD] Processing image ${imageUrl} for target ${targetType} (ID: ${id})`);
   
   try {
     const result = await run(imageUrl, targetType);
-    process.send({ success: true, ...result });
+    process.send({ id, success: true, ...result });
   } catch (error) {
-    console.error('[AI CHILD] Task failed:', error.message);
-    process.send({ success: false, error: error.message });
-  } finally {
-    process.exit(); // Exit after task is complete
+    console.error(`[AI CHILD] Task failed for request ${id}:`, error.message);
+    process.send({ id, success: false, error: error.message });
   }
 });
 

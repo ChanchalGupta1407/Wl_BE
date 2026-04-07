@@ -1,3 +1,4 @@
+/* global fetch */
 const { validateObjectId, validateEntityId } = require('../middlewares/validators');
 const mongoose = require('mongoose');
 

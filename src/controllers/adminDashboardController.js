@@ -5,45 +5,9 @@ const Entity = require('../models/entity');
 const PaymentTransaction = require('../models/paymentTransaction');
 const ActiveSubscription = require('../models/activeSubscription');
 
-exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
-  const [
-    totalUsers,
-    totalEntities,
-    newUsersLastMonth,
-    newEntitiesLastMonth,
-    totalRevenueResult,
-    activeSubscriptions,
-  ] = await Promise.all([
-    User.countDocuments(),
-    Entity.countDocuments(),
-    User.countDocuments({
-      createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) },
-    }),
-    Entity.countDocuments({
-      createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 1)) },
-    }),
-    PaymentTransaction.aggregate([
-      { $match: { status: 'success' } },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
-    ActiveSubscription.countDocuments({ status: 'active' }),
-  ]);
+// Deprecated: Use exports.getAdminDashboardData in src/controllers/dashboard.js instead
+// exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => { ... });
 
-  const newRegistrationsLastMonth = newUsersLastMonth + newEntitiesLastMonth;
-  const totalRevenue = totalRevenueResult.length > 0 ? totalRevenueResult[0].total : 0;
-
-  res.status(200).json({
-    status: 'success',
-    message: 'Admin Dashboard data fetched successfully',
-    data: {
-      totalUsers,
-      totalEntities,
-      newRegistrationsLastMonth,
-      totalRevenue,
-      activeSubscriptions,
-    },
-  });
-});
 
 exports.getVisitorsByDate = asyncErrorHandler(async (req, res) => {
   const { startDate, endDate } = req.query;

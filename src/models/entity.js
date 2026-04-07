@@ -529,12 +529,35 @@ entitySchema.set('toObject', {
 entitySchema.index({ location: '2dsphere' });
 entitySchema.index({ isDeleted: 1, audit_status: 1 });
 
-entitySchema.methods.updateRating = function (newRating) {
-  this.totalRating += newRating;
-  this.feedbackCount += 1;
-  this.averageRating = this.totalRating / this.feedbackCount;
-  return this.save();
-};
+// --- Soft-delete query middleware ---
+// Automatically filters out soft-deleted entities from all find queries.
+// To include deleted docs, pass { _includeDeleted: true } in query options.
+entitySchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+entitySchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+
+// --- Virtual: isOpenNow ---
+entitySchema.virtual('isOpenNow').get(function () {
+  if (!this.weeklyAvailability) return false;
+  const now = new Date();
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const today = days[now.getUTCDay()];
+  const todayAvail = this.weeklyAvailability instanceof Map
+    ? this.weeklyAvailability.get(today)
+    : this.weeklyAvailability?.[today];
+  if (!todayAvail || todayAvail.isClosed) return false;
+  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const [openH, openM] = (todayAvail.openTime || '00:00').split(':').map(Number);
+  const [closeH, closeM] = (todayAvail.closeTime || '23:59').split(':').map(Number);
+  return currentMinutes >= openH * 60 + openM && currentMinutes <= closeH * 60 + closeM;
+});
 
 const Entity = mongoose.model('Entity', entitySchema);
 module.exports = Entity;

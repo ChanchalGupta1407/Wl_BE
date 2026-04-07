@@ -55,7 +55,7 @@ const sendMessage = async (socket, data) => {
     logger.info('sendMessage: Conversation lastMessage updated.');
 
     // Populate sender for emission
-    const populatedMessageDoc = await newMessage.populate('sender', 'name profile_img');
+    const populatedMessageDoc = await newMessage.populate('sender', 'name profile_img photoURL');
     const populatedMessage = { ...populatedMessageDoc.toObject(), clientId };
     logger.info('sendMessage: Populated message for emission.', populatedMessage);
 
@@ -105,7 +105,7 @@ const getConversationHistory = async (socket, conversationId) => {
     }
 
     const messages = await Message.find({ conversation: conversationId })
-      .populate('sender', 'name profile_img')
+      .populate('sender', 'name profile_img photoURL')
       .sort({ createdAt: 1 })
       .limit(50); // Limit to last 50 messages for history
 
@@ -121,18 +121,51 @@ const getUserConversations = async (socket) => {
     const userId = socket.user.user_id;
 
     let conversations = await Conversation.find({ participants: userId })
-      .populate('participants', 'name profile_img')
+      .populate('participants', 'name profile_img photoURL')
       .populate('lastMessage')
       .sort({ updatedAt: -1 })
       .lean(); // Use .lean() for better performance when adding custom fields
 
+    const groupChatIds = conversations.filter(c => c.type === 'group').map(c => c._id);
+    const activeGroupChatIds = new Set();
+
+    if (groupChatIds.length > 0) {
+      const messagesByUser = await Message.find({
+        sender: userId,
+        conversation: { $in: groupChatIds }
+      }).select('conversation').lean();
+
+      messagesByUser.forEach(m => activeGroupChatIds.add(m.conversation.toString()));
+    }
+
+    conversations = conversations.filter(c => {
+      if (c.type === 'group') {
+        const isAdmin = c.admin && c.admin.toString() === userId.toString();
+        return activeGroupChatIds.has(c._id.toString()) || isAdmin;
+      }
+      return true;
+    });
+
+    const conversationIds = conversations.map(c => c._id);
+    
+    const unreadCounts = await Message.aggregate([
+      { 
+        $match: { 
+          conversation: { $in: conversationIds },
+          sender: { $ne: userId },
+          readBy: { $ne: userId }
+        } 
+      },
+      { $group: { _id: '$conversation', count: { $sum: 1 } } }
+    ]);
+
+    const unreadMap = {};
+    unreadCounts.forEach(item => {
+      unreadMap[item._id.toString()] = item.count;
+    });
+
     for (let i = 0; i < conversations.length; i++) {
-      const unreadCount = await Message.countDocuments({
-        conversation: conversations[i]._id,
-        sender: { $ne: userId }, // Don't count messages sent by the current user as unread
-        readBy: { $ne: userId }, // Message not read by the current user
-      });
-      conversations[i].unreadCount = unreadCount;
+      conversations[i].unreadCount = unreadMap[conversations[i]._id.toString()] || 0;
     }
 
     socket.emit('userConversations', conversations);

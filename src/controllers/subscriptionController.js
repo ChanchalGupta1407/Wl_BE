@@ -26,7 +26,7 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
     filter.userType = userType;
   }
 
-  const plans = await Plan.find(filter);
+  const plans = await Plan.find(filter).lean();
   success(res, 200, 'Available subscription plans fetched successfully', {
     data: plans,
   });
@@ -127,40 +127,25 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Cannot determine subscription status for your role.');
   }
 
-  // Fetch all active subscriptions, sorted by latest first
-  const activeSubscriptions = await ActiveSubscription.find({
+  // Batch update expired subscriptions
+  await ActiveSubscription.updateMany(
+    { subscriber: subscriberId, subscriberType: subscriberType, status: 'active', endDate: { $lt: new Date() } },
+    { status: 'expired' }
+  );
+
+  // Find the most recent active and valid subscription
+  let subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
     status: 'active',
-  }).populate('plan').sort({ createdAt: -1 });
-
-  let subscription = null;
-
-  // Iterate to find the first valid (non-expired) active subscription
-  for (const sub of activeSubscriptions) {
-    if (sub.endDate < new Date()) {
-      // Found a stale 'active' subscription, mark it as expired
-      sub.status = 'expired';
-      await sub.save();
-    } else {
-      // Found a valid active subscription
-      subscription = sub;
-      break; // Stop at the most recent valid one
-    }
-  }
+  }).populate('plan').sort({ createdAt: -1 }).lean();
 
   // If no valid active subscription found, get the latest one (any status)
   if (!subscription) {
     subscription = await ActiveSubscription.findOne({
       subscriber: subscriberId,
       subscriberType: subscriberType,
-    }).populate('plan').sort({ createdAt: -1 });
-  }
-  
-  // Double check if the fallback subscription is active but expired (edge case race condition)
-  if (subscription && subscription.status === 'active' && subscription.endDate < new Date()) {
-    subscription.status = 'expired';
-    await subscription.save();
+    }).populate('plan').sort({ createdAt: -1 }).lean();
   }
 
   if (!subscription) {
@@ -181,7 +166,7 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Subscription status fetched successfully', {
     data: {
-      ...subscription.toObject(),
+      ...subscription,
       totalHours,
       remainingHours,
     },
@@ -562,7 +547,8 @@ exports.getAllActiveSubscriptions = asyncErrorHandler(async (req, res) => {
     })
     .sort(sort)
     .skip(skip)
-    .limit(limit);
+    .limit(limit)
+    .lean();
 
   const totalSubscriptions = await ActiveSubscription.countDocuments(filter);
 
@@ -586,7 +572,8 @@ exports.getSubscriptionById = asyncErrorHandler(async (req, res) => {
     .populate({
       path: 'subscriber',
       select: 'name email companyName phone',
-    });
+    })
+    .lean();
   if (!subscription) {
     return error(res, 404, 'Subscription not found');
   }

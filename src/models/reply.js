@@ -43,5 +43,7 @@ const replySchema = new mongoose.Schema({
   },
 });
 
+replySchema.index({ feedbackId: 1, createdAt: -1 });
+
 const Reply = mongoose.model('Reply', replySchema);
 module.exports = Reply;
