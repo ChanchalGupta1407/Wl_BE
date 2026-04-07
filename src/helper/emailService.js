@@ -61,9 +61,23 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
 
   while (attempts < MAX_RETRIES) {
     try {
-      // Use LOGO_URL from environment variables
-      const LOGO_URL = process.env.LOGO_URL;
-      const dataWithLogo = { ...templateData, logo: LOGO_URL, isTransactional };
+      // Use LOGO_URL from environment variables and fallback if it's the broken S3 bucket
+      let LOGO_URL = process.env.LOGO_URL;
+      if (LOGO_URL && LOGO_URL.includes('.s3.')) {
+        LOGO_URL = 'https://workleisure.in/latestLogo.png';
+      }
+      
+      let finalRoundLogo = options.roundLogo || templateData.roundLogo;
+      if (finalRoundLogo && finalRoundLogo.includes('.s3.')) {
+        finalRoundLogo = 'https://workleisure.in/latestLogo.png';
+      }
+
+      const dataWithLogo = { 
+        ...templateData, 
+        logo: LOGO_URL, 
+        roundLogo: finalRoundLogo,
+        isTransactional 
+      };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
       // Generate a plain-text fallback from the HTML content
