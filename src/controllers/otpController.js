@@ -22,7 +22,7 @@ const buildJwtPayload = (user) => ({
 });
 
 const isProfessionalProfileComplete = (user) =>
-  Boolean(user?.name && user?.email && user?.contact_no && user?.address);
+  Boolean(user?.name && user?.email && user?.contact_no);
 
 const buildAuthResponse = (user) => ({
   id: user._id,
