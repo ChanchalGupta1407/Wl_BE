@@ -24,12 +24,20 @@ const {
   approveGstAudit,
   rejectGstAudit,
 } = require('../controllers/adminAuditController');
+const { getAllBookings, updateBookingStatus, deleteBooking } = require('../controllers/booking');
 const {
-  getAllBookings,
-  updateBookingStatus,
-  deleteBooking,
-} = require('../controllers/booking');
-const { getAllUsers, blockUser, changeUserRole, deleteUser, updateUserDetails } = require('../controllers/user');
+  getAllUsers,
+  blockUser,
+  changeUserRole,
+  deleteUser,
+  updateUserDetails,
+  createAdminLead,
+  getAdminLeads,
+  getAdminLeadById,
+  updateAdminLead,
+  addAdminLeadActivity,
+  deleteAdminLead,
+} = require('../controllers/user');
 const {
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
@@ -142,9 +150,9 @@ router.use(authorize(['admin']));
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/dashboard/visitors-by-date" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/dashboard/visitors-by-date" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/dashboard/visitors-by-date', getVisitorsByDate);
 
@@ -229,11 +237,18 @@ router.get('/dashboard/visitors-by-date', getVisitorsByDate);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/dashboard/entity-growth" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/dashboard/entity-growth" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/dashboard/entity-growth', getEntityGrowth);
+
+router.post('/leads', createAdminLead);
+router.get('/leads', getAdminLeads);
+router.get('/leads/:leadId', getAdminLeadById);
+router.put('/leads/:leadId', updateAdminLead);
+router.post('/leads/:leadId/activities', addAdminLeadActivity);
+router.delete('/leads/:leadId', deleteAdminLead);
 
 /*
  * @swagger
@@ -309,9 +324,9 @@ router.get('/dashboard/entity-growth', getEntityGrowth);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/dashboard/active-deactive-entities" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/dashboard/active-deactive-entities" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/dashboard/active-deactive-entities', getActiveDeactiveEntities);
 
@@ -393,9 +408,9 @@ router.get('/dashboard/active-deactive-entities', getActiveDeactiveEntities);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/dashboard/bookings-by-time" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/dashboard/bookings-by-time" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/dashboard/bookings-by-time', getBookingsByTime);
 
@@ -529,9 +544,9 @@ router.get('/dashboard/bookings-by-time', getBookingsByTime);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/admin/organisations" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"companyName": "New Org Inc.", "email": "new.org@example.com", "contact_no": "+919999999999", "owner": "60d0fe4f5311236168a109c2"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/admin/organisations" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"companyName": "New Org Inc.", "email": "new.org@example.com", "contact_no": "+919999999999", "owner": "60d0fe4f5311236168a109c2"}'
  *   get:
  *     summary: Get all organisations (Admin only)
  *     tags: [Admin - Organisation Management]
@@ -616,14 +631,11 @@ router.get('/dashboard/bookings-by-time', getBookingsByTime);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/organisations" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/organisations" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
-router
-  .route('/organisations')
-  .post(adminCreateOrganisation)
-  .get(getAllOrganisations);
+router.route('/organisations').post(adminCreateOrganisation).get(getAllOrganisations);
 
 /*
  * @swagger
@@ -700,9 +712,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/organisations/pending" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/organisations/pending" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/organisations/pending', getPendingOrganisations);
 
@@ -895,10 +907,7 @@ router.get('/organisations/pending', getPendingOrganisations);
   *         source: |
   *           curl -X DELETE "http://localhost:3000/api/admin/organisations/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
-router
-  .route('/organisations/:organisationId')
-  .get(getOrganisationById)
-  .delete(deleteOrganisation);
+router.route('/organisations/:organisationId').get(getOrganisationById).delete(deleteOrganisation);
 
 /*
  * @swagger
@@ -992,9 +1001,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/organisations/60d0fe4f5311236168a109c0/verify" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/organisations/60d0fe4f5311236168a109c0/verify" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/organisations/:organisationId/verify', verifyOrganisation);
 
@@ -1081,9 +1090,9 @@ router.put('/organisations/:organisationId/verify', verifyOrganisation);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/admin/entities" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/admin/entities" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/admin/entities', getAllEntitiesForAdmin);
 
@@ -1207,9 +1216,9 @@ router.get('/admin/entities', getAllEntitiesForAdmin);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/admin/entity/status/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"status": "Approved"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/admin/entity/status/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"status": "Approved"}'
  * */
 router.put('/admin/entity/status/:entityId', approveRejectEntity);
 
@@ -1299,12 +1308,11 @@ router.put('/admin/entity/status/:entityId', approveRejectEntity);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X DELETE "http://localhost:3000/api/admin/admin/entity/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X DELETE "http://localhost:3000/api/admin/admin/entity/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/admin/entity/:entityId', deleteEntity);
-
 
 // Audit management
 /*
@@ -1393,9 +1401,9 @@ router.delete('/admin/entity/:entityId', deleteEntity);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/audits" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/audits" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.route('/audits').get(getAllAudits);
 
@@ -1494,9 +1502,9 @@ router.route('/audits').get(getAllAudits);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/audits/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/audits/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.route('/audits/:entityId').get(getAuditById);
 
@@ -1596,9 +1604,9 @@ router.route('/audits/:entityId').get(getAuditById);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/amenity/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/amenity/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/amenity/:entityId/:amenityId/approve', approveAmenityAudit);
 
@@ -1698,9 +1706,9 @@ router.put('/audits/amenity/:entityId/:amenityId/approve', approveAmenityAudit);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/amenity/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/amenity/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/amenity/:entityId/:amenityId/reject', rejectAmenityAudit);
 
@@ -1800,9 +1808,9 @@ router.put('/audits/amenity/:entityId/:amenityId/reject', rejectAmenityAudit);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/spacetype/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/spacetype/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/spacetype/:entityId/:spacetypeId/approve', approveSpaceTypeAudit);
 
@@ -1902,9 +1910,9 @@ router.put('/audits/spacetype/:entityId/:spacetypeId/approve', approveSpaceTypeA
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/spacetype/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/spacetype/60d0fe4f5311236168a109c0/60d0fe4f5311236168a109c1/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/spacetype/:entityId/:spacetypeId/reject', rejectSpaceTypeAudit);
 
@@ -1994,9 +2002,9 @@ router.put('/audits/spacetype/:entityId/:spacetypeId/reject', rejectSpaceTypeAud
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/gst/60d0fe4f5311236168a109c0/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/gst/60d0fe4f5311236168a109c0/approve" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/gst/:entityId/approve', approveGstAudit);
 
@@ -2086,9 +2094,9 @@ router.put('/audits/gst/:entityId/approve', approveGstAudit);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/audits/gst/60d0fe4f5311236168a109c0/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/audits/gst/60d0fe4f5311236168a109c0/reject" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/audits/gst/:entityId/reject', rejectGstAudit);
 
@@ -2175,9 +2183,9 @@ router.put('/audits/gst/:entityId/reject', rejectGstAudit);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/bookings" -H 'Authorization: Bearer YOUR_ADMIN_OR_ENTITY_MANAGER_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/bookings" -H 'Authorization: Bearer YOUR_ADMIN_OR_ENTITY_MANAGER_JWT_TOKEN'
  * */
 router.get('/bookings', authorize(['admin', 'entity_manager']), getAllBookings);
 
@@ -2475,9 +2483,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/admin/users" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/admin/users" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/users', getAllUsers);
 
@@ -2819,9 +2827,9 @@ router.put('/users/:userId', updateUserDetails);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X DELETE "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X DELETE "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/users/:userId', deleteUser);
 
@@ -2918,9 +2926,9 @@ router.delete('/users/:userId', deleteUser);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0/block" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0/block" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.put('/users/:userId/block', blockUser);
 
@@ -3045,9 +3053,9 @@ router.put('/users/:userId/block', blockUser);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0/role" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"role": "entity_manager"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0/role" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"role": "entity_manager"}'
  * */
 router.put('/users/:userId/role', changeUserRole);
 router.delete('/users/:userId', deleteUser);
@@ -3179,9 +3187,9 @@ router.delete('/users/:userId', deleteUser);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/admin/notifications/send-to-user" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"userId": "60d0fe4f5311236168a109c0", "title": "Important Update", "message": "Your booking for tomorrow has been confirmed."}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/admin/notifications/send-to-user" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"userId": "60d0fe4f5311236168a109c0", "title": "Important Update", "message": "Your booking for tomorrow has been confirmed."}'
  * */
 router.post('/notifications/send-to-user', sendNotificationToUser);
 
@@ -3287,9 +3295,9 @@ router.post('/notifications/send-to-user', sendNotificationToUser);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/admin/notifications/send-to-all-professionals" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"title": "New Opportunity", "message": "Exciting new projects are available for professionals."}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/admin/notifications/send-to-all-professionals" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"title": "New Opportunity", "message": "Exciting new projects are available for professionals."}'
  * */
 router.post('/notifications/send-to-all-professionals', sendNotificationToAllProfessionals);
 
@@ -3466,4 +3474,3 @@ router.post('/transactions/payments/:transactionId/refund', issueManualRefund);
 router.get('/transactions/stats', getTransactionStats);
 
 module.exports = router;
-

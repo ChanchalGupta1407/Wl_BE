@@ -25,7 +25,15 @@ Represents a company. They manage a pool of employees and provide them with cred
 
 ### 🛡️ Platform Admin
 The Workleisure operations team. They moderate the platform, manage secondary partners, and oversee global health.
-- **Key Actions:** Moderate Entities, Process Payouts, Manage Platform Meta-data.
+- **Key Actions:** Moderate Entities, Process Payouts, Manage Platform Meta-data, Approve Events, AI Audit Review, Lead Management, Email Campaigns.
+
+### 🤝 Referral Partner
+An external partner who refers new entities to the platform and earns commission.
+- **Key Actions:** Register Entities, Track Referrals, View Earnings, Request Payouts.
+
+### 👤 Employee
+A corporate employee invited by an Organisation to access subsidized workspace bookings.
+- **Key Actions:** Browse Workspaces, Book via Organisation Credits, Clock-in/Clock-out.
 
 ---
 

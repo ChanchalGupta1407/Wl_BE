@@ -198,7 +198,7 @@ const UserSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: function() {
+      required: function () {
         return this.authProvider !== 'google';
       },
     },
@@ -291,6 +291,69 @@ const UserSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    leadStatus: {
+      type: String,
+      enum: ['New', 'Contacted', 'Meeting/Demo', 'Negotiation', 'Converted', 'Lost'],
+      default: 'New',
+    },
+    leadSource: {
+      type: String,
+      trim: true,
+      default: 'Email OTP',
+    },
+    leadOwner: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    leadCity: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    leadTags: {
+      type: [String],
+      default: [],
+    },
+    leadNotes: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    leadNextFollowUp: {
+      type: Date,
+      default: null,
+    },
+    leadLastActivity: {
+      type: Date,
+      default: null,
+    },
+    leadActivities: {
+      type: [
+        {
+          type: {
+            type: String,
+            enum: ['system', 'note'],
+            default: 'system',
+          },
+          text: {
+            type: String,
+            required: true,
+            trim: true,
+          },
+          date: {
+            type: Date,
+            default: Date.now,
+          },
+          actor: {
+            type: String,
+            trim: true,
+            default: 'admin',
+          },
+        },
+      ],
+      default: [],
     },
     lastLogin: {
       type: Date,
@@ -393,8 +456,8 @@ const UserSchema = new mongoose.Schema(
         type: 'object',
         properties: {
           enabled: { type: Boolean, example: false },
-          startTime: { type: String, example: "22:00" },
-          endTime: { type: String, example: "08:00" },
+          startTime: { type: String, example: '22:00' },
+          endTime: { type: String, example: '08:00' },
         },
       },
     },
@@ -404,6 +467,10 @@ const UserSchema = new mongoose.Schema(
         ref: 'Entity',
       },
     ],
+    lastVerificationReminderSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );

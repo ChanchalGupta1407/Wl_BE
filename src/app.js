@@ -4,7 +4,7 @@ const express = require('express');
 const fileUpload = require('express-fileupload');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
-// const rateLimit = require('express-rate-limit');
+const rateLimit = require('express-rate-limit');
 const basicAuth = require('express-basic-auth');
 
 // Middleware imports
@@ -42,11 +42,13 @@ const notificationPreferencesRoutes = require('./routes/notificationPreferences'
 const triggerTimeRoutes = require('./routes/todayTimer');
 const visitorRoutes = require('./routes/visitor');
 const adminRoutes = require('./routes/admin');
+const adminEventsRoutes = require('./routes/adminEvents');
 const supportTicketRoutes = require('./routes/supportTicket');
 const cronRoutes = require('./routes/cron');
 const docsRoutes = require('./routes/docs');
 const devToolsRoutes = require('./routes/devTools'); // Import dev tools routes
 const communityRoutes = require('./routes/community');
+const eventRoutes = require('./routes/event');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -57,6 +59,7 @@ const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnip
 const swaggerSpec = require('./config/swagger');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // CORS configuration for allowing specific origins to access the API
@@ -95,6 +98,20 @@ app.use(fileUpload());
 
 // Apply security headers
 app.use(helmet());
+
+// Global rate limiting to prevent abuse
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, 
+  max: 100,
+  standardHeaders: true, 
+  legacyHeaders: false,
+  validate: false, 
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+  },
+});
+app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
@@ -194,12 +211,15 @@ if (isDevToolsAllowed) {
 
 // Apply authentication middleware to routes that require it
 app.use('/api', trackRoutes);
+app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
 app.use(auth);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminEventsRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
 app.use('/api', promoCodeRoutes);
+app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);

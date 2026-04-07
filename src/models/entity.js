@@ -322,6 +322,10 @@ const entitySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    allowEventHosting: {
+      type: Boolean,
+      default: true,
+    },
     pricePerHour: {
       type: Number,
       default: 150,
