@@ -423,7 +423,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
     }
 
     await sendVerification(email, token, name);
-    
+
     // Check if we need to send the delayed invitation email
     if (invitedCompanyName) {
       const invitation = await Invitation.findOne({ email: email, status: 'accepted' });
@@ -518,7 +518,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (!user.isVerified) {
-    return error(res, 401, 'User is not verified. Please verify your email.');
+    return error(res, 401, 'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.');
   }
 
   if (user.status === 'Block') {
