@@ -235,5 +235,20 @@ EventSchema.virtual('attendees', {
 EventSchema.set('toJSON', { virtuals: true });
 EventSchema.set('toObject', { virtuals: true });
 
+// Index for events-per-venue listing
+EventSchema.index({ venueId: 1, status: 1 });
+
+// --- Soft-delete query middleware ---
+EventSchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+EventSchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+
 const Event = mongoose.model('Event', EventSchema);
 module.exports = Event;

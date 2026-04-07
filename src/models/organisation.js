@@ -188,4 +188,16 @@ const organisationSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// --- Soft-delete query middleware ---
+organisationSchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+organisationSchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+
 module.exports = mongoose.model('Organisation', organisationSchema);

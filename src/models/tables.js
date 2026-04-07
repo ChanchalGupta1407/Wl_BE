@@ -40,7 +40,6 @@
  *           description: Timestamp when the table was last updated
  *           example: 2025-12-01T10:30:00.000Z
  */
-const { string } = require('@tensorflow/tfjs');
 const mongoose = require('mongoose');
 
 const tableSchema = new mongoose.Schema(
@@ -65,6 +64,9 @@ const tableSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+// Compound index for efficient table lookups per entity
+tableSchema.index({ entity: 1, isAvailable: 1 });
 
 const Table = mongoose.model('Table', tableSchema);
 module.exports = Table;
