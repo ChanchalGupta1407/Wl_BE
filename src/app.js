@@ -59,6 +59,7 @@ const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnip
 const swaggerSpec = require('./config/swagger');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // CORS configuration for allowing specific origins to access the API
@@ -100,10 +101,11 @@ app.use(helmet());
 
 // Global rate limiting to prevent abuse
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  windowMs: 15 * 60 * 1000, 
+  max: 100,
+  standardHeaders: true, 
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false }, 
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',

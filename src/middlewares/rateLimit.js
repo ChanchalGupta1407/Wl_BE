@@ -1,9 +1,7 @@
 const rateLimit = require('express-rate-limit');
 
 const buildRateLimitKey = (req) => {
-  const userId = req.user?.user_id || req.user?._id;
-  if (userId) return String(userId);
-  return req.ip;
+  return req.user?.user_id || req.user?._id || req.ip;
 };
 
 const createLimiter = ({ windowMs, max, message }) =>
@@ -13,6 +11,8 @@ const createLimiter = ({ windowMs, max, message }) =>
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: buildRateLimitKey,
+    // Explicitly tell express-rate-limit that we know we are using req.ip as a fallback
+    validate: { xForwardedForHeader: false }, 
     message: {
       success: false,
       message,
