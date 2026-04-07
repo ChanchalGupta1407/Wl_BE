@@ -1,7 +1,5 @@
 const axios = require('axios');
-if (typeof skipInDevelopment === 'undefined') {
-  skipInDevelopment = true; // default to true if not set
-}
+let skipInDevelopment = true; // default to true if not set
 const { validationResult, body } = require('express-validator');
 
 // Use secret key from environment variable

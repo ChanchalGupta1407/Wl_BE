@@ -276,10 +276,7 @@ const bookingSchema = new mongoose.Schema(
       ref: 'PaymentTransaction',
       required: false,
     },
-    status: {
-      type: String,
-      enum: ['confirmed'],
-    },
+    // NOTE: Redundant `status` field removed (audit fix). Use `booking_status` instead.
     isReminderSent: {
       type: Boolean,
       default: false,

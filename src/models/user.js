@@ -180,7 +180,6 @@
  *         # isDeleted: false
  */
 const { generateReferralCode } = require('../utils/referralCodeGenerator');
-const { unique } = require('@tensorflow/tfjs');
 const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema(
@@ -475,6 +474,31 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true },
 );
 UserSchema.index({ createdAt: 1 });
+
+// --- TTL index for auto-clearing expired OTPs ---
+UserSchema.index({ otpExpiry: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { otp: { $type: 'string' } } });
+
+// --- Soft-delete query middleware ---
+UserSchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+UserSchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+
+// --- Duplicate-key (E11000) error handler ---
+UserSchema.post('save', function (error, doc, next) {
+  if (error.name === 'MongoServerError' && error.code === 11000) {
+    const field = Object.keys(error.keyPattern || {})[0] || 'field';
+    next(new Error(`A user with this ${field} already exists.`));
+  } else {
+    next(error);
+  }
+});
 
 UserSchema.pre('save', async function (next) {
   if (this.isNew && this.role === 'referral_partner' && !this.referral_code) {

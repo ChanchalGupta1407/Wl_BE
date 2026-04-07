@@ -67,13 +67,46 @@ const getUserConversationsRest = asyncErrorHandler(async (req, res) => {
     .sort({ updatedAt: -1 })
     .lean(); // Use .lean() for better performance when adding custom fields
 
+  const groupChatIds = conversations.filter(c => c.type === 'group').map(c => c._id);
+  const activeGroupChatIds = new Set();
+  
+  if (groupChatIds.length > 0) {
+    const messagesByUser = await Message.find({
+      sender: userId,
+      conversation: { $in: groupChatIds }
+    }).select('conversation').lean();
+    
+    messagesByUser.forEach(m => activeGroupChatIds.add(m.conversation.toString()));
+  }
+
+  conversations = conversations.filter(c => {
+    if (c.type === 'group') {
+      const isAdmin = c.admin && c.admin.toString() === userId.toString();
+      return activeGroupChatIds.has(c._id.toString()) || isAdmin;
+    }
+    return true;
+  });
+
+  const conversationIds = conversations.map(c => c._id);
+  
+  const unreadCounts = await Message.aggregate([
+    { 
+      $match: { 
+        conversation: { $in: conversationIds },
+        sender: { $ne: userId },
+        readBy: { $ne: userId }
+      } 
+    },
+    { $group: { _id: '$conversation', count: { $sum: 1 } } }
+  ]);
+
+  const unreadMap = {};
+  unreadCounts.forEach(item => {
+    unreadMap[item._id.toString()] = item.count;
+  });
+
   for (let i = 0; i < conversations.length; i++) {
-    const unreadCount = await Message.countDocuments({
-      conversation: conversations[i]._id,
-      sender: { $ne: userId }, // Don't count messages sent by the current user as unread
-      readBy: { $ne: userId }, // Message not read by the current user
-    });
-    conversations[i].unreadCount = unreadCount;
+    conversations[i].unreadCount = unreadMap[conversations[i]._id.toString()] || 0;
   }
 
   success(res, 200, 'User conversations fetched successfully.', { body: conversations });

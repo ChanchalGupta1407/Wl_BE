@@ -111,7 +111,7 @@ const limiter = rateLimit({
     message: 'Too many requests from this IP, please try again after 15 minutes',
   },
 });
-app.use(limiter);
+// app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {

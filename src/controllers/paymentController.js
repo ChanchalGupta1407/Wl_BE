@@ -485,7 +485,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 // Get transaction history
 exports.getTransactionHistory = async (req, res) => {
   try {
-    const { userId } = req.user;
+    const userId = req.user.user_id;
     const { page = 1, limit = 10 } = req.query;
 
     const transactions = await PaymentTransaction.find({ user: userId })

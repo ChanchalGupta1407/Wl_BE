@@ -120,10 +120,7 @@ const feedbackSchema = new mongoose.Schema(
         ref: 'Reply',
       },
     ],
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
+    // NOTE: Manual `createdAt` removed (audit fix). Mongoose `timestamps: true` handles it.
   },
   {
     timestamps: true,
@@ -131,6 +128,9 @@ const feedbackSchema = new mongoose.Schema(
     toObject: { virtuals: true },
   },
 );
+
+// Index for user's feedback history queries
+feedbackSchema.index({ userId: 1 });
 
 const Feedback = mongoose.model('Feedback', feedbackSchema);
 module.exports = Feedback;

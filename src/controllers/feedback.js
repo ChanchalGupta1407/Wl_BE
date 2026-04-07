@@ -23,7 +23,7 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
   const booking = await Booking.findOne({
     _id: bookingId,
     booking_status: 'COMPLETED',
-  });
+  }).lean();
 
   if (!booking) {
     return error(res, 404, 'Booking not found or not completed.');
@@ -105,36 +105,39 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
 exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
 
-  // Find most recent COMPLETED booking
+  // Find most recent COMPLETED bookings
   const completedBookings = await Booking.find({
     user_id: userId,
     booking_status: 'COMPLETED',
   })
     .sort({ ends_at: -1 })
     .limit(5)
-    .populate('entity_id', 'name');
+    .populate('entity_id', 'name')
+    .lean();
 
   if (!completedBookings.length) {
     return success(res, 200, 'No pending feedback', { hasPending: false });
   }
 
-  // Check each booking for existing feedback
-  for (const booking of completedBookings) {
-    const existingFeedback = await Feedback.findOne({ bookingId: booking._id });
+  // Batch feedback check — single query
+  const bookingIds = completedBookings.map(b => b._id);
+  const existingFeedbacks = await Feedback.find({ bookingId: { $in: bookingIds } }).select('bookingId').lean();
+  const feedbackBookingIds = new Set(existingFeedbacks.map(f => f.bookingId.toString()));
 
-    if (!existingFeedback) {
-      // Found a booking without feedback
-      return success(res, 200, 'Pending feedback found', {
-        hasPending: true,
-        booking: {
-          _id: booking._id,
-          entityName: booking.entity_id?.name || 'Unknown Venue',
-          starts_at: booking.starts_at,
-          ends_at: booking.ends_at,
-          booking_type: booking.booking_type,
-        },
-      });
-    }
+  // Find first booking without feedback
+  const pendingBooking = completedBookings.find(b => !feedbackBookingIds.has(b._id.toString()));
+
+  if (pendingBooking) {
+    return success(res, 200, 'Pending feedback found', {
+      hasPending: true,
+      booking: {
+        _id: pendingBooking._id,
+        entityName: pendingBooking.entity_id?.name || 'Unknown Venue',
+        starts_at: pendingBooking.starts_at,
+        ends_at: pendingBooking.ends_at,
+        booking_type: pendingBooking.booking_type,
+      },
+    });
   }
 
   // All recent bookings have feedback
@@ -193,7 +196,7 @@ exports.getFeedbackByBooking = asyncErrorHandler(async (req, res) => {
   const feedback = await Feedback.findOne({
     bookingId,
     userId,
-  }).populate('entityId', 'name');
+  }).populate('entityId', 'name').lean();
 
   if (!feedback) {
     return error(res, 404, 'No feedback found for this booking.');
@@ -369,7 +372,7 @@ exports.replyToFeedback = asyncErrorHandler(async (req, res) => {
 exports.feedbackCountAndRating = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
 
-  const entity = await Entity.findById(entityId).select('feedbackCount averageRating');
+  const entity = await Entity.findById(entityId).select('feedbackCount averageRating').lean();
   success(res, 200, 'Feedback summary fetched successfully', {
     feedbackCount: entity.feedbackCount,
     averageRating: entity.averageRating,

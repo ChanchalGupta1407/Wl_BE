@@ -2,74 +2,88 @@ const { fork } = require('child_process');
 const path = require('path');
 
 const AUDIT_TIMEOUT_MS = 20000; // 20 seconds timeout
+let childProcess = null;
+const pendingRequests = new Map();
+let requestCounter = 0;
+
+const startChildProcess = () => {
+  childProcess = fork(path.join(__dirname, './aiAuditWorkerTask.js'), [], {
+    env: { ...process.env }, // Pass environment variables
+    stdio: 'inherit' // Optional: see logs in main console
+  });
+
+  childProcess.on('message', (result) => {
+    const { id, ...data } = result;
+    if (pendingRequests.has(id)) {
+      const { resolve, timeout } = pendingRequests.get(id);
+      clearTimeout(timeout);
+      resolve(data);
+      pendingRequests.delete(id);
+    }
+  });
+
+  childProcess.on('error', (err) => {
+    console.error('AI Audit Child Process Error:', err);
+    for (const [id, req] of pendingRequests.entries()) {
+      clearTimeout(req.timeout);
+      req.resolve({
+        success: false,
+        isVerified: false,
+        status: "Uncertain",
+        reasoning: `AI Process Error: ${err.message}`
+      });
+      pendingRequests.delete(id);
+    }
+  });
+
+  childProcess.on('exit', (code) => {
+    if (code !== 0 && code !== null) {
+      console.error(`AI Audit Child Process exited with code ${code}`);
+    } else {
+      console.log(`AI Audit Child Process exited gracefully.`);
+    }
+    for (const [id, req] of pendingRequests.entries()) {
+      clearTimeout(req.timeout);
+      req.resolve({
+        success: false,
+        isVerified: false,
+        status: "Uncertain",
+        reasoning: "AI Process terminated unexpectedly."
+      });
+      pendingRequests.delete(id);
+    }
+    childProcess = null;
+  });
+};
 
 /**
- * Performs an AI Audit using a separate Child Process.
- * This avoids "Module did not self-register" errors with native modules like onnxruntime.
+ * Performs an AI Audit using a persistent Child Process.
+ * This avoids the overhead of spawning a new process for each request.
  */
 exports.performAiAudit = (imageUrl, targetType) => {
   return new Promise((resolve) => {
-    // Fork a new process
-    const child = fork(path.join(__dirname, './aiAuditWorkerTask.js'), [], {
-      env: { ...process.env }, // Pass environment variables
-      stdio: 'inherit' // Optional: see logs in main console
-    });
-
-    let isResolved = false;
+    if (!childProcess) {
+      startChildProcess();
+    }
+    
+    const id = ++requestCounter;
 
     const timeout = setTimeout(() => {
-      if (!isResolved) {
-        isResolved = true;
-        console.error(`AI Audit Child Process Timeout for ${targetType}`);
+      if (pendingRequests.has(id)) {
+        console.error(`AI Audit Child Process Timeout for ${targetType} (ID: ${id})`);
         resolve({
           success: false,
           isVerified: false,
           status: "Uncertain",
           reasoning: "AI Process timed out."
         });
-        child.kill();
+        pendingRequests.delete(id);
       }
     }, AUDIT_TIMEOUT_MS);
 
+    pendingRequests.set(id, { resolve, timeout });
+    
     // Send the task to the child
-    child.send({ imageUrl, targetType });
-
-    child.on('message', (result) => {
-      if (!isResolved) {
-        isResolved = true;
-        clearTimeout(timeout);
-        resolve(result);
-        child.kill(); // Kill the process once done
-      }
-    });
-
-    child.on('error', (err) => {
-      if (!isResolved) {
-        isResolved = true;
-        clearTimeout(timeout);
-        console.error('AI Audit Child Process Error:', err);
-        resolve({
-          success: false,
-          isVerified: false,
-          status: "Uncertain",
-          reasoning: `AI Process Error: ${err.message}`
-        });
-        child.kill();
-      }
-    });
-
-    child.on('exit', (code) => {
-      if (!isResolved && code !== 0 && code !== null) {
-        isResolved = true;
-        clearTimeout(timeout);
-        console.error(`AI Audit Child Process exited with code ${code}`);
-        resolve({
-          success: false,
-          isVerified: false,
-          status: "Uncertain",
-          reasoning: "AI Process terminated unexpectedly."
-        });
-      }
-    });
+    childProcess.send({ id, imageUrl, targetType });
   });
 };

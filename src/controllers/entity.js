@@ -11,6 +11,7 @@ const { uploadFileToS3 } = require('../utils/s3Uploader');
 const QRCode = require('qrcode');
 const Referral = require('../models/referral');
 const CreditPoint = require('../models/creditpoint'); // Import CreditPoint model
+const ErrorHandler = require('../utils/errorHandler');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const nearbyConfig = require('../config/nearbyConfig');
@@ -691,6 +692,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Entity.countDocuments(countQuery),
     ]);
 
+    // --- Batch table fetch (audit fix #3: eliminates N+1 queries) ---
+    const entityIds = entities.map(e => e._id);
+    const allTables = await Table.find({ entity: { $in: entityIds } }).select('entity table_no occupancy isAvailable').lean();
+    const tablesByEntity = new Map();
+    allTables.forEach(t => {
+      const key = t.entity.toString();
+      if (!tablesByEntity.has(key)) tablesByEntity.set(key, []);
+      tablesByEntity.get(key).push(t);
+    });
+
     // Calculate dynamic available seats
     const currentDateTime = new Date();
     const processedEntitiesRaw = await Promise.all(entities.map(async (entity) => {
@@ -714,7 +725,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           });
         }
 
-        const allTablesForEntity = await Table.find({ entity: entityObj._id }).select('table_no occupancy isAvailable').lean();
+        // Use pre-fetched tables instead of individual query (was N+1)
+        const allTablesForEntity = tablesByEntity.get(entityObj._id.toString()) || [];
 
         let dynamicAvailableSeats = 0;
         let totalSeats = 0;

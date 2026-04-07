@@ -163,5 +163,17 @@ const planSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// --- Soft-delete query middleware ---
+planSchema.pre(/^find/, function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+planSchema.pre('countDocuments', function () {
+  if (!this.getOptions()._includeDeleted) {
+    this.where({ isDeleted: { $ne: true } });
+  }
+});
+
 const Plan = mongoose.model('Plan', planSchema);
 module.exports = Plan;

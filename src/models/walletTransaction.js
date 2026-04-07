@@ -104,6 +104,10 @@ const walletTransactionSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Indexes for wallet transaction queries
+walletTransactionSchema.index({ entityId: 1, type: 1, status: 1 });
+walletTransactionSchema.index({ professionalId: 1, createdAt: -1 });
+
 const WalletTransaction = mongoose.model('WalletTransaction', walletTransactionSchema);
 
 module.exports = WalletTransaction;

@@ -232,6 +232,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         email: user.email,
         role: user.role,
         profile_img: user.profile_img,
+        photoURL: user.photoURL,
       },
     };
   } else if (role === 'entity_manager') {
@@ -277,6 +278,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         linkedin: user.linkedin,
         website: user.website,
         profile_img: user.profile_img,
+        photoURL: user.photoURL,
         communitySettings: user.communitySettings,
       },
     };
@@ -324,7 +326,7 @@ exports.searchUsers = asyncErrorHandler(async (req, res) => {
   const users = await User.find({
     $or: [{ name: { $regex: q, $options: 'i' } }, { email: { $regex: q, $options: 'i' } }],
   })
-    .select('_id name email profile_img')
+    .select('_id name email profile_img photoURL')
     .limit(10);
 
   success(res, 200, 'Users fetched successfully', { body: users });
@@ -352,12 +354,14 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     communitySettings,
     address,
     workLocation,
+    photoURL,
   } = req.body;
   const updateData = {
     name,
     email,
     contact_no,
     profile_img,
+    photoURL,
     role,
     referral_code,
     isNewUser,
