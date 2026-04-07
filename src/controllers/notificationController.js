@@ -41,25 +41,36 @@ const getUserNotifications = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id; // userId is already a Mongoose ObjectId instance from auth middleware
 
   const { page = 1, limit = 10, readStatus } = req.query;
+  const parsedPage = parseInt(page);
+  const parsedLimit = parseInt(limit);
   const filter = { userId: userId }; // Initialize filter with userId
 
   if (readStatus !== undefined) {
     filter.opened = readStatus === 'true';
   }
 
-  const notifications = await Notification.find(filter)
-    .sort({ createdAt: -1 })
-    .skip((page - 1) * limit)
-    .limit(limit);
+  // Use $facet to combine data + count in a single query
+  const [result] = await Notification.aggregate([
+    { $match: filter },
+    { $facet: {
+      notifications: [
+        { $sort: { createdAt: -1 } },
+        { $skip: (parsedPage - 1) * parsedLimit },
+        { $limit: parsedLimit },
+      ],
+      totalCount: [{ $count: 'count' }],
+    }},
+  ]);
 
-  const totalCount = await Notification.countDocuments(filter);
+  const notifications = result.notifications;
+  const totalCount = result.totalCount[0]?.count || 0;
 
   success(res, 200, 'User notifications fetched successfully.', {
     body: {
       notifications,
       totalCount,
-      currentPage: parseInt(page),
-      totalPages: Math.ceil(totalCount / limit),
+      currentPage: parsedPage,
+      totalPages: Math.ceil(totalCount / parsedLimit),
     },
   });
 });

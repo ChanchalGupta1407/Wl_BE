@@ -531,7 +531,8 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
 
   // Notify organisation owner
 
-  const organisationOwner = await User.findById(organisation.owner);
+  const organisation = await Organisation.findById(invitation.organisation);
+  const organisationOwner = organisation ? await User.findById(organisation.owner) : null;
 
   if (organisationOwner) {
     const notificationMessage = `${user.name} has accepted the invitation to join ${organisation.companyName}.`;
@@ -561,9 +562,10 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
       { userName: user.name, companyName: organisation.companyName, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
     );
   }
-  const organisation = await Organisation.findById(invitation.organisation);
-  organisation.employees.push(user._id);
-  await organisation.save();
+  if (organisation) {
+    organisation.employees.push(user._id);
+    await organisation.save();
+  }
 
   success(res, 200, 'Invitation accepted successfully.');
 });

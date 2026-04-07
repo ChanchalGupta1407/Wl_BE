@@ -1,3 +1,4 @@
+const CreditPoint = require('../models/creditpoint');
 // Helper function: Redeem points
 const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     if (!pointsToRedeem || pointsToRedeem <= 0) return 0;

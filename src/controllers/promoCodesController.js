@@ -127,11 +127,15 @@ exports.validatePromoCode = async (req, res) => {
         .json({ success: false, message: 'entity_id and code are required' });
     }
 
-    const promo = await PromoCode.findOne({
-      code,
-      entity_id,
+    const query = {
+      code: String(code).toUpperCase().trim(),
       is_active: true,
-    });
+    };
+
+    let promo = await PromoCode.findOne({ ...query, is_global: true });
+    if (!promo) {
+      promo = await PromoCode.findOne({ ...query, entity_id, is_global: false });
+    }
 
     if (!promo) {
       return res
@@ -373,9 +377,10 @@ exports.validatePromoCodeForBooking = async (req, res) => {
 
       // Check if user has active subscription - no stacking allowed
       const activeSubscription = await ActiveSubscription.findOne({
-        user_id: user_id,
+        subscriber: user_id,
+        subscriberType: 'User',
         status: 'active',
-        end_date: { $gt: new Date() }
+        endDate: { $gt: new Date() }
       });
 
       if (activeSubscription) {
@@ -456,27 +461,46 @@ exports.applyPromoCodeToBooking = async (req, res) => {
       });
     }
 
-    const promo = await PromoCode.findById(promo_code_id);
-    if (!promo) {
+    const initialPromo = await PromoCode.findById(promo_code_id);
+    if (!initialPromo) {
       return res.status(404).json({
         success: false,
         message: 'Promo code not found'
       });
     }
 
-    // Increment usage counter
-    promo.current_uses += 1;
-
-    // Add to used_by_users if tracking per-user usage
-    if (promo.special_promo_config?.one_time_per_user) {
-      promo.used_by_users.push({
-        user_id,
-        used_at: new Date(),
-        booking_id,
-      });
+    // Setup update payload
+    let updatePayload = { $inc: { current_uses: 1 } };
+    if (initialPromo.special_promo_config?.one_time_per_user) {
+      updatePayload.$push = {
+        used_by_users: {
+          user_id,
+          used_at: new Date(),
+          booking_id,
+        }
+      };
     }
 
-    await promo.save();
+    // Build query with concurrency check
+    const query = { _id: promo_code_id };
+    if (initialPromo.max_uses > 0) {
+      query.current_uses = { $lt: initialPromo.max_uses };
+    }
+
+    const promo = await PromoCode.findOneAndUpdate(
+      query,
+      updatePayload,
+      { new: true }
+    );
+
+    if (!promo) {
+      return res.status(400).json({
+        success: false,
+        message: initialPromo.max_uses > 0 && initialPromo.current_uses >= initialPromo.max_uses 
+           ? 'Promo code has reached its usage limit' 
+           : 'Failed to apply promo code'
+      });
+    }
 
     res.json({
       success: true,

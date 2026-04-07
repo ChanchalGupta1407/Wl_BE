@@ -6,6 +6,7 @@ const {
   verifyResetToken,
   resetPassword,
   verifyEmail,
+  resendVerification,
   googleLogin,
 } = require('../controllers/auth');
 const {
@@ -524,6 +525,7 @@ router.post('/reset-password', resetPassword);
  *           curl -X GET http://localhost:3000/api/verify-email/some_email_verification_token
  * */
 router.get('/verify-email/:token', verifyEmail);
+router.post('/resend-verification', resendVerification);
 
 /**
  * @swagger

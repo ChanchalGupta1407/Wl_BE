@@ -231,6 +231,11 @@ const paymentTransactionSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Indexes for common payment query patterns
+paymentTransactionSchema.index({ user: 1, status: 1 });
+paymentTransactionSchema.index({ orderId: 1 });
+paymentTransactionSchema.index({ status: 1, recoveryAttempts: 1 });
+
 const PaymentTransaction = mongoose.model('PaymentTransaction', paymentTransactionSchema);
 
 module.exports = PaymentTransaction;

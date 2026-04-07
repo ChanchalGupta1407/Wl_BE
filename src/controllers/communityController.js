@@ -3,6 +3,7 @@ const Connection = require('../models/connection');
 const Conversation = require('../models/conversation');
 const User = require('../models/user');
 const CommunityPost = require('../models/communityPost');
+const Booking = require('../models/booking');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { emitPresenceUpdate, emitConnectionEvent } = require('../utils/socketService');
@@ -11,7 +12,7 @@ const logger = require('../utils/logger');
 // ─── Constants ───────────────────────────────────────────────────────────────
 const DAILY_CONNECTION_LIMIT = 20;
 const REGULAR_THRESHOLD = 3; // visits in past 30 days to qualify as "Regular"
-const COMMUNITY_SELECT_FIELDS = 'name designation company profile_img role linkedin website bio';
+const COMMUNITY_SELECT_FIELDS = 'name designation company profile_img photoURL role linkedin website bio';
 
 /**
  * Helper: get UTC midnight for today
@@ -130,22 +131,50 @@ const getPeopleAtVenue = async (req, res) => {
     const thirtyDaysAgo = new Date(today);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    // 1. People here today (active check-ins)
-    const activePresences = await VenuePresence.find({
+    const todayStart = new Date(today);
+    const todayEnd = new Date(todayStart);
+    todayEnd.setDate(todayEnd.getDate() + 1);
+
+    // 1. People here today (active check-ins + todays bookings)
+    const allPresencesToday = await VenuePresence.find({
       entityId: venueId,
       date: today,
-      isActive: true,
-    })
-      .populate('userId', COMMUNITY_SELECT_FIELDS)
-      .lean();
+    }).populate('userId', COMMUNITY_SELECT_FIELDS).lean();
 
-    const hereNowUsers = activePresences
-      .filter((p) => p.userId && p.userId._id.toString() !== currentUserId.toString())
-      .map((p) => ({
-        ...p.userId,
-        isHereNow: true,
-        checkedInAt: p.checkedInAt,
-      }));
+    const activePresences = allPresencesToday.filter(p => p.isActive === true);
+    const optedOutIds = new Set(allPresencesToday.filter(p => p.isActive === false && p.userId).map(p => p.userId._id.toString()));
+
+    const todaysBookings = await Booking.find({
+      entity_id: venueId,
+      booking_status: { $in: ['CONFIRMED', 'ACTIVE', 'COMPLETED'] },
+      starts_at: { $lt: todayEnd },
+      ends_at: { $gt: todayStart },
+    }).populate('user_id', COMMUNITY_SELECT_FIELDS).lean();
+
+    const hereNowMap = new Map();
+
+    activePresences.forEach(p => {
+      if (p.userId) {
+        hereNowMap.set(p.userId._id.toString(), {
+          ...p.userId,
+          isHereNow: true,
+          checkedInAt: p.checkedInAt || todayStart
+        });
+      }
+    });
+
+    todaysBookings.forEach(b => {
+      if (b.user_id && !optedOutIds.has(b.user_id._id.toString()) && !hereNowMap.has(b.user_id._id.toString())) {
+        hereNowMap.set(b.user_id._id.toString(), {
+          ...b.user_id,
+          isHereNow: true,
+          checkedInAt: b.starts_at || todayStart
+        });
+      }
+    });
+
+    const isCurrentUserActive = hereNowMap.has(currentUserId.toString());
+    const hereNowUsers = Array.from(hereNowMap.values());
 
     // 2. Regulars: users with ≥ REGULAR_THRESHOLD visits in the past 30 days
     const regularsAgg = await VenuePresence.aggregate([
@@ -234,6 +263,7 @@ const getPeopleAtVenue = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
+        isCurrentUserActive,
         hereNow: hereNowUsers.map(addConnectionStatus),
         regulars: regulars.map(addConnectionStatus),
       },
@@ -783,6 +813,10 @@ const voteInPoll = async (req, res) => {
     const post = await CommunityPost.findById(postId);
     if (!post || !post.poll) {
       return res.status(404).json({ success: false, message: 'Poll not found' });
+    }
+
+    if (post.poll.expiresAt && new Date() > new Date(post.poll.expiresAt)) {
+      return res.status(400).json({ success: false, message: 'This poll has expired' });
     }
 
     // Check if user already voted in this poll
