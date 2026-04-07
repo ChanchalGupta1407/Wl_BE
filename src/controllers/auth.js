@@ -49,7 +49,7 @@ const sendVerification = async (email, token, name) => {
 const isProfessionalProfileComplete = (user) =>
   user?.role !== 'professional'
     ? true
-    : Boolean(user?.name && user?.email && user?.contact_no && user?.address);
+    : Boolean(user?.name && user?.email && user?.contact_no);
 
 /**
  * @description Handles user registration for different roles (professional, entity_manager, organisation).
