@@ -64,12 +64,12 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       // Use LOGO_URL from environment variables and fallback if it's the broken S3 bucket
       let LOGO_URL = process.env.LOGO_URL;
       if (LOGO_URL && LOGO_URL.includes('.s3.')) {
-        LOGO_URL = 'https://workleisure.in/latestLogo.png';
+        LOGO_URL = 'https://workleisure.in/latestLogo.webpp';
       }
       
       let finalRoundLogo = options.roundLogo || templateData.roundLogo;
       if (finalRoundLogo && finalRoundLogo.includes('.s3.')) {
-        finalRoundLogo = 'https://workleisure.in/latestLogo.png';
+        finalRoundLogo = 'https://workleisure.in/latestLogo.webpp';
       }
 
       const dataWithLogo = { 
