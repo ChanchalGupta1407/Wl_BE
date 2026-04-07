@@ -163,6 +163,11 @@ const paymentTransactionSchema = new mongoose.Schema(
       enum: ['pending', 'completed', 'failed', 'refunded', 'payment_captured_booking_failed'],
       default: 'pending',
     },
+    type: {
+      type: String,
+      enum: ['subscription', 'event_registration', 'wallet_topup', 'other'],
+      default: 'subscription',
+    },
     timestamp: {
       type: Date,
       default: Date.now,
@@ -176,6 +181,21 @@ const paymentTransactionSchema = new mongoose.Schema(
         ref: 'Event',
       },
       bookedSeats: {
+        type: Number,
+      },
+      seatPrice: {
+        type: Number,
+      },
+      subtotal: {
+        type: Number,
+      },
+      couponCode: {
+        type: String,
+      },
+      couponDiscount: {
+        type: Number,
+      },
+      groupOfferPeople: {
         type: Number,
       },
       paymentMethod: {

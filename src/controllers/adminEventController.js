@@ -1,120 +1,21 @@
 const Event = require('../models/event');
 const {
+  asValidDate,
+  pad2,
+  buildEventDateFields,
+  formatEventForClient,
+  isEventPast,
+} = require('../utils/eventUtils');
+const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
+const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
   sendEventModerationToHost,
 } = require('../helper/eventEmailHelper');
 
-const asValidDate = (value) => {
-  if (!value) return null;
-  const nextDate = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
-};
-
-const pad2 = (value) => String(value).padStart(2, '0');
-
-const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, endTime } = {}) => {
-  const normalizedStart = asValidDate(startDateTime);
-  const normalizedEnd = asValidDate(endDateTime);
-
-  if (date && startTime && endTime && normalizedStart && normalizedEnd) {
-    return {
-      startDateTime: normalizedStart,
-      endDateTime: normalizedEnd,
-      date,
-      startTime,
-      endTime,
-    };
-  }
-
-  if (normalizedStart && normalizedEnd) {
-    return {
-      startDateTime: normalizedStart,
-      endDateTime: normalizedEnd,
-      date: normalizedStart.toISOString().slice(0, 10),
-      startTime: `${pad2(normalizedStart.getUTCHours())}:${pad2(normalizedStart.getUTCMinutes())}`,
-      endTime: `${pad2(normalizedEnd.getUTCHours())}:${pad2(normalizedEnd.getUTCMinutes())}`,
-    };
-  }
-
-  if (date && startTime && endTime) {
-    const derivedStart = asValidDate(`${date}T${startTime}`);
-    let derivedEnd = asValidDate(`${date}T${endTime}`);
-
-    if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
-      derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
-    }
-
-    if (derivedStart && derivedEnd) {
-      return {
-        startDateTime: derivedStart,
-        endDateTime: derivedEnd,
-        date,
-        startTime,
-        endTime,
-      };
-    }
-  }
-
-  return {
-    startDateTime: null,
-    endDateTime: null,
-    date: date || '',
-    startTime: startTime || '',
-    endTime: endTime || '',
-  };
-};
-
-const formatEventForClient = (eventDoc) => {
-  const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
-  const venue = event.venue || null;
-  const host = event.host || null;
-
-  const address = venue?.address || null;
-  const fullAddress =
-    address?.formattedAddress ||
-    [address?.street, address?.city, address?.state, address?.pincode, address?.country].filter(Boolean).join(', ');
-
-  event.venueName = venue?.name || event.venueName || '';
-  event.venueAddress = fullAddress || event.venueAddress || '';
-  event.hostName = host?.name || event.hostName || '';
-  event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
-  event.images = Array.isArray(event.images)
-    ? event.images.filter(Boolean)
-    : event.image
-      ? [event.image]
-      : [];
-  event.image = event.image || event.images[0] || null;
-  const normalizedSchedule = buildEventDateFields(event);
-  event.startDateTime = normalizedSchedule.startDateTime;
-  event.endDateTime = normalizedSchedule.endDateTime;
-  event.date = normalizedSchedule.date;
-  event.startTime = normalizedSchedule.startTime;
-  event.endTime = normalizedSchedule.endTime;
-  event.adminNotes = event.adminNotes || event.internalNotes || '';
-  event.venueNotes = event.venueNotes || '';
-
-  event.location = {
-    search: event.location?.search || address?.city || venue?.name || '',
-    fullAddress: event.location?.fullAddress || fullAddress || '',
-    city: event.location?.city || address?.city || '',
-    state: event.location?.state || address?.state || '',
-    postalCode: event.location?.postalCode || address?.pincode || '',
-  };
-
-  return event;
-};
-
 const populateAttendees = {
   path: 'attendees',
   populate: { path: 'user', select: 'name email profile_img' },
-};
-
-const isEventPast = (event = {}) => {
-  const eventEnd = asValidDate(event.endDateTime) || buildEventDateFields(event).endDateTime;
-  if (!eventEnd) return false;
-
-  return eventEnd.getTime() < Date.now();
 };
 
 const ensureEventExists = async (eventId) => {
@@ -133,6 +34,22 @@ const populateEvent = (query) =>
     .populate('host', 'name email profile_img')
     .populate(populateAttendees);
 
+const getStringOrDefault = (value, defaultValue = '') =>
+  typeof value === 'string' ? value : defaultValue;
+
+const getOptionalString = (value) => (typeof value === 'string' ? value : null);
+const ADMIN_EVENT_PROTECTED_FIELDS = new Set([
+  '_id',
+  'remainingSeats',
+  'createdBy',
+  'hostId',
+  'venueId',
+  'attendees',
+  'createdAt',
+  'updatedAt',
+  '__v',
+]);
+
 // POST /api/admin/events
 exports.createAdminEvent = async (req, res, next) => {
   try {
@@ -143,9 +60,6 @@ exports.createAdminEvent = async (req, res, next) => {
       category,
       startDateTime,
       endDateTime,
-      date,
-      startTime,
-      endTime,
       capacity,
       pricingType,
       price,
@@ -175,17 +89,7 @@ exports.createAdminEvent = async (req, res, next) => {
     const normalizedSchedule = buildEventDateFields({
       startDateTime,
       endDateTime,
-      date,
-      startTime,
-      endTime,
     });
-    const nextAdminNotes =
-      typeof adminNotes === 'string'
-        ? adminNotes
-        : typeof internalNotes === 'string'
-          ? internalNotes
-          : '';
-
     const newEvent = new Event({
       title,
       tagline: tagline || '',
@@ -193,9 +97,6 @@ exports.createAdminEvent = async (req, res, next) => {
       category: Array.isArray(category) ? category : category ? [category] : [],
       startDateTime: normalizedSchedule.startDateTime,
       endDateTime: normalizedSchedule.endDateTime,
-      date: normalizedSchedule.date,
-      startTime: normalizedSchedule.startTime,
-      endTime: normalizedSchedule.endTime,
       capacity: normalizedCapacity,
       remainingSeats: normalizedCapacity,
       pricingType: pricingType || (Number(price) > 0 ? 'Paid' : 'Free'),
@@ -208,9 +109,9 @@ exports.createAdminEvent = async (req, res, next) => {
       images: normalizedImages,
       status: 'Approved',
       venueApprovalStatus: 'Approved',
-      internalNotes: nextAdminNotes,
-      adminNotes: nextAdminNotes,
-      venueNotes: typeof venueNotes === 'string' ? venueNotes : '',
+      internalNotes: getStringOrDefault(internalNotes),
+      adminNotes: getStringOrDefault(adminNotes),
+      venueNotes: getStringOrDefault(venueNotes),
       groupingOffers: Array.isArray(groupingOffers) ? groupingOffers : [],
       questionnaire: typeof questionnaire === 'string' ? questionnaire : '',
       coupons: Array.isArray(coupons) ? coupons : [],
@@ -253,25 +154,33 @@ exports.getAdminEvents = async (req, res, next) => {
     if (visibility) query.visibility = visibility;
     if (category) query.category = { $in: [category] };
 
+    const now = new Date();
+    if (dateFilter === 'past') {
+      query.endDateTime = { $lt: now };
+    } else if (dateFilter === 'active') {
+      query.$or = [
+        { endDateTime: { $gte: now } },
+        { endDateTime: null },
+        { endDateTime: { $exists: false } },
+      ];
+    }
+
     const parsedPage = page ? Number(page) : 1;
     const parsedLimit = limit ? Number(limit) : 50;
     const skip = (parsedPage - 1) * parsedLimit;
+    const eventsQuery = populateEvent(Event.find(query)).sort({ createdAt: -1 });
 
-    const events = await populateEvent(Event.find(query)).sort({ createdAt: -1 });
+    const [events, total] = await Promise.all([
+      parsedLimit > 0 ? eventsQuery.skip(skip).limit(parsedLimit) : [],
+      Event.countDocuments(query),
+    ]);
 
-    const dateFilteredEvents =
-      dateFilter === 'past'
-        ? events.filter((event) => isEventPast(event))
-        : dateFilter === 'active'
-          ? events.filter((event) => !isEventPast(event))
-          : events;
-    const total = dateFilteredEvents.length;
-    const paginatedEvents = dateFilteredEvents.slice(skip, skip + parsedLimit);
+    await Promise.all(events.map((event) => syncEventRemainingSeats(event)));
 
     return res.status(200).json({
       success: true,
-      data: paginatedEvents.map(formatEventForClient),
-      count: paginatedEvents.length,
+      data: events.map(formatEventForClient),
+      count: events.length,
       pagination: {
         total,
         page: parsedPage,
@@ -292,6 +201,8 @@ exports.getAdminEventById = async (req, res, next) => {
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
+
+    await syncEventRemainingSeats(event);
 
     return res.status(200).json({ success: true, data: formatEventForClient(event) });
   } catch (error) {
@@ -316,16 +227,10 @@ exports.approveEvent = async (req, res, next) => {
 
     event.status = 'Approved';
     event.visibility = visibility || 'public';
-    const nextAdminNotes =
-      typeof adminNotes === 'string'
-        ? adminNotes
-        : typeof internalNotes === 'string'
-          ? internalNotes
-          : null;
-    if (nextAdminNotes !== null) {
-      event.adminNotes = nextAdminNotes;
-      event.internalNotes = nextAdminNotes;
-    }
+    const nextAdminNotes = getOptionalString(adminNotes);
+    const nextInternalNotes = getOptionalString(internalNotes);
+    if (nextAdminNotes !== null) event.adminNotes = nextAdminNotes;
+    if (nextInternalNotes !== null) event.internalNotes = nextInternalNotes;
 
     await event.save();
 
@@ -363,16 +268,10 @@ exports.rejectEvent = async (req, res, next) => {
     event.status = 'Rejected';
     // Keep rejected events non-public.
     event.visibility = visibility || 'private';
-    const nextAdminNotes =
-      typeof adminNotes === 'string'
-        ? adminNotes
-        : typeof internalNotes === 'string'
-          ? internalNotes
-          : null;
-    if (nextAdminNotes !== null) {
-      event.adminNotes = nextAdminNotes;
-      event.internalNotes = nextAdminNotes;
-    }
+    const nextAdminNotes = getOptionalString(adminNotes);
+    const nextInternalNotes = getOptionalString(internalNotes);
+    if (nextAdminNotes !== null) event.adminNotes = nextAdminNotes;
+    if (nextInternalNotes !== null) event.internalNotes = nextInternalNotes;
 
     await event.save();
 
@@ -404,16 +303,10 @@ exports.cancelEvent = async (req, res, next) => {
     }
 
     event.status = 'Cancelled';
-    const nextAdminNotes =
-      typeof adminNotes === 'string'
-        ? adminNotes
-        : typeof internalNotes === 'string'
-          ? internalNotes
-          : null;
-    if (nextAdminNotes !== null) {
-      event.adminNotes = nextAdminNotes;
-      event.internalNotes = nextAdminNotes;
-    }
+    const nextAdminNotes = getOptionalString(adminNotes);
+    const nextInternalNotes = getOptionalString(internalNotes);
+    if (nextAdminNotes !== null) event.adminNotes = nextAdminNotes;
+    if (nextInternalNotes !== null) event.internalNotes = nextInternalNotes;
     event.visibility = 'private';
 
     await event.save();
@@ -471,6 +364,10 @@ exports.adminUpdateEvent = async (req, res, next) => {
       });
     }
 
+    for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
+      delete updateData[protectedField];
+    }
+
     if ('images' in updateData || 'image' in updateData) {
       const normalizedImages = Array.isArray(updateData.images)
         ? updateData.images.filter(Boolean)
@@ -499,10 +396,11 @@ exports.adminUpdateEvent = async (req, res, next) => {
 
       updateData.startDateTime = normalizedSchedule.startDateTime;
       updateData.endDateTime = normalizedSchedule.endDateTime;
-      updateData.date = normalizedSchedule.date;
-      updateData.startTime = normalizedSchedule.startTime;
-      updateData.endTime = normalizedSchedule.endTime;
     }
+
+    delete updateData.date;
+    delete updateData.startTime;
+    delete updateData.endTime;
 
     const updated = await populateEvent(Event.findOneAndUpdate(
       { _id: eventId, isDeleted: false },
@@ -515,4 +413,3 @@ exports.adminUpdateEvent = async (req, res, next) => {
     next(error);
   }
 };
-

@@ -4,7 +4,7 @@ const express = require('express');
 const fileUpload = require('express-fileupload');
 const cookieParser = require('cookie-parser');
 const helmet = require('helmet');
-// const rateLimit = require('express-rate-limit');
+const rateLimit = require('express-rate-limit');
 const basicAuth = require('express-basic-auth');
 
 // Middleware imports
@@ -97,6 +97,19 @@ app.use(fileUpload());
 
 // Apply security headers
 app.use(helmet());
+
+// Global rate limiting to prevent abuse
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // limit each IP to 100 requests per windowMs
+  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again after 15 minutes',
+  },
+});
+app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
@@ -204,6 +217,7 @@ app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
 app.use('/api', promoCodeRoutes);
+app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);
 app.use('/api', entityRoutes);

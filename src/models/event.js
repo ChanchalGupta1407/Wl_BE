@@ -1,12 +1,5 @@
 const mongoose = require('mongoose');
-
-const pad2 = (value) => String(value).padStart(2, '0');
-
-const asValidDate = (value) => {
-  if (!value) return null;
-  const nextDate = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
-};
+const { asValidDate, pad2 } = require('../utils/eventUtils');
 
 const EventSchema = new mongoose.Schema(
   {
@@ -34,23 +27,13 @@ const EventSchema = new mongoose.Schema(
       type: Date,
       required: true,
       index: true,
+      // Stored in UTC. Frontend converts to local time for display using getHours()/getMinutes()
     },
     endDateTime: {
       type: Date,
       required: true,
       index: true,
-    },
-    date: {
-      type: String, // YYYY-MM-DD
-      required: true,
-    },
-    startTime: {
-      type: String, // HH:mm
-      required: true,
-    },
-    endTime: {
-      type: String, // HH:mm
-      required: true,
+      // Stored in UTC. Frontend converts to local time for display using getHours()/getMinutes()
     },
     capacity: {
       type: Number,
@@ -88,12 +71,12 @@ const EventSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
-    // Shared internal notes field
+    // Internal ops/context notes for staff workflows; not the same as moderation feedback.
     internalNotes: {
       type: String,
       default: '',
     },
-    // Admin-only moderation notes
+    // Admin moderation rationale communicated during approve/reject/cancel flows.
     adminNotes: {
       type: String,
       default: '',
@@ -196,41 +179,23 @@ EventSchema.pre('validate', function (next) {
     const startDateTime = asValidDate(this.startDateTime);
     const endDateTime = asValidDate(this.endDateTime);
 
-    if (startDateTime && endDateTime && this.date && this.startTime && this.endTime) {
-      this.startDateTime = startDateTime;
-      this.endDateTime = endDateTime;
-    } else if (startDateTime && endDateTime) {
-      this.startDateTime = startDateTime;
-      this.endDateTime = endDateTime;
-      this.date = startDateTime.toISOString().slice(0, 10);
-      this.startTime = `${pad2(startDateTime.getUTCHours())}:${pad2(startDateTime.getUTCMinutes())}`;
-      this.endTime = `${pad2(endDateTime.getUTCHours())}:${pad2(endDateTime.getUTCMinutes())}`;
-    } else if (this.date && this.startTime && this.endTime) {
-      const derivedStart = asValidDate(`${this.date}T${this.startTime}`);
-      let derivedEnd = asValidDate(`${this.date}T${this.endTime}`);
-
-      if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
-        derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
-      }
-
-      if (derivedStart && derivedEnd) {
-        this.startDateTime = derivedStart;
-        this.endDateTime = derivedEnd;
-      }
-    }
-
-    if (!(this.startDateTime instanceof Date) || Number.isNaN(this.startDateTime.getTime())) {
+    // Ensure both timestamps are valid
+    if (!(startDateTime instanceof Date) || Number.isNaN(startDateTime.getTime())) {
       return next(new Error('startDateTime must be a valid date'));
     }
 
-    if (!(this.endDateTime instanceof Date) || Number.isNaN(this.endDateTime.getTime())) {
+    if (!(endDateTime instanceof Date) || Number.isNaN(endDateTime.getTime())) {
       return next(new Error('endDateTime must be a valid date'));
     }
 
-    if (this.endDateTime <= this.startDateTime) {
+    if (endDateTime <= startDateTime) {
       return next(new Error('endDateTime must be later than startDateTime'));
     }
 
+    this.startDateTime = startDateTime;
+    this.endDateTime = endDateTime;
+
+    // Normalize images
     this.images = Array.isArray(this.images) ? this.images.filter(Boolean) : [];
     if (!this.images.length && this.image) {
       this.images = [this.image];

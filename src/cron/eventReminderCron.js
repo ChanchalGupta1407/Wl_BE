@@ -21,8 +21,50 @@ const inWindow = (ms, timingKey) => {
   return inFourHourWindow(ms);
 };
 
+const normalizeLocationPart = (value) => String(value || '').trim().toLowerCase();
+
+const getEventDiscoveryTarget = (event) => {
+  const city = normalizeLocationPart(event?.location?.city);
+  const state = normalizeLocationPart(event?.location?.state);
+  const postalCode = normalizeLocationPart(event?.location?.postalCode);
+
+  if (!city && !state && !postalCode) return null;
+
+  return { city, state, postalCode };
+};
+
+const matchesLocationTarget = (location, target) => {
+  if (!location || !target) return false;
+
+  const city = normalizeLocationPart(location.city);
+  const state = normalizeLocationPart(location.state);
+  const postalCode = normalizeLocationPart(location.pincode || location.postalCode);
+
+  if (target.postalCode && postalCode === target.postalCode) {
+    return true;
+  }
+
+  if (target.city && target.state) {
+    return city === target.city && state === target.state;
+  }
+
+  if (target.city) return city === target.city;
+  if (target.state) return state === target.state;
+
+  return false;
+};
+
+const isUserInDiscoveryAudience = (user, target) => {
+  if (!target) return false;
+
+  return (
+    matchesLocationTarget(user?.address, target) ||
+    matchesLocationTarget(user?.workLocation, target)
+  );
+};
+
 /**
- * Sends staged event reminders (host + attendees) and a 4h discovery broadcast to all opted-in users.
+ * Sends staged event reminders and a 4h discovery broadcast to opted-in users in the event area.
  */
 const runEventReminder = async () => {
   try {
@@ -70,11 +112,20 @@ const runEventReminder = async () => {
           { $set: { eventBroadcastFourHoursSent: true } },
         );
         if (claimedBroadcast) {
+          const discoveryTarget = getEventDiscoveryTarget(event);
+          if (!discoveryTarget) {
+            logger.warn(
+              `[EventReminder] Skipping discovery broadcast for event ${event._id} because it has no targetable location.`,
+            );
+          } else {
           const registeredIds = await EventRegistration.distinct('userId', {
             eventId: event._id,
             joinedStatus: 'Confirmed',
           });
           const registeredSet = new Set(registeredIds.map((id) => id.toString()));
+          if (event.hostId) {
+            registeredSet.add(event.hostId.toString());
+          }
 
           const audience = await User.find({
             isDeleted: { $ne: true },
@@ -82,12 +133,18 @@ const runEventReminder = async () => {
             email: { $exists: true, $nin: [null, ''] },
             role: { $nin: ['archived_employee'] },
             'notificationPreferences.receiveEmailNotifications': { $ne: false },
-          }).select('email name isVerified');
+            'notificationPreferences.notificationTypes.promotional': { $ne: false },
+          })
+            .select('email name isVerified address workLocation')
+            .populate('address', 'city state pincode postalCode')
+            .populate('workLocation', 'city state pincode postalCode');
 
           for (const u of audience) {
             if (registeredSet.has(u._id.toString())) continue;
+            if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
             await sendEventDiscoveryBroadcast(u.email, u.name, event._id, u.isVerified === true);
             sent += 1;
+          }
           }
         }
       }

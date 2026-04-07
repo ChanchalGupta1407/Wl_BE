@@ -4,140 +4,42 @@ const Entity = require('../models/entity');
 const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const razorpayService = require('../services/razorpayService');
+const { calculateEventPrice } = require('../services/eventPricingService');
 const logger = require('../utils/logger');
+const {
+  getConfirmedBookedSeats,
+  syncEventRemainingSeats,
+  reserveEventSeats,
+} = require('../utils/eventSeatUtils');
+const {
+  asValidDate,
+  pad2,
+  buildEventDateFields,
+  formatEventForClient,
+  isEventPast,
+} = require('../utils/eventUtils');
+const {
+  assertEventPricingIntegrity,
+  maybeNotifyEventJoin,
+} = require('../utils/eventWorkflowUtils');
 const {
   sendEventCreatedToHost,
   sendEventModerationToHost,
   notifyUserJoinedEvent,
 } = require('../helper/eventEmailHelper');
 
-const asValidDate = (value) => {
-  if (!value) return null;
-  const nextDate = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(nextDate.getTime()) ? null : nextDate;
-};
-
-const pad2 = (value) => String(value).padStart(2, '0');
-
-const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, endTime } = {}) => {
-  const normalizedStart = asValidDate(startDateTime);
-  const normalizedEnd = asValidDate(endDateTime);
-
-  if (date && startTime && endTime) {
-    return {
-      startDateTime: normalizedStart,
-      endDateTime: normalizedEnd,
-      date,
-      startTime,
-      endTime,
-    };
-  }
-
-  if (normalizedStart && normalizedEnd) {
-    return {
-      startDateTime: normalizedStart,
-      endDateTime: normalizedEnd,
-      date: normalizedStart.toISOString().slice(0, 10),
-      startTime: `${pad2(normalizedStart.getUTCHours())}:${pad2(normalizedStart.getUTCMinutes())}`,
-      endTime: `${pad2(normalizedEnd.getUTCHours())}:${pad2(normalizedEnd.getUTCMinutes())}`,
-    };
-  }
-
-  if (date && startTime && endTime) {
-    const derivedStart = asValidDate(`${date}T${startTime}`);
-    let derivedEnd = asValidDate(`${date}T${endTime}`);
-
-    if (derivedStart && derivedEnd && derivedEnd <= derivedStart) {
-      derivedEnd = new Date(derivedEnd.getTime() + 24 * 60 * 60 * 1000);
-    }
-
-    if (derivedStart && derivedEnd) {
-      return {
-        startDateTime: derivedStart,
-        endDateTime: derivedEnd,
-        date,
-        startTime,
-        endTime,
-      };
-    }
-  }
-
-  return {
-    startDateTime: null,
-    endDateTime: null,
-    date: date || '',
-    startTime: startTime || '',
-    endTime: endTime || '',
-  };
-};
-
-const formatEventForClient = (eventDoc) => {
-  const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
-  const venue = event.venue || null;
-  const host = event.host || null;
-
-  const address = venue?.address || null;
-  const fullAddress =
-    address?.formattedAddress ||
-    [address?.street, address?.city, address?.state, address?.pincode, address?.country]
-      .filter(Boolean)
-      .join(', ');
-
-  // Flatten fields your frontend event UI reads directly.
-  event.venueName = venue?.name || event.venueName || '';
-  event.venueAddress = fullAddress || event.venueAddress || '';
-  event.hostName = host?.name || event.hostName || '';
-  event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
-  event.images = Array.isArray(event.images)
-    ? event.images.filter(Boolean)
-    : event.image
-      ? [event.image]
-      : [];
-  event.image = event.image || event.images[0] || null;
-  const normalizedSchedule = buildEventDateFields(event);
-  event.startDateTime = normalizedSchedule.startDateTime;
-  event.endDateTime = normalizedSchedule.endDateTime;
-  event.date = normalizedSchedule.date;
-  event.startTime = normalizedSchedule.startTime;
-  event.endTime = normalizedSchedule.endTime;
-  event.adminNotes = event.adminNotes || event.internalNotes || '';
-  event.venueNotes = event.venueNotes || '';
-
-  event.location = {
-    search: event.location?.search || address?.city || venue?.name || '',
-    fullAddress: event.location?.fullAddress || fullAddress || '',
-    city: event.location?.city || address?.city || '',
-    state: event.location?.state || address?.state || '',
-    postalCode: event.location?.postalCode || address?.pincode || '',
-  };
-
-  return event;
-};
-
-const maybeNotifyEventJoin = (result, userId) => {
-  if (
-    result?.success &&
-    result?.message === 'Event registration completed successfully' &&
-    result?.data?.registration &&
-    userId
-  ) {
-    const reg = result.data.registration;
-    const eid = reg.eventId?._id ?? reg.eventId;
-    void notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1);
-  }
-};
-
 const populateAttendees = {
   path: 'attendees',
   populate: { path: 'user', select: 'name email profile_img' },
 };
 
-const isEventPast = (event = {}) => {
-  const eventEnd = asValidDate(event.endDateTime) || buildEventDateFields(event).endDateTime;
-  if (!eventEnd) return false;
-
-  return eventEnd.getTime() < Date.now();
+const publicPopulateAttendees = {
+  path: 'attendees',
+  populate: { path: 'user', select: 'name profile_img' },
 };
+
+const getStringOrDefault = (value, defaultValue = '') =>
+  typeof value === 'string' ? value : defaultValue;
 
 // Create a new event
 exports.createEvent = async (req, res, next) => {
@@ -149,9 +51,6 @@ exports.createEvent = async (req, res, next) => {
       category,
       startDateTime,
       endDateTime,
-      date,
-      startTime,
-      endTime,
       capacity,
       pricingType,
       price,
@@ -187,9 +86,6 @@ exports.createEvent = async (req, res, next) => {
     const normalizedSchedule = buildEventDateFields({
       startDateTime,
       endDateTime,
-      date,
-      startTime,
-      endTime,
     });
 
     const newEvent = new Event({
@@ -199,9 +95,6 @@ exports.createEvent = async (req, res, next) => {
       category: Array.isArray(category) ? category : category ? [category] : [],
       startDateTime: normalizedSchedule.startDateTime,
       endDateTime: normalizedSchedule.endDateTime,
-      date: normalizedSchedule.date,
-      startTime: normalizedSchedule.startTime,
-      endTime: normalizedSchedule.endTime,
       capacity: normalizedCapacity,
       remainingSeats: normalizedCapacity, // initially full capacity
       pricingType: pricingType || (Number(price) > 0 ? 'Paid' : 'Free'),
@@ -214,19 +107,9 @@ exports.createEvent = async (req, res, next) => {
       images: normalizedImages,
       status: 'Pending Approval', // Default status for new events
       venueApprovalStatus: 'Pending',
-      internalNotes:
-        typeof adminNotes === 'string'
-          ? adminNotes
-          : typeof internalNotes === 'string'
-            ? internalNotes
-            : '',
-      adminNotes:
-        typeof adminNotes === 'string'
-          ? adminNotes
-          : typeof internalNotes === 'string'
-            ? internalNotes
-            : '',
-      venueNotes: typeof venueNotes === 'string' ? venueNotes : '',
+      internalNotes: getStringOrDefault(internalNotes),
+      adminNotes: getStringOrDefault(adminNotes),
+      venueNotes: getStringOrDefault(venueNotes),
       groupingOffers: Array.isArray(groupingOffers) ? groupingOffers : [],
       questionnaire: typeof questionnaire === 'string' ? questionnaire : '',
       coupons: Array.isArray(coupons) ? coupons : [],
@@ -265,7 +148,7 @@ exports.createEvent = async (req, res, next) => {
 // Get all events with filters
 exports.getEvents = async (req, res, next) => {
   try {
-    const { venueId, category, hostId } = req.query;
+    const { venueId, category, hostId, page = 1, limit = 20 } = req.query;
 
     // Public listing: only approved + public events should be visible to others.
 
@@ -276,6 +159,7 @@ exports.getEvents = async (req, res, next) => {
       isDeleted: false,
       visibility: 'public',
       status: 'Approved',
+      // Venue approval is optional for now
       // venueApprovalStatus: 'Approved',
     };
 
@@ -284,23 +168,36 @@ exports.getEvents = async (req, res, next) => {
     if (category) query.category = { $in: [category] };
     if (hostId) query.hostId = hostId;
 
-    const events = await Event.find(query)
+    const parsedPage = Number(page) || 1;
+    const parsedLimit = Number(limit) || 20;
+    const skip = (parsedPage - 1) * parsedLimit;
+
+    const eventsQuery = Event.find(query)
       .populate({
         path: 'venue',
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
       .populate('host', 'name email profile_img')
-      .populate({
-        path: 'attendees',
-        populate: { path: 'user', select: 'name email profile_img' },
-      })
-      .sort({ startDateTime: 1, date: 1, startTime: 1 });
+      .populate(publicPopulateAttendees)
+      .sort({ startDateTime: 1 });
+
+    const [events, total] = await Promise.all([
+      parsedLimit > 0 ? eventsQuery.skip(skip).limit(parsedLimit) : [],
+      Event.countDocuments(query),
+    ]);
+
+    await Promise.all(events.map((event) => syncEventRemainingSeats(event)));
 
     res.status(200).json({
       success: true,
       data: events.map(formatEventForClient),
       count: events.length,
+      pagination: {
+        total,
+        page: parsedPage,
+        pages: parsedLimit > 0 ? Math.ceil(total / parsedLimit) : 1,
+      },
     });
   } catch (error) {
     next(error);
@@ -326,12 +223,10 @@ exports.getEventById = async (req, res, next) => {
     })
       .populate(populatePaths)
       .populate('host', 'name email profile_img')
-      .populate({
-        path: 'attendees',
-        populate: { path: 'user', select: 'name email profile_img' },
-      });
+      .populate(publicPopulateAttendees);
 
     if (publicEvent) {
+      await syncEventRemainingSeats(publicEvent);
       return res.status(200).json({
         success: true,
         data: formatEventForClient(publicEvent),
@@ -363,11 +258,14 @@ exports.getEventById = async (req, res, next) => {
     const isHost = managedEvent.hostId?.toString() === uid;
     const venueId = managedEvent.venueId?.toString();
     const userEntityId = user.entity_id?.toString();
-    const isVenueManager = user.role === 'entity_manager' && userEntityId && venueId === userEntityId;
+    const isVenueManager =
+      user.role === 'entity_manager' && userEntityId && venueId === userEntityId;
 
     if (!(isAdmin || isHost || isVenueManager)) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
+
+    await syncEventRemainingSeats(managedEvent);
 
     return res.status(200).json({
       success: true,
@@ -412,10 +310,11 @@ exports.updateEvent = async (req, res, next) => {
 
       updateData.startDateTime = normalizedSchedule.startDateTime;
       updateData.endDateTime = normalizedSchedule.endDateTime;
-      updateData.date = normalizedSchedule.date;
-      updateData.startTime = normalizedSchedule.startTime;
-      updateData.endTime = normalizedSchedule.endTime;
     }
+
+    delete updateData.date;
+    delete updateData.startTime;
+    delete updateData.endTime;
 
     // Check if the event exists
     const event = await Event.findById(id);
@@ -528,101 +427,103 @@ exports.updateEvent = async (req, res, next) => {
 // Register for an Event
 exports.registerForEvent = async (req, res, next) => {
   const session = await mongoose.startSession();
-  session.startTransaction();
 
   try {
-    const { id: eventId } = req.params;
-    const { bookedSeats = 1, paymentMethod = '', customPaymentStatus } = req.body;
-    const userId = req.user.user_id;
-    const normalizedBookedSeats = Number(bookedSeats);
+    const result = await session.withTransaction(async (session) => {
+      const { id: eventId } = req.params;
+      const { bookedSeats = 1, paymentMethod = '', couponCode = '' } = req.body;
+      const userId = req.user.user_id;
 
-    if (!Number.isFinite(normalizedBookedSeats) || normalizedBookedSeats < 1) {
-      throw new Error('bookedSeats must be a positive number');
-    }
+      const event = await Event.findById(eventId).session(session);
 
-    const event = await Event.findById(eventId).session(session);
+      if (!event || event.isDeleted) {
+        throw new Error('Event not found');
+      }
 
-    if (!event || event.isDeleted) {
-      throw new Error('Event not found');
-    }
+      const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+      const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
-    if (event.status !== 'Approved' || event.visibility !== 'public') {
-      throw new Error('Event is not open for registration');
-    }
+      // Pre-check for seat availability
+      const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
+      if (currentRemaining < normalizedBookedSeats) {
+        throw new Error('Not enough seats available');
+      }
 
-    if (event.remainingSeats < normalizedBookedSeats) {
-      throw new Error('Not enough seats available');
-    }
+      if (event.status !== 'Approved' || event.visibility !== 'public') {
+        throw new Error('Event is not open for registration');
+      }
 
-    // Check if user is already registered to avoid duplicates if required, or allow multiple
-    const existingRegistration = await EventRegistration.findOne({ eventId, userId }).session(
-      session,
-    );
-    if (existingRegistration) {
-      throw new Error(
-        'User is already registered for this event. Please update your existing booking if needed.',
+      if (event.remainingSeats < normalizedBookedSeats) {
+        throw new Error('Not enough seats available');
+      }
+
+      // Check if user is already registered to avoid duplicates if required, or allow multiple
+      const existingRegistration = await EventRegistration.findOne({ eventId, userId }).session(
+        session,
       );
-    }
+      if (existingRegistration) {
+        throw new Error(
+          'User is already registered for this event. Please update your existing booking if needed.',
+        );
+      }
 
-    const totalAmount = event.pricingType === 'Paid' ? event.price * normalizedBookedSeats : 0;
+      let paymentStatus = 'Free';
+      if (amount > 0) {
+        paymentStatus = paymentMethod === 'pay-at-venue' ? 'Pending' : 'Paid';
+      }
 
-    let paymentStatus = 'Free';
-    if (totalAmount > 0) {
-      if (customPaymentStatus) paymentStatus = customPaymentStatus;
-      else paymentStatus = paymentMethod === 'pay-at-venue' ? 'Pending' : 'Paid';
-    }
+      const registration = new EventRegistration({
+        eventId,
+        userId,
+        bookedSeats: normalizedBookedSeats,
+        totalAmount: amount,
+        seatPrice: pricing.seatPrice,
+        subtotal: pricing.subtotal,
+        couponCode: pricing.couponCode,
+        couponDiscount: pricing.couponDiscount,
+        groupOfferPeople: pricing.groupOfferPeople,
+        paymentMethod,
+        paymentStatus,
+        paidAmount: paymentStatus === 'Paid' || paymentStatus === 'Free' ? amount : 0,
+        joinedStatus: 'Confirmed',
+      });
 
-    const registration = new EventRegistration({
-      eventId,
-      userId,
-      bookedSeats: normalizedBookedSeats,
-      totalAmount,
-      paymentMethod,
-      paymentStatus,
-      joinedStatus: 'Confirmed',
+      await registration.save({ session });
+
+      await reserveEventSeats(event, normalizedBookedSeats, session);
+
+      // Re-fetch registration to populate with event data (must happen within transaction if using its result)
+      const populatedReg = await EventRegistration.findById(registration._id).populate('event').session(session);
+
+      logger.info(
+        `[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${normalizedBookedSeats} | RemainingSeats: ${event.remainingSeats}`,
+      );
+
+      return {
+        success: true,
+        message: 'Registered successfully',
+        data: populatedReg,
+      };
     });
 
-    await registration.save({ session });
-
-    // Deduct remaining seats atomically (race-safe).
-    const seatsUpdated = await Event.findOneAndUpdate(
-      { _id: eventId, remainingSeats: { $gte: normalizedBookedSeats } },
-      { $inc: { remainingSeats: -normalizedBookedSeats } },
-      { session, new: true },
-    );
-
-    if (!seatsUpdated) {
-      throw new Error('Not enough seats available');
-    }
-
-    await session.commitTransaction();
-    session.endSession();
-
-    // Re-fetch registration to populate with event data
-    const populatedReg = await EventRegistration.findById(registration._id).populate('event');
-
-    void notifyUserJoinedEvent(eventId, userId, normalizedBookedSeats);
-
-    res.status(201).json({
-      success: true,
-      message: 'Registered successfully',
-      data: populatedReg,
-    });
+    res.status(201).json(result);
+    maybeNotifyEventJoin(result, req.user?.user_id);
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
     // Return custom 400 for generic validation errors
     const message = (error?.message || '').toLowerCase();
     if (
       error?.code === 11000 ||
       message.includes('duplicate') ||
       message.includes('seats') ||
+      message.includes('coupon') ||
       message.includes('not open') ||
       message.includes('already')
     ) {
       return res.status(400).json({ success: false, message: error.message });
     }
     next(error);
+  } finally {
+    await session.endSession();
   }
 };
 
@@ -643,9 +544,10 @@ exports.getMyEvents = async (req, res, next) => {
         path: 'attendees',
         populate: { path: 'user', select: 'name email profile_img' },
       })
-      .sort({ startDateTime: 1, date: 1, startTime: 1 });
+      .sort({ startDateTime: 1 });
 
     const filteredHostedEvents = hostedEvents;
+    await Promise.all(filteredHostedEvents.map((event) => syncEventRemainingSeats(event)));
 
     // 2. Get Joined Events
     const registrations = await EventRegistration.find({ userId })
@@ -666,6 +568,13 @@ exports.getMyEvents = async (req, res, next) => {
         ],
       })
       .sort({ createdAt: -1 });
+
+    await Promise.all(
+      registrations
+        .map((registration) => registration.event)
+        .filter(Boolean)
+        .map((event) => syncEventRemainingSeats(event)),
+    );
 
     // Filter out registrations where event might have been deleted
     const joinedEvents = registrations
@@ -783,7 +692,7 @@ exports.approveVenueEvent = async (req, res, next) => {
       });
     }
 
-    const event = await Event.findById(eventId);
+    const event = await Event.findOne({ _id: eventId, isDeleted: false });
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
@@ -841,13 +750,11 @@ exports.approveVenueEvent = async (req, res, next) => {
       notes: nextVenueNotes || '',
     });
 
-    return res
-      .status(200)
-      .json({
-        success: true,
-        message: 'Venue approved event and sent it to admin review',
-        data: formatEventForClient(updated),
-      });
+    return res.status(200).json({
+      success: true,
+      message: 'Venue approved event and sent it to admin review',
+      data: formatEventForClient(updated),
+    });
   } catch (error) {
     next(error);
   }
@@ -877,7 +784,7 @@ exports.rejectVenueEvent = async (req, res, next) => {
       });
     }
 
-    const event = await Event.findById(eventId);
+    const event = await Event.findOne({ _id: eventId, isDeleted: false });
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
@@ -947,15 +854,48 @@ exports.rejectVenueEvent = async (req, res, next) => {
 //   Event Payment Methods
 // =======================
 
+// Calculate event pricing preview for UI display
+exports.calculateEventPrice = async (req, res, next) => {
+  try {
+    const { eventId, bookedSeats = 1, couponCode = '' } = req.body;
+    const event = await Event.findById(eventId);
+    if (!event || event.isDeleted) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    if (event.status !== 'Approved') {
+      return res
+        .status(400)
+        .json({ success: false, message: 'Event is not available for registration' });
+    }
+
+    const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+    return res.status(200).json({
+      success: true,
+      message: 'Event price calculated successfully',
+      data: {
+        bookedSeats: pricing.bookedSeats,
+        seatPrice: pricing.seatPrice,
+        subtotal: pricing.subtotal,
+        couponCode: pricing.couponCode,
+        couponDiscount: pricing.couponDiscount,
+        groupOfferPeople: pricing.groupOfferPeople,
+        finalAmount: pricing.amount,
+      },
+    });
+  } catch (error) {
+    const message = String(error?.message || '').toLowerCase();
+    if (message.includes('coupon') || message.includes('bookedseats')) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    return next(error);
+  }
+};
+
 // Create payment order for event registration
 exports.createEventPaymentOrder = async (req, res, next) => {
   try {
-    const {
-      amount,
-      currency = 'INR',
-      eventId,
-      bookedSeats = 1,
-    } = req.body;
+    const { currency = 'INR', eventId, bookedSeats = 1, couponCode = '' } = req.body;
 
     const userId = req.user?.user_id;
     if (!userId) {
@@ -964,7 +904,6 @@ exports.createEventPaymentOrder = async (req, res, next) => {
         message: 'User not authenticated. Please log in again.',
       });
     }
-
     // Validate event exists and is available for registration
     const event = await Event.findById(eventId);
     if (!event) {
@@ -972,20 +911,24 @@ exports.createEventPaymentOrder = async (req, res, next) => {
     }
 
     if (event.status !== 'Approved') {
-      return res.status(400).json({ success: false, message: 'Event is not available for registration' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Event is not available for registration' });
     }
 
+    const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+    const { amount, bookedSeats: normalizedBookedSeats } = pricing;
+
     // Check if event has available seats
-    const currentRegistrations = await EventRegistration.countDocuments({
-      eventId,
-      joinedStatus: 'Confirmed'
-    });
-    
-    if (currentRegistrations + bookedSeats > event.capacity) {
+    const usedSeats = await getConfirmedBookedSeats(eventId);
+    const remainingSeats = Math.max(Number(event.capacity || 0) - usedSeats, 0);
+    if (remainingSeats < normalizedBookedSeats) {
       return res.status(400).json({ success: false, message: 'Not enough seats available' });
     }
 
-    logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: createEventPaymentOrder | User: ${userId} | Event: ${eventId} | Amount: ${amount}`);
+    logger.info(
+      `[EVENT_PAYMENT] [${new Date().toISOString()}] Action: createEventPaymentOrder | User: ${userId} | Event: ${eventId} | Amount: ${amount}`,
+    );
 
     // Create Razorpay order or fake order for free events
     let order;
@@ -1014,7 +957,12 @@ exports.createEventPaymentOrder = async (req, res, next) => {
       type: 'event_registration',
       metadata: {
         eventId,
-        bookedSeats,
+        bookedSeats: normalizedBookedSeats,
+        seatPrice: pricing.seatPrice,
+        subtotal: pricing.subtotal,
+        couponCode: pricing.couponCode,
+        couponDiscount: pricing.couponDiscount,
+        groupOfferPeople: pricing.groupOfferPeople,
       },
     });
 
@@ -1029,6 +977,10 @@ exports.createEventPaymentOrder = async (req, res, next) => {
     });
   } catch (error) {
     logger.error('Error creating event payment order:', error);
+    const message = String(error?.message || '').toLowerCase();
+    if (message.includes('coupon') || message.includes('bookedseats')) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
     next(error);
   }
 };
@@ -1052,11 +1004,17 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         if (!transaction) {
           throw new Error('Transaction not found');
         }
+        if (String(transaction.user) !== String(userId)) {
+          throw new Error('Transaction does not belong to the current user');
+        }
 
         const eventId = transaction.metadata?.eventId;
-        const bookedSeats = transaction.metadata?.bookedSeats || 1;
+        const bookedSeats = Number(transaction.metadata?.bookedSeats || 1);
         if (!eventId) {
           throw new Error('Transaction metadata missing eventId');
+        }
+        if (!Number.isFinite(bookedSeats) || bookedSeats < 1) {
+          throw new Error('Invalid bookedSeats in transaction metadata');
         }
 
         if (transaction.status === 'completed') {
@@ -1085,14 +1043,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         if (!event) {
           throw new Error('Event not found');
         }
+        assertEventPricingIntegrity(event, transaction, bookedSeats);
+        await syncEventRemainingSeats(event, session);
 
         // Check seat availability again
-        const currentRegistrations = await EventRegistration.countDocuments({
-          eventId: event._id,
-          joinedStatus: 'Confirmed'
-        }).session(session);
-
-        if (currentRegistrations + bookedSeats > event.capacity) {
+        if (event.remainingSeats < bookedSeats) {
           throw new Error('Not enough seats available');
         }
 
@@ -1102,14 +1057,24 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
           userId,
           bookedSeats,
           totalAmount: transaction.amount,
+          seatPrice: Number(transaction.metadata?.seatPrice || 0),
+          subtotal: Number(transaction.metadata?.subtotal || 0),
+          couponCode: transaction.metadata?.couponCode || '',
+          couponDiscount: Number(transaction.metadata?.couponDiscount || 0),
+          groupOfferPeople: transaction.metadata?.groupOfferPeople || null,
           paymentStatus: 'Free',
           paymentMethod: 'free',
           joinedStatus: 'Confirmed',
+          paidAmount: transaction.amount,
         });
 
         await registration.save({ session });
 
-        logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id} | Type: Free`);
+        await reserveEventSeats(event, bookedSeats, session);
+
+        logger.info(
+          `[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id} | Type: Free | SeatsBooked: ${bookedSeats} | RemainingSeats: ${event.remainingSeats}`,
+        );
 
         return {
           success: true,
@@ -1161,12 +1126,21 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       if (!transaction) {
         throw new Error('Transaction not found');
       }
+      if (String(transaction.user) !== String(userId)) {
+        throw new Error('Transaction does not belong to the current user');
+      }
+      if (orderId && transaction.orderId && String(transaction.orderId) !== String(orderId)) {
+        throw new Error('Order does not match transaction');
+      }
 
       const eventId = transaction.metadata?.eventId;
-      const bookedSeats = transaction.metadata?.bookedSeats || 1;
+      const bookedSeats = Number(transaction.metadata?.bookedSeats || 1);
 
       if (!eventId) {
         throw new Error('Transaction metadata missing eventId');
+      }
+      if (!Number.isFinite(bookedSeats) || bookedSeats < 1) {
+        throw new Error('Invalid bookedSeats in transaction metadata');
       }
 
       if (transaction.status === 'completed') {
@@ -1193,6 +1167,9 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
           if (payment.status !== 'captured') {
             throw new Error('Payment failed - status not captured');
           }
+          if (Number(payment.amount || 0) !== Math.round(Number(transaction.amount || 0) * 100)) {
+            throw new Error('Payment amount mismatch');
+          }
         } catch (err) {
           logger.error('Error fetching Razorpay payment:', err);
           throw new Error('Could not verify payment status with payment gateway');
@@ -1210,14 +1187,10 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       if (!event) {
         throw new Error('Event not found');
       }
-
-      // Check seat availability again
-      const currentRegistrations = await EventRegistration.countDocuments({
-        eventId: event._id,
-        joinedStatus: 'Confirmed'
-      }).session(session);
-
-      if (currentRegistrations + bookedSeats > event.capacity) {
+      assertEventPricingIntegrity(event, transaction, bookedSeats);
+      // Final sync will happen after registration is saved
+      const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
+      if (currentRemaining < bookedSeats) {
         throw new Error('Not enough seats available');
       }
 
@@ -1227,21 +1200,35 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         userId,
         bookedSeats,
         totalAmount: transaction.amount,
+        seatPrice: Number(transaction.metadata?.seatPrice || 0),
+        subtotal: Number(transaction.metadata?.subtotal || 0),
+        couponCode: transaction.metadata?.couponCode || '',
+        couponDiscount: Number(transaction.metadata?.couponDiscount || 0),
+        groupOfferPeople: transaction.metadata?.groupOfferPeople || null,
         paymentStatus: 'Paid',
         paymentMethod: 'online',
         orderId,
         paymentId,
+        razorpaySignature: signature,
+        rawRazorpayDetails: payment || undefined,
+        paidAmount: Number(transaction.amount || 0),
+        joinedStatus: 'Confirmed',
       });
 
       await registration.save({ session });
 
-      logger.info(`[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id}`);
+      const updatedEvent = await reserveEventSeats(event, bookedSeats, session);
+
+      logger.info(
+        `[EVENT_PAYMENT] [${new Date().toISOString()}] Action: verifyEventPaymentAndRegister | User: ${userId} | Event: ${event._id} | Registration: ${registration._id} | SeatsBooked: ${bookedSeats} | RemainingSeats: ${event.remainingSeats}`,
+      );
 
       return {
         success: true,
         message: 'Event registration completed successfully',
         data: {
           registration,
+          event: formatEventForClient(updatedEvent),
           transaction: {
             amount: transaction.amount,
             status: transaction.status,
