@@ -181,8 +181,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   // Promo code pre-check is now handled by pricingService inside calculateFinalBookingPrice
 
   // RE-USE SESSION RETRY LOGIC FOR TRANSIENT ERRORS (CONCURRENCY)
-  const MAX_RETRIES = 3;
+  const MAX_RETRIES = 10;
   let retryCount = 0;
+  
+  const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
   while (retryCount < MAX_RETRIES) {
     const session = await mongoose.startSession();
@@ -351,11 +353,15 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       await session.abortTransaction();
       session.endSession();
 
-      // Check if it is a transient error (WriteConflict)
-      if (err.hasErrorLabel && err.hasErrorLabel('TransientTransactionError')) {
+      // Check if it is a transient error (WriteConflict code 112 or label)
+      const isTransient = (err.hasErrorLabel && err.hasErrorLabel('TransientTransactionError')) || err.code === 112;
+
+      if (isTransient) {
         retryCount++;
         if (retryCount < MAX_RETRIES) {
-          logger.warn(`TransientTransactionError in addBooking, retrying... (${retryCount}/${MAX_RETRIES})`);
+          const backoff = Math.floor(Math.random() * 100) + 50; // 50ms - 150ms jittered backoff
+          logger.warn(`TransientTransactionError in addBooking (Attempt ${retryCount}/${MAX_RETRIES}). Retrying after ${backoff}ms... Details: ${err.message}`);
+          await sleep(backoff);
           continue; 
         }
       }
