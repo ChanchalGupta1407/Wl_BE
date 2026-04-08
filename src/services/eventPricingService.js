@@ -1,3 +1,5 @@
+const { parseEndOfDayIST } = require('../utils/eventUtils');
+
 const normalizeBookedSeats = (bookedSeats) => {
   const parsedSeats = Number(bookedSeats);
   if (!Number.isFinite(parsedSeats) || parsedSeats < 1) {
@@ -8,28 +10,7 @@ const normalizeBookedSeats = (bookedSeats) => {
 
 const normalizeCouponCode = (couponCode) => String(couponCode || '').trim().toUpperCase();
 
-const parseDateOnly = (value) => {
-  if (!value) return null;
-  const normalizedValue = String(value).trim();
-  const dateOnlyMatch = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-
-  if (dateOnlyMatch) {
-    const [, year, month, day] = dateOnlyMatch;
-    const date = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      23,
-      59,
-      59,
-      999,
-    );
-    return Number.isNaN(date.getTime()) ? null : date;
-  }
-
-  const date = new Date(normalizedValue);
-  return Number.isNaN(date.getTime()) ? null : date;
-};
+const parseDateOnly = (value) => parseEndOfDayIST(value);
 
 const getGroupSeatPrice = (event, normalizedBookedSeats) => {
   const baseSeatPrice = Number(event.price || 0);

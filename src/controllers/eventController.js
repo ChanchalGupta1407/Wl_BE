@@ -22,6 +22,7 @@ const {
   assertEventPricingIntegrity,
   maybeNotifyEventJoin,
 } = require('../utils/eventWorkflowUtils');
+const { isProfessionalProfileComplete } = require('../utils/validationHelpers');
 const {
   sendEventCreatedToHost,
   sendEventModerationToHost,
@@ -73,6 +74,15 @@ exports.createEvent = async (req, res, next) => {
     } = req.body;
 
     const hostId = req.user.user_id;
+
+    // Enforce profile completion for professionals
+    const userObject = await User.findById(hostId);
+    if (!isProfessionalProfileComplete(userObject)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Please complete your profile before creating an event.',
+      });
+    }
 
     const normalizedCapacity = Number(capacity);
     if (!Number.isFinite(normalizedCapacity) || normalizedCapacity < 1) {
@@ -440,6 +450,12 @@ exports.registerForEvent = async (req, res, next) => {
 
       const event = await Event.findById(eventId).session(session);
 
+      // Enforce profile completion for professionals
+      const userObject = await User.findById(userId).session(session);
+      if (!isProfessionalProfileComplete(userObject)) {
+        throw new Error('Please complete your profile before joining an event.');
+      }
+
       if (!event || event.isDeleted) {
         throw new Error('Event not found');
       }
@@ -473,7 +489,7 @@ exports.registerForEvent = async (req, res, next) => {
 
       let paymentStatus = 'Free';
       if (amount > 0) {
-        paymentStatus = paymentMethod === 'pay-at-venue' ? 'Pending' : 'Paid';
+        throw new Error('This event requires online payment. Please use the checkout flow.');
       }
 
       const registration = new EventRegistration({
@@ -614,17 +630,14 @@ exports.requestEventChange = async (req, res, next) => {
 
     const event = await Event.findById(eventId);
     if (!event || event.isDeleted) {
-      console.log(`[REQUEST_CHANGE_404] Event not found or deleted: ${eventId}`);
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
 
     if (String(event.hostId) !== String(userId)) {
-      console.log(`[REQUEST_CHANGE_403] User ${userId} is not host ${event.hostId}`);
       return res.status(403).json({ success: false, message: 'Only the event host can request changes' });
     }
 
     if (event.status !== 'Approved') {
-      console.log(`[REQUEST_CHANGE_400] Event status is ${event.status}, must be Approved`);
       return res.status(400).json({
         success: false,
         message: 'Change requests are available only for approved events',

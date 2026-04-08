@@ -126,7 +126,7 @@ test('Event registration controller tests', async (t) => {
       bookedSeats: 4,
       totalAmount: 800,
       paymentStatus: 'Pending',
-      paymentMethod: 'pay-at-venue',
+      paymentMethod: 'online',
       joinedStatus: 'Confirmed',
       paidAmount: 0,
     });
@@ -200,7 +200,7 @@ test('Event registration controller tests', async (t) => {
         bookedSeats: 4,
         totalAmount: 800,
         paymentStatus: 'Pending',
-        paymentMethod: 'pay-at-venue',
+        paymentMethod: 'online',
         joinedStatus: 'Confirmed',
       },
       {

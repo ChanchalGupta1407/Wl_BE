@@ -3,6 +3,7 @@ const User = require('../models/user');
 const ActiveSubscription = require('../models/activeSubscription');
 const { promoCache } = require('../utils/cache');
 const logger = require('../utils/logger');
+const { parseEndOfDayIST } = require('../utils/eventUtils');
 
 const invalidatePromoCache = (code, entityId = null) => {
   if (!code) return;
@@ -59,7 +60,7 @@ exports.createPromoCode = async (req, res) => {
       discount_value: discount_value || 100,
       free_hours_value: free_hours_value || 0,
       max_uses: max_uses || 0,
-      valid_until,
+      valid_until: parseEndOfDayIST(valid_until),
       apply_to_bookings: !!apply_to_bookings,
       apply_to_fnb_orders: !!apply_to_fnb_orders,
       apply_to_events: !!apply_to_events,
@@ -225,7 +226,7 @@ exports.updatePromoCode = async (req, res) => {
     if (apply_to_bookings !== undefined) promo.apply_to_bookings = Boolean(apply_to_bookings);
     if (apply_to_fnb_orders !== undefined) promo.apply_to_fnb_orders = Boolean(apply_to_fnb_orders);
     if (apply_to_events !== undefined) promo.apply_to_events = Boolean(apply_to_events);
-    if (valid_until !== undefined) promo.valid_until = valid_until ? new Date(valid_until) : null;
+    if (valid_until !== undefined) promo.valid_until = parseEndOfDayIST(valid_until);
     if (is_active !== undefined) promo.is_active = Boolean(is_active);
 
     await promo.save();
