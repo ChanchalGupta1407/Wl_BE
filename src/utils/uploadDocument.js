@@ -2,8 +2,6 @@ const express = require('express');
 const { uploadStreamToS3 } = require('../utils/s3Uploader');
 const { auth } = require('../middlewares/auth');
 const router = express.Router();
-const MasterData = require('../models/masterData');
-const Entity = require('../models/entity');
 
 const fileFilter = (mimetype) => {
   const allowedImageTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
@@ -19,6 +17,8 @@ const fileFilter = (mimetype) => {
     return false;
   }
 };
+
+const MAX_IMAGE_SIZE_BYTES = 1 * 1024 * 1024;
 
 router.post(
   '/upload-document',
@@ -48,8 +48,15 @@ router.post(
         });
       }
 
-      const fileName = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}`;
       const isImage = fileMimetype.startsWith('image/');
+      if (isImage && Number(uploadedFile.size || 0) > MAX_IMAGE_SIZE_BYTES) {
+        return res.status(400).json({
+          success: false,
+          message: 'Image size must be 1 MB or less.',
+        });
+      }
+
+      const fileName = `uploads/${Date.now()}-${Math.random().toString(36).substring(7)}`;
       
       // Upload original file
       const data = await uploadStreamToS3(uploadedFile.data, fileName, fileMimetype);
@@ -75,7 +82,7 @@ router.post(
           optimizedImageUrl: optimizedImageUrl, // New field
           fileName: data.Key,
           fileType: fileMimetype,
-          fileSize: req.headers['content-length'],
+          fileSize: uploadedFile.size,
         },
       });
     } catch (error) {

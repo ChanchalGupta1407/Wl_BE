@@ -1,7 +1,5 @@
 const Event = require('../models/event');
 const {
-  asValidDate,
-  pad2,
   buildEventDateFields,
   formatEventForClient,
   isEventPast,
@@ -11,7 +9,10 @@ const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
   sendEventModerationToHost,
+  sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 
 const populateAttendees = {
   path: 'attendees',
@@ -357,12 +358,15 @@ exports.adminUpdateEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot be edited' });
     }
 
-    if (!['Pending Approval', 'Pending'].includes(existingEvent.status)) {
+    const normalizedStatus = String(existingEvent.status || '').trim().toLowerCase();
+    if (!['pending approval', 'pending', 'approved'].includes(normalizedStatus)) {
       return res.status(400).json({
         success: false,
-        message: 'Only pending upcoming events can be edited',
+        message: 'Only pending or approved upcoming events can be edited',
       });
     }
+
+    const wasApproved = String(existingEvent.status || '').trim().toLowerCase() === 'approved';
 
     for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
       delete updateData[protectedField];
@@ -402,11 +406,48 @@ exports.adminUpdateEvent = async (req, res, next) => {
     delete updateData.startTime;
     delete updateData.endTime;
 
+    if (wasApproved && existingEvent.changeRequest?.status === 'pending') {
+      updateData.changeRequest = {
+        status: 'completed',
+        requestedBy: existingEvent.changeRequest?.requestedBy || null,
+        requestedAt: existingEvent.changeRequest?.requestedAt || null,
+        sections: existingEvent.changeRequest?.sections || '',
+        details: existingEvent.changeRequest?.details || '',
+        images: Array.isArray(existingEvent.changeRequest?.images)
+          ? existingEvent.changeRequest.images.filter(Boolean)
+          : [],
+        resolvedAt: new Date(),
+      };
+    }
+
     const updated = await populateEvent(Event.findOneAndUpdate(
       { _id: eventId, isDeleted: false },
       { $set: updateData },
       { new: true, runValidators: true }
     ));
+
+    if (wasApproved) {
+      const hostId = existingEvent.hostId;
+      const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+
+      if (hostId) {
+        await createAndQueueNotification(
+          hostId,
+          NOTIFICATION_TYPES.GENERAL,
+          'general_notification',
+          { message: adminMessage },
+          'Event updated',
+          adminMessage,
+          { eventId: updated._id.toString() },
+          null,
+          'Event updated',
+          'general_notification',
+          { message: adminMessage },
+        );
+      }
+
+      void sendEventUpdatedNotifications(eventId);
+    }
 
     return res.status(200).json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
   } catch (error) {

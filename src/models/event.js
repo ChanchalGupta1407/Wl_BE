@@ -86,6 +86,40 @@ const EventSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    changeRequest: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'completed'],
+        default: 'none',
+      },
+      requestedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      requestedAt: {
+        type: Date,
+        default: null,
+      },
+      sections: {
+        type: String,
+        default: '',
+      },
+      details: {
+        type: String,
+        default: '',
+      },
+      images: [
+        {
+          type: String,
+          trim: true,
+        },
+      ],
+      resolvedAt: {
+        type: Date,
+        default: null,
+      },
+    },
     // Optional structured offer tiers shown in the frontend
     groupingOffers: [
       {
