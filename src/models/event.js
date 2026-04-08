@@ -153,8 +153,18 @@ const EventSchema = new mongoose.Schema(
     venueId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',
-      required: true,
+      default: null,
       index: true,
+    },
+    venueName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    venueAddress: {
+      type: String,
+      trim: true,
+      default: '',
     },
     hostId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -190,6 +200,11 @@ const EventSchema = new mongoose.Schema(
       type: String,
       enum: ['public', 'private'],
       default: 'public',
+    },
+    source: {
+      type: String,
+      trim: true,
+      default: '',
     },
     isDeleted: {
       type: Boolean,

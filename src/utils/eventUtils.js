@@ -103,8 +103,9 @@ const formatEventForClient = (eventDoc) => {
       .join(', ');
 
   // Flatten fields your frontend event UI reads directly.
-  event.venueName = venue?.name || event.venueName || '';
-  event.venueAddress = fullAddress || event.venueAddress || '';
+  event.venueName = venue?.name || event.venueName || event.location?.search || event.location?.city || '';
+  event.venueAddress =
+    fullAddress || event.venueAddress || event.location?.fullAddress || event.location?.search || '';
   event.hostName = host?.name || event.hostName || '';
   event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
   event.images = Array.isArray(event.images)

@@ -533,7 +533,7 @@ exports.getAdminLeads = asyncErrorHandler(async (req, res) => {
     isVerified: true,
     isDeleted: { $ne: true },
   })
-    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified')
+    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities')
     .sort({ createdAt: -1 })
     .lean();
 
