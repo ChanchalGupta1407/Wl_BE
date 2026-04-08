@@ -8,7 +8,7 @@ const { sendNotification, notifyProfessionals } = require('../helper/notificatio
 const isProfessionalProfileComplete = (user) =>
   user?.role !== 'professional'
     ? true
-    : Boolean(user?.name && user?.email && user?.contact_no && user?.address);
+    : Boolean(user?.name && user?.email && user?.contact_no);
 
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {
