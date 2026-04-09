@@ -11,6 +11,11 @@ const { sendEmail } = require('../helper/emailService');
 const OTP_EXPIRY_MS = 2 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const getOtpExpiryMs = (source = '') => {
+  const normalizedSource = String(source).trim().toLowerCase();
+  return ['event_auth_modal', 'signin'].includes(normalizedSource) ? 60 * 1000 : OTP_EXPIRY_MS;
+};
+
 const buildOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 const buildJwtPayload = (user) => ({
@@ -71,6 +76,7 @@ const createLeadForEventAuthUser = async ({ email, name, action, source, eventTi
 };
 
 const sendEmailOtpMessage = async ({ email, otp, name, action, source, eventTitle }) => {
+  const otpExpiryMs = getOtpExpiryMs(source);
   await sendEmail(
     email,
     'Your Workleisure OTP',
@@ -78,7 +84,9 @@ const sendEmailOtpMessage = async ({ email, otp, name, action, source, eventTitl
     {
       name: name || email.split('@')[0],
       otp,
-      otpExpiryMinutes: Math.floor(OTP_EXPIRY_MS / 60000),
+      otpExpiryMinutes: Math.floor(otpExpiryMs / 60000),
+      otpExpiryLabel:
+        otpExpiryMs === 60 * 1000 ? '1 minute' : `${Math.floor(otpExpiryMs / 60000)} minutes`,
       action: action || 'continue',
       source: source || 'signin',
       eventTitle: eventTitle || '',
@@ -136,7 +144,7 @@ exports.sendOtp = asyncErrorHandler(async (req, res) => {
   }
 
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
-  const otpExpiry = new Date(Date.now() + 2 * 60000);
+  const otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
 
   user.otp = otp;
   user.otpExpiry = otpExpiry;
@@ -210,6 +218,7 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
 
 exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
   const { email, name, action, source, eventTitle } = req.body;
+  const otpExpiryMs = getOtpExpiryMs(source);
 
   const missingFields = checkRequiredFields(req.body, ['email']);
   if (missingFields.length > 0) {
@@ -257,7 +266,7 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
 
   const otp = buildOtp();
   user.otp = otp;
-  user.otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
+  user.otpExpiry = new Date(Date.now() + otpExpiryMs);
   await user.save();
 
   await sendEmailOtpMessage({

@@ -1,5 +1,6 @@
 const Event = require('../models/event');
 const User = require('../models/user');
+const EventRegistration = require('../models/eventRegistration');
 const logger = require('../utils/logger');
 const { sendEmail } = require('./emailService');
 
@@ -26,10 +27,10 @@ const formatRange = (startDate, endDate) => {
     return { dateLine: '', timeLine: '' };
   }
   const dOpts = { dateStyle: 'long', timeZone: TZ };
-  const tOpts = { dateStyle: 'short', timeStyle: 'short', timeZone: TZ };
+  const tOpts = { timeStyle: 'short', timeZone: TZ };
   const dateLine = start.toLocaleDateString('en-IN', dOpts);
-  const startT = start.toLocaleString('en-IN', tOpts);
-  const endT = end && !Number.isNaN(end.getTime()) ? end.toLocaleString('en-IN', tOpts) : '';
+  const startT = start.toLocaleTimeString('en-IN', tOpts);
+  const endT = end && !Number.isNaN(end.getTime()) ? end.toLocaleTimeString('en-IN', tOpts) : '';
   return {
     dateLine,
     timeLine: endT ? `${startT} – ${endT}` : startT,
@@ -258,7 +259,7 @@ const sendEventDiscoveryBroadcast = async (userEmail, userName, eventId, isVerif
       recipientName: userName || userEmail.split('@')[0],
       isVerified: Boolean(isVerified),
       otpFlowHint:
-        'Open the event link and sign in with your email. We will send you a one-time code (OTP) to verify and continue.',
+        'Open the event link and sign in with your email. We will send you a one-time code (OTP) that is valid for 1 minute to verify and continue.',
     };
     await sendEmail(
       userEmail,
@@ -266,6 +267,107 @@ const sendEventDiscoveryBroadcast = async (userEmail, userName, eventId, isVerif
       'event_discovery_broadcast',
       data,
       { isTransactional: true },
+    );
+  });
+};
+
+const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
+  await safeSend('sendEventChangeRequestToAdmins', async () => {
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+
+    const admins = await User.find({ role: 'admin', isDeleted: false }).select('name email').lean();
+    if (!admins.length) return;
+
+    const data = buildTemplateData(populated);
+    const message =
+      `A host has requested changes for the approved event "${data.eventTitle}".\n\n` +
+      `Requested sections: ${changeRequest.sections || 'Not specified'}\n` +
+      `Details: ${changeRequest.details || 'No details provided'}\n` +
+      `${
+        Array.isArray(changeRequest.images) && changeRequest.images.length
+          ? `Requested images:\n${changeRequest.images.join('\n')}\n\n`
+          : '\n'
+      }` +
+      `Event link: ${data.joinUrl}`;
+
+    await Promise.all(
+      admins
+        .filter((admin) => admin?.email)
+        .map((admin) =>
+          sendEmail(
+            admin.email,
+            `Event change request: ${data.eventTitle}`,
+            'general_notification',
+            { message },
+            { isTransactional: true },
+          ),
+        ),
+    );
+  });
+};
+
+const sendEventUpdatedNotifications = async (eventId) => {
+  await safeSend('sendEventUpdatedNotifications', async () => {
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+
+    const data = buildTemplateData(populated);
+    const registrations = await EventRegistration.find({
+      eventId,
+      joinedStatus: 'Confirmed',
+    })
+      .populate('user', 'name email')
+      .lean();
+
+    const recipients = [];
+
+    if (populated.host?.email) {
+      recipients.push({
+        email: populated.host.email,
+        name: populated.host.name || populated.host.email.split('@')[0],
+        audience: 'host',
+      });
+    }
+
+    registrations.forEach((registration) => {
+      const user = registration.user;
+      if (!user?.email) return;
+      recipients.push({
+        email: user.email,
+        name: user.name || user.email.split('@')[0],
+        audience: 'attendee',
+      });
+    });
+
+    const uniqueRecipients = recipients.filter(
+      (recipient, index, source) =>
+        source.findIndex((item) => String(item.email).toLowerCase() === String(recipient.email).toLowerCase()) === index,
+    );
+
+    await Promise.all(
+      uniqueRecipients.map((recipient) => {
+        const intro =
+          recipient.audience === 'host'
+            ? `Your approved event "${data.eventTitle}" has been updated by the admin.`
+            : `An event you joined, "${data.eventTitle}", has updated details.`;
+
+        const message =
+          `${intro}\n\n` +
+          `Date: ${data.dateLine}\n` +
+          `Time: ${data.timeLine}\n` +
+          `Venue: ${data.venueName}\n` +
+          `Address: ${data.venueAddress}\n\n` +
+          `View event: ${data.joinUrl}`;
+
+        return sendEmail(
+          recipient.email,
+          `Updated event details: ${data.eventTitle}`,
+          'general_notification',
+          { message },
+          { isTransactional: true },
+        );
+      }),
     );
   });
 };
@@ -282,4 +384,6 @@ module.exports = {
   sendEventJoinConfirmation,
   sendEventReminder,
   sendEventDiscoveryBroadcast,
+  sendEventChangeRequestToAdmins,
+  sendEventUpdatedNotifications,
 };

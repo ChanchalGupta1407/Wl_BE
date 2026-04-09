@@ -58,7 +58,7 @@ const EventRegistrationSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      default: '', // e.g., 'pay-at-venue', 'online'
+      default: '', // e.g., 'online', 'free'
     },
     joinedStatus: {
       type: String,

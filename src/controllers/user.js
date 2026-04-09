@@ -6,7 +6,7 @@ const Booking = require('../models/booking');
 const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields } = require('../utils/validationHelpers');
+const { validateRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
 
 const LEAD_STATUS_OPTIONS = [
   'New',
@@ -21,7 +21,7 @@ const isProfessionalLead = (user) =>
   user?.role === 'professional' &&
   user?.isVerified === true &&
   user?.isDeleted !== true &&
-  (user?.isNewUser === true || !user?.contact_no);
+  (user?.isNewUser === true || !user?.contact_no || !user?.name || !user?.email);
 
 const createLeadActivity = ({ type = 'system', text, actor = 'admin', date = new Date() }) => ({
   type,
@@ -200,12 +200,6 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
 // get Logged In User
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
-  const isProfessionalProfileComplete = (userRecord) =>
-    Boolean(
-      userRecord?.name &&
-        userRecord?.email &&
-        userRecord?.contact_no,
-    );
 
   let userQuery = User.findById(user_id)
     .select('-password')
@@ -438,9 +432,6 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     const nextEmail = typeof updateData.email !== 'undefined' ? updateData.email : req.user?.email;
     const nextContact =
       typeof updateData.contact_no !== 'undefined' ? updateData.contact_no : req.user?.contact_no;
-    const nextAddress = Object.prototype.hasOwnProperty.call(updateData, 'address')
-      ? updateData.address
-      : req.user?.address;
 
     if (nextName && nextEmail && nextContact) {
       updateData.isNewUser = false;
@@ -541,7 +532,7 @@ exports.getAdminLeads = asyncErrorHandler(async (req, res) => {
     isVerified: true,
     isDeleted: { $ne: true },
   })
-    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified')
+    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities')
     .sort({ createdAt: -1 })
     .lean();
 

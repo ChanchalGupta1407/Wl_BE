@@ -37,8 +37,9 @@ router.post('/events', auth, eventController.createEvent);
 
 // Update event (Approve/Reject or host edits)
 router.put('/events/:id', auth, eventController.updateEvent);
+router.post('/events/:id/request-change', auth, eventController.requestEventChange);
 
-// Register for an event (free or pay-at-venue)
+// Register for an event (free events only without checkout)
 router.post('/events/:id/register', auth, eventRegistrationLimiter, eventController.registerForEvent);
 
 // =======================

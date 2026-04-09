@@ -10,6 +10,13 @@ exports.checkRequiredFields = (body, fields = []) => {
   return missing;
 };
 
+exports.isProfessionalProfileComplete = (user) => {
+  if (!user || user.role !== 'professional') {
+    return true;
+  }
+  return Boolean(user.name && user.email && user.contact_no);
+};
+
 exports.validateRequiredFields = (fields = []) => {
   return (req, res, next) => {
     if (!req.body) {
