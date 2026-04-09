@@ -22,7 +22,11 @@ const mongoose = require('mongoose');
 const nearbyConfig = require('../config/nearbyConfig');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, checkRequiredFields } = require('../utils/validationHelpers');
+const {
+  validateRequiredFields,
+  checkRequiredFields,
+  isProfessionalProfileComplete,
+} = require('../utils/validationHelpers');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -45,11 +49,6 @@ const sendVerification = async (email, token, name) => {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 };
-
-const isProfessionalProfileComplete = (user) =>
-  user?.role !== 'professional'
-    ? true
-    : Boolean(user?.name && user?.email && user?.contact_no);
 
 /**
  * @description Handles user registration for different roles (professional, entity_manager, organisation).

@@ -1,7 +1,5 @@
 const Event = require('../models/event');
 const {
-  asValidDate,
-  pad2,
   buildEventDateFields,
   formatEventForClient,
   isEventPast,
@@ -11,7 +9,10 @@ const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
   sendEventModerationToHost,
+  sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 
 const populateAttendees = {
   path: 'attendees',
@@ -43,12 +44,78 @@ const ADMIN_EVENT_PROTECTED_FIELDS = new Set([
   'remainingSeats',
   'createdBy',
   'hostId',
-  'venueId',
+  'source',
   'attendees',
   'createdAt',
   'updatedAt',
   '__v',
 ]);
+
+const resolveEventVenueLink = async ({ venueId, venueName, location } = {}) => {
+  const Entity = require('../models/entity');
+  const mongoose = require('mongoose');
+  const hasManualVenueDetails = Boolean(
+    String(venueName || '').trim() ||
+      String(location?.fullAddress || '').trim() ||
+      String(location?.search || '').trim(),
+  );
+
+  if (venueId === null || !venueId) {
+    return { normalizedVenueId: null, hasManualVenueDetails };
+  }
+
+  if (!mongoose.Types.ObjectId.isValid(venueId)) {
+    if (hasManualVenueDetails) {
+      return { normalizedVenueId: null, hasManualVenueDetails };
+    }
+
+    return { error: { status: 400, message: 'Invalid venue id' } };
+  }
+
+  const venue = await Entity.findById(venueId);
+  if (!venue) {
+    if (hasManualVenueDetails) {
+      return { normalizedVenueId: null, hasManualVenueDetails };
+    }
+
+    return { error: { status: 404, message: 'Venue not found' } };
+  }
+
+  return { normalizedVenueId: venue._id, hasManualVenueDetails };
+};
+
+const validateEventVenuePayload = ({ normalizedVenueId, venueName, location } = {}) => {
+  if (normalizedVenueId) {
+    return null;
+  }
+
+  const trimmedVenueName = String(venueName || '').trim();
+  const trimmedFullAddress = String(location?.fullAddress || '').trim();
+  const trimmedCity = String(location?.city || '').trim();
+  const trimmedState = String(location?.state || '').trim();
+  const trimmedPostalCode = String(location?.postalCode || '').trim();
+
+  if (!trimmedVenueName) return 'Venue name is required';
+  if (trimmedVenueName.length > 200) return 'Venue name must be under 200 characters';
+
+  if (!trimmedFullAddress) return 'Complete address is required';
+  if (trimmedFullAddress.length > 500) return 'Complete address must be under 500 characters';
+
+  if (!trimmedCity) return 'City is required';
+  if (trimmedCity.length > 100) return 'City must be under 100 characters';
+
+  if (!trimmedState) return 'State is required';
+  if (trimmedState.length > 100) return 'State must be under 100 characters';
+
+  if (!trimmedPostalCode) return 'Zip/Postal Code is required';
+  
+  // Only allow letters, numbers, spaces, and hyphens in postal code. Limit length 20.
+  if (!/^[a-zA-Z0-9\s-]+$/.test(trimmedPostalCode) || trimmedPostalCode.length > 20) {
+    return 'Please enter a valid Zip/Postal Code';
+  }
+
+  return null;
+};
 
 // POST /api/admin/events
 exports.createAdminEvent = async (req, res, next) => {
@@ -65,6 +132,8 @@ exports.createAdminEvent = async (req, res, next) => {
       price,
       rules,
       venueId,
+      venueName,
+      venueAddress,
       image,
       images,
       internalNotes,
@@ -82,6 +151,21 @@ exports.createAdminEvent = async (req, res, next) => {
 
     if (!Number.isFinite(normalizedCapacity) || normalizedCapacity < 1) {
       return res.status(400).json({ success: false, message: 'capacity must be a number >= 1' });
+    }
+
+    const venueResolution = await resolveEventVenueLink({ venueId, venueName, location });
+    if (venueResolution.error) {
+      return res
+        .status(venueResolution.error.status)
+        .json({ success: false, message: venueResolution.error.message });
+    }
+    const venueValidationError = validateEventVenuePayload({
+      normalizedVenueId: venueResolution.normalizedVenueId,
+      venueName,
+      location,
+    });
+    if (venueValidationError) {
+      return res.status(400).json({ success: false, message: venueValidationError });
     }
 
     const normalizedImages = Array.isArray(images) ? images.filter(Boolean) : image ? [image] : [];
@@ -102,7 +186,9 @@ exports.createAdminEvent = async (req, res, next) => {
       pricingType: pricingType || (Number(price) > 0 ? 'Paid' : 'Free'),
       price: Number(price) || 0,
       rules: rules || '',
-      venueId,
+      venueId: venueResolution.normalizedVenueId,
+      venueName: getStringOrDefault(venueName),
+      venueAddress: getStringOrDefault(venueAddress),
       hostId,
       createdBy: hostId,
       image: primaryImage,
@@ -123,6 +209,7 @@ exports.createAdminEvent = async (req, res, next) => {
         postalCode: '',
       },
       visibility: visibility || 'public',
+      source: 'admin',
     });
 
     await newEvent.save();
@@ -357,12 +444,15 @@ exports.adminUpdateEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot be edited' });
     }
 
-    if (!['Pending Approval', 'Pending'].includes(existingEvent.status)) {
+    const normalizedStatus = String(existingEvent.status || '').trim().toLowerCase();
+    if (!['pending approval', 'pending', 'approved'].includes(normalizedStatus)) {
       return res.status(400).json({
         success: false,
-        message: 'Only pending upcoming events can be edited',
+        message: 'Only pending or approved upcoming events can be edited',
       });
     }
+
+    const wasApproved = String(existingEvent.status || '').trim().toLowerCase() === 'approved';
 
     for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
       delete updateData[protectedField];
@@ -402,11 +492,73 @@ exports.adminUpdateEvent = async (req, res, next) => {
     delete updateData.startTime;
     delete updateData.endTime;
 
+    if (Object.prototype.hasOwnProperty.call(updateData, 'venueId')) {
+      const venueResolution = await resolveEventVenueLink({
+        venueId: updateData.venueId,
+        venueName: updateData.venueName,
+        location: updateData.location,
+      });
+
+      if (venueResolution.error) {
+        return res
+          .status(venueResolution.error.status)
+          .json({ success: false, message: venueResolution.error.message });
+      }
+
+      updateData.venueId = venueResolution.normalizedVenueId;
+
+      const venueValidationError = validateEventVenuePayload({
+        normalizedVenueId: venueResolution.normalizedVenueId,
+        venueName: updateData.venueName ?? existingEvent.venueName,
+        location: updateData.location ?? existingEvent.location,
+      });
+      if (venueValidationError) {
+        return res.status(400).json({ success: false, message: venueValidationError });
+      }
+    }
+
+    if (wasApproved && existingEvent.changeRequest?.status === 'pending') {
+      updateData.changeRequest = {
+        status: 'completed',
+        requestedBy: existingEvent.changeRequest?.requestedBy || null,
+        requestedAt: existingEvent.changeRequest?.requestedAt || null,
+        sections: existingEvent.changeRequest?.sections || '',
+        details: existingEvent.changeRequest?.details || '',
+        images: Array.isArray(existingEvent.changeRequest?.images)
+          ? existingEvent.changeRequest.images.filter(Boolean)
+          : [],
+        resolvedAt: new Date(),
+      };
+    }
+
     const updated = await populateEvent(Event.findOneAndUpdate(
       { _id: eventId, isDeleted: false },
       { $set: updateData },
       { new: true, runValidators: true }
     ));
+
+    if (wasApproved) {
+      const hostId = existingEvent.hostId;
+      const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+
+      if (hostId) {
+        await createAndQueueNotification(
+          hostId,
+          NOTIFICATION_TYPES.GENERAL,
+          'general_notification',
+          { message: adminMessage },
+          'Event updated',
+          adminMessage,
+          { eventId: updated._id.toString() },
+          null,
+          'Event updated',
+          'general_notification',
+          { message: adminMessage },
+        );
+      }
+
+      void sendEventUpdatedNotifications(eventId);
+    }
 
     return res.status(200).json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
   } catch (error) {

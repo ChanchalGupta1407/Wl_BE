@@ -21,6 +21,34 @@ const asValidDate = (value) => {
  */
 const pad2 = (value) => String(value).padStart(2, '0');
 
+/**
+ * Parses a date value and sets it to the end of that day in IST (23:59:59.999 IST).
+ * This ensures coupons/promos do not expire early on their final day.
+ * IST is UTC+5:30, so 23:59:59 IST is 18:29:59 UTC.
+ * @param {Date|string|null} value - Date value
+ * @returns {Date|null} Date object set to IST midnight of the given day
+ */
+const parseEndOfDayIST = (value) => {
+  if (!value) return null;
+  const normalizedValue = String(value).trim();
+  
+  // Handling standard YYYY-MM-DD inputs from frontend datepickers
+  const dateOnlyMatch = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})(T\d.*)?$/);
+  
+  if (dateOnlyMatch) {
+    const [, year, month, day] = dateOnlyMatch;
+    const ms = Date.UTC(Number(year), Number(month) - 1, Number(day), 18, 29, 59, 999);
+    return Number.isNaN(ms) ? null : new Date(ms);
+  }
+
+  // Fallback for valid full date objects/strings
+  const date = new Date(normalizedValue);
+  if (Number.isNaN(date.getTime())) return null;
+  
+  const ms = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 18, 29, 59, 999);
+  return new Date(ms);
+};
+
 const asLegacyDateTime = (date, time, fallbackTime) => {
   if (!date) return null;
   return asValidDate(`${date}T${time || fallbackTime}`);
@@ -75,8 +103,9 @@ const formatEventForClient = (eventDoc) => {
       .join(', ');
 
   // Flatten fields your frontend event UI reads directly.
-  event.venueName = venue?.name || event.venueName || '';
-  event.venueAddress = fullAddress || event.venueAddress || '';
+  event.venueName = venue?.name || event.venueName || event.location?.search || event.location?.city || '';
+  event.venueAddress =
+    fullAddress || event.venueAddress || event.location?.fullAddress || event.location?.search || '';
   event.hostName = host?.name || event.hostName || '';
   event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
   event.images = Array.isArray(event.images)
@@ -97,6 +126,17 @@ const formatEventForClient = (eventDoc) => {
   event.internalNotes = event.internalNotes || '';
   event.adminNotes = event.adminNotes || '';
   event.venueNotes = event.venueNotes || '';
+  event.changeRequest = {
+    status: event.changeRequest?.status || 'none',
+    requestedBy: event.changeRequest?.requestedBy || null,
+    requestedAt: event.changeRequest?.requestedAt || null,
+    sections: event.changeRequest?.sections || '',
+    details: event.changeRequest?.details || '',
+    images: Array.isArray(event.changeRequest?.images)
+      ? event.changeRequest.images.filter(Boolean)
+      : [],
+    resolvedAt: event.changeRequest?.resolvedAt || null,
+  };
 
   event.location = {
     search: event.location?.search || address?.city || venue?.name || '',
@@ -124,6 +164,7 @@ const isEventPast = (event = {}) => {
 module.exports = {
   asValidDate,
   pad2,
+  parseEndOfDayIST,
   buildEventDateFields,
   formatEventForClient,
   isEventPast,

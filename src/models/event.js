@@ -86,6 +86,40 @@ const EventSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    changeRequest: {
+      status: {
+        type: String,
+        enum: ['none', 'pending', 'completed'],
+        default: 'none',
+      },
+      requestedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
+      requestedAt: {
+        type: Date,
+        default: null,
+      },
+      sections: {
+        type: String,
+        default: '',
+      },
+      details: {
+        type: String,
+        default: '',
+      },
+      images: [
+        {
+          type: String,
+          trim: true,
+        },
+      ],
+      resolvedAt: {
+        type: Date,
+        default: null,
+      },
+    },
     // Optional structured offer tiers shown in the frontend
     groupingOffers: [
       {
@@ -119,8 +153,18 @@ const EventSchema = new mongoose.Schema(
     venueId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',
-      required: true,
+      default: null,
       index: true,
+    },
+    venueName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    venueAddress: {
+      type: String,
+      trim: true,
+      default: '',
     },
     hostId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -156,6 +200,11 @@ const EventSchema = new mongoose.Schema(
       type: String,
       enum: ['public', 'private'],
       default: 'public',
+    },
+    source: {
+      type: String,
+      trim: true,
+      default: '',
     },
     isDeleted: {
       type: Boolean,
