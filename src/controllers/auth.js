@@ -50,8 +50,6 @@ const sendVerification = async (email, token, name) => {
   }
 };
 
-
-
 /**
  * @description Handles user registration for different roles (professional, entity_manager, organisation).
  * It creates a new user, and if applicable, an associated entity or organisation, and sends a verification email.

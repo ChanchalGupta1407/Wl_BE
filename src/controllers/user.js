@@ -201,7 +201,6 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
 exports.getUserDetails = asyncErrorHandler(async (req, res) => {
   const { user_id, role, entity_id } = req.user;
 
-
   let userQuery = User.findById(user_id)
     .select('-password')
     .populate('address')
