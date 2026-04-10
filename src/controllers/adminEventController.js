@@ -1,5 +1,4 @@
 const Event = require('../models/event');
-const User = require('../models/user');
 const {
   buildEventDateFields,
   formatEventForClient,
@@ -9,7 +8,6 @@ const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
 const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
-  sendNewEventBroadcastAlert,
   sendEventModerationToHost,
   sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
@@ -34,7 +32,7 @@ const populateEvent = (query) =>
       select: 'name address location images keyHighlights',
       populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
     })
-    .populate('host', 'name email profile_img role')
+    .populate('host', 'name email profile_img')
     .populate(populateAttendees);
 
 const getStringOrDefault = (value, defaultValue = '') =>
@@ -220,7 +218,6 @@ exports.createAdminEvent = async (req, res, next) => {
 
     void sendEventCreatedToHost(newEvent._id);
     void sendEventCreatedToEntity(newEvent._id);
-    void sendNewEventBroadcastAlert(newEvent._id);
 
     return res.status(201).json({
       success: true,
@@ -235,19 +232,7 @@ exports.createAdminEvent = async (req, res, next) => {
 // GET /api/admin/events
 exports.getAdminEvents = async (req, res, next) => {
   try {
-    const {
-      status,
-      venueId,
-      hostId,
-      visibility,
-      category,
-      page,
-      limit,
-      dateFilter,
-      search,
-      changeRequestStatus,
-      requesterRole,
-    } = req.query;
+    const { status, venueId, hostId, visibility, category, page, limit, dateFilter } = req.query;
 
     const query = { isDeleted: false };
     if (status) query.status = status;
@@ -255,49 +240,16 @@ exports.getAdminEvents = async (req, res, next) => {
     if (hostId) query.hostId = hostId;
     if (visibility) query.visibility = visibility;
     if (category) query.category = { $in: [category] };
-    if (changeRequestStatus) {
-      query['changeRequest.status'] = changeRequestStatus;
-    }
-    if (requesterRole === 'professional' || requesterRole === 'entity_manager') {
-      const matchingRequesters = await User.find({
-        role: requesterRole,
-        isDeleted: false,
-      }).select('_id');
-      const requesterIds = matchingRequesters.map((user) => user._id);
-
-      query.$and = query.$and || [];
-      query.$and.push({
-        $or: [
-          { source: requesterRole },
-          { 'changeRequest.requestedBy': { $in: requesterIds } },
-        ],
-      });
-    }
-    if (search && String(search).trim()) {
-      const searchRegex = new RegExp(String(search).trim(), 'i');
-      query.$or = [
-        { title: searchRegex },
-        { tagline: searchRegex },
-        { description: searchRegex },
-        { venueName: searchRegex },
-        { hostName: searchRegex },
-        { 'location.search': searchRegex },
-        { 'location.city': searchRegex },
-        { 'location.fullAddress': searchRegex },
-      ];
-    }
 
     const now = new Date();
     if (dateFilter === 'past') {
       query.endDateTime = { $lt: now };
     } else if (dateFilter === 'active') {
-      const dateQuery = [
+      query.$or = [
         { endDateTime: { $gte: now } },
         { endDateTime: null },
         { endDateTime: { $exists: false } },
       ];
-      query.$and = query.$and || [];
-      query.$and.push({ $or: dateQuery });
     }
 
     const parsedPage = page ? Number(page) : 1;
@@ -376,7 +328,6 @@ exports.approveEvent = async (req, res, next) => {
       source: 'admin',
       notes: nextAdminNotes || '',
     });
-    void sendNewEventBroadcastAlert(eventId);
 
     return res
       .status(200)
@@ -573,15 +524,6 @@ exports.adminUpdateEvent = async (req, res, next) => {
         requestedAt: existingEvent.changeRequest?.requestedAt || null,
         sections: existingEvent.changeRequest?.sections || '',
         details: existingEvent.changeRequest?.details || '',
-        requestedFields: Array.isArray(existingEvent.changeRequest?.requestedFields)
-          ? existingEvent.changeRequest.requestedFields
-              .map((field) => ({
-                key: field?.key || '',
-                label: field?.label || '',
-                value: field?.value || '',
-              }))
-              .filter((field) => field.key && field.label && String(field.value || '').trim())
-          : [],
         images: Array.isArray(existingEvent.changeRequest?.images)
           ? existingEvent.changeRequest.images.filter(Boolean)
           : [],

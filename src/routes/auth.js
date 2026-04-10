@@ -4,7 +4,6 @@ const {
   logout,
   refresh_token,
   changePassword,
-  setPassword,
 } = require('../controllers/auth');
 
 /**
@@ -154,6 +153,5 @@ router.get('/refresh_token', refresh_token);
  *         description: Internal server error
  */
 router.post('/change_password', changePassword);
-router.post('/set_password', setPassword);
 
 module.exports = router;

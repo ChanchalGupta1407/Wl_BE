@@ -262,7 +262,6 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         role: user.role,
         isNewUser: user.isNewUser,
         profileComplete: role === 'professional' ? isProfessionalProfileComplete(user) : undefined,
-        hasPasswordSet: user.passwordSetByUser !== false,
         contact_no: user.contact_no,
         subscription: user.subscription,
         address: user.address,
@@ -425,22 +424,6 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   if (password) {
     const saltRounds = 10;
     updateData.password = await bcrypt.hash(password, saltRounds);
-    updateData.passwordSetByUser = true;
-  }
-
-  if (typeof updateData.contact_no !== 'undefined') {
-    updateData.contact_no = updateData.contact_no ? String(updateData.contact_no).trim() : null;
-
-    if (updateData.contact_no) {
-      const existingPhoneUser = await User.findOne({
-        contact_no: updateData.contact_no,
-        _id: { $ne: userId },
-      }).select('_id');
-
-      if (existingPhoneUser) {
-        return error(res, 400, 'Contact number is already registered');
-      }
-    }
   }
 
   const existingUserForCompletion = await User.findById(userId).select('role');

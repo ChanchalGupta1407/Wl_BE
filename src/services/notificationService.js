@@ -28,15 +28,10 @@ const createAndQueueNotification = async (
   whatsappTemplateContext = {},
 ) => {
   try {
-    const enrichedFcmData = {
-      ...(fcmData || {}),
-    };
-
     const newNotification = await Notification.create({
       userId: userId,
       type: type,
-      message: fcmBody,
-      data: enrichedFcmData,
+      message: fcmBody, 
       bookingId: bookingId,
       // Initialize deliveryStatus to PENDING or appropriate status
       deliveryStatus: {
@@ -55,10 +50,7 @@ const createAndQueueNotification = async (
       message: fcmBody,
       fcmTitle: fcmTitle,
       fcmBody: fcmBody,
-      fcmData: {
-        ...enrichedFcmData,
-        notificationId: newNotification._id.toString(),
-      },
+      fcmData: fcmData,
       emailSubject: emailSubject,
       emailTemplateName: emailTemplateName,
       emailTemplateData: emailTemplateData,
