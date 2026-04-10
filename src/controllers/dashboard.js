@@ -273,6 +273,10 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
             { $match: { createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } } },
             { $count: 'count' },
           ],
+          deleted: [
+            { $match: { isDeleted: true } },
+            { $count: 'count' },
+          ],
         },
       },
     ]),
@@ -450,6 +454,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const totalEntityManager = userRoleCounts['entity_manager'] || 0;
   const totalOrganisation = userRoleCounts['organisation'] || 0;
   const newUsersToday = userStats.newToday?.[0]?.count || 0;
+  const deletedUsersCount = userStats.deleted?.[0]?.count || 0;
 
   // ── Extract entity stats from facet result ──
   const entityStats = entityStatsResult[0];
@@ -540,6 +545,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     preparing_food_orders: foodStatusCounts['PREPARING'] || 0,
     ready_food_orders: foodStatusCounts['READY'] || 0,
     new_users_today: newUsersToday,
+    deleted_users_count: deletedUsersCount,
     recent_bookings: recentBookings,
   };
 
