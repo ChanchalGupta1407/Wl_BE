@@ -121,6 +121,37 @@ const resolveEventVenueLink = async ({ venueId, venueName, location } = {}) => {
   return { normalizedVenueId: venue._id, hasManualVenueDetails };
 };
 
+const ensureEventJoinEligibility = ({ event, user, userId }) => {
+  const normalizedRole = String(user?.role || '').toLowerCase().trim();
+
+  if (normalizedRole !== 'professional') {
+    throw new Error('Only working professionals can join events.');
+  }
+
+  if (String(event?.hostId || '') === String(userId || '')) {
+    throw new Error(
+      'You cannot join your own event with the same account. Please use a different account.',
+    );
+  }
+};
+
+const resolveEventJoinUser = async ({ requestUser, userId, session } = {}) => {
+  if (requestUser?.role) {
+    return requestUser;
+  }
+
+  if (!userId) {
+    return requestUser;
+  }
+
+  const query = User.findById(userId);
+  if (session) {
+    query.session(session);
+  }
+
+  return (await query) || requestUser;
+};
+
 // Create a new event
 exports.createEvent = async (req, res, next) => {
   try {
@@ -567,16 +598,26 @@ exports.registerForEvent = async (req, res, next) => {
       const userId = req.user.user_id;
 
       const event = await Event.findById(eventId).session(session);
+      const joinUser = await resolveEventJoinUser({
+        requestUser: req.user,
+        userId,
+        session,
+      });
 
       // Enforce profile completion for professionals
-      const userObject = await User.findById(userId).session(session);
-      if (!isProfessionalProfileComplete(userObject)) {
+      if (!isProfessionalProfileComplete(joinUser)) {
         throw new Error('Please complete your profile before joining an event.');
       }
 
       if (!event || event.isDeleted) {
         throw new Error('Event not found');
       }
+
+      ensureEventJoinEligibility({
+        event,
+        user: joinUser,
+        userId,
+      });
 
       const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
@@ -649,6 +690,12 @@ exports.registerForEvent = async (req, res, next) => {
   } catch (error) {
     // Return custom 400 for generic validation errors
     const message = (error?.message || '').toLowerCase();
+    if (
+      message.includes('only working professionals can join events') ||
+      message.includes('cannot join your own event')
+    ) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
     if (
       error?.code === 11000 ||
       message.includes('duplicate') ||
@@ -743,7 +790,7 @@ exports.getMyEvents = async (req, res, next) => {
 exports.requestEventChange = async (req, res, next) => {
   try {
     const { id: eventId } = req.params;
-    const { sections = '', details = '', images = [] } = req.body || {};
+    const { sections = '', requestedFields = [], images = [] } = req.body || {};
     const userId = req.user?.user_id;
 
     const event = await Event.findById(eventId);
@@ -766,17 +813,37 @@ exports.requestEventChange = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot request changes' });
     }
 
-    if (!String(details).trim()) {
-      return res.status(400).json({ success: false, message: 'Please describe the requested changes' });
+    const normalizedRequestedFields = Array.isArray(requestedFields)
+      ? requestedFields
+          .map((field) => ({
+            key: String(field?.key || '').trim(),
+            label: String(field?.label || '').trim(),
+            value: String(field?.value || '').trim(),
+          }))
+          .filter((field) => field.key && field.label && field.value)
+      : [];
+
+    const normalizedImages = Array.isArray(images) ? images.filter(Boolean) : [];
+
+    if (!normalizedRequestedFields.length && !normalizedImages.length) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide at least one requested field or image',
+      });
     }
 
     event.changeRequest = {
       status: 'pending',
       requestedBy: userId,
       requestedAt: new Date(),
-      sections: String(sections || '').trim(),
-      details: String(details || '').trim(),
-      images: Array.isArray(images) ? images.filter(Boolean) : [],
+      sections: Array.isArray(sections)
+        ? sections.map((section) => String(section || '').trim()).filter(Boolean).join(', ')
+        : String(sections || '').trim(),
+      details: normalizedRequestedFields
+        .map((field) => `${field.label}: ${field.value}`)
+        .join('\n'),
+      requestedFields: normalizedRequestedFields,
+      images: normalizedImages,
       resolvedAt: null,
     };
 
@@ -785,7 +852,11 @@ exports.requestEventChange = async (req, res, next) => {
     const admins = await User.find({ role: 'admin', isDeleted: false }).select('_id');
     const notificationMessage =
       `${event.title} has a new change request from the host.` +
-      (event.changeRequest.sections ? ` Sections: ${event.changeRequest.sections}.` : '');
+      (normalizedRequestedFields.length
+        ? ` Fields: ${normalizedRequestedFields.map((field) => field.label).join(', ')}.`
+        : event.changeRequest.sections
+          ? ` Sections: ${event.changeRequest.sections}.`
+          : '');
 
     await Promise.all(
       admins.map((admin) =>
@@ -813,7 +884,7 @@ exports.requestEventChange = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate({
         path: 'attendees',
         populate: { path: 'user', select: 'name email profile_img' },
@@ -1085,10 +1156,21 @@ exports.rejectVenueEvent = async (req, res, next) => {
 exports.calculateEventPrice = async (req, res, next) => {
   try {
     const { eventId, bookedSeats = 1, couponCode = '' } = req.body;
+    const userId = req.user?.user_id;
     const event = await Event.findById(eventId);
+    const joinUser = await resolveEventJoinUser({
+      requestUser: req.user,
+      userId,
+    });
     if (!event || event.isDeleted) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
+
+    ensureEventJoinEligibility({
+      event,
+      user: joinUser,
+      userId,
+    });
 
     if (event.status !== 'Approved') {
       return res
@@ -1112,6 +1194,12 @@ exports.calculateEventPrice = async (req, res, next) => {
     });
   } catch (error) {
     const message = String(error?.message || '').toLowerCase();
+    if (
+      message.includes('only working professionals can join events') ||
+      message.includes('cannot join your own event')
+    ) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
     if (message.includes('coupon') || message.includes('bookedseats')) {
       return res.status(400).json({ success: false, message: error.message });
     }
@@ -1131,11 +1219,30 @@ exports.createEventPaymentOrder = async (req, res, next) => {
         message: 'User not authenticated. Please log in again.',
       });
     }
+
+    const joinUser = await resolveEventJoinUser({
+      requestUser: req.user,
+      userId,
+    });
+
+    if (String(joinUser?.role || '').toLowerCase().trim() !== 'professional') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only working professionals can join events.',
+      });
+    }
+
     // Validate event exists and is available for registration
     const event = await Event.findById(eventId);
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
+
+    ensureEventJoinEligibility({
+      event,
+      user: joinUser,
+      userId,
+    });
 
     if (event.status !== 'Approved') {
       return res
@@ -1205,6 +1312,12 @@ exports.createEventPaymentOrder = async (req, res, next) => {
   } catch (error) {
     logger.error('Error creating event payment order:', error);
     const message = String(error?.message || '').toLowerCase();
+    if (
+      message.includes('only working professionals can join events') ||
+      message.includes('cannot join your own event')
+    ) {
+      return res.status(403).json({ success: false, message: error.message });
+    }
     if (message.includes('coupon') || message.includes('bookedseats')) {
       return res.status(400).json({ success: false, message: error.message });
     }
@@ -1226,6 +1339,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         if (!userId) {
           throw new Error('User not authenticated');
         }
+        const joinUser = await resolveEventJoinUser({
+          requestUser: req.user,
+          userId,
+          session,
+        });
 
         const transaction = await PaymentTransaction.findById(transactionId).session(session);
         if (!transaction) {
@@ -1270,6 +1388,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         if (!event) {
           throw new Error('Event not found');
         }
+        ensureEventJoinEligibility({
+          event,
+          user: joinUser,
+          userId,
+        });
         assertEventPricingIntegrity(event, transaction, bookedSeats);
         await syncEventRemainingSeats(event, session);
 
@@ -1321,7 +1444,13 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       maybeNotifyEventJoin(result, req.user?.user_id);
     } catch (error) {
       logger.error('Error registering for free event:', error);
-      res.status(400).json({
+      const message = String(error?.message || '').toLowerCase();
+      res.status(
+        message.includes('only working professionals can join events') ||
+          message.includes('cannot join your own event')
+          ? 403
+          : 400,
+      ).json({
         success: false,
         message: error.message || 'Free event registration failed',
       });
@@ -1339,6 +1468,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       if (!userId) {
         throw new Error('User not authenticated');
       }
+      const joinUser = await resolveEventJoinUser({
+        requestUser: req.user,
+        userId,
+        session,
+      });
 
       // Validate payment signature
       if (orderId && paymentId && signature) {
@@ -1414,6 +1548,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       if (!event) {
         throw new Error('Event not found');
       }
+      ensureEventJoinEligibility({
+        event,
+        user: joinUser,
+        userId,
+      });
       assertEventPricingIntegrity(event, transaction, bookedSeats);
       // Final sync will happen after registration is saved
       const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
@@ -1469,7 +1608,13 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
     maybeNotifyEventJoin(result, req.user?.user_id);
   } catch (error) {
     logger.error('Error verifying event payment and registering:', error);
-    res.status(400).json({
+    const message = String(error?.message || '').toLowerCase();
+    res.status(
+      message.includes('only working professionals can join events') ||
+        message.includes('cannot join your own event')
+        ? 403
+        : 400,
+    ).json({
       success: false,
       message: error.message || 'Payment verification failed',
     });
