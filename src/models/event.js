@@ -109,6 +109,25 @@ const EventSchema = new mongoose.Schema(
         type: String,
         default: '',
       },
+      requestedFields: [
+        {
+          key: {
+            type: String,
+            trim: true,
+            default: '',
+          },
+          label: {
+            type: String,
+            trim: true,
+            default: '',
+          },
+          value: {
+            type: String,
+            trim: true,
+            default: '',
+          },
+        },
+      ],
       images: [
         {
           type: String,
