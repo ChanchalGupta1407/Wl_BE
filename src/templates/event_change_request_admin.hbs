@@ -1,0 +1,96 @@
+<div style="padding: 10px 0 26px;">
+  <p style="font-size: 16px; color: #1f2937; margin: 0 0 16px;">
+    Hi <strong>{{recipientName}}</strong>,
+  </p>
+
+  <p style="font-size: 18px; color: #0f766e; font-weight: 700; margin: 0 0 12px;">
+    A host has requested changes for an approved event
+  </p>
+
+  <p style="font-size: 15px; color: #334155; line-height: 1.7; margin: 0 0 18px;">
+    Please review the requested updates below for <strong>{{eventTitle}}</strong> at
+    <strong>{{venueName}}</strong>.
+  </p>
+
+  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:18px;">
+    <tr style="background:#f0fdfa;">
+      <td colspan="2" style="padding:14px 16px;font-size:17px;font-weight:700;color:#0f766e;">Event Summary</td>
+    </tr>
+    <tr>
+      <td style="padding:12px 16px;font-weight:600;width:36%;">Event</td>
+      <td style="padding:12px 16px;"><strong>{{eventTitle}}</strong></td>
+    </tr>
+    <tr style="background:#fafafa;">
+      <td style="padding:12px 16px;font-weight:600;">Venue</td>
+      <td style="padding:12px 16px;"><strong>{{venueName}}</strong></td>
+    </tr>
+    <tr>
+      <td style="padding:12px 16px;font-weight:600;">Address</td>
+      <td style="padding:12px 16px;">{{#if venueAddress}}{{venueAddress}}{{else}}—{{/if}}</td>
+    </tr>
+    <tr style="background:#fafafa;">
+      <td style="padding:12px 16px;font-weight:600;">Host</td>
+      <td style="padding:12px 16px;"><strong>{{hostName}}</strong>{{#if hostEmail}} ({{hostEmail}}){{/if}}</td>
+    </tr>
+    <tr>
+      <td style="padding:12px 16px;font-weight:600;">Date & Time</td>
+      <td style="padding:12px 16px;">{{dateLine}}<br /><span style="font-size:14px;color:#64748b;">{{timeLine}}</span></td>
+    </tr>
+    {{#if requestedAtLine}}
+    <tr style="background:#fafafa;">
+      <td style="padding:12px 16px;font-weight:600;">Requested On</td>
+      <td style="padding:12px 16px;">{{requestedAtLine}}</td>
+    </tr>
+    {{/if}}
+  </table>
+
+  {{#if hasRequestedFieldRows}}
+  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:18px;">
+    <tr style="background:#f8fafc;">
+      <td colspan="2" style="padding:14px 16px;font-size:16px;font-weight:700;color:#0f172a;">Requested Field Updates</td>
+    </tr>
+    {{#each requestedFieldRows}}
+    <tr>
+      <td style="padding:12px 16px;font-weight:600;width:36%;vertical-align:top;border-top:1px solid #e2e8f0;">{{label}}</td>
+      <td style="padding:12px 16px;color:#334155;white-space:pre-wrap;border-top:1px solid #e2e8f0;">{{value}}</td>
+    </tr>
+    {{/each}}
+  </table>
+  {{else}}
+    <div style="margin: 0 0 18px; padding: 16px; border-radius: 12px; background: #fff7ed; border: 1px solid #fdba74;">
+      <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #9a3412;">Requested Update Details</p>
+      {{#if hasRequestDetailLines}}
+        <ul style="margin: 0; padding-left: 18px; color: #7c2d12; line-height: 1.8;">
+          {{#each requestDetailLines}}
+            <li>{{this}}</li>
+          {{/each}}
+        </ul>
+      {{else}}
+        <p style="margin: 0; color: #7c2d12; white-space: pre-wrap;">{{requestDetails}}</p>
+      {{/if}}
+    </div>
+  {{/if}}
+
+  {{#if hasRequestedImages}}
+  <div style="margin: 0 0 18px; padding: 16px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0;">
+    <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #0f172a;">Requested Images</p>
+    <ul style="margin: 0; padding-left: 18px; color: #334155; line-height: 1.8;">
+      {{#each requestedImages}}
+        <li><a href="{{this}}" target="_blank" rel="noopener noreferrer" style="color:#0f766e;">Open requested image</a></li>
+      {{/each}}
+    </ul>
+  </div>
+  {{/if}}
+
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:24px auto 12px;">
+    <tr>
+      <td align="center" bgcolor="#0f766e" style="border-radius:10px;">
+        <a href="{{{adminEventUrl}}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">View Event</a>
+      </td>
+    </tr>
+  </table>
+
+  <p style="margin: 12px 0 0; font-size: 13px; color: #64748b; line-height: 1.7;">
+    If you are not signed in, you will be taken to the sign-in page first and then redirected to this event automatically.
+  </p>
+</div>

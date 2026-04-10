@@ -83,6 +83,20 @@ const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, end
   };
 };
 
+const normalizeRequesterRole = (source = '', hostRole = '') => {
+  const normalizedSource = String(source || '').trim().toLowerCase();
+  if (normalizedSource === 'professional' || normalizedSource === 'entity_manager') {
+    return normalizedSource;
+  }
+
+  const normalizedHostRole = String(hostRole || '').trim().toLowerCase();
+  if (normalizedHostRole === 'professional' || normalizedHostRole === 'entity_manager') {
+    return normalizedHostRole;
+  }
+
+  return '';
+};
+
 /**
  * Formats an event document for client consumption
  * All datetimes are stored in UTC in database
@@ -107,6 +121,7 @@ const formatEventForClient = (eventDoc) => {
   event.venueAddress =
     fullAddress || event.venueAddress || event.location?.fullAddress || event.location?.search || '';
   event.hostName = host?.name || event.hostName || '';
+  event.requesterRole = normalizeRequesterRole(event.source, host?.role);
   event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
   event.images = Array.isArray(event.images)
     ? event.images.filter(Boolean)
@@ -132,6 +147,15 @@ const formatEventForClient = (eventDoc) => {
     requestedAt: event.changeRequest?.requestedAt || null,
     sections: event.changeRequest?.sections || '',
     details: event.changeRequest?.details || '',
+    requestedFields: Array.isArray(event.changeRequest?.requestedFields)
+      ? event.changeRequest.requestedFields
+          .map((field) => ({
+            key: field?.key || '',
+            label: field?.label || '',
+            value: field?.value || '',
+          }))
+          .filter((field) => field.key && field.label && String(field.value || '').trim())
+      : [],
     images: Array.isArray(event.changeRequest?.images)
       ? event.changeRequest.images.filter(Boolean)
       : [],
@@ -166,6 +190,7 @@ module.exports = {
   pad2,
   parseEndOfDayIST,
   buildEventDateFields,
+  normalizeRequesterRole,
   formatEventForClient,
   isEventPast,
 };
