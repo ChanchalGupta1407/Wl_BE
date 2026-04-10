@@ -88,8 +88,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       name = companyName;
     }
 
-    const passwordProvidedByUser = typeof password === 'string' && password.trim() !== '';
-
     if (!password) {
       password = Math.random().toString(36).slice(-8);
     }
@@ -104,33 +102,12 @@ exports.register = asyncErrorHandler(async (req, res) => {
     }
 
     email = email.toLowerCase();
-    contact_no = String(contact_no || '').trim();
-
-    if (!/^\d{10}$/.test(contact_no)) {
-      await session.abortTransaction();
-      session.endSession();
-      return error(res, 400, 'Contact number must be exactly 10 digits');
-    }
 
     let user = await User.findOne({ email });
-    const existingPhoneUser = await User.findOne({ contact_no });
-
-    if (user && existingPhoneUser) {
-      await session.abortTransaction();
-      session.endSession();
-      return error(res, 409, 'An account already exists with this email or contact number.');
-    }
-
     if (user) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 409, 'A user with this email already exists.');
-    }
-
-    if (existingPhoneUser) {
-      await session.abortTransaction();
-      session.endSession();
-      return error(res, 409, 'A user with this contact_no already exists.');
+      return error(res, 400, 'User already exists');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -143,7 +120,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       profile_img,
       role: userRole,
       isVerified: false, // Default to false for all roles
-      passwordSetByUser: passwordProvidedByUser,
     });
 
     const token = jwt.sign(
@@ -515,29 +491,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       await session.abortTransaction();
       session.endSession();
     }
-
-    if (err?.code === 11000) {
-      const duplicateField = Object.keys(err.keyPattern || {})[0];
-
-      if (duplicateField === 'contact_no') {
-        return error(res, 409, 'A user with this contact_no already exists.');
-      }
-
-      if (duplicateField === 'email') {
-        return error(res, 409, 'A user with this email already exists.');
-      }
-
-      return error(res, 409, 'A user with these details already exists.');
-    }
-
-    if (err?.message === 'A user with this contact_no already exists.') {
-      return error(res, 409, err.message);
-    }
-
-    if (err?.message === 'A user with this email already exists.') {
-      return error(res, 409, err.message);
-    }
-
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
@@ -570,14 +523,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
 
   if (user.status === 'Block') {
     return error(res, 401, 'User is blocked. Please contact support.');
-  }
-
-  if (user.role === 'professional' && user.passwordSetByUser === false) {
-    return error(
-      res,
-      403,
-      'Please sign in with email OTP first and set your password from your profile.',
-    );
   }
 
   if (user.role === 'entity_manager' && user.entity_id) {
@@ -634,7 +579,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
     role: user.role,
     isNewUser: user.isNewUser,
     profileComplete: isProfessionalProfileComplete(user),
-    hasPasswordSet: user.passwordSetByUser !== false,
   };
 
   if (user.entity_id) {
@@ -881,13 +825,12 @@ exports.resetPassword = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  if (typeof newPassword !== 'string' || newPassword.length < 8) {
-    return error(res, 400, 'New password must be at least 8 characters long');
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return error(res, 400, 'New password must be at least 6 characters long');
   }
 
   const hashedPassword = await bcrypt.hash(newPassword, 10);
   user.password = hashedPassword;
-  user.passwordSetByUser = true;
   user.refreshToken = null; // Invalidate sessions
   await user.save();
 
@@ -938,8 +881,8 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'New password and confirm password do not match');
   }
 
-  if (typeof newPassword !== 'string' || newPassword.length < 8) {
-    return error(res, 400, 'New password must be at least 8 characters long');
+  if (typeof newPassword !== 'string' || newPassword.length < 6) {
+    return error(res, 400, 'New password must be at least 6 characters long');
   }
 
   const user = await User.findById(userId);
@@ -958,49 +901,11 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
   }
 
   user.password = await bcrypt.hash(newPassword, 10);
-  user.passwordSetByUser = true;
   // Invalidate existing refresh tokens after password change
   user.refreshToken = null;
   await user.save();
 
   success(res, 200, 'Password changed successfully');
-});
-
-exports.setPassword = asyncErrorHandler(async (req, res) => {
-  const userId = req.user && (req.user._id || req.user.user_id);
-  if (!userId) {
-    return error(res, 401, 'Unauthorized');
-  }
-
-  const { newPassword, confirmPassword } = req.body;
-
-  if (!newPassword || !confirmPassword) {
-    return error(res, 400, 'New password and confirm password are required');
-  }
-
-  if (newPassword !== confirmPassword) {
-    return error(res, 400, 'New password and confirm password do not match');
-  }
-
-  if (typeof newPassword !== 'string' || newPassword.length < 8) {
-    return error(res, 400, 'New password must be at least 8 characters long');
-  }
-
-  const user = await User.findById(userId);
-  if (!user) {
-    return error(res, 404, 'User not found');
-  }
-
-  if (user.passwordSetByUser !== false) {
-    return error(res, 400, 'Password is already set. Please use change password.');
-  }
-
-  user.password = await bcrypt.hash(newPassword, 10);
-  user.passwordSetByUser = true;
-  user.refreshToken = null;
-  await user.save();
-
-  success(res, 200, 'Password set successfully');
 });
 
 
@@ -1037,9 +942,8 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         isVerified: true, // Google users are auto-verified
         authProvider: 'google',
         status: 'Active',
-      isNewUser: true,
-      passwordSetByUser: false,
-    });
+        isNewUser: true,
+      });
     } else {
       // Existing user logging in via Google
       if (!user.isVerified) {
@@ -1118,7 +1022,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       isNewUser: user.isNewUser,
       photoURL: user.photoURL,
       profileComplete: isProfessionalProfileComplete(user),
-      hasPasswordSet: user.passwordSetByUser !== false,
     };
 
     if (user.entity_id) {

@@ -135,6 +135,23 @@ const ensureEventJoinEligibility = ({ event, user, userId }) => {
   }
 };
 
+const resolveEventJoinUser = async ({ requestUser, userId, session } = {}) => {
+  if (requestUser?.role) {
+    return requestUser;
+  }
+
+  if (!userId) {
+    return requestUser;
+  }
+
+  const query = User.findById(userId);
+  if (session) {
+    query.session(session);
+  }
+
+  return (await query) || requestUser;
+};
+
 // Create a new event
 exports.createEvent = async (req, res, next) => {
   try {
@@ -581,10 +598,14 @@ exports.registerForEvent = async (req, res, next) => {
       const userId = req.user.user_id;
 
       const event = await Event.findById(eventId).session(session);
+      const joinUser = await resolveEventJoinUser({
+        requestUser: req.user,
+        userId,
+        session,
+      });
 
       // Enforce profile completion for professionals
-      const userObject = await User.findById(userId).session(session);
-      if (!isProfessionalProfileComplete(userObject)) {
+      if (!isProfessionalProfileComplete(joinUser)) {
         throw new Error('Please complete your profile before joining an event.');
       }
 
@@ -594,7 +615,7 @@ exports.registerForEvent = async (req, res, next) => {
 
       ensureEventJoinEligibility({
         event,
-        user: req.user,
+        user: joinUser,
         userId,
       });
 
@@ -1137,13 +1158,17 @@ exports.calculateEventPrice = async (req, res, next) => {
     const { eventId, bookedSeats = 1, couponCode = '' } = req.body;
     const userId = req.user?.user_id;
     const event = await Event.findById(eventId);
+    const joinUser = await resolveEventJoinUser({
+      requestUser: req.user,
+      userId,
+    });
     if (!event || event.isDeleted) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
 
     ensureEventJoinEligibility({
       event,
-      user: req.user,
+      user: joinUser,
       userId,
     });
 
@@ -1195,7 +1220,12 @@ exports.createEventPaymentOrder = async (req, res, next) => {
       });
     }
 
-    if (String(req.user?.role || '').toLowerCase().trim() !== 'professional') {
+    const joinUser = await resolveEventJoinUser({
+      requestUser: req.user,
+      userId,
+    });
+
+    if (String(joinUser?.role || '').toLowerCase().trim() !== 'professional') {
       return res.status(403).json({
         success: false,
         message: 'Only working professionals can join events.',
@@ -1210,7 +1240,7 @@ exports.createEventPaymentOrder = async (req, res, next) => {
 
     ensureEventJoinEligibility({
       event,
-      user: req.user,
+      user: joinUser,
       userId,
     });
 
@@ -1309,6 +1339,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         if (!userId) {
           throw new Error('User not authenticated');
         }
+        const joinUser = await resolveEventJoinUser({
+          requestUser: req.user,
+          userId,
+          session,
+        });
 
         const transaction = await PaymentTransaction.findById(transactionId).session(session);
         if (!transaction) {
@@ -1355,7 +1390,7 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
         }
         ensureEventJoinEligibility({
           event,
-          user: req.user,
+          user: joinUser,
           userId,
         });
         assertEventPricingIntegrity(event, transaction, bookedSeats);
@@ -1433,6 +1468,11 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       if (!userId) {
         throw new Error('User not authenticated');
       }
+      const joinUser = await resolveEventJoinUser({
+        requestUser: req.user,
+        userId,
+        session,
+      });
 
       // Validate payment signature
       if (orderId && paymentId && signature) {
@@ -1510,7 +1550,7 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       }
       ensureEventJoinEligibility({
         event,
-        user: req.user,
+        user: joinUser,
         userId,
       });
       assertEventPricingIntegrity(event, transaction, bookedSeats);
