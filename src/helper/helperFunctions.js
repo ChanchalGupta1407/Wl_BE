@@ -64,7 +64,10 @@ const validatePhoneNumber = (phone) => {
   if (!phone) return false;
   
   const phoneStr = phone.toString().trim();
-  const regex = /^(\+91|91|0)?[6-9]\d{9}$/;
+  // Standard E.164 regex: + sign followed by 7 to 15 digits
+  // We'll also allow users without '+' for now if they are Indian numbers (backward compatibility)
+  // or just general numbers
+  const regex = /^\+?[1-9]\d{6,14}$/;
 
   return regex.test(phoneStr);
 };

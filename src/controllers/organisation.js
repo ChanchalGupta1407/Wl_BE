@@ -176,15 +176,21 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
-  const { search } = req.query;
+  const { search, includeDeleted, onlyDeleted } = req.query;
 
-  // Include only pending and non-deleted organisations
+  // Include only pending organisations
   const filter = {
     status: 'Pending',
   };
 
-  // ✅ Exclude soft-deleted organisations
-  filter.isDeleted = { $ne: true }; // Exclude soft-deleted organisations
+  // Exclude soft-deleted organisations by default, unless includeDeleted or onlyDeleted is true
+  if (onlyDeleted === 'true') {
+    filter.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    filter.isDeleted = { $ne: true };
+  }
+
+  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
 
   // 🔍 Optional search by name, email, or contact number
   if (search?.trim()) {
@@ -197,7 +203,7 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
   }
 
   //  Fetch data
-  const pendingOrganisations = await Organisation.find(filter)
+  const pendingOrganisations = await Organisation.find(filter, null, options)
     .populate('owner', 'name email')
     .sort({ createdAt: -1 });
 
@@ -274,11 +280,17 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getAllOrganisations = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, search, status } = req.query;
+  const { page = 1, limit = 10, search, status, includeDeleted, onlyDeleted } = req.query;
   const filter = {};
 
-  // Exclude soft-deleted organisations
-  filter.isDeleted = { $ne: true };
+  // Exclude soft-deleted organisations by default, unless includeDeleted or onlyDeleted is true
+  if (onlyDeleted === 'true') {
+    filter.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    filter.isDeleted = { $ne: true };
+  }
+
+  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
 
   if (search) {
     filter.$or = [
@@ -292,14 +304,15 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
     filter.status = status;
   }
 
-  const organisations = await Organisation.find(filter)
-    .populate('owner', 'name email')
-    .sort({ createdAt: -1 }) // ⬅️ NEW line here
-    .limit(limit * 1)
-    .skip((page - 1) * limit)
-    .exec();
-
-  const count = await Organisation.countDocuments(filter);
+  const [organisations, count] = await Promise.all([
+    Organisation.find(filter, null, options)
+      .populate('owner', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(limit * 1)
+      .skip((page - 1) * limit)
+      .exec(),
+    Organisation.countDocuments(filter).setOptions(options),
+  ]);
 
   success(res, 200, 'Organisations fetched successfully', {
     body: {
@@ -351,6 +364,31 @@ const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Organisation deleted successfully (soft delete applied)', {
     body: organisation,
   });
+});
+
+/**
+ * @description Restores a soft-deleted organisation.
+ * @route PATCH /api/admin/organisations/:organisationId/restore
+ * @param {object} req - The request object containing organisation ID in params.
+ * @param {object} res - The response object.
+ */
+const restoreOrganisation = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
+
+  const organisation = await Organisation.findOne(
+    { _id: organisationId, isDeleted: true },
+    null,
+    { _includeDeleted: true }
+  );
+
+  if (!organisation) {
+    return error(res, 404, 'Deleted organisation not found');
+  }
+
+  organisation.isDeleted = false;
+  await organisation.save();
+
+  success(res, 200, 'Organisation restored successfully', { body: organisation });
 });
 
 
@@ -1236,6 +1274,7 @@ module.exports = {
   getAllOrganisations,
   getOrganisationById,
   deleteOrganisation,
+  restoreOrganisation,
   adminCreateOrganisation,
   inviteEmployee,
   respondToInvitation,

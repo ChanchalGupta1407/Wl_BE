@@ -58,8 +58,23 @@ router.get('/', (req, res) => {
     const files = getDocFiles();
     
     // Categorize
-    const productDocs = files.filter(f => f.includes('Product') || f.includes('Glossary'));
-    const devDocs = files.filter(f => f.includes('Developer') || f.includes('Architecture') || f.includes('API') || f.includes('Infrastructure') || f.includes('Chart'));
+    const productDocs = files.filter(f => {
+        const lower = f.toLowerCase();
+        return lower.includes('product') || lower.includes('glossary') || lower.includes('onboarding');
+    });
+
+    const devDocs = files.filter(f => {
+        const lower = f.toLowerCase();
+        return lower.includes('developer') || 
+               lower.includes('architecture') || 
+               lower.includes('api') || 
+               lower.includes('infrastructure') || 
+               lower.includes('chart') ||
+               lower.includes('backend') ||
+               lower.includes('concepts') ||
+               lower.includes('technical');
+    });
+
     const backendWorkflows = files.filter(f => f.startsWith('WP_') && f.endsWith('Workflow.md'));
     const frontendWorkflows = files.filter(f => f.startsWith('FE_'));
     
