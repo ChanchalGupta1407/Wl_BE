@@ -13,7 +13,7 @@ console.log('PORT:', process.env.PORT);
 const connectDB = require('./src/database/db');
 const messageController = require('./src/controllers/messageController');
 const { setIoInstance } = require('./src/utils/socketService');
-const { initializeChangeStreams } = require('./src/services/changeStreams');
+const { initializeChangeStreams, closeChangeStreams } = require('./src/services/changeStreams');
 const socketAuth = require('./src/middlewares/socketAuth');
 const app = require('./src/app');
 
@@ -119,3 +119,19 @@ if (role === 'worker') {
   startAPI();
   startBackgroundWorker();
 }
+
+// --- GRACEFUL SHUTDOWN ---
+const gracefulShutdown = async (signal) => {
+  console.log(`\n[MAIN] Received ${signal}, starting graceful shutdown...`);
+  try {
+    await closeChangeStreams();
+    console.log('[MAIN] Graceful shutdown complete. Exiting process.');
+    process.exit(0);
+  } catch (err) {
+    console.error('[MAIN] Error during graceful shutdown:', err);
+    process.exit(1);
+  }
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

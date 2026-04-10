@@ -513,6 +513,7 @@ const entitySchema = new mongoose.Schema(
   { timestamps: true },
 );
 entitySchema.set('toJSON', {
+  virtuals: true,
   transform: function (doc, ret) {
     delete ret.wifi;
     return ret;
@@ -520,6 +521,7 @@ entitySchema.set('toJSON', {
 });
 
 entitySchema.set('toObject', {
+  virtuals: true,
   transform: function (doc, ret) {
     delete ret.wifi;
     return ret;
