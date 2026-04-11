@@ -23,7 +23,7 @@ const populateAttendees = {
 
 const ensureEventExists = async (eventId) => {
   const event = await Event.findById(eventId);
-  if (!event || event.isDeleted) return null;
+  if (!event) return null;
   return event;
 };
 
@@ -249,7 +249,7 @@ exports.getAdminEvents = async (req, res, next) => {
       requesterRole,
     } = req.query;
 
-    const query = { isDeleted: false };
+    const query = {};
     if (status) query.status = status;
     if (venueId) query.venueId = venueId;
     if (hostId) query.hostId = hostId;
@@ -261,7 +261,6 @@ exports.getAdminEvents = async (req, res, next) => {
     if (requesterRole === 'professional' || requesterRole === 'entity_manager') {
       const matchingRequesters = await User.find({
         role: requesterRole,
-        isDeleted: false,
       }).select('_id');
       const requesterIds = matchingRequesters.map((user) => user._id);
 
@@ -331,7 +330,7 @@ exports.getAdminEvents = async (req, res, next) => {
 exports.getAdminEventById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const event = await populateEvent(Event.findOne({ _id: id, isDeleted: false }));
+    const event = await populateEvent(Event.findOne({ _id: id }));
 
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
@@ -463,7 +462,7 @@ exports.deleteEvent = async (req, res, next) => {
     const { id: eventId } = req.params;
 
     const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
+      { _id: eventId },
       { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
       { new: true, runValidators: true }
     ));
@@ -590,7 +589,7 @@ exports.adminUpdateEvent = async (req, res, next) => {
     }
 
     const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
+      { _id: eventId },
       { $set: updateData },
       { new: true, runValidators: true }
     ));
