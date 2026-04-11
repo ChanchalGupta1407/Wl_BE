@@ -1,6 +1,8 @@
 const Event = require('../models/event');
 const User = require('../models/user');
 const EventRegistration = require('../models/eventRegistration');
+const { createAndQueueNotification } = require('../services/notificationService');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const logger = require('../utils/logger');
 const { sendEmail } = require('./emailService');
 
@@ -18,6 +20,11 @@ const frontendBaseUrl = () => {
 const publicEventUrl = (eventId) => {
   const id = eventId?.toString?.() ? eventId.toString() : String(eventId || '').trim();
   return `${frontendBaseUrl()}/events/${encodeURIComponent(id)}`;
+};
+
+const adminEventUrl = (eventId) => {
+  const id = eventId?.toString?.() ? eventId.toString() : String(eventId || '').trim();
+  return `${frontendBaseUrl()}/admin/events/detail?eventId=${encodeURIComponent(id)}`;
 };
 
 const formatRange = (startDate, endDate) => {
@@ -68,10 +75,34 @@ const buildTemplateData = (eventDoc) => {
     price: event.price,
     categoryLine: Array.isArray(event.category) ? event.category.join(', ') : event.category || '',
     joinUrl: publicEventUrl(eventId),
+    adminEventUrl: adminEventUrl(eventId),
     eventId,
     roundLogo: process.env.ROUND_LOGO,
   };
 };
+
+const splitChangeRequestSections = (sections = '') =>
+  String(sections || '')
+    .split(/[,\n]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const splitChangeRequestDetails = (details = '') =>
+  String(details || '')
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+const normalizeRequestedFields = (requestedFields = []) =>
+  Array.isArray(requestedFields)
+    ? requestedFields
+        .map((field) => ({
+          key: String(field?.key || '').trim(),
+          label: String(field?.label || '').trim(),
+          value: String(field?.value || '').trim(),
+        }))
+        .filter((field) => field.key && field.label && field.value)
+    : [];
 
 const sendEventModerationToHost = async (eventId, { decision, source, notes, pendingAdminReview }) => {
   await safeSend('sendEventModerationToHost', async () => {
@@ -279,17 +310,29 @@ const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
     const admins = await User.find({ role: 'admin', isDeleted: false }).select('name email').lean();
     if (!admins.length) return;
 
-    const data = buildTemplateData(populated);
-    const message =
-      `A host has requested changes for the approved event "${data.eventTitle}".\n\n` +
-      `Requested sections: ${changeRequest.sections || 'Not specified'}\n` +
-      `Details: ${changeRequest.details || 'No details provided'}\n` +
-      `${
-        Array.isArray(changeRequest.images) && changeRequest.images.length
-          ? `Requested images:\n${changeRequest.images.join('\n')}\n\n`
-          : '\n'
-      }` +
-      `Event link: ${data.joinUrl}`;
+    const data = {
+      ...buildTemplateData(populated),
+      requestedFieldRows: normalizeRequestedFields(changeRequest.requestedFields),
+      recipientName: 'Admin',
+      hostEmail: populated.host?.email || '',
+      hasRequestedSections: splitChangeRequestSections(changeRequest.sections).length > 0,
+      requestedAtLine: changeRequest.requestedAt
+        ? new Date(changeRequest.requestedAt).toLocaleString('en-IN', {
+            dateStyle: 'long',
+            timeStyle: 'short',
+            timeZone: TZ,
+          })
+        : '',
+      requestedSectionsLine: String(changeRequest.sections || '').trim() || 'Not specified',
+      requestedSectionsList: splitChangeRequestSections(changeRequest.sections),
+      requestDetails: String(changeRequest.details || '').trim() || 'No details provided',
+      hasRequestDetailLines: splitChangeRequestDetails(changeRequest.details).length > 0,
+      requestDetailLines: splitChangeRequestDetails(changeRequest.details),
+      requestedImages: Array.isArray(changeRequest.images) ? changeRequest.images.filter(Boolean) : [],
+      hasRequestedFieldRows: normalizeRequestedFields(changeRequest.requestedFields).length > 0,
+      hasRequestedImages:
+        Array.isArray(changeRequest.images) && changeRequest.images.filter(Boolean).length > 0,
+    };
 
     await Promise.all(
       admins
@@ -298,8 +341,11 @@ const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
           sendEmail(
             admin.email,
             `Event change request: ${data.eventTitle}`,
-            'general_notification',
-            { message },
+            'event_change_request_admin',
+            {
+              ...data,
+              recipientName: admin.name || 'Admin',
+            },
             { isTransactional: true },
           ),
         ),
@@ -372,6 +418,70 @@ const sendEventUpdatedNotifications = async (eventId) => {
   });
 };
 
+const sendNewEventBroadcastAlert = async (eventId) => {
+  await safeSend('sendNewEventBroadcastAlert', async () => {
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+    if (String(populated.status || '').trim() !== 'Approved') return;
+    if (String(populated.visibility || '').trim() !== 'public') return;
+
+    const data = buildTemplateData(populated);
+    const hostId = populated.hostId?.toString?.() || String(populated.hostId || '');
+    const recipients = await User.find({
+      isDeleted: false,
+      isBlocked: { $ne: true },
+      role: { $ne: 'admin' },
+      _id: { $ne: hostId || null },
+    }).select('_id name isVerified');
+
+    if (!recipients.length) return;
+
+    const notificationTitle = `New approved event: ${data.eventTitle}`;
+    const notificationMessage =
+      `A new event has been approved on WorkLeisure and is now open for joining.\n\n` +
+      `Event: ${data.eventTitle}\n` +
+      `Date: ${data.dateLine || '-'}\n` +
+      `Time: ${data.timeLine || '-'}\n` +
+      `Venue: ${data.venueName || '-'}\n` +
+      `Address: ${data.venueAddress || '-'}\n` +
+      `Join Event: ${data.joinUrl}\n\n` +
+      `You can join now from the link above.`;
+
+    await Promise.allSettled(
+      recipients.map((recipient) =>
+        createAndQueueNotification(
+          recipient._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'general_notification',
+          { message: notificationMessage },
+          notificationTitle,
+          notificationMessage,
+          {
+            eventId: data.eventId,
+            eventTitle: data.eventTitle,
+            dateLine: data.dateLine,
+            timeLine: data.timeLine,
+            venueName: data.venueName,
+            venueAddress: data.venueAddress,
+            path: `/events/${data.eventId}`,
+            type: 'new_event_broadcast',
+          },
+          null,
+          notificationTitle,
+          'event_discovery_broadcast',
+          {
+            ...data,
+            recipientName: recipient.name || 'there',
+            isVerified: Boolean(recipient.isVerified),
+            otpFlowHint:
+              'Open the event link and sign in with your email. We will send you a one-time code (OTP) to verify and continue if needed.',
+          },
+        ),
+      ),
+    );
+  });
+};
+
 module.exports = {
   frontendBaseUrl,
   publicEventUrl,
@@ -386,4 +496,5 @@ module.exports = {
   sendEventDiscoveryBroadcast,
   sendEventChangeRequestToAdmins,
   sendEventUpdatedNotifications,
+  sendNewEventBroadcastAlert,
 };
