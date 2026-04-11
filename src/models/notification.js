@@ -92,6 +92,10 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    data: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
     deliveryStatus: {
       fcm: {
         status: {

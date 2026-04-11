@@ -1,4 +1,5 @@
 const Event = require('../models/event');
+const User = require('../models/user');
 const {
   buildEventDateFields,
   formatEventForClient,
@@ -8,6 +9,7 @@ const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
 const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
+  sendNewEventBroadcastAlert,
   sendEventModerationToHost,
   sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
@@ -21,7 +23,7 @@ const populateAttendees = {
 
 const ensureEventExists = async (eventId) => {
   const event = await Event.findById(eventId);
-  if (!event || event.isDeleted) return null;
+  if (!event) return null;
   return event;
 };
 
@@ -32,7 +34,7 @@ const populateEvent = (query) =>
       select: 'name address location images keyHighlights',
       populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
     })
-    .populate('host', 'name email profile_img')
+    .populate('host', 'name email profile_img role')
     .populate(populateAttendees);
 
 const getStringOrDefault = (value, defaultValue = '') =>
@@ -218,6 +220,7 @@ exports.createAdminEvent = async (req, res, next) => {
 
     void sendEventCreatedToHost(newEvent._id);
     void sendEventCreatedToEntity(newEvent._id);
+    void sendNewEventBroadcastAlert(newEvent._id);
 
     return res.status(201).json({
       success: true,
@@ -232,24 +235,68 @@ exports.createAdminEvent = async (req, res, next) => {
 // GET /api/admin/events
 exports.getAdminEvents = async (req, res, next) => {
   try {
-    const { status, venueId, hostId, visibility, category, page, limit, dateFilter } = req.query;
+    const {
+      status,
+      venueId,
+      hostId,
+      visibility,
+      category,
+      page,
+      limit,
+      dateFilter,
+      search,
+      changeRequestStatus,
+      requesterRole,
+    } = req.query;
 
-    const query = { isDeleted: false };
+    const query = {};
     if (status) query.status = status;
     if (venueId) query.venueId = venueId;
     if (hostId) query.hostId = hostId;
     if (visibility) query.visibility = visibility;
     if (category) query.category = { $in: [category] };
+    if (changeRequestStatus) {
+      query['changeRequest.status'] = changeRequestStatus;
+    }
+    if (requesterRole === 'professional' || requesterRole === 'entity_manager') {
+      const matchingRequesters = await User.find({
+        role: requesterRole,
+      }).select('_id');
+      const requesterIds = matchingRequesters.map((user) => user._id);
+
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [
+          { source: requesterRole },
+          { 'changeRequest.requestedBy': { $in: requesterIds } },
+        ],
+      });
+    }
+    if (search && String(search).trim()) {
+      const searchRegex = new RegExp(String(search).trim(), 'i');
+      query.$or = [
+        { title: searchRegex },
+        { tagline: searchRegex },
+        { description: searchRegex },
+        { venueName: searchRegex },
+        { hostName: searchRegex },
+        { 'location.search': searchRegex },
+        { 'location.city': searchRegex },
+        { 'location.fullAddress': searchRegex },
+      ];
+    }
 
     const now = new Date();
     if (dateFilter === 'past') {
       query.endDateTime = { $lt: now };
     } else if (dateFilter === 'active') {
-      query.$or = [
+      const dateQuery = [
         { endDateTime: { $gte: now } },
         { endDateTime: null },
         { endDateTime: { $exists: false } },
       ];
+      query.$and = query.$and || [];
+      query.$and.push({ $or: dateQuery });
     }
 
     const parsedPage = page ? Number(page) : 1;
@@ -283,7 +330,7 @@ exports.getAdminEvents = async (req, res, next) => {
 exports.getAdminEventById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const event = await populateEvent(Event.findOne({ _id: id, isDeleted: false }));
+    const event = await populateEvent(Event.findOne({ _id: id }));
 
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
@@ -328,6 +375,7 @@ exports.approveEvent = async (req, res, next) => {
       source: 'admin',
       notes: nextAdminNotes || '',
     });
+    void sendNewEventBroadcastAlert(eventId);
 
     return res
       .status(200)
@@ -414,7 +462,7 @@ exports.deleteEvent = async (req, res, next) => {
     const { id: eventId } = req.params;
 
     const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
+      { _id: eventId },
       { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
       { new: true, runValidators: true }
     ));
@@ -524,6 +572,15 @@ exports.adminUpdateEvent = async (req, res, next) => {
         requestedAt: existingEvent.changeRequest?.requestedAt || null,
         sections: existingEvent.changeRequest?.sections || '',
         details: existingEvent.changeRequest?.details || '',
+        requestedFields: Array.isArray(existingEvent.changeRequest?.requestedFields)
+          ? existingEvent.changeRequest.requestedFields
+              .map((field) => ({
+                key: field?.key || '',
+                label: field?.label || '',
+                value: field?.value || '',
+              }))
+              .filter((field) => field.key && field.label && String(field.value || '').trim())
+          : [],
         images: Array.isArray(existingEvent.changeRequest?.images)
           ? existingEvent.changeRequest.images.filter(Boolean)
           : [],
@@ -532,7 +589,7 @@ exports.adminUpdateEvent = async (req, res, next) => {
     }
 
     const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
+      { _id: eventId },
       { $set: updateData },
       { new: true, runValidators: true }
     ));

@@ -37,6 +37,7 @@ const buildAuthResponse = (user) => ({
   role: user.role,
   isNewUser: user.isNewUser,
   profileComplete: isProfessionalProfileComplete(user),
+  hasPasswordSet: user.passwordSetByUser !== false,
 });
 
 const createTokensForUser = async (user) => {
@@ -250,6 +251,7 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
       name: derivedName || 'Workleisure User',
       email: normalizedEmail,
       password: hashedPassword,
+      passwordSetByUser: false,
       role: 'professional',
       isVerified: false,
       isNewUser: true,
