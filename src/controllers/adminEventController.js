@@ -220,7 +220,7 @@ exports.createAdminEvent = async (req, res, next) => {
 
     void sendEventCreatedToHost(newEvent._id);
     void sendEventCreatedToEntity(newEvent._id);
-    void sendNewEventBroadcastAlert(newEvent._id);
+    // void sendNewEventBroadcastAlert(newEvent._id);
 
     return res.status(201).json({
       success: true,
@@ -375,7 +375,7 @@ exports.approveEvent = async (req, res, next) => {
       source: 'admin',
       notes: nextAdminNotes || '',
     });
-    void sendNewEventBroadcastAlert(eventId);
+    // void sendNewEventBroadcastAlert(eventId);
 
     return res
       .status(200)

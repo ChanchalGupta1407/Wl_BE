@@ -63,17 +63,30 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
 const validatePhoneNumber = (phone) => {
   if (!phone) return false;
   
-  const phoneStr = phone.toString().trim();
-  // Standard E.164 regex: + sign followed by 7 to 15 digits
-  // We'll also allow users without '+' for now if they are Indian numbers (backward compatibility)
-  // or just general numbers
-  const regex = /^\+?[1-9]\d{6,14}$/;
+  let phoneStr = phone.toString().trim();
+  
+  // If it's exactly 10 digits, prepend +91 for backward compatibility/default
+  if (/^\d{10}$/.test(phoneStr)) {
+    phoneStr = '+91' + phoneStr;
+  }
+
+  // Standard E.164-ish regex: + sign followed by 7 to 15 digits
+  const regex = /^\+[1-9]\d{6,14}$/;
 
   return regex.test(phoneStr);
 };
 
+const formatPhoneNumber = (phone) => {
+  if (!phone) return phone;
+  let phoneStr = phone.toString().trim();
+  if (/^\d{10}$/.test(phoneStr)) {
+    return '+91' + phoneStr;
+  }
+  return phoneStr;
+};
 
 module.exports = {
     redeemPoints,
-    validatePhoneNumber
+    validatePhoneNumber,
+    formatPhoneNumber
 };

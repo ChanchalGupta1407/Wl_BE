@@ -30,6 +30,7 @@ const { entityCache, invalidateEntityCache } = require('../utils/cache');
 
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 const { encryptWifi } = require('../utils/wifiCrypto');
 const isEncryptedWifi = (val) => {
   if (!val) return false;
@@ -179,7 +180,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   //   return error(res, 400, validationError);
   // }
 
-  //if any table has <= 2 seats
+  // if any table has <= 2 seats
   let allowIndividualBooking = false;
   if (tables && tables.length > 0) {
     const populatedTables = await Table.find({ _id: { $in: tables } });
@@ -190,11 +191,19 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'You must accept the Terms and Conditions');
   }
 
+  let formattedContactNo = contact_no;
+  if (contact_no) {
+    if (!validatePhoneNumber(contact_no)) {
+      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+    }
+    formattedContactNo = formatPhoneNumber(contact_no);
+  }
+
   const newEntity = new Entity({
     name,
     email,
     address,
-    contact_no,
+    contact_no: formattedContactNo,
     date: new Date(),
     opening_time,
     closing_time,
@@ -1414,6 +1423,13 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
           : encryptWifi(updateData.wifi.password)
         : '',
     };
+  }
+
+  if (updateData.contact_no) {
+    if (!validatePhoneNumber(updateData.contact_no)) {
+      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+    }
+    updateData.contact_no = formatPhoneNumber(updateData.contact_no);
   }
 
   const updatedProfile = await Entity.findByIdAndUpdate(
