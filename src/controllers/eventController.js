@@ -462,8 +462,13 @@ exports.updateEvent = async (req, res, next) => {
     const userId = req.user?.user_id?.toString();
     const isAdmin = req.user?.role === 'admin';
     const isHost = event.hostId?.toString() === userId;
+    const userEntityId = req.user?.entity_id?.toString();
+    const isVenueManager =
+      req.user?.role === 'entity_manager' &&
+      userEntityId &&
+      event.venueId?.toString() === userEntityId;
 
-    if (!isAdmin && !isHost) {
+    if (!isAdmin && !isHost && !isVenueManager) {
       return res
         .status(403)
         .json({ success: false, message: 'Not authorized to update this event' });
@@ -562,6 +567,85 @@ exports.updateEvent = async (req, res, next) => {
       return res.status(200).json({
         success: true,
         message: 'Event updated and resubmitted for approval',
+        data: formatEventForClient(updatedEvent),
+      });
+    }
+
+    if (isVenueManager && !isAdmin) {
+      if (isEventPast(event)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Past events cannot be edited',
+        });
+      }
+
+      if (event.status !== 'Pending Approval' || event.venueApprovalStatus !== 'Pending') {
+        return res.status(403).json({
+          success: false,
+          message: 'Only pending venue review requests can be edited',
+        });
+      }
+
+      const registrationsCount = await EventRegistration.countDocuments({ eventId: id });
+      if (registrationsCount > 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'Event cannot be edited after registrations have been made',
+        });
+      }
+
+      const {
+        status: _ignoredStatus,
+        isDeleted: _ignoredIsDeleted,
+        internalNotes: _ignoredInternalNotes,
+        adminNotes: _ignoredAdminNotes,
+        hostId: _ignoredHostId,
+        createdBy: _ignoredCreatedBy,
+        venueId: _ignoredVenueId,
+        source: _ignoredSource,
+        venueApprovalStatus: _ignoredVenueApprovalStatus,
+        remainingSeats: _ignoredRemainingSeats,
+        ...venueEditable
+      } = updateData || {};
+
+      const nextEventPatch = {
+        ...venueEditable,
+        status: 'Pending Approval',
+        venueApprovalStatus: 'Pending',
+        visibility: venueEditable?.visibility || event.visibility || 'public',
+      };
+
+      if (Object.prototype.hasOwnProperty.call(updateData || {}, 'venueNotes')) {
+        nextEventPatch.venueNotes = getStringOrDefault(updateData.venueNotes, event.venueNotes);
+      }
+
+      if (Object.prototype.hasOwnProperty.call(updateData || {}, 'capacity')) {
+        const normalizedCapacity = Number(updateData.capacity);
+        if (!Number.isFinite(normalizedCapacity) || normalizedCapacity < 1) {
+          return res
+            .status(400)
+            .json({ success: false, message: 'capacity must be a number >= 1' });
+        }
+
+        nextEventPatch.capacity = normalizedCapacity;
+        nextEventPatch.remainingSeats = normalizedCapacity;
+      }
+
+      const updatedEvent = await Event.findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            ...nextEventPatch,
+          },
+        },
+        { new: true, runValidators: true },
+      )
+        .populate('venue', 'name address')
+        .populate('host', 'name email profile_img');
+
+      return res.status(200).json({
+        success: true,
+        message: 'Event updated for venue review',
         data: formatEventForClient(updatedEvent),
       });
     }
