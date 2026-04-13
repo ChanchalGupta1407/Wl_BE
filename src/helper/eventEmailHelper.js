@@ -127,7 +127,7 @@ const sendEventModerationToHost = async (eventId, { decision, source, notes, pen
         return 'The venue has approved your event. It is now awaiting final review from Workleisure before it goes live.';
       }
       if (isApproved && !isVenue) {
-        return 'Great news — your event is approved and visible on Workleisure (subject to your event settings).';
+        return 'Great news — your event is approved and visible on Workleisure';
       }
       if (!isApproved && isVenue) {
         return 'The venue has reviewed your event and did not approve it at this time.';

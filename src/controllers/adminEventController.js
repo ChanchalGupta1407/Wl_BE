@@ -595,26 +595,36 @@ exports.adminUpdateEvent = async (req, res, next) => {
     ));
 
     if (wasApproved) {
-      const hostId = existingEvent.hostId;
-      const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+      const coreFieldsChanged =
+        existingEvent.title !== updated.title ||
+        existingEvent.startDateTime?.getTime() !== updated.startDateTime?.getTime() ||
+        existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime() ||
+        String(existingEvent.venueId || '') !== String(updated.venueId || '') ||
+        existingEvent.venueName !== updated.venueName ||
+        existingEvent.location?.fullAddress !== updated.location?.fullAddress;
 
-      if (hostId) {
-        await createAndQueueNotification(
-          hostId,
-          NOTIFICATION_TYPES.GENERAL,
-          'general_notification',
-          { message: adminMessage },
-          'Event updated',
-          adminMessage,
-          { eventId: updated._id.toString() },
-          null,
-          'Event updated',
-          'general_notification',
-          { message: adminMessage },
-        );
+      if (coreFieldsChanged) {
+        const hostId = existingEvent.hostId;
+        const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+
+        if (hostId) {
+          await createAndQueueNotification(
+            hostId,
+            NOTIFICATION_TYPES.GENERAL,
+            'general_notification',
+            { message: adminMessage },
+            'Event updated',
+            adminMessage,
+            { eventId: updated._id.toString() },
+            null,
+            'Event updated',
+            'general_notification',
+            { message: adminMessage },
+          );
+        }
+
+        void sendEventUpdatedNotifications(eventId);
       }
-
-      void sendEventUpdatedNotifications(eventId);
     }
 
     return res.status(200).json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
