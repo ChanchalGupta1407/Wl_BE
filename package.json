@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.2.40",
+  "version": "0.2.41",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",
@@ -24,6 +24,7 @@
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.893.0",
     "@aws-sdk/client-s3": "^3.864.0",
+    "@aws-sdk/client-ses": "^3.1029.0",
     "@aws-sdk/client-sns": "^3.621.0",
     "@aws-sdk/client-sqs": "^3.621.0",
     "@aws-sdk/lib-storage": "^3.920.0",

@@ -38,8 +38,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     needs: build
-    env:
-      ECR_REGISTRY: 767397799972.dkr.ecr.ap-south-1.amazonaws.com
 
     environment: >-
       ${{
@@ -67,103 +65,60 @@ jobs:
           new_version=$(echo $version | awk -F. -v OFS=. '{$NF++; print}')
           echo "New version: $new_version"
           jq --arg version "$new_version" '.version = $version' package.json > temp.json && mv temp.json package.json
+          # Updated to new GH Actions output syntax
           echo "tag=v$new_version" >> $GITHUB_OUTPUT
-
-      - name: Set Environment-Specific Variables
-        id: env_vars
-        run: |
-          BRANCH="${{ github.ref_name }}"
-
-          if [ "$BRANCH" = "dev" ]; then
-            echo "ecr_repo=dev-workleisure" >> $GITHUB_OUTPUT
-            echo "services=wl-dev" >> $GITHUB_OUTPUT
-            echo "sed_prefix=dev-workleisure" >> $GITHUB_OUTPUT
-            echo "port=3002" >> $GITHUB_OUTPUT
-            echo "env_file=.env.dev" >> $GITHUB_OUTPUT
-          elif [ "$BRANCH" = "stage" ]; then
-            echo "ecr_repo=stage-workleisure" >> $GITHUB_OUTPUT
-            echo "services=wl-stage" >> $GITHUB_OUTPUT
-            echo "sed_prefix=stage-workleisure" >> $GITHUB_OUTPUT
-            echo "port=3003" >> $GITHUB_OUTPUT
-            echo "env_file=.env.stage" >> $GITHUB_OUTPUT
-          elif [ "$BRANCH" = "main" ]; then
-            echo "ecr_repo=workleisure-restaurant-be" >> $GITHUB_OUTPUT
-            echo "services=wl-prod" >> $GITHUB_OUTPUT
-            echo "sed_prefix=workleisure-restaurant-be" >> $GITHUB_OUTPUT
-            echo "port=3000" >> $GITHUB_OUTPUT
-            echo "env_file=.env.prod" >> $GITHUB_OUTPUT
-          fi
 
       - name: Authenticate Docker to ECR
         run: |
+          # Extract the base registry URL from the full repository URI
+          REGISTRY=$(echo ${{ secrets.ECR_REPOSITORY_URI }} | cut -d/ -f1)
           aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-            | docker login --username AWS --password-stdin $ECR_REGISTRY
+            | docker login --username AWS --password-stdin $REGISTRY
 
       - name: Build Docker Image
         run: |
-          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker build -t $IMAGE_TAG .
+          docker build -t ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} .
+          docker tag ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }} ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Push Docker Image to ECR
         run: |
-          IMAGE_TAG="$ECR_REGISTRY/${{ steps.env_vars.outputs.ecr_repo }}:${{ steps.get_version.outputs.tag }}"
-          docker push $IMAGE_TAG
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:${{ steps.get_version.outputs.tag }}
+          docker push ${{ secrets.ECR_REPOSITORY_URI }}:latest
 
       - name: Deploy to EC2
         env:
+          ECR_REPOSITORY_URI: ${{ secrets.ECR_REPOSITORY_URI }}
           IMAGE_TAG: ${{ steps.get_version.outputs.tag }}
-          SED_PREFIX: ${{ steps.env_vars.outputs.sed_prefix }}
-          SERVICES: ${{ steps.env_vars.outputs.services }}
-          HOST_PORT: ${{ steps.env_vars.outputs.port }}
-          ENV_FILE: ${{ steps.env_vars.outputs.env_file }}
-          ECR_REGISTRY: ${{ env.ECR_REGISTRY }}
+          BRANCH_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.EC2_HOST }} >> ~/.ssh/known_hosts
 
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > private_key.pem
           chmod 600 private_key.pem
+          
+          # Match the branch to the exact service name in your docker-compose.yaml
+          if [ "$BRANCH_NAME" = "dev" ]; then
+            SERVICE="wl-dev"
+          elif [ "$BRANCH_NAME" = "stage" ]; then
+            SERVICE="wl-stage"
+          else
+            SERVICE="wl-prod"
+          fi
 
-          # Copy the latest docker-compose.yaml to EC2
-          scp -i private_key.pem docker-compose.yaml \
-            ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }}:~/docker-compose.yaml
+          ssh -i private_key.pem -o ServerAliveInterval=60 -o ServerAliveCountMax=3 ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
+            export ECR_REPOSITORY_URI=${ECR_REPOSITORY_URI}
+            export IMAGE_TAG=${IMAGE_TAG}
+            export REGISTRY=\$(echo \$ECR_REPOSITORY_URI | cut -d/ -f1)
 
-          # SSH in: update image tag for this env only, then deploy only this env's services
-          ssh -i private_key.pem \
-            -o ServerAliveInterval=60 \
-            -o ServerAliveCountMax=3 \
-            ${{ secrets.EC2_SSH_USER }}@${{ secrets.EC2_HOST }} << EOF
-
-            # Login to ECR
             aws ecr get-login-password --region ${{ secrets.AWS_REGION }} \
-              | docker login --username AWS --password-stdin ${ECR_REGISTRY}
+              | docker login --username AWS --password-stdin \$REGISTRY
 
-            # Update ONLY this environment's image tag in docker-compose.yaml
-            sed -i "s|${SED_PREFIX}:[^ ]*|${SED_PREFIX}:${IMAGE_TAG}|g" ~/docker-compose.yaml
+            docker pull \$ECR_REPOSITORY_URI:\$IMAGE_TAG || exit 1
 
-            # CRITICAL CHECK: Verify the env file for THIS environment exists and is not empty
-            if [ ! -s ~/${ENV_FILE} ]; then
-              echo "ERROR: ~/${ENV_FILE} is missing or empty! Deployment stopped."
-              exit 1
-            fi
+            # Update the specific image tag
+            sed -i "s|image: \${ECR_REPOSITORY_URI}:.*|image: \${ECR_REPOSITORY_URI}:\${IMAGE_TAG}|g" /home/ec2-user/docker-compose.yaml
 
-            # Also ensure others exist (as empty) just to pass validation if they aren't used
-            [ -f ~/.env.prod ] || touch ~/.env.prod
-            [ -f ~/.env.stage ] || touch ~/.env.stage
-            [ -f ~/.env.dev ] || touch ~/.env.dev
-
-            # Pull the new image
-            docker pull ${ECR_REGISTRY}/${SED_PREFIX}:${IMAGE_TAG} || exit 1
-
-            # TRANSITION: Force stop any container using the port
-            echo "Clearing port ${HOST_PORT}..."
-            docker rm -f \$(docker ps -aq --filter "publish=${HOST_PORT}") 2>/dev/null || true
-
-            # Recreate ONLY the services for this environment (other envs untouched)
-            if docker compose version >/dev/null 2>&1; then
-              docker compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
-            else
-              docker-compose -f ~/docker-compose.yaml up -d --no-deps --force-recreate ${SERVICES}
-            fi
-
+            # Start ONLY the specific service for this environment
+            docker compose up -d $SERVICE || docker-compose up -d $SERVICE
           EOF
