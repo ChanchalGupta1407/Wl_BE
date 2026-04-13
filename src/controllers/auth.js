@@ -27,6 +27,7 @@ const {
   checkRequiredFields,
   isProfessionalProfileComplete,
 } = require('../utils/validationHelpers');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -106,11 +107,12 @@ exports.register = asyncErrorHandler(async (req, res) => {
     email = email.toLowerCase();
     contact_no = String(contact_no || '').trim();
 
-    if (!/^\d{10}$/.test(contact_no)) {
+    if (!validatePhoneNumber(contact_no)) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, 'Contact number must be exactly 10 digits');
+      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
     }
+    contact_no = formatPhoneNumber(contact_no);
 
     let user = await User.findOne({ email });
     const existingPhoneUser = await User.findOne({ contact_no });

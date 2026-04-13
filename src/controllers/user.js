@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const LEAD_STATUS_OPTIONS = [
   'New',
@@ -432,6 +433,11 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     updateData.contact_no = updateData.contact_no ? String(updateData.contact_no).trim() : null;
 
     if (updateData.contact_no) {
+      if (!validatePhoneNumber(updateData.contact_no)) {
+        return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+      }
+      updateData.contact_no = formatPhoneNumber(updateData.contact_no);
+
       const existingPhoneUser = await User.findOne({
         contact_no: updateData.contact_no,
         _id: { $ne: userId },
