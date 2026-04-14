@@ -30,6 +30,7 @@ const { entityCache, invalidateEntityCache } = require('../utils/cache');
 
 const { checkRole, validateRequiredFields, geocodeAddress } = require('../utils/validationHelpers');
 const { checkAndMarkOnboardingComplete } = require('../helper/onboardingHelper');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 const { encryptWifi } = require('../utils/wifiCrypto');
 const isEncryptedWifi = (val) => {
   if (!val) return false;
@@ -50,11 +51,17 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status, sortBy, sortOrder } = req.query;
+  const { fromDate, toDate, entity_name, status, activity_status, audit_status, sortBy, sortOrder, includeDeleted, onlyDeleted } = req.query;
   const query = {};
 
-  // Exclude soft-deleted entities
-  query.isDeleted = { $ne: true };
+  // Exclude soft-deleted entities by default, unless includeDeleted or onlyDeleted is true
+  if (onlyDeleted === 'true') {
+    query.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    query.isDeleted = { $ne: true };
+  }
+
+  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
 
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
@@ -86,7 +93,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   }
 
   const [entities, total] = await Promise.all([
-    Entity.find(query)
+    Entity.find(query, null, options)
       .populate('amenities.amenity')
       .populate('spacetypes.spacetype')
       .populate('owner', 'name email')
@@ -108,7 +115,7 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
       .limit(limit)
       .sort(sort)
       .lean(),
-    Entity.countDocuments(query),
+    Entity.countDocuments(query).setOptions(options),
   ]);
 
   const totalPages = Math.ceil(total / limit);
@@ -173,7 +180,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   //   return error(res, 400, validationError);
   // }
 
-  //if any table has <= 2 seats
+  // if any table has <= 2 seats
   let allowIndividualBooking = false;
   if (tables && tables.length > 0) {
     const populatedTables = await Table.find({ _id: { $in: tables } });
@@ -184,11 +191,19 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'You must accept the Terms and Conditions');
   }
 
+  let formattedContactNo = contact_no;
+  if (contact_no) {
+    if (!validatePhoneNumber(contact_no)) {
+      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+    }
+    formattedContactNo = formatPhoneNumber(contact_no);
+  }
+
   const newEntity = new Entity({
     name,
     email,
     address,
-    contact_no,
+    contact_no: formattedContactNo,
     date: new Date(),
     opening_time,
     closing_time,
@@ -1410,6 +1425,13 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     };
   }
 
+  if (updateData.contact_no) {
+    if (!validatePhoneNumber(updateData.contact_no)) {
+      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+    }
+    updateData.contact_no = formatPhoneNumber(updateData.contact_no);
+  }
+
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
     { $set: updateData },
@@ -1735,6 +1757,27 @@ exports.deleteEntity = asyncErrorHandler(async (req, res) => {
   invalidateEntityCache(entityId);
 
   success(res, 200, 'Entity soft deleted successfully', { id: entity._id, name: entity.name });
+});
+
+/**
+ * @description Restores a soft-deleted entity. This is an administrative action.
+ * @route PATCH /api/admin/entities/:entityId/restore
+ * @param {object} req - The request object containing the entity ID in params.
+ * @param {object} res - The response object.
+ */
+exports.restoreEntity = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+
+  // We must bypass the isDeleted filter to find the deleted entity
+  const entity = await Entity.findOne({ _id: entityId, isDeleted: true }, null, { _includeDeleted: true });
+  if (!entity) return error(res, 404, 'Deleted entity not found');
+
+  entity.isDeleted = false;
+  await entity.save();
+
+  invalidateEntityCache(entityId);
+
+  success(res, 200, 'Entity restored successfully', { id: entity._id, name: entity.name });
 });
 
 exports.entityVerification = asyncErrorHandler(async function (req, res) {

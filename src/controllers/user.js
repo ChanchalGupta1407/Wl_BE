@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const LEAD_STATUS_OPTIONS = [
   'New',
@@ -262,6 +263,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         role: user.role,
         isNewUser: user.isNewUser,
         profileComplete: role === 'professional' ? isProfessionalProfileComplete(user) : undefined,
+        hasPasswordSet: user.passwordSetByUser !== false,
         contact_no: user.contact_no,
         subscription: user.subscription,
         address: user.address,
@@ -424,6 +426,27 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   if (password) {
     const saltRounds = 10;
     updateData.password = await bcrypt.hash(password, saltRounds);
+    updateData.passwordSetByUser = true;
+  }
+
+  if (typeof updateData.contact_no !== 'undefined') {
+    updateData.contact_no = updateData.contact_no ? String(updateData.contact_no).trim() : null;
+
+    if (updateData.contact_no) {
+      if (!validatePhoneNumber(updateData.contact_no)) {
+        return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+      }
+      updateData.contact_no = formatPhoneNumber(updateData.contact_no);
+
+      const existingPhoneUser = await User.findOne({
+        contact_no: updateData.contact_no,
+        _id: { $ne: userId },
+      }).select('_id');
+
+      if (existingPhoneUser) {
+        return error(res, 400, 'Contact number is already registered');
+      }
+    }
   }
 
   const existingUserForCompletion = await User.findById(userId).select('role');
@@ -450,12 +473,17 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, role, search, status } = req.query;
+  const { page = 1, limit = 10, role, search, status, includeDeleted, onlyDeleted } = req.query;
 
-  // ✅ Fetch only non-deleted users
-  const query = {
-    isDeleted: { $ne: true },
-  };
+  // ✅ Fetch non-deleted users by default, unless includeDeleted or onlyDeleted is true
+  const query = {};
+  if (onlyDeleted === 'true') {
+    query.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    query.isDeleted = { $ne: true };
+  }
+
+  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
 
   if (role) {
     query.role = role;
@@ -479,7 +507,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const [users, totalUsers] = await Promise.all([
-    User.find(query)
+    User.find(query, null, options)
       .populate({
         path: 'entity_id',
         select: 'name address contact_no owner',
@@ -495,7 +523,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
       .limit(limit)
       .exec(),
 
-    User.countDocuments(query),
+    User.countDocuments(query).setOptions(options),
   ]);
 
   const response = users.map((user) => ({
@@ -830,6 +858,26 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
   }
 
   success(res, 200, 'User soft deleted successfully', { body: user });
+});
+
+/**
+ * @description Restores a soft-deleted user. This is an administrative action.
+ * @route PATCH /api/admin/users/:userId/restore
+ * @param {object} req - The request object containing the user ID in params.
+ * @param {object} res - The response object.
+ */
+exports.restoreUser = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params;
+
+  const user = await User.findOne({ _id: userId, isDeleted: true }, null, { _includeDeleted: true });
+  if (!user) {
+    return error(res, 404, 'Deleted user not found');
+  }
+
+  user.isDeleted = false;
+  await user.save();
+
+  success(res, 200, 'User restored successfully', { data: user });
 });
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {

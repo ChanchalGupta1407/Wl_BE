@@ -73,6 +73,18 @@ const startNotificationWorker = () => {
                 continue; // Move to next message
               }
 
+            // --- TEMPORARY BROADCAST SKIP ---
+            // Gmail limit exceeded. Skipping and deleting massive broadcast emails to clear the SQS queue.
+            if (notificationData.emailTemplateName === 'event_discovery_broadcast') {
+              logger.warn(`[BROADCAST SKIP] Skipping and deleting broadcast notification ${notificationData.notificationId} to clear queue (Gmail limit hit).`);
+              const deleteParams = {
+                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                ReceiptHandle: message.ReceiptHandle,
+              };
+              await sqsClient.send(new DeleteMessageCommand(deleteParams));
+              continue;
+            }
+
 
             // Re-fetch the notification document to ensure we have the latest state before processing
             const notificationDoc = await Notification.findById(notificationId);

@@ -201,6 +201,10 @@ const UserSchema = new mongoose.Schema(
         return this.authProvider !== 'google';
       },
     },
+    passwordSetByUser: {
+      type: Boolean,
+      default: true,
+    },
     contact_no: {
       type: String,
       trim: true,

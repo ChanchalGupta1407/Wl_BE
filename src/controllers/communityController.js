@@ -260,12 +260,17 @@ const getPeopleAtVenue = async (req, res) => {
       connectionStatus: connectionMap[user._id.toString()] || null,
     });
 
+    const hereNowResult = hereNowUsers.map(addConnectionStatus);
+    const regularsResult = regulars.map(addConnectionStatus);
+
     return res.status(200).json({
       success: true,
       data: {
         isCurrentUserActive,
-        hereNow: hereNowUsers.map(addConnectionStatus),
-        regulars: regulars.map(addConnectionStatus),
+        hereNow: hereNowResult,
+        regulars: regularsResult,
+        totalHereNow: hereNowResult.length,
+        totalRegulars: regularsResult.length,
       },
     });
   } catch (error) {
@@ -510,7 +515,25 @@ const getConnections = async (req, res) => {
       .limit(100)
       .lean();
 
-    return res.status(200).json({ success: true, data: connections });
+    // Always return counts for badge indicators regardless of the current filter
+    const [pendingCount, sentCount, acceptedCount] = await Promise.all([
+      Connection.countDocuments({ toUser: userId, status: 'pending' }),
+      Connection.countDocuments({ fromUser: userId }),
+      Connection.countDocuments({
+        $or: [{ fromUser: userId }, { toUser: userId }],
+        status: 'accepted',
+      }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: connections,
+      counts: {
+        pending: pendingCount,
+        sent: sentCount,
+        accepted: acceptedCount,
+      },
+    });
   } catch (error) {
     logger.error('Get connections error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });

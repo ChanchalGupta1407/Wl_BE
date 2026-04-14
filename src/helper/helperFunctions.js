@@ -63,14 +63,30 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
 const validatePhoneNumber = (phone) => {
   if (!phone) return false;
   
-  const phoneStr = phone.toString().trim();
-  const regex = /^(\+91|91|0)?[6-9]\d{9}$/;
+  let phoneStr = phone.toString().trim();
+  
+  // If it's exactly 10 digits, prepend +91 for backward compatibility/default
+  if (/^\d{10}$/.test(phoneStr)) {
+    phoneStr = '+91' + phoneStr;
+  }
+
+  // Standard E.164-ish regex: + sign followed by 7 to 15 digits
+  const regex = /^\+[1-9]\d{6,14}$/;
 
   return regex.test(phoneStr);
 };
 
+const formatPhoneNumber = (phone) => {
+  if (!phone) return phone;
+  let phoneStr = phone.toString().trim();
+  if (/^\d{10}$/.test(phoneStr)) {
+    return '+91' + phoneStr;
+  }
+  return phoneStr;
+};
 
 module.exports = {
     redeemPoints,
-    validatePhoneNumber
+    validatePhoneNumber,
+    formatPhoneNumber
 };
