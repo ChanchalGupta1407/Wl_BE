@@ -145,6 +145,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       profile_img,
       role: userRole,
       isVerified: false, // Default to false for all roles
+      isLead: userRole === 'professional' && !contact_no,
       passwordSetByUser: passwordProvidedByUser,
     });
 
@@ -1037,6 +1038,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         photoURL: photoURL,
         role: 'professional', // Default role for new Google users
         isVerified: true, // Google users are auto-verified
+        isLead: true,
         authProvider: 'google',
         status: 'Active',
       isNewUser: true,

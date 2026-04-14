@@ -2,16 +2,10 @@ const nodemailer = require('nodemailer');
 require('dotenv').config();
 const logger = require('../utils/logger');
 const { renderTemplate } = require('../utils/templateService');
+const { sesClient } = require('../config/aws');
 
 const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
-  auth: {
-    user: process.env.EMAIL_USER, // sender gmail address
-    pass: process.env.EMAIL_PW, //app password from gmail account
-  },
+  SES: { ses: sesClient, aws: require('@aws-sdk/client-ses') },
 });
 
 /**
@@ -51,7 +45,7 @@ const htmlToPlainText = (html) => {
 const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
-  let { isTransactional = true, replyTo } = options;
+  let { isTransactional = true, replyTo, fromName, fromEmail } = options;
 
   // Intercept emails during tests to prevent SMTP failures and logs clutter
   if (process.env.NODE_ENV === 'test') {
@@ -83,23 +77,28 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       // Generate a plain-text fallback from the HTML content
       const plainTextContent = htmlToPlainText(htmlContent);
 
+      const defaultSenderEmail = process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER;
+      const senderEmail = fromEmail || defaultSenderEmail;
+      const senderName = fromName || 'Workleisure';
+
       const mailOptions = {
         from: {
-          name: 'Workleisure',
-          address: process.env.EMAIL_USER,
+          name: senderName,
+          address: senderEmail,
         },
         to: to,
         subject: subject,
         html: htmlContent,
         text: plainTextContent, // Plain-text fallback for spam filter compliance
-        replyTo: replyTo || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        replyTo: replyTo || process.env.SUPPORT_EMAIL || senderEmail,
         headers: {
           'X-Mailer': 'Workleisure Mailer',
           ...(isTransactional
-            ? {} // Omit high priority for transactional emails; default is safer
+            ? {} 
             : {
-                'List-Unsubscribe': `<mailto:${process.env.EMAIL_USER}?subject=unsubscribe>`,
-                Precedence: 'bulk',
+                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+                'Precedence': 'bulk',
               }),
         },
       };

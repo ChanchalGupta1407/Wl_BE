@@ -108,6 +108,10 @@ const createAndQueueNotification = async (
           DataType: 'String',
           StringValue: userId.toString(),
         },
+        environment: {
+          DataType: 'String',
+          StringValue: process.env.NODE_ENV || 'development',
+        },
       },
     };
 

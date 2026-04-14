@@ -28,7 +28,7 @@ const { getRecommendedEntity, searchEntity } = require('../controllers/Recommend
 const { getAvailablePlans } = require('../controllers/subscriptionController');
 const { getMasterData } = require('../controllers/masterData');
 const { respondToInvitation } = require('../controllers/organisation');
-const { addEnquiry } = require('../controllers/commonController');
+const { addEnquiry, unsubscribe } = require('../controllers/commonController');
 const { applyReferralCode } = require('../controllers/referralController');
 const { getPromoCodes, getPromoCodesByEntity } = require('../controllers/promoCodesController');
 const router = express.Router();
@@ -1523,6 +1523,8 @@ router.get('/getPromoCodes', getPromoCodes);
 
 // Get promo codes for a specific entity
 router.get('/promo-codes/entity/:entityId', getPromoCodesByEntity);
+
+router.get('/unsubscribe', unsubscribe);
 
 
 module.exports = router;

@@ -4,51 +4,84 @@ const User = require('../models/user');
 const logger = require('../utils/logger');
 
 // notification function
-const sendNotification = async (userId, fcmToken, title, body, data = {}) => {
-  // Added userId
-  const MAX_RETRIES = 3;
+const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
+  // Support both single token (backward compatibility) and array of tokens
+  const tokens = Array.isArray(fcmTokens) ? fcmTokens : [fcmTokens].filter(Boolean);
+  
+  if (tokens.length === 0) {
+    logger.warn(`No FCM tokens provided for user ${userId}. Skipping push notification.`);
+    return;
+  }
+
+  const MAX_RETRIES = 2;
   let attempts = 0;
 
   while (attempts < MAX_RETRIES) {
     try {
       const message = {
-        token: fcmToken,
-        notification: { title, body },
-        data,
+        tokens: tokens,
+        data: Object.fromEntries(
+          Object.entries(data).map(([key, value]) => [key, String(value)])
+        ),
+        android: {
+          notification: {
+            clickAction: 'FLUTTER_NOTIFICATION_CLICK',
+            channelId: 'high_importance_channel',
+          },
+        },
+        apns: {
+          payload: {
+            aps: {
+              sound: 'default',
+              badge: 1,
+              contentAvailable: true, // Crucial for background delivery
+            },
+          },
+        },
       };
 
-      const response = await admin.messaging().send(message);
-      logger.info(`FCM notification sent successfully to ${fcmToken} (attempt ${attempts + 1})`);
-      return response; // Notification sent successfully, exit function
-    } catch (error) {
-      attempts++;
-      logger.error(
-        `Error sending FCM notification to ${fcmToken} (attempt ${attempts}/${MAX_RETRIES}):`,
-        JSON.stringify(error, Object.getOwnPropertyNames(error)), // Log the full error object
-      );
-
-      // Check for specific Firebase errors indicating an invalid token
-      if (
-        error.code === 'messaging/invalid-registration-token' ||
-        error.code === 'messaging/registration-token-not-registered' ||
-        error.code === 'messaging/unregistered'
-      ) {
-        logger.warn(
-          `Invalid FCM token detected for user ${userId} (${fcmToken}). Setting user's fcmToken to null.`,
-        );
-        // Update user's fcmToken to null in the database
-        await User.findByIdAndUpdate(userId, { fcmToken: null });
+      // Only add notification block if it's NOT a silent push
+      if (title || body) {
+        message.notification = { title, body };
       }
 
+      const response = await admin.messaging().sendEachForMulticast(message);
+      logger.info(`FCM multicast sent successfully to ${tokens.length} tokens for user ${userId} (Success: ${response.successCount}, Failure: ${response.failureCount})`);
+      
+      // Handle invalid tokens
+      if (response.failureCount > 0) {
+        const invalidTokens = [];
+        response.responses.forEach((resp, idx) => {
+          if (!resp.success) {
+            const error = resp.error;
+            if (
+              error.code === 'messaging/invalid-registration-token' ||
+              error.code === 'messaging/registration-token-not-registered' ||
+              error.code === 'messaging/unregistered'
+            ) {
+              invalidTokens.push(tokens[idx]);
+            }
+          }
+        });
+
+        if (invalidTokens.length > 0) {
+          logger.warn(`Detected ${invalidTokens.length} invalid tokens for user ${userId}. Removing them.`);
+          await User.findByIdAndUpdate(userId, {
+            $pull: { devices: { fcmToken: { $in: invalidTokens } } }
+          });
+        }
+      }
+
+      return response;
+    } catch (error) {
+      attempts++;
+      logger.error(`Error sending multicast FCM to user ${userId} (attempt ${attempts}/${MAX_RETRIES}):`, error);
       if (attempts < MAX_RETRIES) {
-        const delay = 1000 * Math.pow(2, attempts - 1); // Exponential backoff: 1s, 2s, 4s
-        logger.info(`Retrying FCM notification to ${fcmToken} in ${delay / 1000} seconds...`);
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, 1000 * Math.pow(2, attempts - 1)));
       }
     }
   }
-  // If all retries fail, re-throw the last error
-  throw new Error(`Failed to send FCM notification to ${fcmToken} after ${MAX_RETRIES} attempts.`);
+  throw new Error(`Failed to send multicast FCM to user ${userId} after ${MAX_RETRIES} attempts.`);
 };
 
 module.exports = { sendNotification };
