@@ -3320,6 +3320,14 @@ const {
   respondToTicket,
 } = require('../controllers/supportTicketController');
 
+const {
+  createCampaign,
+  getAllCampaigns,
+  sendCampaignNow,
+  getAudienceEstimate,
+  deleteCampaign,
+} = require('../controllers/campaignController');
+
 /**
  * @swagger
  * tags:
@@ -3479,5 +3487,12 @@ router.get('/transactions/payments', getAllPaymentTransactions);
 router.get('/transactions/wallet', getAllWalletTransactions);
 router.post('/transactions/payments/:transactionId/refund', issueManualRefund);
 router.get('/transactions/stats', getTransactionStats);
+
+// Email Campaign Management Routes
+router.post('/email-campaigns', createCampaign);
+router.get('/email-campaigns', getAllCampaigns);
+router.post('/email-campaigns/:campaignId/send', sendCampaignNow);
+router.post('/email-campaigns/audience-estimate', getAudienceEstimate);
+router.delete('/email-campaigns/:campaignId', deleteCampaign);
 
 module.exports = router;

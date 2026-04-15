@@ -13,6 +13,23 @@ const setIoInstance = (io) => {
   ioInstance = io;
 };
 
+/**
+ * Checks if a user has at least one active socket connection.
+ * Note: In multi-threaded mode, this only works reliably if called from the main thread.
+ */
+const isUserActive = async (userId) => {
+  if (notificationInterceptor) {
+    // We cannot easily check socket status from a background thread without IPC.
+    // For now, assume not active to be safe, or we could implement a status-cache.
+    return false;
+  }
+
+  if (!ioInstance) return false;
+  
+  const sockets = await ioInstance.in(userId.toString()).fetchSockets();
+  return sockets.length > 0;
+};
+
 // ─── Generic notification emitter ───
 const emitNotification = (userId, type, message, data = {}) => {
   if (notificationInterceptor) {

@@ -9,6 +9,7 @@ const {
   deleteUser,
   getUserDetailsById,
   searchUsers,
+  registerDevice,
 } = require('../controllers/user');
 const {
   toggleWishlist,
@@ -30,6 +31,8 @@ const validateNotificationId = validateEntityId('notificationId', 'Notification'
 
 // Apply auth middleware to all routes
 userRouter.use(auth);
+
+userRouter.post('/register-device', registerDevice);
 
 // User profile routes
 /**

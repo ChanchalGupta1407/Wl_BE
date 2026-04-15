@@ -18,11 +18,17 @@ const LEAD_STATUS_OPTIONS = [
   'Lost',
 ];
 
-const isProfessionalLead = (user) =>
-  user?.role === 'professional' &&
-  user?.isVerified === true &&
-  user?.isDeleted !== true &&
-  (user?.isNewUser === true || !user?.contact_no || !user?.name || !user?.email);
+const isProfessionalLead = (user) => {
+  if (user?.isDeleted === true) return false;
+  if (user?.isLead === true) return true; // Prioritize explicit flag
+
+  // Backward compatibility for existing records
+  return (
+    user?.role === 'professional' &&
+    user?.isVerified === true &&
+    (user?.isNewUser === true || !user?.contact_no || !user?.name || !user?.email)
+  );
+};
 
 const createLeadActivity = ({ type = 'system', text, actor = 'admin', date = new Date() }) => ({
   type,
@@ -170,6 +176,7 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
     contact_no: phone ? String(phone).trim() : null,
     isVerified: true,
     isNewUser: true,
+    isLead: true,
     leadStatus: status,
     leadSource: source || 'Admin Created',
     leadOwner: owner ? String(owner).trim() : null,
@@ -458,6 +465,8 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 
     if (nextName && nextEmail && nextContact) {
       updateData.isNewUser = false;
+      updateData.isLead = false;
+      updateData.leadStatus = 'Converted';
     }
   }
 
@@ -878,6 +887,53 @@ exports.restoreUser = asyncErrorHandler(async (req, res) => {
   await user.save();
 
   success(res, 200, 'User restored successfully', { data: user });
+});
+
+/**
+ * @description Registers or updates a device FCM token for push notifications
+ */
+exports.registerDevice = asyncErrorHandler(async (req, res) => {
+  const { fcmToken, platform } = req.body;
+  const userId = req.user.user_id;
+
+  if (!fcmToken) {
+    return error(res, 400, 'FCM Token is required');
+  }
+
+  // 1. Remove this token from any other user (security: one token, one user)
+  await User.updateMany(
+    { _id: { $ne: userId }, 'devices.fcmToken': fcmToken },
+    { $pull: { devices: { fcmToken } } }
+  );
+
+  // 2. Add or update the token for the current user
+  const user = await User.findById(userId);
+  if (!user) return error(res, 404, 'User not found');
+
+  const existingDeviceIndex = user.devices.findIndex(d => d.fcmToken === fcmToken);
+
+  if (existingDeviceIndex > -1) {
+    // Update existing device
+    user.devices[existingDeviceIndex].platform = platform || user.devices[existingDeviceIndex].platform;
+    user.devices[existingDeviceIndex].lastUsed = new Date();
+  } else {
+    // Add new device
+    user.devices.push({
+      fcmToken,
+      platform: platform || 'web',
+      lastUsed: new Date()
+    });
+  }
+
+  // Limit to a reasonable number of devices (e.g., 5) to prevent array bloat
+  if (user.devices.length > 5) {
+    user.devices.sort((a, b) => b.lastUsed - a.lastUsed);
+    user.devices = user.devices.slice(0, 5);
+  }
+
+  await user.save();
+
+  success(res, 200, 'Device registered successfully');
 });
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {

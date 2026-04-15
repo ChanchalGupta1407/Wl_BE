@@ -287,13 +287,21 @@ const UserSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
-    fcmToken: {
-      type: String,
-      default: null,
-    },
+    devices: [
+      {
+        fcmToken: { type: String, required: true },
+        platform: { type: String, enum: ['android', 'ios', 'web'], default: 'web' },
+        lastUsed: { type: Date, default: Date.now },
+      }
+    ],
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    isLead: {
+      type: Boolean,
+      default: false,
+      index: true,
     },
     leadStatus: {
       type: String,
@@ -478,6 +486,20 @@ const UserSchema = new mongoose.Schema(
   { timestamps: true },
 );
 UserSchema.index({ createdAt: 1 });
+
+// Virtual for backward compatibility: returns the fcmToken of the most recently used device
+UserSchema.virtual('fcmToken').get(function () {
+  if (this.devices && this.devices.length > 0) {
+    // Sort by lastUsed descending and return the first one's token
+    const sorted = [...this.devices].sort((a, b) => b.lastUsed - a.lastUsed);
+    return sorted[0].fcmToken;
+  }
+  return null;
+});
+
+// Ensure virtuals are serialized
+UserSchema.set('toJSON', { virtuals: true });
+UserSchema.set('toObject', { virtuals: true });
 
 // --- TTL index for auto-clearing expired OTPs ---
 UserSchema.index({ otpExpiry: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { otp: { $type: 'string' } } });
