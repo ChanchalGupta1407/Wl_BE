@@ -72,10 +72,16 @@ exports.createCampaign = asyncErrorHandler(async (req, res) => {
  * @description Retrieves all campaigns
  */
 exports.getAllCampaigns = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, status } = req.query;
+  const { page = 1, limit = 10, status, search } = req.query;
   const query = { isDeleted: false };
   
   if (status) query.status = status;
+  if (search) {
+    query.$or = [
+      { name: { $regex: search, $options: 'i' } },
+      { subject: { $regex: search, $options: 'i' } }
+    ];
+  }
 
   const campaigns = await Campaign.find(query)
     .populate('createdBy', 'name email')
