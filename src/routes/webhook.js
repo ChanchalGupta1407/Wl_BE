@@ -112,4 +112,26 @@ const paymentWebhookController = require('../controllers/paymentWebhookControlle
  * */
 router.post('/razorpay', paymentWebhookController.handleRazorpayWebhook);
 
+// ─── SES Bounce & Complaint Webhook (via Amazon SNS) ────────────────────────
+const { handleSESNotification } = require('../controllers/sesWebhookController');
+
+/**
+ * @swagger
+ * /webhooks/ses-notifications:
+ *   post:
+ *     summary: Handle SES bounce/complaint notifications via SNS
+ *     tags: [Webhooks]
+ *     description: |
+ *       Receives SNS messages for SES bounce and complaint events.
+ *       Auto-confirms SNS subscription and suppresses bounced/complained emails.
+ *     responses:
+ *       200:
+ *         description: Notification processed
+ */
+router.post(
+  '/ses-notifications',
+  express.text({ type: ['text/plain', 'application/json'] }),
+  handleSESNotification,
+);
+
 module.exports = router;

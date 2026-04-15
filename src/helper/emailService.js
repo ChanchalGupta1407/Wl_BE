@@ -3,10 +3,19 @@ require('dotenv').config();
 const logger = require('../utils/logger');
 const { renderTemplate } = require('../utils/templateService');
 const { sesClient } = require('../config/aws');
+const EmailSuppression = require('../models/emailSuppression');
 
 const transporter = nodemailer.createTransport({
   SES: { ses: sesClient, aws: require('@aws-sdk/client-ses') },
 });
+
+// SES error codes that indicate permanent delivery failure — do NOT retry these
+const PERMANENT_FAILURE_CODES = [
+  'MessageRejected',
+  'AccountSendingPausedException',
+  'MailFromDomainNotVerifiedException',
+  'ConfigurationSetDoesNotExist',
+];
 
 /**
  * Strips HTML tags and decodes common entities to produce a plain-text version.
@@ -51,6 +60,19 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
   if (process.env.NODE_ENV === 'test') {
     logger.info(`[TEST INTERCEPT] Email to: ${to}, template: ${templateName}, subject: ${subject}`);
     return; // Skip actual SMTP call
+  }
+
+  // ─── Suppression list check: skip emails to bounced/complained addresses ───
+  try {
+    const isSuppressed = await EmailSuppression.isSuppressed(to);
+    if (isSuppressed) {
+      logger.warn(`[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`);
+      return; // Silently skip — do NOT throw, as callers don't need to handle this
+    }
+  } catch (suppressionCheckErr) {
+    // If suppression check fails (DB down, etc.), still attempt to send.
+    // Better to risk a bounce than silently drop transactional emails.
+    logger.error('[EMAIL SUPPRESSION] Failed to check suppression list:', suppressionCheckErr);
   }
 
   while (attempts < MAX_RETRIES) {
@@ -110,6 +132,16 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       return; // Email sent successfully, exit function
     } catch (error) {
       attempts++;
+
+      // Don't retry permanent SES failures — they will never succeed
+      const errorCode = error?.code || error?.name || '';
+      if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
+        logger.error(
+          `[PERMANENT SES FAILURE] Aborting email to ${to}. Error: ${errorCode} — ${error.message}`,
+        );
+        throw error; // Throw immediately, no retries
+      }
+
       logger.error(
         `Error sending email to ${to} with template ${templateName} (attempt ${attempts}/${MAX_RETRIES}):`,
         error,

@@ -14,6 +14,13 @@ const {
   recaptchaValidationRules,
 } = require('../middlewares/captcha');
 const {
+  registrationLimiter,
+  loginLimiter,
+  otpSendLimiter,
+  passwordResetLimiter,
+  resendVerificationLimiter,
+} = require('../middlewares/rateLimit');
+const {
   getEntity,
   getEntityById,
 } = require('../controllers/entity');
@@ -137,6 +144,7 @@ const router = express.Router();
  * */
 router.post(
   '/register',
+  registrationLimiter,
   recaptchaValidationRules,
   verifyRecaptcha,
   register,
@@ -239,7 +247,7 @@ router.post(
  *         source: |
  *           curl -X POST http://localhost:3000/api/login -H 'Content-Type: application/json' -d '{"email": "john.doe@example.com", "password": "Password123", "fcmToken": "some_fcm_token_string"}'
  * */
-router.post('/login', recaptchaValidationRules, verifyRecaptcha, login);
+router.post('/login', loginLimiter, recaptchaValidationRules, verifyRecaptcha, login);
 
 /**
  * @swagger
@@ -313,7 +321,7 @@ router.post('/login', recaptchaValidationRules, verifyRecaptcha, login);
  *         source: |
  *           curl -X POST http://localhost:3000/api/forget_password -H 'Content-Type: application/json' -d '{"email": "john.doe@example.com"}'
  * */
-router.post('/forget_password', forgetPassword);
+router.post('/forget_password', passwordResetLimiter, recaptchaValidationRules, verifyRecaptcha, forgetPassword);
 
 /**
  * @swagger
@@ -525,7 +533,7 @@ router.post('/reset-password', resetPassword);
  *           curl -X GET http://localhost:3000/api/verify-email/some_email_verification_token
  * */
 router.get('/verify-email/:token', verifyEmail);
-router.post('/resend-verification', resendVerification);
+router.post('/resend-verification', resendVerificationLimiter, recaptchaValidationRules, verifyRecaptcha, resendVerification);
 
 /**
  * @swagger
@@ -601,6 +609,7 @@ router.post('/resend-verification', resendVerification);
  * */
 router.post(
   "/send-otp",
+  otpSendLimiter,
   recaptchaValidationRules,
   verifyRecaptcha,
   sendOtp
@@ -682,7 +691,7 @@ router.post(
  *           curl -X POST http://localhost:3000/api/verify-otp -H 'Content-Type: application/json' -d '{"contact_no": "+919876543210", "otp": "123456"}'
  * */
 router.post('/verify-otp', verifyOtp);
-router.post('/send-email-otp', sendEmailOtp);
+router.post('/send-email-otp', otpSendLimiter, recaptchaValidationRules, verifyRecaptcha, sendEmailOtp);
 router.post('/verify-email-otp-login', verifyEmailOtpAndLogin);
 
 /**

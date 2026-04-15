@@ -9,7 +9,7 @@ const logger = require('../utils/logger');
  * @description Helper to build Mongoose query from audienceFilter
  */
 const buildAudienceQuery = (filter) => {
-  const query = { isDeleted: false, isBlocked: { $ne: true } };
+  const query = { isDeleted: false, isBlocked: { $ne: true }, isVerified: true };
   
   if (filter.role && filter.role !== 'all') {
     query.role = filter.role;

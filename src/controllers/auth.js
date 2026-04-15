@@ -107,6 +107,15 @@ exports.register = asyncErrorHandler(async (req, res) => {
     email = email.toLowerCase();
     contact_no = String(contact_no || '').trim();
 
+    // Block disposable/temporary email addresses before any DB work or email sending
+    const { validateEmailStrict } = require('../utils/emailValidator');
+    const emailValidation = validateEmailStrict(email);
+    if (!emailValidation.valid) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 400, emailValidation.reason);
+    }
+
     if (!validatePhoneNumber(contact_no)) {
       await session.abortTransaction();
       session.endSession();

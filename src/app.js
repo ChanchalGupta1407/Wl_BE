@@ -102,7 +102,7 @@ app.use(helmet());
 // Global rate limiting to prevent abuse
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, 
-  max: 100,
+  max: 200,
   standardHeaders: true, 
   legacyHeaders: false,
   validate: false, 
@@ -111,7 +111,7 @@ const limiter = rateLimit({
     message: 'Too many requests from this IP, please try again after 15 minutes',
   },
 });
-// app.use(limiter);
+app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {

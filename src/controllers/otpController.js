@@ -229,6 +229,12 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Please provide a valid email address');
   }
 
+  // Block disposable/temporary email addresses before any OTP or email sending
+  const { isDisposableEmail } = require('../utils/emailValidator');
+  if (isDisposableEmail(normalizedEmail)) {
+    return error(res, 400, 'Disposable or temporary email addresses are not allowed. Please use a permanent email.');
+  }
+
   // Check if user is blocked or if it's a non-professional email
   const existingUser = await User.findOne({ email: normalizedEmail }).select('role isBlocked');
   if (existingUser) {
