@@ -9,6 +9,14 @@ const transporter = nodemailer.createTransport({
   SES: { ses: sesClient, aws: require('@aws-sdk/client-ses') },
 });
 
+const fallbackTransporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PW,
+  },
+});
+
 // SES error codes that indicate permanent delivery failure — do NOT retry these
 const PERMANENT_FAILURE_CODES = [
   'MessageRejected',
@@ -125,11 +133,22 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         },
       };
 
-      await transporter.sendMail(mailOptions);
-      logger.info(
-        `Email sent successfully to ${to} with template ${templateName} (attempt ${attempts + 1})`,
-      );
-      return; // Email sent successfully, exit function
+      try {
+        await transporter.sendMail(mailOptions);
+        logger.info(
+          `Email sent successfully to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+        );
+        return; // Email sent successfully, exit function
+      } catch (sesError) {
+        logger.error(
+          `[SES FAILED] Failed to send email via SES to ${to}: ${sesError.message}. Switching to nodemailer fallback...`
+        );
+        await fallbackTransporter.sendMail(mailOptions);
+        logger.info(
+          `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+        );
+        return; // Email sent successfully via fallback, exit function
+      }
     } catch (error) {
       attempts++;
 
