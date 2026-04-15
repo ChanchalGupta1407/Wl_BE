@@ -40,6 +40,7 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
       bookingId: bookingId.toString(),
       entityId: (bookingDetails.entityId || '').toString(), // Assuming entityId might be passed in bookingDetails
       promptCommunityCheckIn: true,
+      url: '/booking/my-bookings',
     },
     bookingId,
     // Email params for the customer
@@ -62,7 +63,7 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
     {},
     'New Booking',
     'You have a new booking.',
-    { bookingId: bookingId.toString(), customerId: customerId.toString() },
+    { bookingId: bookingId.toString(), customerId: customerId.toString(), url: '/entity-manager/all-bookings' },
     bookingId,
     // Email params for the owner
     `New Booking Received – ${customerName}`,
@@ -91,7 +92,7 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
     { newStatus: newStatus.toLowerCase() },
     fcmTitleCustomer,
     `Your booking has been ${newStatus.toLowerCase()}.`,
-    { bookingId: bookingId.toString(), newStatus: newStatus },
+    { bookingId: bookingId.toString(), newStatus: newStatus, url: '/booking/my-bookings' },
     bookingId,
   );
 
@@ -102,7 +103,7 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
     { newStatus: newStatus.toLowerCase() },
     fcmTitleOwner,
     `A booking has been ${newStatus.toLowerCase()} by the customer.`,
-    { bookingId: bookingId.toString(), newStatus: newStatus, customerId: customerId.toString() },
+    { bookingId: bookingId.toString(), newStatus: newStatus, customerId: customerId.toString(), url: '/entity-manager/all-bookings' },
     bookingId,
   );
 }
@@ -119,7 +120,7 @@ const notifyProfessionals = async (professionals, title, body) => {
         { message: body },
         title,
         body,
-        { type: 'offer' }
+        { type: 'offer', url: '/workspace' }
       );
     }
   } catch (err) {
@@ -194,6 +195,7 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
         bookingId: booking._id.toString(),
         entityId: entity._id.toString(),
         promptCommunityCheckIn: true,
+        url: '/booking/my-bookings',
       },
       booking._id,
     );
@@ -219,7 +221,7 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
           { entityName },
           'Upcoming Booking Reminder',
           `A booking by ${customerName} at ${entityName} starts ${timeText}.`,
-          { bookingId: booking._id.toString(), customerId: (user?._id || user).toString() },
+          { bookingId: booking._id.toString(), customerId: (user?._id || user).toString(), url: '/entity-manager/all-bookings' },
           booking._id,
           // Email params for the entity owner
           `Reminder: Booking at ${entityName} starts soon`,
@@ -353,6 +355,7 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
       type: isScheduled ? 'food_order_scheduled' : 'food_order_new',
       isScheduled: isScheduled.toString(),
       scheduledFor: scheduledFor?.toISOString() || '',
+      url: '/entity-manager/food-orders',
     },
     null, // no bookingId
     `${isScheduled ? 'Scheduled' : 'New'} Food Order #${orderNumber} – ${entityName}`,
@@ -406,6 +409,7 @@ async function notifyFoodOrderStatusUpdate(customerId, orderDetails = {}) {
       orderNumber,
       newStatus,
       type: 'food_order_update',
+      url: '/booking/my-bookings',
     },
   );
 }
@@ -435,6 +439,7 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       orderId: orderId?.toString(),
       orderNumber,
       type: 'food_order_cancelled',
+      url: '/booking/my-bookings',
     },
   );
 
@@ -450,6 +455,7 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       orderId: orderId?.toString(),
       orderNumber,
       type: 'food_order_cancelled',
+      url: '/entity-manager/food-orders',
     },
   );
 }
