@@ -107,6 +107,15 @@ exports.register = asyncErrorHandler(async (req, res) => {
     email = email.toLowerCase();
     contact_no = String(contact_no || '').trim();
 
+    // Block disposable/temporary email addresses before any DB work or email sending
+    const { validateEmailStrict } = require('../utils/emailValidator');
+    const emailValidation = validateEmailStrict(email);
+    if (!emailValidation.valid) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 400, emailValidation.reason);
+    }
+
     if (!validatePhoneNumber(contact_no)) {
       await session.abortTransaction();
       session.endSession();
@@ -145,6 +154,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       profile_img,
       role: userRole,
       isVerified: false, // Default to false for all roles
+      isLead: userRole === 'professional' && !contact_no,
       passwordSetByUser: passwordProvidedByUser,
     });
 
@@ -1037,6 +1047,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         photoURL: photoURL,
         role: 'professional', // Default role for new Google users
         isVerified: true, // Google users are auto-verified
+        isLead: true,
         authProvider: 'google',
         status: 'Active',
       isNewUser: true,

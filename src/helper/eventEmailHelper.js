@@ -430,6 +430,7 @@ const sendNewEventBroadcastAlert = async (eventId) => {
     const recipients = await User.find({
       isDeleted: false,
       isBlocked: { $ne: true },
+      isVerified: true,
       role: { $ne: 'admin' },
       _id: { $ne: hostId || null },
     }).select('_id name isVerified');

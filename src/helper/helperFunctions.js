@@ -63,14 +63,18 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
 const validatePhoneNumber = (phone) => {
   if (!phone) return false;
   
-  let phoneStr = phone.toString().trim();
+  // Strip spaces, dashes, and other common formatting characters
+  let phoneStr = phone.toString().replace(/[\s\-\(\)]/g, '');
   
   // If it's exactly 10 digits, prepend +91 for backward compatibility/default
   if (/^\d{10}$/.test(phoneStr)) {
     phoneStr = '+91' + phoneStr;
+  } else if (/^\d{11,15}$/.test(phoneStr)) {
+    // If it's a long number of digits without a '+', prepend it
+    phoneStr = '+' + phoneStr;
   }
 
-  // Standard E.164-ish regex: + sign followed by 7 to 15 digits
+  // Standard E.164 regex: + sign followed by 7 to 15 digits
   const regex = /^\+[1-9]\d{6,14}$/;
 
   return regex.test(phoneStr);
@@ -78,10 +82,23 @@ const validatePhoneNumber = (phone) => {
 
 const formatPhoneNumber = (phone) => {
   if (!phone) return phone;
-  let phoneStr = phone.toString().trim();
+  // Strip spaces and formatting
+  let phoneStr = phone.toString().replace(/[\s\-\(\)]/g, '');
+  
   if (/^\d{10}$/.test(phoneStr)) {
     return '+91' + phoneStr;
   }
+  
+  // If it's 11-15 digits and doesn't start with +, add it
+  if (/^\d{11,15}$/.test(phoneStr) && !phoneStr.startsWith('+')) {
+    return '+' + phoneStr;
+  }
+  
+  // If it already starts with + (even if it had spaces we stripped), it's good
+  if (phoneStr.startsWith('+')) {
+      return phoneStr;
+  }
+
   return phoneStr;
 };
 

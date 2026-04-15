@@ -1,4 +1,5 @@
 const Enquiry = require('../models/enquirySchema');
+const User = require('../models/user');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 
@@ -22,6 +23,39 @@ const addEnquiry = asyncErrorHandler(async (req, res) => {
   return success(res, 201, 'Enquiry created successfully', { enquiry: saved });
 });
 
+/**
+ * @description One-click unsubscribe for SES compliance
+ */
+const unsubscribe = asyncErrorHandler(async (req, res) => {
+  const { email } = req.query;
+
+  if (!email) {
+    return res.status(400).send('Email is required for unsubscription.');
+  }
+
+  const updatedUser = await User.findOneAndUpdate(
+    { email: email.toLowerCase() },
+    { 'notificationPreferences.receiveEmailNotifications': false },
+    { new: true }
+  );
+
+  if (!updatedUser) {
+    return res.status(404).send('User not found.');
+  }
+
+  // Return a simple HTML page confirming the unsubscription
+  res.send(`
+    <html>
+      <body style="font-family: sans-serif; text-align: center; padding-top: 50px;">
+        <h1>Unsubscribed Successfully</h1>
+        <p>You have been removed from our marketing list.</p>
+        <p>You can close this window now.</p>
+      </body>
+    </html>
+  `);
+});
+
 module.exports = {
   addEnquiry,
+  unsubscribe
 };

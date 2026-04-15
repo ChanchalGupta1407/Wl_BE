@@ -111,10 +111,16 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
 const notifyProfessionals = async (professionals, title, body) => {
   try {
     for (const prof of professionals) {
-      await sendNotification(prof._id, prof.fcmToken, title, body, {
-        // Added prof._id
-        msg: `Hi ${prof.name}, a new offer has been posted: ${title}`,
-      });
+      // Use createAndQueueNotification for robust, multi-channel delivery
+      await createAndQueueNotification(
+        prof._id,
+        NOTIFICATION_TYPES.PROMOTIONAL,
+        'general_notification',
+        { message: body },
+        title,
+        body,
+        { type: 'offer' }
+      );
     }
   } catch (err) {
     logger.error('notifyProfessionals Error: %s', err.message);
@@ -129,35 +135,25 @@ async function sendGeneralNotification(
   fcmTitle,
   fcmBody,
   fcmData = {},
-  userObject = null,
+  emailSubject = null,
+  emailTemplateName = null,
+  emailTemplateData = {}
 ) {
   try {
-    // Create a notification document first
-    const newNotification = new Notification({
-      recipient: userId,
-      type: type,
-      message: fcmBody, // Using fcmBody as a general message for now
-      templateName: templateName,
-      templateData: templateData,
-      fcm: {
-        title: fcmTitle,
-        body: fcmBody,
-        data: fcmData,
-      },
-      // email fields can be added here if needed
-    });
-    await newNotification.save();
-
-    await sendNotificationDirectly({
-      notificationId: newNotification._id,
-      userId: userId,
-      type: type,
-      message: fcmBody, // This will be the message for socket.io
-      fcmTitle: fcmTitle,
-      fcmBody: fcmBody,
-      fcmData: fcmData,
-      // emailSubject, emailTemplateName, emailTemplateData can be passed if needed
-    });
+    // Standardized to use the centralized notification service
+    return await createAndQueueNotification(
+      userId,
+      type,
+      templateName,
+      templateData,
+      fcmTitle,
+      fcmBody,
+      fcmData,
+      null, // bookingId
+      emailSubject,
+      emailTemplateName,
+      emailTemplateData
+    );
   } catch (error) {
     logger.error('Error in sendGeneralNotification:', error);
   }
