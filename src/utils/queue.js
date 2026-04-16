@@ -205,7 +205,8 @@ const sendNotificationDirectly = async ({
       // SMART HANDOVER: Check if user was active in the last 30 seconds
       // We use updatedAt as a proxy for activity since it updates on profile/state changes
       const lastActive = targetUser.updatedAt;
-      const isActiveNow = lastActive && new Date() - new Date(lastActive) < 30000;
+      // Temporarily disabled (always false) to ensure system push notifications are delivered to the phone tray
+      const isActiveNow = false; // lastActive && new Date() - new Date(lastActive) < 30000;
 
       // Standardize fcmData for deep linking
       const enrichedFcmData = {
