@@ -15,7 +15,6 @@ const { calculateFinalBookingPrice, calculatePointsEarned } = require('../servic
 const ActiveSubscription = require('../models/activeSubscription');
 const logger = require('../utils/logger');
 
-
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
   try {
@@ -30,7 +29,9 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       pointsToRedeem = 0, // Add points redemption here
     } = req.body;
 
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Details: Initiating payment order for amount ${req.body.amount} ${currency}`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Details: Initiating payment order for amount ${req.body.amount} ${currency}`,
+    );
 
     // Get user ID from the authenticated request
     const userId = req.user?.user_id;
@@ -81,7 +82,9 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       bookingData: bookingData, // Store for recovery cron
     });
 
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${userId} | Status: Success | Details: Order created with ID ${order.id}`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${userId} | Status: Success | Details: Order created with ID ${order.id}`,
+    );
 
     res.json({
       success: true,
@@ -91,7 +94,9 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
     });
   } catch (error) {
-    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`);
+    logger.error(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`,
+    );
     logger.error('Error creating payment order: %O', error);
     res.status(500).json({
       success: false,
@@ -99,7 +104,6 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
     });
   }
 });
-
 
 // ✅ Verify payment & create booking (Step 2)
 exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
@@ -109,7 +113,8 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   const isFreeBooking = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
   if (orderId && paymentId && signature && !isFreeBooking) {
     const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
-    if (!isValid) return res.status(400).json({ success: false, message: 'Invalid payment signature' });
+    if (!isValid)
+      return res.status(400).json({ success: false, message: 'Invalid payment signature' });
   }
 
   // 2. Fetch payment details from Razorpay outside of transaction
@@ -118,11 +123,15 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
       if (payment.status !== 'captured') {
-        return res.status(400).json({ success: false, message: 'Payment failed - status not captured' });
+        return res
+          .status(400)
+          .json({ success: false, message: 'Payment failed - status not captured' });
       }
     } catch (err) {
       logger.error('Error fetching Razorpay payment: %O', err);
-      return res.status(500).json({ success: false, message: 'Could not verify payment status with payment gateway' });
+      return res
+        .status(500)
+        .json({ success: false, message: 'Could not verify payment status with payment gateway' });
     }
   }
 
@@ -135,12 +144,23 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       const transaction = await PaymentTransaction.findById(transactionId);
       if (!transaction) throw new Error('Transaction not found');
 
-      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${transaction.user} | Details: Verifying payment for transaction ${transactionId}`);
+      logger.info(
+        `[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${transaction.user} | Details: Verifying payment for transaction ${transactionId}`,
+      );
 
       // Idempotency check: Ensure the transaction hasn't already been processed
       if (transaction.status === 'completed' && transaction.bookingId) {
         const bookingWithDetails = await Booking.findById(transaction.bookingId).session(session);
-        return { isDuplicate: true, booking: bookingWithDetails, transaction: { amount: transaction.amount, finalAmount: transaction.finalAmount, status: transaction.status, timestamp: transaction.createdAt } };
+        return {
+          isDuplicate: true,
+          booking: bookingWithDetails,
+          transaction: {
+            amount: transaction.amount,
+            finalAmount: transaction.finalAmount,
+            status: transaction.status,
+            timestamp: transaction.createdAt,
+          },
+        };
       }
 
       const userId = transaction.user;
@@ -199,7 +219,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         await Table.updateMany(
           { _id: { $in: tableNos } },
           { $set: { updatedAt: new Date() } },
-          { session }
+          { session },
         );
       }
 
@@ -212,9 +232,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
       }).session(session);
 
       if (conflictingBooking) {
-        throw new Error(
-          'This table is already booked for the selected date and time'
-        );
+        throw new Error('This table is already booked for the selected date and time');
       }
 
       // --- Promo Code Logic Start ---
@@ -229,7 +247,11 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         // Check global first, then entity-specific
         appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true }).session(session);
         if (!appliedPromo) {
-          appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id: bookingData.entity_id, is_global: false }).session(session);
+          appliedPromo = await PromoCode.findOne({
+            ...promoQuery,
+            entity_id: bookingData.entity_id,
+            is_global: false,
+          }).session(session);
         }
 
         if (!appliedPromo) {
@@ -249,13 +271,13 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
         // Special config checks
         if (appliedPromo.special_promo_config?.is_special) {
-          // Additional checks can be added here if needed (e.g. role check), 
+          // Additional checks can be added here if needed (e.g. role check),
           // but we assume price calculation already checked most eligibility.
           // However, one_time_per_user MUST be checked here to prevent race conditions/bypass.
 
           if (appliedPromo.special_promo_config.one_time_per_user) {
             const hasUsed = appliedPromo.used_by_users.some(
-              (u) => u.user_id.toString() === userId.toString()
+              (u) => u.user_id.toString() === userId.toString(),
             );
             if (hasUsed) {
               throw new Error('You have already used this promo code');
@@ -292,7 +314,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         bookingData.no_of_guests,
         entity.weeklyAvailability,
         bookingData.promo_code,
-        bookingData.entity_id
+        bookingData.entity_id,
       );
 
       const bookingDoc = {
@@ -327,7 +349,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         await ActiveSubscription.updateOne(
           { _id: pricingResult.activeSubscription._id },
           { $inc: { usedHours: pricingResult.hoursToDebit } },
-          { session }
+          { session },
         );
       }
 
@@ -346,19 +368,21 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
         }
 
         await CreditPoint.create(
-          [{
-            userId,
-            points: -pointsToRedeem,
-            source: 'BOOKING_DISCOUNT',
-            sourceId: newBooking._id,
-            onModel: 'Booking',
-            remarks: `Redeemed ${pointsToRedeem} points`,
-            status: 'ACTIVE',
-          }],
-          { session }
+          [
+            {
+              userId,
+              points: -pointsToRedeem,
+              source: 'BOOKING_DISCOUNT',
+              sourceId: newBooking._id,
+              onModel: 'Booking',
+              remarks: `Redeemed ${pointsToRedeem} points`,
+              status: 'ACTIVE',
+            },
+          ],
+          { session },
         );
 
-        actualPointsRedeemed = pointsToRedeem;  // eslint-disable-line no-const-assign
+        actualPointsRedeemed = pointsToRedeem;
         newBooking.points_redeemed = actualPointsRedeemed;
         await newBooking.save({ session });
       }
@@ -370,16 +394,18 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
 
       if (pointsEarned > 0) {
         await CreditPoint.create(
-          [{
-            userId,
-            points: pointsEarned,
-            source: 'BOOKING_PAYMENT',
-            sourceId: newBooking._id,
-            onModel: 'Booking',
-            remarks: `Earned ${pointsEarned} points`,
-            status: 'ACTIVE',
-          }],
-          { session }
+          [
+            {
+              userId,
+              points: pointsEarned,
+              source: 'BOOKING_PAYMENT',
+              sourceId: newBooking._id,
+              onModel: 'Booking',
+              remarks: `Earned ${pointsEarned} points`,
+              status: 'ACTIVE',
+            },
+          ],
+          { session },
         );
 
         newBooking.points_earned = pointsEarned;
@@ -402,32 +428,32 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           .session(session);
 
         if (entityDoc?.owner) {
-          const customer = await User.findById(newBooking.user_id).select('name').lean().session(session);
+          const customer = await User.findById(newBooking.user_id)
+            .select('name')
+            .lean()
+            .session(session);
 
           const bookingDateStr = formatDateIST(newBooking.starts_at);
           const bookingTimeStr = `${formatTimeIST(newBooking.starts_at)} - ${formatTimeIST(newBooking.ends_at)}`;
 
-          await createBookingNotification(
-            newBooking.user_id,
-            entityDoc.owner._id,
-            newBooking._id,
-            {
-              customerName: customer?.name || 'Customer',
-              ownerName: entityDoc.owner.name || 'Owner',
-              entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
-              bookingDate: bookingDateStr,
-              bookingTime: bookingTimeStr,
-              guests: newBooking.no_of_guests || 1,
-              bookingType: newBooking.booking_type,
-              amount: finalAmount,
-            }
-          );
+          await createBookingNotification(newBooking.user_id, entityDoc.owner._id, newBooking._id, {
+            customerName: customer?.name || 'Customer',
+            ownerName: entityDoc.owner.name || 'Owner',
+            entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
+            bookingDate: bookingDateStr,
+            bookingTime: bookingTimeStr,
+            guests: newBooking.no_of_guests || 1,
+            bookingType: newBooking.booking_type,
+            amount: finalAmount,
+          });
         }
       } catch (ownerNotifErr) {
         logger.error('Entity owner booking notification failed: %O', ownerNotifErr);
       }
 
-      logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`);
+      logger.info(
+        `[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | User: ${userId} | Status: Success | Details: Booking created with ID ${newBooking._id}`,
+      );
 
       return {
         booking: bookingWithDetails,
@@ -438,16 +464,19 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           timestamp: transaction.createdAt,
         },
       };
-
     });
 
     return res.json({
       success: true,
-      message: result.isDuplicate ? 'Booking already exists!' : 'Payment successful and booking created!',
+      message: result.isDuplicate
+        ? 'Booking already exists!'
+        : 'Payment successful and booking created!',
       ...result,
     });
   } catch (error) {
-    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | Status: Error | Details: ${error.message}`);
+    logger.error(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: verifyPaymentAndCreateBooking | Status: Error | Details: ${error.message}`,
+    );
     logger.error('Error in verifyPaymentAndCreateBooking: %O', error);
 
     // If payment was captured but booking creation failed, mark for recovery
@@ -462,7 +491,11 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
             transaction.status = 'payment_captured_booking_failed';
             transaction.paymentId = paymentId;
             await transaction.save();
-            logger.error('[CRITICAL] Payment %s captured but booking failed. Transaction %s marked for recovery.', paymentId, transactionId);
+            logger.error(
+              '[CRITICAL] Payment %s captured but booking failed. Transaction %s marked for recovery.',
+              paymentId,
+              transactionId,
+            );
           }
         }
       }
@@ -479,8 +512,6 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
     await session.endSession();
   }
 });
-
-
 
 // Get transaction history
 exports.getTransactionHistory = async (req, res) => {

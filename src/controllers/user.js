@@ -6,7 +6,10 @@ const Booking = require('../models/booking');
 const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
+const {
+  validateRequiredFields,
+  isProfessionalProfileComplete,
+} = require('../utils/validationHelpers');
 const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const LEAD_STATUS_OPTIONS = [
@@ -441,7 +444,11 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 
     if (updateData.contact_no) {
       if (!validatePhoneNumber(updateData.contact_no)) {
-        return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+        return error(
+          res,
+          400,
+          'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+        );
       }
       updateData.contact_no = formatPhoneNumber(updateData.contact_no);
 
@@ -492,7 +499,8 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
     query.isDeleted = { $ne: true };
   }
 
-  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
 
   if (role) {
     query.role = role;
@@ -569,7 +577,9 @@ exports.getAdminLeads = asyncErrorHandler(async (req, res) => {
     isVerified: true,
     isDeleted: { $ne: true },
   })
-    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities')
+    .select(
+      'name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities',
+    )
     .sort({ createdAt: -1 })
     .lean();
 
@@ -720,11 +730,7 @@ exports.updateAdminLead = asyncErrorHandler(async (req, res) => {
     };
   }
 
-  const updatedUser = await User.findByIdAndUpdate(
-    leadUser._id,
-    updateOperation,
-    { new: true },
-  )
+  const updatedUser = await User.findByIdAndUpdate(leadUser._id, updateOperation, { new: true })
     .select(
       'name email role contact_no address isNewUser createdAt updatedAt lastLogin isDeleted isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities',
     )
@@ -878,7 +884,9 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
 exports.restoreUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
 
-  const user = await User.findOne({ _id: userId, isDeleted: true }, null, { _includeDeleted: true });
+  const user = await User.findOne({ _id: userId, isDeleted: true }, null, {
+    _includeDeleted: true,
+  });
   if (!user) {
     return error(res, 404, 'Deleted user not found');
   }
@@ -903,25 +911,26 @@ exports.registerDevice = asyncErrorHandler(async (req, res) => {
   // 1. Remove this token from any other user (security: one token, one user)
   await User.updateMany(
     { _id: { $ne: userId }, 'devices.fcmToken': fcmToken },
-    { $pull: { devices: { fcmToken } } }
+    { $pull: { devices: { fcmToken } } },
   );
 
   // 2. Add or update the token for the current user
   const user = await User.findById(userId);
   if (!user) return error(res, 404, 'User not found');
 
-  const existingDeviceIndex = user.devices.findIndex(d => d.fcmToken === fcmToken);
+  const existingDeviceIndex = user.devices.findIndex((d) => d.fcmToken === fcmToken);
 
   if (existingDeviceIndex > -1) {
     // Update existing device
-    user.devices[existingDeviceIndex].platform = platform || user.devices[existingDeviceIndex].platform;
+    user.devices[existingDeviceIndex].platform =
+      platform || user.devices[existingDeviceIndex].platform;
     user.devices[existingDeviceIndex].lastUsed = new Date();
   } else {
     // Add new device
     user.devices.push({
       fcmToken,
       platform: platform || 'web',
-      lastUsed: new Date()
+      lastUsed: new Date(),
     });
   }
 

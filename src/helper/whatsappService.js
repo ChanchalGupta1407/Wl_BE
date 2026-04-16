@@ -17,7 +17,9 @@ const BASE_URL = `https://graph.facebook.com/${META_API_VERSION}`;
  */
 const sendWhatsAppMessage = async (to, messageBody) => {
   if (!phoneNumberId || !accessToken) {
-    logger.warn('Meta WhatsApp credentials not configured. WhatsApp notifications will be skipped. Set META_PHONE_NUMBER_ID and META_ACCESS_TOKEN in .env');
+    logger.warn(
+      'Meta WhatsApp credentials not configured. WhatsApp notifications will be skipped. Set META_PHONE_NUMBER_ID and META_ACCESS_TOKEN in .env',
+    );
     return null;
   }
 
@@ -26,10 +28,10 @@ const sendWhatsAppMessage = async (to, messageBody) => {
     return null;
   }
 
-  const recipient = to.replace(/\D/g, ''); 
+  const recipient = to.replace(/\D/g, '');
 
   const url = `${BASE_URL}/${phoneNumberId}/messages`;
-  
+
   const payload = {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
@@ -43,7 +45,7 @@ const sendWhatsAppMessage = async (to, messageBody) => {
 
   const config = {
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
   };
@@ -61,7 +63,9 @@ const sendWhatsAppMessage = async (to, messageBody) => {
  */
 const sendWhatsAppTemplate = async (to, templateName, languageCode = 'en', components = []) => {
   if (!phoneNumberId || !accessToken) {
-    logger.warn('Meta WhatsApp credentials not configured. WhatsApp notifications will be skipped.');
+    logger.warn(
+      'Meta WhatsApp credentials not configured. WhatsApp notifications will be skipped.',
+    );
     return null;
   }
 
@@ -89,7 +93,7 @@ const sendWhatsAppTemplate = async (to, templateName, languageCode = 'en', compo
 
   const config = {
     headers: {
-      'Authorization': `Bearer ${accessToken}`,
+      Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json',
     },
   };
@@ -113,12 +117,12 @@ const checkRateLimit = (to) => {
       rateLimitMap.set(to, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
       return true;
     }
-    
+
     if (record.count >= RATE_LIMIT_MAX) {
       logger.warn(`WhatsApp rate limit exceeded for ${to}. Dropping message.`);
       return false; // Rate limited
     }
-    
+
     // Increment count
     record.count++;
     return true;
@@ -130,14 +134,17 @@ const checkRateLimit = (to) => {
 };
 
 // Periodic cleanup of rate limit map to prevent memory leaks
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, record] of rateLimitMap.entries()) {
-    if (now > record.resetAt) {
-      rateLimitMap.delete(key);
+setInterval(
+  () => {
+    const now = Date.now();
+    for (const [key, record] of rateLimitMap.entries()) {
+      if (now > record.resetAt) {
+        rateLimitMap.delete(key);
+      }
     }
-  }
-}, 30 * 60 * 1000).unref(); // Clean every 30 mins
+  },
+  30 * 60 * 1000,
+).unref(); // Clean every 30 mins
 
 // Helper function to handle sending with retry logic
 const sendToMeta = async (url, payload, config, to) => {
@@ -151,22 +158,21 @@ const sendToMeta = async (url, payload, config, to) => {
   while (attempts < MAX_RETRIES) {
     try {
       const response = await axios.post(url, payload, config);
-      
+
       const successData = response.data;
       const messageId = successData.messages?.[0]?.id;
       logger.info(`WhatsApp message sent successfully to ${to} (ID: ${messageId})`);
-      
-      return { 
-        id: messageId, 
-        status: 'SENT', 
-        details: successData 
-      };
 
+      return {
+        id: messageId,
+        status: 'SENT',
+        details: successData,
+      };
     } catch (error) {
       attempts++;
       const errorMsg = error.response?.data?.error?.message || error.message;
       const errorCode = error.response?.data?.error?.code;
-      
+
       logger.error(
         `Error sending WhatsApp message to ${to} (attempt ${attempts}/${MAX_RETRIES}): [${errorCode}] ${errorMsg}`,
       );
@@ -174,7 +180,7 @@ const sendToMeta = async (url, payload, config, to) => {
       // 130429 is Meta's rate limit code, don't retry if hitting it globally
       if (errorCode === 130429) {
         logger.warn(`WhatsApp API rate limit hit for ${to}. Dropping further retries.`);
-        return null; 
+        return null;
       }
 
       if (attempts < MAX_RETRIES) {

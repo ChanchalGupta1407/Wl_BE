@@ -118,10 +118,7 @@ exports.chooseMasterDataForEntity = asyncErrorHandler(async (req, res) => {
   const { masterDataIds, type } = req.body; // array of master data IDs
   const entityId = req.user.entity_id;
 
-  if (
-    !masterDataIds ||
-    !Array.isArray(masterDataIds)
-  ) {
+  if (!masterDataIds || !Array.isArray(masterDataIds)) {
     return error(res, 400, 'Please provide a valid list of master data IDs.');
   }
 

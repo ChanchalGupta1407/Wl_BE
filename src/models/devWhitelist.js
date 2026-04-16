@@ -20,7 +20,7 @@ const devWhitelistSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 const DevWhitelist = mongoose.model('DevWhitelist', devWhitelistSchema);

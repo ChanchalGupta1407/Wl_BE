@@ -26,13 +26,15 @@ const runCreditExpiryCheck = async () => {
       expiryWarningSent: false,
     }).populate({
       path: 'userId',
-      match: { role: { $ne: 'entity_manager' } }
+      match: { role: { $ne: 'entity_manager' } },
     });
 
     // Filter out entries where the user didn't match the criteria (i.e., was an entity_manager)
-    const filteredExpiringCredits = expiringCredits.filter(credit => credit.userId);
+    const filteredExpiringCredits = expiringCredits.filter((credit) => credit.userId);
 
-    logger.info(`Found ${filteredExpiringCredits.length} expiring credit entries (excluding entities).`);
+    logger.info(
+      `Found ${filteredExpiringCredits.length} expiring credit entries (excluding entities).`,
+    );
 
     for (const credit of filteredExpiringCredits) {
       if (!credit.userId) continue;
@@ -46,35 +48,41 @@ const runCreditExpiryCheck = async () => {
           'Credits Expiring Soon! ⏳',
           `Your ${credit.points} credit points will expire on ${formatDateIST(credit.expiryDate)}. Use them now!`,
           { creditId: credit._id.toString() },
-          null // Booking ID
+          null, // Booking ID
         );
 
         // Mark as notified
         credit.expiryWarningSent = true;
         await credit.save();
       } catch (notificationError) {
-        logger.error(`Failed to send expiry notification for credit ${credit._id}:`, notificationError);
+        logger.error(
+          `Failed to send expiry notification for credit ${credit._id}:`,
+          notificationError,
+        );
       }
     }
 
     // Automatically mark past-due credits as EXPIRED, excluding credits belonging to entity_managers
     // We first get the IDs of all entity_managers to exclude them
     const entityManagers = await User.find({ role: 'entity_manager' }).select('_id');
-    const entityManagerIds = entityManagers.map(em => em._id);
+    const entityManagerIds = entityManagers.map((em) => em._id);
 
     const expiredUpdateResult = await CreditPoint.updateMany(
       {
         status: 'ACTIVE',
         expiryDate: { $lt: now },
-        userId: { $nin: entityManagerIds }
+        userId: { $nin: entityManagerIds },
       },
-      { $set: { status: 'EXPIRED' } }
+      { $set: { status: 'EXPIRED' } },
     );
 
     if (expiredUpdateResult.modifiedCount > 0) {
       logger.info(`Marked ${expiredUpdateResult.modifiedCount} credit entries as EXPIRED.`);
     }
-    return { expiringCount: filteredExpiringCredits.length, expiredCount: expiredUpdateResult.modifiedCount };
+    return {
+      expiringCount: filteredExpiringCredits.length,
+      expiredCount: expiredUpdateResult.modifiedCount,
+    };
   } catch (err) {
     logger.error('Error in Credit Point Expiry Cron:', err);
     throw err;
@@ -82,5 +90,3 @@ const runCreditExpiryCheck = async () => {
 };
 
 module.exports = { runCreditExpiryCheck };
-
-

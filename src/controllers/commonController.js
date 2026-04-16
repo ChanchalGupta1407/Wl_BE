@@ -36,7 +36,7 @@ const unsubscribe = asyncErrorHandler(async (req, res) => {
   const updatedUser = await User.findOneAndUpdate(
     { email: email.toLowerCase() },
     { 'notificationPreferences.receiveEmailNotifications': false },
-    { new: true }
+    { new: true },
   );
 
   if (!updatedUser) {
@@ -57,5 +57,5 @@ const unsubscribe = asyncErrorHandler(async (req, res) => {
 
 module.exports = {
   addEnquiry,
-  unsubscribe
+  unsubscribe,
 };

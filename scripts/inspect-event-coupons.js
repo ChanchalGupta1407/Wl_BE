@@ -73,7 +73,9 @@ async function main() {
     console.log(`  isActive    : ${coupon.isActive}`);
     console.log(`  expiryDate  : ${JSON.stringify(coupon.expiryDate)} (raw stored value)`);
     console.log(`  parsed      : ${expiry ? expiry.toISOString() : 'null (no expiry)'}`);
-    console.log(`  status      : ${isExpired ? '❌ EXPIRED' : expiry ? '✅ VALID' : '✅ NO EXPIRY'}`);
+    console.log(
+      `  status      : ${isExpired ? '❌ EXPIRED' : expiry ? '✅ VALID' : '✅ NO EXPIRY'}`,
+    );
     console.log('');
 
     if (isExpired) expiredIds.push(coupon._id?.toString());
@@ -106,11 +108,15 @@ async function main() {
       },
     },
     {
-      arrayFilters: [{ 'elem._id': { $in: expiredIds.map((id) => new mongoose.Types.ObjectId(id)) } }],
+      arrayFilters: [
+        { 'elem._id': { $in: expiredIds.map((id) => new mongoose.Types.ObjectId(id)) } },
+      ],
     },
   );
 
-  console.log(`Fixed ${result.modifiedCount > 0 ? expiredIds.length : 0} coupon(s) — expiryDate cleared.`);
+  console.log(
+    `Fixed ${result.modifiedCount > 0 ? expiredIds.length : 0} coupon(s) — expiryDate cleared.`,
+  );
   await mongoose.disconnect();
 }
 

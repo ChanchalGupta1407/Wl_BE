@@ -75,7 +75,6 @@ exports.createPromoCode = async (req, res) => {
     });
 
     invalidatePromoCache(code, is_global ? null : entity_id);
-
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
@@ -123,9 +122,7 @@ exports.validatePromoCode = async (req, res) => {
     const { entity_id, code } = req.body;
 
     if (!entity_id || !code) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'entity_id and code are required' });
+      return res.status(400).json({ success: false, message: 'entity_id and code are required' });
     }
 
     const query = {
@@ -139,23 +136,17 @@ exports.validatePromoCode = async (req, res) => {
     }
 
     if (!promo) {
-      return res
-        .status(404)
-        .json({ success: false, message: 'Promo code not found' });
+      return res.status(404).json({ success: false, message: 'Promo code not found' });
     }
 
     // Check expiry
     if (promo.valid_until && promo.valid_until < new Date()) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Promo code has expired' });
+      return res.status(400).json({ success: false, message: 'Promo code has expired' });
     }
 
     // Check usage limit
     if (promo.max_uses > 0 && promo.current_uses >= promo.max_uses) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Promo code has reached its limit' });
+      return res.status(400).json({ success: false, message: 'Promo code has reached its limit' });
     }
 
     res.json({ success: true, data: promo });
@@ -290,7 +281,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     if (!code || !user_id) {
       return res.status(400).json({
         success: false,
-        message: 'Code and user_id are required'
+        message: 'Code and user_id are required',
       });
     }
 
@@ -329,7 +320,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     if (!promo) {
       return res.status(404).json({
         success: false,
-        message: 'Promo code not found or not valid for this entity'
+        message: 'Promo code not found or not valid for this entity',
       });
     }
 
@@ -337,7 +328,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     if (!promo.apply_to_bookings) {
       return res.status(400).json({
         success: false,
-        message: 'This promo code is not applicable to bookings'
+        message: 'This promo code is not applicable to bookings',
       });
     }
 
@@ -345,7 +336,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     if (promo.valid_until && promo.valid_until < new Date()) {
       return res.status(400).json({
         success: false,
-        message: 'Promo code has expired'
+        message: 'Promo code has expired',
       });
     }
 
@@ -353,10 +344,9 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     if (promo.max_uses > 0 && promo.current_uses >= promo.max_uses) {
       return res.status(400).json({
         success: false,
-        message: 'Promo code has reached its usage limit'
+        message: 'Promo code has reached its usage limit',
       });
     }
-
 
     // For special promos (like ISTART), check user role and subscription
     if (promo.special_promo_config?.is_special) {
@@ -365,14 +355,14 @@ exports.validatePromoCodeForBooking = async (req, res) => {
       if (!user) {
         return res.status(404).json({
           success: false,
-          message: 'User not found'
+          message: 'User not found',
         });
       }
 
       if (user.role !== 'professional') {
         return res.status(403).json({
           success: false,
-          message: 'This promo code is only available for professional users'
+          message: 'This promo code is only available for professional users',
         });
       }
 
@@ -381,26 +371,26 @@ exports.validatePromoCodeForBooking = async (req, res) => {
         subscriber: user_id,
         subscriberType: 'User',
         status: 'active',
-        endDate: { $gt: new Date() }
+        endDate: { $gt: new Date() },
       });
 
       if (activeSubscription) {
         return res.status(400).json({
           success: false,
-          message: 'This promo code cannot be used with an active subscription'
+          message: 'This promo code cannot be used with an active subscription',
         });
       }
     }
     // Check one-time-per-user restriction
     if (promo.special_promo_config?.one_time_per_user) {
       const hasUsed = promo.used_by_users?.some(
-        (usage) => usage.user_id.toString() === user_id.toString()
+        (usage) => usage.user_id.toString() === user_id.toString(),
       );
 
       if (hasUsed) {
         return res.status(400).json({
           success: false,
-          message: 'You have already used this promo code'
+          message: 'You have already used this promo code',
         });
       }
     }
@@ -410,7 +400,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
       if (duration_hours > promo.special_promo_config.max_booking_hours) {
         return res.status(400).json({
           success: false,
-          message: `This promo code is only valid for bookings up to ${promo.special_promo_config.max_booking_hours} hours`
+          message: `This promo code is only valid for bookings up to ${promo.special_promo_config.max_booking_hours} hours`,
         });
       }
     }
@@ -419,7 +409,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
       if (no_of_guests > promo.special_promo_config.max_guests) {
         return res.status(400).json({
           success: false,
-          message: `This promo code is only valid for up to ${promo.special_promo_config.max_guests} guests`
+          message: `This promo code is only valid for up to ${promo.special_promo_config.max_guests} guests`,
         });
       }
     }
@@ -443,7 +433,7 @@ exports.validatePromoCodeForBooking = async (req, res) => {
     res.json({
       success: true,
       data: promo,
-      discountInfo
+      discountInfo,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -458,7 +448,7 @@ exports.applyPromoCodeToBooking = async (req, res) => {
     if (!promo_code_id || !user_id) {
       return res.status(400).json({
         success: false,
-        message: 'promo_code_id and user_id are required'
+        message: 'promo_code_id and user_id are required',
       });
     }
 
@@ -466,7 +456,7 @@ exports.applyPromoCodeToBooking = async (req, res) => {
     if (!initialPromo) {
       return res.status(404).json({
         success: false,
-        message: 'Promo code not found'
+        message: 'Promo code not found',
       });
     }
 
@@ -478,7 +468,7 @@ exports.applyPromoCodeToBooking = async (req, res) => {
           user_id,
           used_at: new Date(),
           booking_id,
-        }
+        },
       };
     }
 
@@ -488,25 +478,22 @@ exports.applyPromoCodeToBooking = async (req, res) => {
       query.current_uses = { $lt: initialPromo.max_uses };
     }
 
-    const promo = await PromoCode.findOneAndUpdate(
-      query,
-      updatePayload,
-      { new: true }
-    );
+    const promo = await PromoCode.findOneAndUpdate(query, updatePayload, { new: true });
 
     if (!promo) {
       return res.status(400).json({
         success: false,
-        message: initialPromo.max_uses > 0 && initialPromo.current_uses >= initialPromo.max_uses 
-           ? 'Promo code has reached its usage limit' 
-           : 'Failed to apply promo code'
+        message:
+          initialPromo.max_uses > 0 && initialPromo.current_uses >= initialPromo.max_uses
+            ? 'Promo code has reached its usage limit'
+            : 'Failed to apply promo code',
       });
     }
 
     res.json({
       success: true,
       message: 'Promo code applied successfully',
-      data: promo
+      data: promo,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

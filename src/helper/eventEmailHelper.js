@@ -48,7 +48,9 @@ const venueAddressLine = (event) => {
   const v = event.venue || null;
   const addr = v?.address;
   if (addr?.formattedAddress) return addr.formattedAddress;
-  const parts = [addr?.street, addr?.city, addr?.state, addr?.pincode, addr?.country].filter(Boolean);
+  const parts = [addr?.street, addr?.city, addr?.state, addr?.pincode, addr?.country].filter(
+    Boolean,
+  );
   if (parts.length) return parts.join(', ');
   return event.location?.fullAddress || event.location?.search || '';
 };
@@ -104,7 +106,10 @@ const normalizeRequestedFields = (requestedFields = []) =>
         .filter((field) => field.key && field.label && field.value)
     : [];
 
-const sendEventModerationToHost = async (eventId, { decision, source, notes, pendingAdminReview }) => {
+const sendEventModerationToHost = async (
+  eventId,
+  { decision, source, notes, pendingAdminReview },
+) => {
   await safeSend('sendEventModerationToHost', async () => {
     const populated = await loadEventForEmail(eventId);
     if (!populated) return;
@@ -189,13 +194,9 @@ const sendEventCreatedToHost = async (eventId) => {
       recipientName: host?.name || email.split('@')[0],
       pendingApproval: populated.status === 'Pending Approval',
     };
-    await sendEmail(
-      email,
-      `Event created: ${data.eventTitle}`,
-      'event_created_host',
-      data,
-      { isTransactional: true },
-    );
+    await sendEmail(email, `Event created: ${data.eventTitle}`, 'event_created_host', data, {
+      isTransactional: true,
+    });
   });
 };
 
@@ -270,13 +271,9 @@ const sendEventReminder = async ({ eventId, toEmail, recipientName, perspective,
             ? 'tomorrow'
             : 'in about 4 hours',
     };
-    await sendEmail(
-      toEmail,
-      timingSubject(timingKey, data.eventTitle),
-      'event_reminder',
-      data,
-      { isTransactional: true },
-    );
+    await sendEmail(toEmail, timingSubject(timingKey, data.eventTitle), 'event_reminder', data, {
+      isTransactional: true,
+    });
   });
 };
 
@@ -328,7 +325,9 @@ const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
       requestDetails: String(changeRequest.details || '').trim() || 'No details provided',
       hasRequestDetailLines: splitChangeRequestDetails(changeRequest.details).length > 0,
       requestDetailLines: splitChangeRequestDetails(changeRequest.details),
-      requestedImages: Array.isArray(changeRequest.images) ? changeRequest.images.filter(Boolean) : [],
+      requestedImages: Array.isArray(changeRequest.images)
+        ? changeRequest.images.filter(Boolean)
+        : [],
       hasRequestedFieldRows: normalizeRequestedFields(changeRequest.requestedFields).length > 0,
       hasRequestedImages:
         Array.isArray(changeRequest.images) && changeRequest.images.filter(Boolean).length > 0,
@@ -388,7 +387,9 @@ const sendEventUpdatedNotifications = async (eventId) => {
 
     const uniqueRecipients = recipients.filter(
       (recipient, index, source) =>
-        source.findIndex((item) => String(item.email).toLowerCase() === String(recipient.email).toLowerCase()) === index,
+        source.findIndex(
+          (item) => String(item.email).toLowerCase() === String(recipient.email).toLowerCase(),
+        ) === index,
     );
 
     await Promise.all(

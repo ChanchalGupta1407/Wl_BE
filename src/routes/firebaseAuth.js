@@ -4,11 +4,10 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/user');
 
 const { sendNotification, notifyProfessionals } = require('../helper/notificationHelper');
+const { registerFcmToken } = require('../utils/deviceRegistration');
 
 const isProfessionalProfileComplete = (user) =>
-  user?.role !== 'professional'
-    ? true
-    : Boolean(user?.name && user?.email && user?.contact_no);
+  user?.role !== 'professional' ? true : Boolean(user?.name && user?.email && user?.contact_no);
 
 // Verify ID token
 const verifyIdTokenAndLogin = async (req, res) => {
@@ -36,10 +35,9 @@ const verifyIdTokenAndLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'User is blocked. Contact support.' });
     }
 
-    // Save FCM token if available
+    // Register FCM token in devices[] array if available
     if (fcmToken) {
-      user.fcmToken = fcmToken;
-      await user.save();
+      await registerFcmToken(user._id, fcmToken, 'mobile');
     }
 
     // Generate JWT tokens
@@ -60,11 +58,12 @@ const verifyIdTokenAndLogin = async (req, res) => {
     user.refreshToken = refreshToken;
     await user.save();
 
-    // 🔔 Send login success notification
-    if (user.fcmToken) {
+    // 🔔 Send login success notification to all registered devices
+    const userTokens = (user.devices || []).map((d) => d.fcmToken).filter(Boolean);
+    if (userTokens.length > 0) {
       await sendNotification(
-        user._id, // Added userId
-        user.fcmToken,
+        user._id,
+        userTokens,
         'Login Successful',
         `Welcome back, ${user.name || 'User'}!`,
       );

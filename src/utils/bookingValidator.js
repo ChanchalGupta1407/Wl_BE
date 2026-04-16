@@ -31,7 +31,10 @@ exports.validateBookingTimes = ({
     const CUTOFF_MINUTES = 15;
     const cutoffTime = new Date(startsAt.getTime() - CUTOFF_MINUTES * 60 * 1000);
     if (now >= cutoffTime) {
-      throw new ErrorHandler(`Booking must be made at least ${CUTOFF_MINUTES} minutes before the start time`, 400);
+      throw new ErrorHandler(
+        `Booking must be made at least ${CUTOFF_MINUTES} minutes before the start time`,
+        400,
+      );
     }
   }
 
@@ -73,12 +76,18 @@ exports.validateBookingTimes = ({
       };
 
       if (!isExtension && !isTimeInWindow(targetMinutes)) {
-        throw new ErrorHandler(`Booking start time is outside workspace operating hours (${schedule.open} - ${schedule.close})`, 400);
+        throw new ErrorHandler(
+          `Booking start time is outside workspace operating hours (${schedule.open} - ${schedule.close})`,
+          400,
+        );
       }
-      
+
       const endMinutes = endsAt.getUTCHours() * 60 + endsAt.getUTCMinutes();
       if (!isTimeInWindow(endMinutes)) {
-        throw new ErrorHandler(`Booking end time exceeds workspace closing time (${schedule.close})`, 400);
+        throw new ErrorHandler(
+          `Booking end time exceeds workspace closing time (${schedule.close})`,
+          400,
+        );
       }
     }
   }

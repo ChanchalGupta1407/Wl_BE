@@ -54,12 +54,18 @@ io.use(socketAuth);
 io.on('connection', (socket) => {
   socket.join(socket.user.user_id.toString());
   socket.on('sendMessage', (data) => messageController.sendMessage(socket, data));
-  socket.on('joinConversation', (conversationId) => messageController.joinConversation(socket, conversationId));
-  socket.on('getConversationHistory', (conversationId) => messageController.getConversationHistory(socket, conversationId));
+  socket.on('joinConversation', (conversationId) =>
+    messageController.joinConversation(socket, conversationId),
+  );
+  socket.on('getConversationHistory', (conversationId) =>
+    messageController.getConversationHistory(socket, conversationId),
+  );
   socket.on('getUserConversations', () => messageController.getUserConversations(socket));
   socket.on('typing', (data) => messageController.handleTyping(socket, data));
-  socket.on('markMessagesAsRead', (conversationId) => messageController.markMessagesAsRead(socket, conversationId));
-  
+  socket.on('markMessagesAsRead', (conversationId) =>
+    messageController.markMessagesAsRead(socket, conversationId),
+  );
+
   // Community & Room Handlers
   socket.on('joinRoom', (room) => {
     socket.join(room);
@@ -82,7 +88,7 @@ const startAPI = () => {
 const startBackgroundWorker = () => {
   console.log('[MAIN] Spawning background task worker thread...');
   const backgroundWorker = new Worker(path.join(__dirname, 'backgroundWorker.js'));
-  
+
   // Listen for notification requests from the background thread
   backgroundWorker.on('message', (msg) => {
     if (msg.type === 'EMIT_SOCKET_NOTIFICATION') {

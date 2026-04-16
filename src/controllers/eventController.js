@@ -77,7 +77,7 @@ const validateEventVenuePayload = ({ normalizedVenueId, venueName, location } = 
   if (trimmedState.length > 100) return 'State must be under 100 characters';
 
   if (!trimmedPostalCode) return 'Zip/Postal Code is required';
-  
+
   // Only allow letters, numbers, spaces, and hyphens in postal code. Limit length 20.
   if (!/^[a-zA-Z0-9\s-]+$/.test(trimmedPostalCode) || trimmedPostalCode.length > 20) {
     return 'Please enter a valid Zip/Postal Code';
@@ -122,7 +122,9 @@ const resolveEventVenueLink = async ({ venueId, venueName, location } = {}) => {
 };
 
 const ensureEventJoinEligibility = ({ event, user, userId }) => {
-  const normalizedRole = String(user?.role || '').toLowerCase().trim();
+  const normalizedRole = String(user?.role || '')
+    .toLowerCase()
+    .trim();
 
   if (normalizedRole !== 'professional') {
     throw new Error('Only working professionals can join events.');
@@ -756,7 +758,9 @@ exports.registerForEvent = async (req, res, next) => {
       await reserveEventSeats(event, normalizedBookedSeats, session);
 
       // Re-fetch registration to populate with event data (must happen within transaction if using its result)
-      const populatedReg = await EventRegistration.findById(registration._id).populate('event').session(session);
+      const populatedReg = await EventRegistration.findById(registration._id)
+        .populate('event')
+        .session(session);
 
       logger.info(
         `[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${normalizedBookedSeats} | RemainingSeats: ${event.remainingSeats}`,
@@ -883,7 +887,9 @@ exports.requestEventChange = async (req, res, next) => {
     }
 
     if (String(event.hostId) !== String(userId)) {
-      return res.status(403).json({ success: false, message: 'Only the event host can request changes' });
+      return res
+        .status(403)
+        .json({ success: false, message: 'Only the event host can request changes' });
     }
 
     if (event.status !== 'Approved') {
@@ -894,7 +900,9 @@ exports.requestEventChange = async (req, res, next) => {
     }
 
     if (isEventPast(event)) {
-      return res.status(400).json({ success: false, message: 'Past events cannot request changes' });
+      return res
+        .status(400)
+        .json({ success: false, message: 'Past events cannot request changes' });
     }
 
     const normalizedRequestedFields = Array.isArray(requestedFields)
@@ -921,7 +929,10 @@ exports.requestEventChange = async (req, res, next) => {
       requestedBy: userId,
       requestedAt: new Date(),
       sections: Array.isArray(sections)
-        ? sections.map((section) => String(section || '').trim()).filter(Boolean).join(', ')
+        ? sections
+            .map((section) => String(section || '').trim())
+            .filter(Boolean)
+            .join(', ')
         : String(sections || '').trim(),
       details: normalizedRequestedFields
         .map((field) => `${field.label}: ${field.value}`)
@@ -1309,7 +1320,11 @@ exports.createEventPaymentOrder = async (req, res, next) => {
       userId,
     });
 
-    if (String(joinUser?.role || '').toLowerCase().trim() !== 'professional') {
+    if (
+      String(joinUser?.role || '')
+        .toLowerCase()
+        .trim() !== 'professional'
+    ) {
       return res.status(403).json({
         success: false,
         message: 'Only working professionals can join events.',
@@ -1529,15 +1544,17 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
     } catch (error) {
       logger.error('Error registering for free event:', error);
       const message = String(error?.message || '').toLowerCase();
-      res.status(
-        message.includes('only working professionals can join events') ||
-          message.includes('cannot join your own event')
-          ? 403
-          : 400,
-      ).json({
-        success: false,
-        message: error.message || 'Free event registration failed',
-      });
+      res
+        .status(
+          message.includes('only working professionals can join events') ||
+            message.includes('cannot join your own event')
+            ? 403
+            : 400,
+        )
+        .json({
+          success: false,
+          message: error.message || 'Free event registration failed',
+        });
     } finally {
       await session.endSession();
     }
@@ -1693,15 +1710,17 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
   } catch (error) {
     logger.error('Error verifying event payment and registering:', error);
     const message = String(error?.message || '').toLowerCase();
-    res.status(
-      message.includes('only working professionals can join events') ||
-        message.includes('cannot join your own event')
-        ? 403
-        : 400,
-    ).json({
-      success: false,
-      message: error.message || 'Payment verification failed',
-    });
+    res
+      .status(
+        message.includes('only working professionals can join events') ||
+          message.includes('cannot join your own event')
+          ? 403
+          : 400,
+      )
+      .json({
+        success: false,
+        message: error.message || 'Payment verification failed',
+      });
   } finally {
     await session.endSession();
   }

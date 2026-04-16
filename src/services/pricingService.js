@@ -14,7 +14,7 @@ const calculateStandardPrice = (hours) => {
   if (payableHours < 3) return payableHours * 149;
   if (payableHours < 6) return payableHours * 49;
   if (payableHours === 6) return 250;
-  return 250 + ((payableHours - 6) * 49);
+  return 250 + (payableHours - 6) * 49;
 };
 
 /**
@@ -39,7 +39,9 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
   const activeSubs = await ActiveSubscription.find({
     subscriber: userId,
     status: { $in: ['active', 'pending_cancellation'] },
-  }).populate('plan').sort({ endDate: 1, createdAt: -1 });
+  })
+    .populate('plan')
+    .sort({ endDate: 1, createdAt: -1 });
 
   let activeSub = null;
   let exhaustedButValidSub = null;
@@ -90,7 +92,7 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
 
 /**
  * Calculates the final booking price considering subscriptions with hour quotas.
- * 
+ *
  * Business Rules:
  * - All plans: max 2 covered guests. Guests 3+ pay full standard rate.
  * - Day pass: 6 hrs quota per billing period
@@ -110,7 +112,17 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
  * @param {string} [options.promoCode] - Promo code to apply
  * @param {string} [options.entityId] - The entity ID to check local promo codes
  */
-const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull, bookingEndFull, durationHours, resultGuests, weeklyAvailability, promoCode, entityId) => {
+const calculateFinalBookingPrice = async (
+  userId,
+  bookingType,
+  bookingStartFull,
+  bookingEndFull,
+  durationHours,
+  resultGuests,
+  weeklyAvailability,
+  promoCode,
+  entityId,
+) => {
   let finalAmount = 0;
   let paymentStatus = 'PENDING';
   let paymentId = null;
@@ -120,7 +132,12 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
   // For Weekly/Monthly, compute actual valid hours (only open days)
   let effectiveHours = durationHours;
   if ((bookingType === 'Weekly' || bookingType === 'Monthly') && weeklyAvailability) {
-    effectiveHours = calculateValidHours(bookingStartFull, bookingEndFull, weeklyAvailability, durationHours);
+    effectiveHours = calculateValidHours(
+      bookingStartFull,
+      bookingEndFull,
+      weeklyAvailability,
+      durationHours,
+    );
   }
   const payableHours = Math.ceil(effectiveHours);
 
@@ -170,7 +187,8 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
       // Free hours cost nothing for covered guests
 
       // Cost for extra guests (full standard rate, no subscription benefit)
-      const extraGuestCost = extraGuests > 0 ? calculateStandardPrice(durationHours) * extraGuests : 0;
+      const extraGuestCost =
+        extraGuests > 0 ? calculateStandardPrice(durationHours) * extraGuests : 0;
 
       finalAmount = coveredGuestCost + extraGuestCost;
       hoursToDebit = freeHours; // Only debit hours that are actually used for free
@@ -219,7 +237,7 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
           promoError = 'This promo code cannot be used with an active subscription';
         } else if (promo.special_promo_config?.one_time_per_user) {
           const hasUsed = promo.used_by_users?.some(
-            (usage) => usage.user_id.toString() === userId.toString()
+            (usage) => usage.user_id.toString() === userId.toString(),
           );
           if (hasUsed) {
             promoError = 'You have already used this promo code';
@@ -227,11 +245,20 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
         }
 
         // Check booking constraints
-        if (!promoError && promo.special_promo_config?.max_booking_hours && durationHours > promo.special_promo_config.max_booking_hours) {
+        if (
+          !promoError &&
+          promo.special_promo_config?.max_booking_hours &&
+          durationHours > promo.special_promo_config.max_booking_hours
+        ) {
           promoError = `This promo code is only valid for bookings up to ${promo.special_promo_config.max_booking_hours} hours`;
         }
 
-        if (!promoError && promo.special_promo_config?.max_guests && guests && guests > promo.special_promo_config.max_guests) {
+        if (
+          !promoError &&
+          promo.special_promo_config?.max_guests &&
+          guests &&
+          guests > promo.special_promo_config.max_guests
+        ) {
           promoError = `This promo code is only valid for up to ${promo.special_promo_config.max_guests} guests`;
         }
       }
@@ -287,12 +314,12 @@ const calculateFinalBookingPrice = async (userId, bookingType, bookingStartFull,
 
 /**
  * Calculates credit points earned from a booking based on real money paid and duration.
- * 
+ *
  * Rules:
  * - < 3 payable hours: 50 points per payable hour (ceil'd, matches billing)
  * - >= 3 payable hours: 1 point per rupee paid
  * - Reward cannot exceed the real money paid
- * 
+ *
  * @param {number} realMoneyPaid - The actual INR amount paid out of pocket
  * @param {number} durationHours - The duration of the booking in hours
  * @returns {number} The rounded points earned
@@ -307,7 +334,7 @@ const calculatePointsEarned = (realMoneyPaid, durationHours) => {
   } else {
     pointsEarned = payableHours * 50;
   }
-  
+
   return Math.min(pointsEarned, Math.floor(realMoneyPaid));
 };
 
@@ -316,5 +343,5 @@ module.exports = {
   getQuotaForPlan,
   getActiveSubscriptionForBooking,
   calculateFinalBookingPrice,
-  calculatePointsEarned
+  calculatePointsEarned,
 };

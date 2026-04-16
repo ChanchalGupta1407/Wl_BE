@@ -7,8 +7,7 @@ const options = {
     info: {
       title: 'Workleisure Restaurant Backend API Documentation',
       version: '1.0.0',
-      description:
-        'API documentation for the Workleisure Restaurant Management System backend.',
+      description: 'API documentation for the Workleisure Restaurant Management System backend.',
     },
     servers: [
       {
@@ -80,11 +79,10 @@ const options = {
     './src/routes/visitor.js',
     './src/routes/walletTransaction.js',
     './src/routes/webhook.js',
-    './src/routes/auth.js'
+    './src/routes/auth.js',
   ], // Path to the API docs
 };
 
 const swaggerSpec = swaggerJsdoc(options);
 
 module.exports = swaggerSpec;
-

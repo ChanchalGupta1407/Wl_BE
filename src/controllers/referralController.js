@@ -52,7 +52,7 @@ exports.generateReferralCode = asyncErrorHandler(async (req, res) => {
   const user = await User.findByIdAndUpdate(
     req.user._id,
     { referralCode: code },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   if (!user) {
@@ -120,13 +120,13 @@ exports.getReferralStats = asyncErrorHandler(async (req, res) => {
   const [totalReferrals, activeReferrals, pendingPayouts] = await Promise.all([
     Referral.countDocuments(query),
     Referral.countDocuments({ ...query, status: 'active' }),
-    Referral.countDocuments({ ...query, payoutStatus: 'pending' })
+    Referral.countDocuments({ ...query, payoutStatus: 'pending' }),
   ]);
 
   success(res, 200, 'Referral stats fetched successfully', {
     totalReferrals,
     activeReferrals,
-    pendingPayouts
+    pendingPayouts,
   });
 });
 
@@ -160,11 +160,14 @@ exports.getAllReferrals = asyncErrorHandler(async (req, res) => {
       entityQuery.audit_status = entity_audit_status;
     }
     const entities = await Entity.find(entityQuery).select('_id');
-    entityIds = entities.map(entity => entity._id);
+    entityIds = entities.map((entity) => entity._id);
 
     if (entityIds.length === 0) {
       // If no entities match the criteria, return an empty array of referrals
-      return success(res, 200, 'Referrals fetched successfully', { data: [], pagination: { total: 0, totalPages: 0, currentPage: page, itemsPerPage: limit } });
+      return success(res, 200, 'Referrals fetched successfully', {
+        data: [],
+        pagination: { total: 0, totalPages: 0, currentPage: page, itemsPerPage: limit },
+      });
     }
     query.referredEntity = { $in: entityIds };
   }
@@ -214,19 +217,21 @@ exports.getReferralById = asyncErrorHandler(async (req, res) => {
 exports.getReferrerEarnings = asyncErrorHandler(async (req, res) => {
   const { referrerId } = req.params;
 
-  const referrals = await Referral.find({ referrer: referrerId, status: 'completed' })
-    .populate('referredEntity', 'name email');
+  const referrals = await Referral.find({ referrer: referrerId, status: 'completed' }).populate(
+    'referredEntity',
+    'name email',
+  );
 
   const totalEarnings = referrals.reduce((sum, ref) => sum + (ref.earnings || 0), 0);
   const pendingPayouts = referrals
-    .filter(ref => ref.payoutStatus === 'pending')
+    .filter((ref) => ref.payoutStatus === 'pending')
     .reduce((sum, ref) => sum + (ref.earnings || 0), 0);
 
   success(res, 200, 'Earnings fetched successfully', {
     totalEarnings,
     pendingPayouts,
     completedReferrals: referrals.length,
-    referrals
+    referrals,
   });
 });
 
@@ -238,7 +243,7 @@ exports.requestPayout = asyncErrorHandler(async (req, res) => {
   const pendingPayouts = await Referral.find({
     referrer: referrerId,
     status: 'completed',
-    payoutStatus: 'pending'
+    payoutStatus: 'pending',
   });
 
   if (pendingPayouts.length === 0) {
@@ -247,13 +252,13 @@ exports.requestPayout = asyncErrorHandler(async (req, res) => {
 
   // Update all pending payouts to requested status
   await Referral.updateMany(
-    { _id: { $in: pendingPayouts.map(p => p._id) } },
-    { $set: { payoutStatus: 'requested', payoutRequestDate: new Date() } }
+    { _id: { $in: pendingPayouts.map((p) => p._id) } },
+    { $set: { payoutStatus: 'requested', payoutRequestDate: new Date() } },
   );
 
   success(res, 200, 'Payout request submitted successfully', {
     totalAmount: pendingPayouts.reduce((sum, p) => sum + (p.earnings || 0), 0),
-    totalReferrals: pendingPayouts.length
+    totalReferrals: pendingPayouts.length,
   });
 });
 
@@ -285,11 +290,12 @@ exports.updateReferralStatus = asyncErrorHandler(async (req, res) => {
   if (earnings !== undefined) updateFields.earnings = earnings;
   if (payoutStatus) updateFields.payoutStatus = payoutStatus;
 
-  const referral = await Referral.findByIdAndUpdate(
-    id,
-    updateFields,
-    { new: true, runValidators: true }
-  ).populate('referrer', 'name email').populate('referredEntity', 'name email');
+  const referral = await Referral.findByIdAndUpdate(id, updateFields, {
+    new: true,
+    runValidators: true,
+  })
+    .populate('referrer', 'name email')
+    .populate('referredEntity', 'name email');
 
   if (!referral) {
     return error(res, 404, 'Referral not found');
@@ -329,7 +335,7 @@ exports.getEntitiesByReferralPartner = asyncErrorHandler(async (req, res) => {
     Entity.countDocuments(query),
   ]);
 
-  const formattedEntities = entities.map(entity => ({
+  const formattedEntities = entities.map((entity) => ({
     ...entity,
     referredOn: entity.createdAt, // For frontend compatibility
     audit_status: entity.audit_status, // For frontend compatibility
@@ -352,4 +358,3 @@ exports.getEntitiesByReferralPartner = asyncErrorHandler(async (req, res) => {
     },
   });
 });
-

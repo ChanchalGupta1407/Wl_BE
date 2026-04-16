@@ -74,7 +74,9 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
   try {
     const isSuppressed = await EmailSuppression.isSuppressed(to);
     if (isSuppressed) {
-      logger.warn(`[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`);
+      logger.warn(
+        `[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`,
+      );
       return; // Silently skip — do NOT throw, as callers don't need to handle this
     }
   } catch (suppressionCheckErr) {
@@ -85,22 +87,16 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
 
   while (attempts < MAX_RETRIES) {
     try {
-      // Use LOGO_URL from environment variables and fallback if it's the broken S3 bucket
+      // Use LOGO_URL and ROUND_LOGO from environment variables
       let LOGO_URL = process.env.LOGO_URL;
-      if (LOGO_URL && LOGO_URL.includes('.s3.')) {
-        LOGO_URL = 'https://workleisure.in/latestLogo.webpp';
-      }
-      
-      let finalRoundLogo = options.roundLogo || templateData.roundLogo;
-      if (finalRoundLogo && finalRoundLogo.includes('.s3.')) {
-        finalRoundLogo = 'https://workleisure.in/latestLogo.webpp';
-      }
 
-      const dataWithLogo = { 
-        ...templateData, 
-        logo: LOGO_URL, 
+      let finalRoundLogo = options.roundLogo || templateData.roundLogo || process.env.ROUND_LOGO;
+
+      const dataWithLogo = {
+        ...templateData,
+        logo: LOGO_URL,
         roundLogo: finalRoundLogo,
-        isTransactional 
+        isTransactional,
       };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
@@ -124,31 +120,22 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         headers: {
           'X-Mailer': 'Workleisure Mailer',
           ...(isTransactional
-            ? {} 
+            ? {}
             : {
                 'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
                 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-                'Precedence': 'bulk',
+                Precedence: 'bulk',
               }),
         },
       };
 
-      try {
-        await transporter.sendMail(mailOptions);
-        logger.info(
-          `Email sent successfully to ${to} with template ${templateName} (attempt ${attempts + 1})`,
-        );
-        return; // Email sent successfully, exit function
-      } catch (sesError) {
-        logger.error(
-          `[SES FAILED] Failed to send email via SES to ${to}: ${sesError.message}. Switching to nodemailer fallback...`
-        );
-        await fallbackTransporter.sendMail(mailOptions);
-        logger.info(
-          `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,
-        );
-        return; // Email sent successfully via fallback, exit function
-      }
+      // SES explicitly disabled per configuration. Directly using fallback nodemailer.
+      logger.info(`[SES SKIPPED] Directly using fallback nodemailer for ${to}`);
+      await fallbackTransporter.sendMail(mailOptions);
+      logger.info(
+        `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+      );
+      return; // Email sent successfully via fallback, exit function
     } catch (error) {
       attempts++;
 

@@ -69,11 +69,13 @@ const promoCodeSchema = new mongoose.Schema(
     },
 
     // Track which users have used this promo (for one_time_per_user enforcement)
-    used_by_users: [{
-      user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-      used_at: { type: Date, default: Date.now },
-      booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking' },
-    }],
+    used_by_users: [
+      {
+        user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        used_at: { type: Date, default: Date.now },
+        booking_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking' },
+      },
+    ],
 
     voucher_image: {
       type: String,
@@ -103,7 +105,7 @@ const promoCodeSchema = new mongoose.Schema(
       default: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Prevent duplicate promo code per entity

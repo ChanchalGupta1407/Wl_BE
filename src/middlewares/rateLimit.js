@@ -12,7 +12,7 @@ const createLimiter = ({ windowMs, max, message }) =>
     legacyHeaders: false,
     keyGenerator: buildRateLimitKey,
     // Disable built-in validation to stop IPv6 warnings in the console
-    validate: false, 
+    validate: false,
     message: {
       success: false,
       message,

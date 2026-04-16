@@ -36,15 +36,12 @@ if (process.env.NODE_ENV === 'test') {
           return msg;
         }),
       ),
-    })
+    }),
   );
 } else if (process.env.NODE_ENV !== 'production') {
   logger.add(
     new winston.transports.Console({
-      format: winston.format.combine(
-        winston.format.colorize(),
-        winston.format.simple()
-      ),
+      format: winston.format.combine(winston.format.colorize(), winston.format.simple()),
     }),
   );
 } else {
@@ -53,4 +50,3 @@ if (process.env.NODE_ENV === 'test') {
 }
 
 module.exports = logger;
-

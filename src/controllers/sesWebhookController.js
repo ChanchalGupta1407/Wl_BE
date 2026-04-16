@@ -52,9 +52,10 @@ const handleSESNotification = async (req, res) => {
     if (messageType === 'Notification') {
       let notification;
       try {
-        notification = typeof snsMessage.Message === 'string'
-          ? JSON.parse(snsMessage.Message)
-          : snsMessage.Message;
+        notification =
+          typeof snsMessage.Message === 'string'
+            ? JSON.parse(snsMessage.Message)
+            : snsMessage.Message;
       } catch (parseErr) {
         logger.error('[SES Webhook] Failed to parse SNS Message body:', parseErr);
         return res.status(400).json({ success: false, message: 'Invalid message format' });
@@ -76,7 +77,6 @@ const handleSESNotification = async (req, res) => {
     // ------- 3. Unknown message type -------
     logger.warn(`[SES Webhook] Unknown SNS message type: ${messageType}`);
     return res.status(200).json({ success: true, message: 'Ignored' });
-
   } catch (error) {
     logger.error('[SES Webhook] Error processing SES notification:', error);
     // Always return 200 to prevent SNS retries on our processing errors
@@ -96,7 +96,7 @@ const handleBounce = async (notification, snsMessageId) => {
 
   logger.warn(
     `[SES Webhook] Bounce received: type=${bounceType}, subType=${bounceSubType}, ` +
-    `recipients=${bounce.bouncedRecipients?.length || 0}`
+      `recipients=${bounce.bouncedRecipients?.length || 0}`,
   );
 
   // Only suppress permanent bounces — transient bounces (mailbox full, etc.) may succeed later
@@ -128,7 +128,7 @@ const handleBounce = async (notification, snsMessageId) => {
     }
   } else {
     // Log transient bounces for monitoring but don't suppress
-    const emails = (bounce.bouncedRecipients || []).map(r => r.emailAddress).join(', ');
+    const emails = (bounce.bouncedRecipients || []).map((r) => r.emailAddress).join(', ');
     logger.info(`[SES Webhook] Transient bounce (not suppressed): ${emails}`);
   }
 };
@@ -143,7 +143,7 @@ const handleComplaint = async (notification, snsMessageId) => {
 
   logger.warn(
     `[SES Webhook] Complaint received: feedbackType=${feedbackType}, ` +
-    `recipients=${complaint.complainedRecipients?.length || 0}`
+      `recipients=${complaint.complainedRecipients?.length || 0}`,
   );
 
   const recipients = complaint.complainedRecipients || [];

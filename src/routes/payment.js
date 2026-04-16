@@ -137,9 +137,9 @@ const router = express.Router();
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/payment/create-payment-order" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"amount": 50000, "currency": "INR", "receipt": "receipt_order_123", "bookingId": "60d0fe4f5311236168a109c0"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/payment/create-payment-order" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"amount": 50000, "currency": "INR", "receipt": "receipt_order_123", "bookingId": "60d0fe4f5311236168a109c0"}'
  * */
 router.post('/create-payment-order', createPaymentOrder);
 
@@ -298,9 +298,9 @@ router.post('/create-payment-order', createPaymentOrder);
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/payment/verify-and-create-booking" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"razorpay_order_id": "order_abcdef123456", "razorpay_payment_id": "pay_ghijkl789012", "razorpay_signature": "some_razorpay_signature_string", "bookingDetails": {"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Daily", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150}}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/payment/verify-and-create-booking" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"razorpay_order_id": "order_abcdef123456", "razorpay_payment_id": "pay_ghijkl789012", "razorpay_signature": "some_razorpay_signature_string", "bookingDetails": {"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Daily", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150}}'
  * */
 router.post('/verify-and-create-booking', verifyPaymentAndCreateBooking);
 
@@ -380,9 +380,9 @@ router.post('/verify-and-create-booking', verifyPaymentAndCreateBooking);
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/payment/transactions" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/payment/transactions" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/transactions', getTransactionHistory);
 

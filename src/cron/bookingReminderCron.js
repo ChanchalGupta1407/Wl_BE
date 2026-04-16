@@ -3,7 +3,6 @@ const notificationHelper = require('../helper/notificationHelper');
 const { emitBookingEvent } = require('../utils/socketService');
 const logger = require('../utils/logger');
 
-
 const runBookingReminder = async () => {
   try {
     const now = new Date();
@@ -47,9 +46,14 @@ const runBookingReminder = async () => {
 
           booking.isReminderSent = true;
           await booking.save();
-          logger.info(`[BookingReminder] Start reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
+          logger.info(
+            `[BookingReminder] Start reminder sent for booking ${booking._id} (${minutesLeft} mins left)`,
+          );
         } catch (err) {
-          logger.error(`[BookingReminder] Failed to send start reminder for booking ${booking._id}:`, err);
+          logger.error(
+            `[BookingReminder] Failed to send start reminder for booking ${booking._id}:`,
+            err,
+          );
         }
       }
     }
@@ -90,9 +94,14 @@ const runBookingReminder = async () => {
 
           booking.isEndReminderSent = true;
           await booking.save();
-          logger.info(`[BookingReminder] End reminder sent for booking ${booking._id} (${minutesLeft} mins left)`);
+          logger.info(
+            `[BookingReminder] End reminder sent for booking ${booking._id} (${minutesLeft} mins left)`,
+          );
         } catch (err) {
-          logger.error(`[BookingReminder] Failed to send end reminder for booking ${booking._id}:`, err);
+          logger.error(
+            `[BookingReminder] Failed to send end reminder for booking ${booking._id}:`,
+            err,
+          );
         }
       }
     }

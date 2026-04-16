@@ -12,6 +12,7 @@ const logger = require('../utils/logger'); // Added logger import
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
+const { registerFcmToken } = require('../utils/deviceRegistration');
 const {
   NOTIFICATION_TYPES,
   NOTIFICATION_MESSAGES,
@@ -40,12 +41,18 @@ const sendVerification = async (email, token, name) => {
   try {
     const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
-    await sendEmail(email, 'Email Verification', 'email_verification', {
-      verificationLink,
-      logo: process.env.LOGO_URL,
-      roundLogo: process.env.ROUND_LOGO,
-      name: name,
-    }, { isTransactional: true });
+    await sendEmail(
+      email,
+      'Email Verification',
+      'email_verification',
+      {
+        verificationLink,
+        logo: process.env.LOGO_URL,
+        roundLogo: process.env.ROUND_LOGO,
+        name: name,
+      },
+      { isTransactional: true },
+    );
   } catch (err) {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
@@ -119,7 +126,11 @@ exports.register = asyncErrorHandler(async (req, res) => {
     if (!validatePhoneNumber(contact_no)) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+      return error(
+        res,
+        400,
+        'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+      );
     }
     contact_no = formatPhoneNumber(contact_no);
 
@@ -158,11 +169,9 @@ exports.register = asyncErrorHandler(async (req, res) => {
       passwordSetByUser: passwordProvidedByUser,
     });
 
-    const token = jwt.sign(
-      { id: user._id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
+      expiresIn: '24h',
+    });
 
     const newUser = await user.save({ session });
 
@@ -186,8 +195,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
               registeredUserId: newUser._id.toString(),
               role: newUser.role,
             },
-            admin
-          ]
+            admin,
+          ],
         });
       }
     }
@@ -236,7 +245,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
                 companyName: organisation.companyName,
               },
               organisationOwner, // Pass the user object
-            ]
+            ],
           });
 
           // Note: Actual email moved outside transaction below
@@ -342,7 +351,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             `Your Entity "${newEntity.name}" Submitted for Review`,
             `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
             { entityId: newEntity._id.toString() },
-          ]
+          ],
         });
 
         // Notify administrators about a new entity awaiting approval
@@ -358,7 +367,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
               `New Entity "${newEntity.name}" Awaiting Approval`,
               `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
               { entityId: newEntity._id.toString() },
-            ]
+            ],
           });
         }
       } catch (entityError) {
@@ -405,8 +414,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       newUser.address = savedAddress._id; // Also save to user
       await newUser.save({ session });
 
-
-
       // Notify new organisation owner about organisation submission
       pendingNotifications.push({
         type: 'createAndQueueNotification',
@@ -418,7 +425,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
           `Your Organisation "${newOrg.companyName}" Submitted for Review`,
           `Your organisation "${newOrg.companyName}" has been successfully submitted and is awaiting review.`,
           { organisationId: newOrg._id.toString() },
-        ]
+        ],
       });
 
       // Notify administrators about a new organisation awaiting approval
@@ -434,7 +441,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             `New Organisation "${newOrg.companyName}" Awaiting Approval`,
             `A new organisation "${newOrg.companyName}" has been submitted and requires your approval.`,
             { organisationId: newOrg._id.toString() },
-          ]
+          ],
         });
       }
     }
@@ -452,9 +459,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
     // 🔴 EXTERNAL CALLS EXECUTED SAFELY OUTSIDE THE TRANSACTION 🔴
     for (const notification of pendingNotifications) {
       if (notification.type === 'createAndQueueNotification') {
-        await createAndQueueNotification(...notification.args).catch(err => console.error('Error queuing notification:', err));
+        await createAndQueueNotification(...notification.args).catch((err) =>
+          console.error('Error queuing notification:', err),
+        );
       } else if (notification.type === 'sendGeneralNotification') {
-        await sendGeneralNotification(...notification.args).catch(err => console.error('Error sending general notification:', err));
+        await sendGeneralNotification(...notification.args).catch((err) =>
+          console.error('Error sending general notification:', err),
+        );
       }
     }
 
@@ -516,12 +527,9 @@ exports.register = asyncErrorHandler(async (req, res) => {
       { userId: newUser._id.toString() },
     );
 
-    success(
-      res,
-      200,
-      'User created successfully. Please check your email for verification.',
-      { data: responseBody },
-    );
+    success(res, 200, 'User created successfully. Please check your email for verification.', {
+      data: responseBody,
+    });
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
@@ -577,7 +585,11 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (!user.isVerified) {
-    return error(res, 401, 'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.');
+    return error(
+      res,
+      401,
+      'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.',
+    );
   }
 
   if (user.status === 'Block') {
@@ -606,8 +618,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (fcmToken) {
-    user.fcmToken = fcmToken;
-    await user.save();
+    await registerFcmToken(user._id, fcmToken, 'web');
   }
   // TODO: In the future, send a login successful email to the user.
 
@@ -763,6 +774,12 @@ exports.logout = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'User not found.');
   }
 
+  // Remove FCM token from devices[] if provided in request body
+  const { fcmToken } = req.body || {};
+  if (fcmToken && user.devices && user.devices.length > 0) {
+    user.devices = user.devices.filter((d) => d.fcmToken !== fcmToken);
+  }
+
   user.refreshToken = null;
   await user.save();
 
@@ -785,7 +802,11 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email: email.toLowerCase() });
 
   if (!user) {
-    return success(res, 200, 'If this email is registered, you will receive a password reset link.');
+    return success(
+      res,
+      200,
+      'If this email is registered, you will receive a password reset link.',
+    );
   }
 
   if (!user.isVerified) {
@@ -796,12 +817,18 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 
   const resetLink = `${process.env.FRONTEND_URL}reset-password?token=${encodeURIComponent(token)}`;
 
-  await sendEmail(email, 'Reset your password', 'email_password_reset', {
-    resetLink,
-    name: user.name,
-    logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO,
-  }, { isTransactional: true });
+  await sendEmail(
+    email,
+    'Reset your password',
+    'email_password_reset',
+    {
+      resetLink,
+      name: user.name,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+    },
+    { isTransactional: true },
+  );
 
   return success(res, 200, 'If this email is registered, you will receive a password reset link.');
 });
@@ -814,7 +841,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
  */
 exports.resendVerification = asyncErrorHandler(async (req, res) => {
   const { email } = req.body;
-  
+
   if (!email || typeof email !== 'string' || !email.trim()) {
     return error(res, 400, 'Email is required');
   }
@@ -829,19 +856,23 @@ exports.resendVerification = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Email is already verified');
   }
 
-  const token = jwt.sign(
-    { id: user._id, email: user.email },
-    process.env.JWT_SECRET,
-    { expiresIn: '24h' }
-  );
+  const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
+    expiresIn: '24h',
+  });
 
   const verificationLink = `${process.env.FRONTEND_URL}verify-email/${token}`;
-  
-  await sendEmail(user.email, 'Account Verification', 'email_verification', {
-    verificationLink,
-    logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO
-  }, { isTransactional: true });
+
+  await sendEmail(
+    user.email,
+    'Account Verification',
+    'email_verification',
+    {
+      verificationLink,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+    },
+    { isTransactional: true },
+  );
 
   success(res, 200, 'Verification email resent successfully');
 });
@@ -961,7 +992,11 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
 
   // Google-only users who never set a password can't use change password
   if (user.authProvider === 'google' && !user.password) {
-    return error(res, 400, 'Your account uses Google Sign-In. Please use "Forgot Password" to set a password first.');
+    return error(
+      res,
+      400,
+      'Your account uses Google Sign-In. Please use "Forgot Password" to set a password first.',
+    );
   }
 
   const isMatch = await bcrypt.compare(oldPassword, user.password);
@@ -1015,8 +1050,6 @@ exports.setPassword = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Password set successfully');
 });
 
-
-
 const admin = require('../config/firebaseAdmin');
 
 //Google Login
@@ -1050,9 +1083,9 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         isLead: true,
         authProvider: 'google',
         status: 'Active',
-      isNewUser: true,
-      passwordSetByUser: false,
-    });
+        isNewUser: true,
+        passwordSetByUser: false,
+      });
     } else {
       // Existing user logging in via Google
       if (!user.isVerified) {
@@ -1079,9 +1112,9 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       }
     }
 
-    // Handle FCM token
+    // Handle FCM token — register in devices[] array
     if (fcmToken) {
-      user.fcmToken = fcmToken;
+      await registerFcmToken(user._id, fcmToken, 'web');
     }
 
     await user.save();
@@ -1176,7 +1209,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       refreshToken,
       user: responseData,
     });
-
   } catch (err) {
     logger.error('Google login error: %O', err);
 

@@ -14,11 +14,7 @@ const {
 // ─── Customer Endpoints ───────────────────────────────────────────────────────
 
 // Place a new food order
-router.post(
-  '/food-orders',
-  validateRequiredFields(['entityId', 'items', 'bookingId']),
-  placeOrder,
-);
+router.post('/food-orders', validateRequiredFields(['entityId', 'items', 'bookingId']), placeOrder);
 
 // Verify payment
 router.post(
@@ -42,10 +38,6 @@ router.put('/food-orders/:id/cancel', cancelOrder);
 router.get('/food-orders/entity/:entityId', getEntityOrders);
 
 // Update order status
-router.put(
-  '/food-orders/:id/status',
-  validateRequiredFields(['status']),
-  updateOrderStatus,
-);
+router.put('/food-orders/:id/status', validateRequiredFields(['status']), updateOrderStatus);
 
 module.exports = router;

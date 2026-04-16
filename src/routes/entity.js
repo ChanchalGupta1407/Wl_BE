@@ -22,7 +22,6 @@ const {
   waiveOnboardingPayment,
 } = require('../controllers/entity');
 
-
 // ------------------- Entity Management Routes ------------------- //
 
 // Add new entity (only for admins or authorized users)
@@ -612,7 +611,11 @@ router.put('/admin/entity/status/:entityId', validateRestaurantId, approveReject
  *       404:
  *         description: Entity not found
  */
-router.post('/entity/:entityId/onboarding-payment/create', validateRestaurantId, createOnboardingPaymentOrder);
+router.post(
+  '/entity/:entityId/onboarding-payment/create',
+  validateRestaurantId,
+  createOnboardingPaymentOrder,
+);
 
 /**
  * @swagger
@@ -649,7 +652,11 @@ router.post('/entity/:entityId/onboarding-payment/create', validateRestaurantId,
  *       404:
  *         description: Entity not found
  */
-router.post('/entity/:entityId/onboarding-payment/verify', validateRestaurantId, verifyOnboardingPayment);
+router.post(
+  '/entity/:entityId/onboarding-payment/verify',
+  validateRestaurantId,
+  verifyOnboardingPayment,
+);
 
 /**
  * @swagger
@@ -677,7 +684,11 @@ router.post('/entity/:entityId/onboarding-payment/verify', validateRestaurantId,
  *       404:
  *         description: Entity not found
  */
-router.post('/admin/entity/:entityId/onboarding-payment/waive', validateRestaurantId, waiveOnboardingPayment);
+router.post(
+  '/admin/entity/:entityId/onboarding-payment/waive',
+  validateRestaurantId,
+  waiveOnboardingPayment,
+);
 
 /**
  * @swagger
@@ -1431,9 +1442,6 @@ router.put(
  *         source: |
  *           curl -X POST "http://localhost:3000/api/entity-verification" -H 'Authorization: Bearer YOUR_JWT_TOKEN' -F 'entityId=60d0fe4f5311236168a109c0' -F 'amenityImages=@/path/to/amenity1.jpg' -F 'amenityImages=@/path/to/amenity2.jpg' -F 'spaceTypeImages=@/path/to/spacetype1.png' -F 'gstFile=@/path/to/gst.pdf' -F 'gstNumber=22AAAAA0000A1Z5'
  * */
-router.post(
-  '/entity-verification',
-  entityVerification,
-);
+router.post('/entity-verification', entityVerification);
 
 module.exports = router;

@@ -68,7 +68,7 @@ class SubscriptionService {
 
     if (plan.billingType === 'one_time') {
       const razorpayOrder = await razorpayService.createRazorpayOrder(plan.planPrice);
-      
+
       const newActiveSubscription = new ActiveSubscription({
         plan: planId,
         subscriber: subscriberId,
@@ -192,7 +192,8 @@ class SubscriptionService {
 
     // Determine if the authenticated user is the owner of the subscription
     let isOwner = false;
-    if (authenticatedSubscriberId && subscription.subscriber) { // Ensure both exist
+    if (authenticatedSubscriberId && subscription.subscriber) {
+      // Ensure both exist
       if (
         subscription.subscriber._id.toString() === authenticatedSubscriberId.toString() &&
         subscription.subscriberType === authenticatedSubscriberType
@@ -231,7 +232,10 @@ class SubscriptionService {
     }
 
     // Cancel the old subscription on Razorpay
-    if (subscription.paymentGatewaySubscriptionId && subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
+    if (
+      subscription.paymentGatewaySubscriptionId &&
+      subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
+    ) {
       await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
     }
 

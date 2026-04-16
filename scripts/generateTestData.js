@@ -28,16 +28,16 @@ dotenv.config({ path: './.env' });
 // Dummy IDs for amenities and space types for the generated entities
 // Replace these with actual ObjectId strings from your database if specific linking is required.
 const amenties = [
-  "669f6e5225c481546a39498a",
-  "669f6e5225c481546a39498b",
-  "669f6e5225c481546a39498c"
-]
+  '669f6e5225c481546a39498a',
+  '669f6e5225c481546a39498b',
+  '669f6e5225c481546a39498c',
+];
 
 const spacetypes = [
-  "669f6e5225c481546a39498d",
-  "669f6e5225c481546a39498e",
-  "669f6e5225c481546a39498f"
-]
+  '669f6e5225c481546a39498d',
+  '669f6e5225c481546a39498e',
+  '669f6e5225c481546a39498f',
+];
 
 /**
  * Generates an array of fake entity objects.
@@ -65,13 +65,10 @@ const generateEntities = async (count) => {
       walletBalance: 0,
       location: {
         type: 'Point',
-        coordinates: [
-          faker.location.longitude(),
-          faker.location.latitude(),
-        ],
+        coordinates: [faker.location.longitude(), faker.location.latitude()],
       },
-      amenities: amenties.map(item => ({amenity:item})), // Using dummy amenity IDs
-      spacetypes: spacetypes.map(item => ({spacetype:item})), // Using dummy space type IDs
+      amenities: amenties.map((item) => ({ amenity: item })), // Using dummy amenity IDs
+      spacetypes: spacetypes.map((item) => ({ spacetype: item })), // Using dummy space type IDs
       // owner: null, // Placeholder for owner ID if needed
       // Other fields can be added/customized as per the Entity model schema
     };

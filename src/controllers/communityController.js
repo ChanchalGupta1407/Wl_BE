@@ -12,7 +12,8 @@ const logger = require('../utils/logger');
 // ─── Constants ───────────────────────────────────────────────────────────────
 const DAILY_CONNECTION_LIMIT = 20;
 const REGULAR_THRESHOLD = 3; // visits in past 30 days to qualify as "Regular"
-const COMMUNITY_SELECT_FIELDS = 'name designation company profile_img photoURL role linkedin website bio';
+const COMMUNITY_SELECT_FIELDS =
+  'name designation company profile_img photoURL role linkedin website bio';
 
 /**
  * Helper: get UTC midnight for today
@@ -139,36 +140,48 @@ const getPeopleAtVenue = async (req, res) => {
     const allPresencesToday = await VenuePresence.find({
       entityId: venueId,
       date: today,
-    }).populate('userId', COMMUNITY_SELECT_FIELDS).lean();
+    })
+      .populate('userId', COMMUNITY_SELECT_FIELDS)
+      .lean();
 
-    const activePresences = allPresencesToday.filter(p => p.isActive === true);
-    const optedOutIds = new Set(allPresencesToday.filter(p => p.isActive === false && p.userId).map(p => p.userId._id.toString()));
+    const activePresences = allPresencesToday.filter((p) => p.isActive === true);
+    const optedOutIds = new Set(
+      allPresencesToday
+        .filter((p) => p.isActive === false && p.userId)
+        .map((p) => p.userId._id.toString()),
+    );
 
     const todaysBookings = await Booking.find({
       entity_id: venueId,
       booking_status: { $in: ['CONFIRMED', 'ACTIVE', 'COMPLETED'] },
       starts_at: { $lt: todayEnd },
       ends_at: { $gt: todayStart },
-    }).populate('user_id', COMMUNITY_SELECT_FIELDS).lean();
+    })
+      .populate('user_id', COMMUNITY_SELECT_FIELDS)
+      .lean();
 
     const hereNowMap = new Map();
 
-    activePresences.forEach(p => {
+    activePresences.forEach((p) => {
       if (p.userId) {
         hereNowMap.set(p.userId._id.toString(), {
           ...p.userId,
           isHereNow: true,
-          checkedInAt: p.checkedInAt || todayStart
+          checkedInAt: p.checkedInAt || todayStart,
         });
       }
     });
 
-    todaysBookings.forEach(b => {
-      if (b.user_id && !optedOutIds.has(b.user_id._id.toString()) && !hereNowMap.has(b.user_id._id.toString())) {
+    todaysBookings.forEach((b) => {
+      if (
+        b.user_id &&
+        !optedOutIds.has(b.user_id._id.toString()) &&
+        !hereNowMap.has(b.user_id._id.toString())
+      ) {
         hereNowMap.set(b.user_id._id.toString(), {
           ...b.user_id,
           isHereNow: true,
-          checkedInAt: b.starts_at || todayStart
+          checkedInAt: b.starts_at || todayStart,
         });
       }
     });
@@ -202,15 +215,16 @@ const getPeopleAtVenue = async (req, res) => {
 
     // Fetch regular users not already in "here now" list and not the current user
     const regularsToFetch = regularUserIds.filter(
-      (id) =>
-        id.toString() !== currentUserId.toString() && !hereNowIds.includes(id.toString()),
+      (id) => id.toString() !== currentUserId.toString() && !hereNowIds.includes(id.toString()),
     );
 
     // Get users who opted out of regulars for this venue or globally
     const regularUsersData = await User.find({
       _id: { $in: regularsToFetch },
       'communitySettings.hideMyRegularStatus': { $ne: true },
-      'communitySettings.regularsOptOut': { $ne: require('mongoose').Types.ObjectId.createFromHexString(venueId) },
+      'communitySettings.regularsOptOut': {
+        $ne: require('mongoose').Types.ObjectId.createFromHexString(venueId),
+      },
     })
       .select(COMMUNITY_SELECT_FIELDS)
       .lean();
@@ -298,9 +312,7 @@ const sendConnectionRequest = async (req, res) => {
     }
 
     if (fromUser.toString() === toUserId.toString()) {
-      return res
-        .status(400)
-        .json({ success: false, message: 'Cannot connect with yourself' });
+      return res.status(400).json({ success: false, message: 'Cannot connect with yourself' });
     }
 
     // Check for existing connection in either direction
@@ -350,7 +362,9 @@ const sendConnectionRequest = async (req, res) => {
     });
 
     // Notify the target user
-    const fromUserData = await User.findById(fromUser).select('name designation company profile_img').lean();
+    const fromUserData = await User.findById(fromUser)
+      .select('name designation company profile_img')
+      .lean();
 
     try {
       await createAndQueueNotification(
@@ -410,9 +424,7 @@ const respondToConnection = async (req, res) => {
 
     // Only the recipient can respond
     if (connection.toUser.toString() !== userId.toString()) {
-      return res
-        .status(403)
-        .json({ success: false, message: 'Only the recipient can respond' });
+      return res.status(403).json({ success: false, message: 'Only the recipient can respond' });
     }
 
     if (connection.status !== 'pending') {
@@ -435,7 +447,9 @@ const respondToConnection = async (req, res) => {
       await connection.save();
 
       // Notify the sender that their request was accepted
-      const toUserData = await User.findById(userId).select('name designation company profile_img').lean();
+      const toUserData = await User.findById(userId)
+        .select('name designation company profile_img')
+        .lean();
 
       try {
         await createAndQueueNotification(
@@ -610,9 +624,7 @@ const reportConnection = async (req, res) => {
     connection.reportReason = reason.trim();
     await connection.save();
 
-    return res
-      .status(200)
-      .json({ success: true, message: 'Report submitted successfully' });
+    return res.status(200).json({ success: true, message: 'Report submitted successfully' });
   } catch (error) {
     logger.error('Report connection error:', error);
     return res.status(500).json({ success: false, message: 'Internal server error' });
@@ -843,9 +855,7 @@ const voteInPoll = async (req, res) => {
     }
 
     // Check if user already voted in this poll
-    const alreadyVoted = post.poll.options.some((opt) =>
-      opt.votes.includes(userId),
-    );
+    const alreadyVoted = post.poll.options.some((opt) => opt.votes.includes(userId));
     if (alreadyVoted) {
       return res.status(400).json({ success: false, message: 'Already voted in this poll' });
     }
@@ -891,7 +901,7 @@ const getEntityGroupChat = async (req, res) => {
         participants: [userId],
         type: 'group',
         name: chatName,
-        admin: userId, 
+        admin: userId,
       });
     } else {
       // Ensure current user is in participants

@@ -1,10 +1,6 @@
 const Event = require('../models/event');
 const User = require('../models/user');
-const {
-  buildEventDateFields,
-  formatEventForClient,
-  isEventPast,
-} = require('../utils/eventUtils');
+const { buildEventDateFields, formatEventForClient, isEventPast } = require('../utils/eventUtils');
 const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
 const {
   sendEventCreatedToHost,
@@ -110,7 +106,7 @@ const validateEventVenuePayload = ({ normalizedVenueId, venueName, location } = 
   if (trimmedState.length > 100) return 'State must be under 100 characters';
 
   if (!trimmedPostalCode) return 'Zip/Postal Code is required';
-  
+
   // Only allow letters, numbers, spaces, and hyphens in postal code. Limit length 20.
   if (!/^[a-zA-Z0-9\s-]+$/.test(trimmedPostalCode) || trimmedPostalCode.length > 20) {
     return 'Please enter a valid Zip/Postal Code';
@@ -266,10 +262,7 @@ exports.getAdminEvents = async (req, res, next) => {
 
       query.$and = query.$and || [];
       query.$and.push({
-        $or: [
-          { source: requesterRole },
-          { 'changeRequest.requestedBy': { $in: requesterIds } },
-        ],
+        $or: [{ source: requesterRole }, { 'changeRequest.requestedBy': { $in: requesterIds } }],
       });
     }
     if (search && String(search).trim()) {
@@ -461,17 +454,21 @@ exports.deleteEvent = async (req, res, next) => {
   try {
     const { id: eventId } = req.params;
 
-    const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId },
-      { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
-      { new: true, runValidators: true }
-    ));
+    const updated = await populateEvent(
+      Event.findOneAndUpdate(
+        { _id: eventId },
+        { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
+        { new: true, runValidators: true },
+      ),
+    );
 
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
 
-    return res.status(200).json({ success: true, message: 'Event deleted', data: formatEventForClient(updated) });
+    return res
+      .status(200)
+      .json({ success: true, message: 'Event deleted', data: formatEventForClient(updated) });
   } catch (error) {
     next(error);
   }
@@ -492,7 +489,9 @@ exports.adminUpdateEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot be edited' });
     }
 
-    const normalizedStatus = String(existingEvent.status || '').trim().toLowerCase();
+    const normalizedStatus = String(existingEvent.status || '')
+      .trim()
+      .toLowerCase();
     if (!['pending approval', 'pending', 'approved'].includes(normalizedStatus)) {
       return res.status(400).json({
         success: false,
@@ -500,7 +499,10 @@ exports.adminUpdateEvent = async (req, res, next) => {
       });
     }
 
-    const wasApproved = String(existingEvent.status || '').trim().toLowerCase() === 'approved';
+    const wasApproved =
+      String(existingEvent.status || '')
+        .trim()
+        .toLowerCase() === 'approved';
 
     for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
       delete updateData[protectedField];
@@ -588,11 +590,13 @@ exports.adminUpdateEvent = async (req, res, next) => {
       };
     }
 
-    const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId },
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ));
+    const updated = await populateEvent(
+      Event.findOneAndUpdate(
+        { _id: eventId },
+        { $set: updateData },
+        { new: true, runValidators: true },
+      ),
+    );
 
     if (wasApproved) {
       const coreFieldsChanged =
@@ -627,7 +631,9 @@ exports.adminUpdateEvent = async (req, res, next) => {
       }
     }
 
-    return res.status(200).json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
+    return res
+      .status(200)
+      .json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
   } catch (error) {
     next(error);
   }

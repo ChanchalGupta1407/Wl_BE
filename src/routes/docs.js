@@ -11,99 +11,112 @@ const helmet = require('helmet');
 marked.use(gfmHeadingId());
 
 // Apply relaxed CSP specifically for the documentation hub to allow Mermaid.js
-router.use(helmet({
+router.use(
+  helmet({
     contentSecurityPolicy: {
-        directives: {
-            defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net"],
-            styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-            fontSrc: ["'self'", "https://fonts.gstatic.com"],
-            imgSrc: ["'self'", "data:", "https:"],
-        },
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+        imgSrc: ["'self'", 'data:', 'https:'],
+      },
     },
-}));
+  }),
+);
 
 const docsDir = path.join(__dirname, '../../docs');
 
 // Helper to get all markdown files
 const getDocFiles = () => {
-    try {
-        const files = fs.readdirSync(docsDir);
-        return files.filter(f => f.endsWith('.md') && f !== 'task.md');
-    } catch (error) {
-        console.error('Error reading docs directory:', error);
-        return [];
-    }
+  try {
+    const files = fs.readdirSync(docsDir);
+    return files.filter((f) => f.endsWith('.md') && f !== 'task.md');
+  } catch (error) {
+    console.error('Error reading docs directory:', error);
+    return [];
+  }
 };
 
 // Helper for Git operations
 const commitAndPush = (filename) => {
-    try {
-        const fullPath = path.join(docsDir, filename);
-        // Stage only the specific doc file
-        execSync(`git add "${fullPath}"`);
-        // Commit with skip ci to avoid deployment loops
-        execSync(`git commit -m "docs: user update of ${filename} via browser [skip ci]"`);
-        // Push to origin
-        execSync('git push origin');
-        return true;
-    } catch (error) {
-        console.error('Git operation failed:', error.message);
-        return false;
-    }
+  try {
+    const fullPath = path.join(docsDir, filename);
+    // Stage only the specific doc file
+    execSync(`git add "${fullPath}"`);
+    // Commit with skip ci to avoid deployment loops
+    execSync(`git commit -m "docs: user update of ${filename} via browser [skip ci]"`);
+    // Push to origin
+    execSync('git push origin');
+    return true;
+  } catch (error) {
+    console.error('Git operation failed:', error.message);
+    return false;
+  }
 };
 
 // Hub Index Route
 router.get('/', (req, res) => {
-    const files = getDocFiles();
-    
-    // Categorize
-    const productDocs = files.filter(f => {
-        const lower = f.toLowerCase();
-        return lower.includes('product') || lower.includes('glossary') || lower.includes('onboarding');
-    });
+  const files = getDocFiles();
 
-    const devDocs = files.filter(f => {
-        const lower = f.toLowerCase();
-        return lower.includes('developer') || 
-               lower.includes('architecture') || 
-               lower.includes('api') || 
-               lower.includes('infrastructure') || 
-               lower.includes('chart') ||
-               lower.includes('backend') ||
-               lower.includes('concepts') ||
-               lower.includes('technical');
-    });
+  // Categorize
+  const productDocs = files.filter((f) => {
+    const lower = f.toLowerCase();
+    return lower.includes('product') || lower.includes('glossary') || lower.includes('onboarding');
+  });
 
-    const backendWorkflows = files.filter(f => f.startsWith('WP_') && f.endsWith('Workflow.md'));
-    const frontendWorkflows = files.filter(f => f.startsWith('FE_'));
-    
-    const categorized = new Set([...productDocs, ...devDocs, ...backendWorkflows, ...frontendWorkflows]);
-    const others = files.filter(f => !categorized.has(f));
+  const devDocs = files.filter((f) => {
+    const lower = f.toLowerCase();
+    return (
+      lower.includes('developer') ||
+      lower.includes('architecture') ||
+      lower.includes('api') ||
+      lower.includes('infrastructure') ||
+      lower.includes('chart') ||
+      lower.includes('backend') ||
+      lower.includes('concepts') ||
+      lower.includes('technical')
+    );
+  });
 
-    const renderList = (list, title, emoji) => {
-        if (list.length === 0) return '';
-        return `
+  const backendWorkflows = files.filter((f) => f.startsWith('WP_') && f.endsWith('Workflow.md'));
+  const frontendWorkflows = files.filter((f) => f.startsWith('FE_'));
+
+  const categorized = new Set([
+    ...productDocs,
+    ...devDocs,
+    ...backendWorkflows,
+    ...frontendWorkflows,
+  ]);
+  const others = files.filter((f) => !categorized.has(f));
+
+  const renderList = (list, title, emoji) => {
+    if (list.length === 0) return '';
+    return `
             <div class="category-card">
                 <div class="category-header">
                     <span class="category-icon">${emoji}</span>
                     <h3>${title}</h3>
                 </div>
                 <ul class="doc-list">
-                    ${list.map(f => `
+                    ${list
+                      .map(
+                        (f) => `
                         <li>
                             <a href="/docs/guide/${encodeURIComponent(f)}" class="doc-link">
                                 <span class="doc-name">${f.replace('.md', '').replace(/_/g, ' ')}</span>
                                 <svg class="arrow-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                             </a>
                         </li>
-                    `).join('')}
+                    `,
+                      )
+                      .join('')}
                 </ul>
             </div>
         `;
-    };
+  };
 
-    const html = `
+  const html = `
     <!DOCTYPE html>
     <html lang="en">
     <head>
@@ -247,24 +260,24 @@ router.get('/', (req, res) => {
     </body>
     </html>
     `;
-    res.send(html);
+  res.send(html);
 });
 
 // Guide Render Route
 router.get('/guide/:filename', (req, res) => {
-    const filename = req.params.filename;
-    const filePath = path.join(docsDir, filename);
+  const filename = req.params.filename;
+  const filePath = path.join(docsDir, filename);
 
-    if (!fs.existsSync(filePath) || filename.includes('..')) {
-        return res.status(404).send('Document not found');
-    }
+  if (!fs.existsSync(filePath) || filename.includes('..')) {
+    return res.status(404).send('Document not found');
+  }
 
-    try {
-        const mdContent = fs.readFileSync(filePath, 'utf8');
-        const parsedContent = marked.parse(mdContent);
-        const title = filename.replace('.md', '').replace(/_/g, ' ');
+  try {
+    const mdContent = fs.readFileSync(filePath, 'utf8');
+    const parsedContent = marked.parse(mdContent);
+    const title = filename.replace('.md', '').replace(/_/g, ' ');
 
-        const html = `
+    const html = `
         <!DOCTYPE html>
         <html lang="en">
         <head>
@@ -435,19 +448,22 @@ router.get('/guide/:filename', (req, res) => {
         </body>
         </html>
         `;
-        res.send(html);
-    } catch (e) { res.status(500).send('Render error'); }
+    res.send(html);
+  } catch (e) {
+    res.status(500).send('Render error');
+  }
 });
 
 // Edit Interface
 router.get('/edit/:filename', (req, res) => {
-    const filename = req.params.filename;
-    const filePath = path.join(docsDir, filename);
+  const filename = req.params.filename;
+  const filePath = path.join(docsDir, filename);
 
-    if (!fs.existsSync(filePath) || filename.includes('..')) return res.status(404).send('File not found');
+  if (!fs.existsSync(filePath) || filename.includes('..'))
+    return res.status(404).send('File not found');
 
-    const content = fs.readFileSync(filePath, 'utf8');
-    const html = `
+  const content = fs.readFileSync(filePath, 'utf8');
+  const html = `
     <!DOCTYPE html>
     <html>
     <head>
@@ -520,35 +536,37 @@ router.get('/edit/:filename', (req, res) => {
     </body>
     </html>
     `;
-    res.send(html);
+  res.send(html);
 });
 
 // Save Handler
 router.use(express.urlencoded({ extended: true, limit: '10mb' }));
 router.post('/save/:filename', (req, res) => {
-    const filename = req.params.filename;
-    const { content } = req.body;
-    const filePath = path.join(docsDir, filename);
+  const filename = req.params.filename;
+  const { content } = req.body;
+  const filePath = path.join(docsDir, filename);
 
-    if (filename.includes('..')) return res.status(400).send('Security violation');
+  if (filename.includes('..')) return res.status(400).send('Security violation');
 
-    try {
-        fs.writeFileSync(filePath, content);
-        
-        // Attempt Git operations
-        const gitSuccess = commitAndPush(filename);
-        
-        const message = gitSuccess 
-            ? 'Saved and synced to GitHub successfully!' 
-            : 'Saved locally, but Git sync failed (check server logs).';
+  try {
+    fs.writeFileSync(filePath, content);
 
-        res.send(`
+    // Attempt Git operations
+    const gitSuccess = commitAndPush(filename);
+
+    const message = gitSuccess
+      ? 'Saved and synced to GitHub successfully!'
+      : 'Saved locally, but Git sync failed (check server logs).';
+
+    res.send(`
             <script>
                 alert("${message}");
                 window.location.href = "/docs/guide/${encodeURIComponent(filename)}";
             </script>
         `);
-    } catch (e) { res.status(500).send('Save failed: ' + e.message); }
+  } catch (e) {
+    res.status(500).send('Save failed: ' + e.message);
+  }
 });
 
 module.exports = router;

@@ -67,19 +67,21 @@ const getUserConversationsRest = asyncErrorHandler(async (req, res) => {
     .sort({ updatedAt: -1 })
     .lean(); // Use .lean() for better performance when adding custom fields
 
-  const groupChatIds = conversations.filter(c => c.type === 'group').map(c => c._id);
+  const groupChatIds = conversations.filter((c) => c.type === 'group').map((c) => c._id);
   const activeGroupChatIds = new Set();
-  
+
   if (groupChatIds.length > 0) {
     const messagesByUser = await Message.find({
       sender: userId,
-      conversation: { $in: groupChatIds }
-    }).select('conversation').lean();
-    
-    messagesByUser.forEach(m => activeGroupChatIds.add(m.conversation.toString()));
+      conversation: { $in: groupChatIds },
+    })
+      .select('conversation')
+      .lean();
+
+    messagesByUser.forEach((m) => activeGroupChatIds.add(m.conversation.toString()));
   }
 
-  conversations = conversations.filter(c => {
+  conversations = conversations.filter((c) => {
     if (c.type === 'group') {
       const isAdmin = c.admin && c.admin.toString() === userId.toString();
       return activeGroupChatIds.has(c._id.toString()) || isAdmin;
@@ -87,21 +89,21 @@ const getUserConversationsRest = asyncErrorHandler(async (req, res) => {
     return true;
   });
 
-  const conversationIds = conversations.map(c => c._id);
-  
+  const conversationIds = conversations.map((c) => c._id);
+
   const unreadCounts = await Message.aggregate([
-    { 
-      $match: { 
+    {
+      $match: {
         conversation: { $in: conversationIds },
         sender: { $ne: userId },
-        readBy: { $ne: userId }
-      } 
+        readBy: { $ne: userId },
+      },
     },
-    { $group: { _id: '$conversation', count: { $sum: 1 } } }
+    { $group: { _id: '$conversation', count: { $sum: 1 } } },
   ]);
 
   const unreadMap = {};
-  unreadCounts.forEach(item => {
+  unreadCounts.forEach((item) => {
     unreadMap[item._id.toString()] = item.count;
   });
 

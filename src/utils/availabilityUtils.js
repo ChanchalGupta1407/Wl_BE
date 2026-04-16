@@ -42,12 +42,12 @@ const getDaySchedule = (date, weeklyAvailability) => {
  */
 const calculateValidHours = (startsAt, endsAt, weeklyAvailability, dailyHoursFromBooking) => {
   let totalHours = 0;
-  const currentDate = new Date(Date.UTC(
-    startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate()
-  ));
-  const finalDate = new Date(Date.UTC(
-    endsAt.getUTCFullYear(), endsAt.getUTCMonth(), endsAt.getUTCDate()
-  ));
+  const currentDate = new Date(
+    Date.UTC(startsAt.getUTCFullYear(), startsAt.getUTCMonth(), startsAt.getUTCDate()),
+  );
+  const finalDate = new Date(
+    Date.UTC(endsAt.getUTCFullYear(), endsAt.getUTCMonth(), endsAt.getUTCDate()),
+  );
 
   while (currentDate <= finalDate) {
     const schedule = getDaySchedule(currentDate, weeklyAvailability);

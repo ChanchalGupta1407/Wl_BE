@@ -173,9 +173,9 @@ const validateTableId = validateObjectId('tableId', 'Invalid Table ID');
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/tables/60d0fe4f5311236168a109c1" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"tables": [{"table_no": "T1", "capacity": 4}, {"table_no": "T2", "capacity": 2}]}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/tables/60d0fe4f5311236168a109c1" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"tables": [{"table_no": "T1", "capacity": 4}, {"table_no": "T2", "capacity": 2}]}'
  * */
 router.post(
   '/tables/:entityId',
@@ -186,7 +186,7 @@ router.post(
 router.get(
   '/entities/:entityId/available-tables',
   validateEntityId('entityId', 'Entity'),
-  getAvailableTables
+  getAvailableTables,
 );
 
 /**
@@ -286,9 +286,9 @@ router.get(
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/tables/search?entityId=60d0fe4f5311236168a109c1&table_no=T1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/tables/search?entityId=60d0fe4f5311236168a109c1&table_no=T1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/tables/search', getTableByNumber);
 
@@ -391,9 +391,9 @@ router.get('/tables/search', getTableByNumber);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/tables/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/tables/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/tables/:entityId', validateEntityId('entityId', 'Entity'), getTablesByEntity);
 

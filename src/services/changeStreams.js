@@ -35,7 +35,7 @@ function initializeChangeStreams(io) {
     const Booking = require('../models/booking');
     const bookingStream = Booking.watch(
       [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
-      { fullDocument: 'updateLookup' } // Returns the full document on update
+      { fullDocument: 'updateLookup' }, // Returns the full document on update
     );
 
     bookingStream.on('change', (change) => {
@@ -59,7 +59,11 @@ function initializeChangeStreams(io) {
         io.to(`user:${doc.user_id}`).emit('booking_update', eventPayload);
       }
 
-      logger.debug('[ChangeStreams] Booking %s event emitted for booking %s', change.operationType, doc._id);
+      logger.debug(
+        '[ChangeStreams] Booking %s event emitted for booking %s',
+        change.operationType,
+        doc._id,
+      );
     });
 
     bookingStream.on('error', (err) => {
@@ -72,8 +76,15 @@ function initializeChangeStreams(io) {
     // --- ActiveSubscription Change Stream ---
     const ActiveSubscription = require('../models/activeSubscription');
     const subscriptionStream = ActiveSubscription.watch(
-      [{ $match: { operationType: 'update', 'updateDescription.updatedFields.status': { $exists: true } } }],
-      { fullDocument: 'updateLookup' }
+      [
+        {
+          $match: {
+            operationType: 'update',
+            'updateDescription.updatedFields.status': { $exists: true },
+          },
+        },
+      ],
+      { fullDocument: 'updateLookup' },
     );
 
     subscriptionStream.on('change', (change) => {
@@ -97,7 +108,6 @@ function initializeChangeStreams(io) {
 
     changeStreamInstances.push(subscriptionStream);
     logger.info('[ChangeStreams] ActiveSubscription Change Stream initialized successfully.');
-
   } catch (err) {
     logger.error('[ChangeStreams] Failed to initialize: %s', err.message);
     logger.warn('[ChangeStreams] Change Streams require a MongoDB replica set or Atlas cluster.');

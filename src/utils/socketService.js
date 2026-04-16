@@ -25,7 +25,7 @@ const isUserActive = async (userId) => {
   }
 
   if (!ioInstance) return false;
-  
+
   const sockets = await ioInstance.in(userId.toString()).fetchSockets();
   return sockets.length > 0;
 };
@@ -47,19 +47,24 @@ const emitNotification = (userId, type, message, data = {}) => {
 // ─── Booking event emitter ───
 const emitBookingEvent = ({ action, booking, userId, entityOwnerId, entityName, extra = {} }) => {
   const eventName = `booking:${action}`;
+  
   const payload = {
     action,
-    booking,
+    booking, // Will be deep-cloned below
     entityName: entityName || booking?.entity_id?.name || 'Workspace',
     timestamp: new Date().toISOString(),
     ...extra,
   };
 
   if (notificationInterceptor) {
+    // Deep clone the payload to completely eliminate DataCloneError across thread IPC boundaries 
+    // (Mongoose .toObject doesn't always cleanly strip populated nested objects)
+    const safePayload = JSON.parse(JSON.stringify(payload));
+    
     // Delegate to main thread for both recipients
-    if (userId) notificationInterceptor(userId, eventName, payload);
+    if (userId) notificationInterceptor(userId, eventName, safePayload);
     if (entityOwnerId && entityOwnerId.toString() !== userId?.toString()) {
-      notificationInterceptor(entityOwnerId, eventName, payload);
+      notificationInterceptor(entityOwnerId, eventName, safePayload);
     }
     return;
   }

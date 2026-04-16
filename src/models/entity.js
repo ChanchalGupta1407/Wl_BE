@@ -347,9 +347,8 @@ const entitySchema = new mongoose.Schema(
 
     wifi: {
       ssid: { type: String },
-      password: { type: String, select: false }
+      password: { type: String, select: false },
     },
-
 
     feedback: [
       {
@@ -551,9 +550,10 @@ entitySchema.virtual('isOpenNow').get(function () {
   const now = new Date();
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const today = days[now.getUTCDay()];
-  const todayAvail = this.weeklyAvailability instanceof Map
-    ? this.weeklyAvailability.get(today)
-    : this.weeklyAvailability?.[today];
+  const todayAvail =
+    this.weeklyAvailability instanceof Map
+      ? this.weeklyAvailability.get(today)
+      : this.weeklyAvailability?.[today];
   if (!todayAvail || todayAvail.isClosed) return false;
   const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
   const [openH, openM] = (todayAvail.openTime || '00:00').split(':').map(Number);

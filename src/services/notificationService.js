@@ -70,8 +70,10 @@ const createAndQueueNotification = async (
 
     // LOCAL DEVELOPMENT: Bypass SNS/SQS and send directly
     if (USE_DIRECT_NOTIFICATIONS) {
-      logger.info(`[LOCAL MODE] Sending notification directly (bypassing SNS/SQS) for user ${userId}`);
-      
+      logger.info(
+        `[LOCAL MODE] Sending notification directly (bypassing SNS/SQS) for user ${userId}`,
+      );
+
       // Send notification directly without going through SNS/SQS
       // Use setImmediate to not block the current request
       setImmediate(async () => {

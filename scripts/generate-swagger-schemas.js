@@ -62,7 +62,8 @@ const processMongooseSchema = (modelName, schema) => {
       if (processMongooseSchema(key, field.schema).required.length > 0) {
         openApiField.required = processMongooseSchema(key, field.schema).required;
       }
-    } else if (field.caster) { // Handle arrays of subdocuments or specific types
+    } else if (field.caster) {
+      // Handle arrays of subdocuments or specific types
       openApiField.type = 'array';
       if (field.caster.instance) {
         openApiField.items = convertMongooseTypeToOpenApi(field.caster.instance);
@@ -92,7 +93,7 @@ const processMongooseSchema = (modelName, schema) => {
 const generateSchemas = async () => {
   await connectDB(); // Connect to MongoDB
 
-  const modelFiles = fs.readdirSync(modelsPath).filter(file => file.endsWith('.js'));
+  const modelFiles = fs.readdirSync(modelsPath).filter((file) => file.endsWith('.js'));
 
   for (const file of modelFiles) {
     let modelName = path.basename(file, '.js');
@@ -109,18 +110,30 @@ const generateSchemas = async () => {
       while ((match = swaggerDocRegex.exec(fileContent)) !== null) {
         const jsdocContent = match[1];
         // Clean up JSDoc asterisks and trim each line
-        const cleanedContent = jsdocContent.split('\n').map(line => {
-          return line.replace(/^\s*\*\s?/, '').trimEnd();
-        }).join('\n').trim();
+        const cleanedContent = jsdocContent
+          .split('\n')
+          .map((line) => {
+            return line.replace(/^\s*\*\s?/, '').trimEnd();
+          })
+          .join('\n')
+          .trim();
 
         try {
           const parsedYaml = yaml.load(cleanedContent);
-          if (parsedYaml && parsedYaml.components && parsedYaml.components.schemas && parsedYaml.components.schemas[modelName]) {
+          if (
+            parsedYaml &&
+            parsedYaml.components &&
+            parsedYaml.components.schemas &&
+            parsedYaml.components.schemas[modelName]
+          ) {
             schemaFromJSDoc = parsedYaml.components.schemas[modelName];
             break; // Found the schema for this model
           }
         } catch (yamlError) {
-          console.warn(`Warning: Could not parse YAML in JSDoc for ${modelName} in ${file}:`, yamlError.message);
+          console.warn(
+            `Warning: Could not parse YAML in JSDoc for ${modelName} in ${file}:`,
+            yamlError.message,
+          );
         }
       }
 
@@ -146,4 +159,3 @@ const generateSchemas = async () => {
 };
 
 generateSchemas();
-

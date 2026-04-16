@@ -34,7 +34,6 @@ const run = async () => {
     // Delete all entities where the 'name' field starts with '[LOAD_TEST]'
     const result = await Entity.deleteMany({ name: /^\[LOAD_TEST\]/ });
     console.log(`Successfully deleted ${result.deletedCount} test entities.`);
-
   } catch (error) {
     console.error('Error cleaning up test data:', error);
   } finally {

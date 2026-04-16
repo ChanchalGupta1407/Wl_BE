@@ -10,32 +10,32 @@ const logger = require('../utils/logger');
  */
 const buildAudienceQuery = (filter) => {
   const query = { isDeleted: false, isBlocked: { $ne: true }, isVerified: true };
-  
+
   if (filter.role && filter.role !== 'all') {
     query.role = filter.role;
   }
-  
+
   if (filter.city) {
     query.$or = [
       { leadCity: { $regex: filter.city, $options: 'i' } },
-      { 'address.city': { $regex: filter.city, $options: 'i' } }
+      { 'address.city': { $regex: filter.city, $options: 'i' } },
     ];
   }
-  
+
   if (typeof filter.isVerified === 'boolean') {
     query.isVerified = filter.isVerified;
   }
-  
+
   if (filter.lastActivityDays) {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - filter.lastActivityDays);
     query.updatedAt = { $gte: cutoffDate };
   }
-  
+
   if (filter.tags && filter.tags.length > 0) {
     query.leadTags = { $in: filter.tags };
   }
-  
+
   return query;
 };
 
@@ -43,7 +43,8 @@ const buildAudienceQuery = (filter) => {
  * @description Creates a new campaign
  */
 exports.createCampaign = asyncErrorHandler(async (req, res) => {
-  const { name, subject, htmlContent, audienceFilter, scheduledAt, fromName, fromEmail, replyTo } = req.body;
+  const { name, subject, htmlContent, audienceFilter, scheduledAt, fromName, fromEmail, replyTo } =
+    req.body;
   const adminId = req.user.user_id;
 
   const campaign = await Campaign.create({
@@ -56,7 +57,7 @@ exports.createCampaign = asyncErrorHandler(async (req, res) => {
     fromEmail,
     replyTo,
     createdBy: adminId,
-    status: scheduledAt ? 'Scheduled' : 'Draft'
+    status: scheduledAt ? 'Scheduled' : 'Draft',
   });
 
   // Calculate audience estimate
@@ -74,12 +75,12 @@ exports.createCampaign = asyncErrorHandler(async (req, res) => {
 exports.getAllCampaigns = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 10, status, search } = req.query;
   const query = { isDeleted: false };
-  
+
   if (status) query.status = status;
   if (search) {
     query.$or = [
       { name: { $regex: search, $options: 'i' } },
-      { subject: { $regex: search, $options: 'i' } }
+      { subject: { $regex: search, $options: 'i' } },
     ];
   }
 
@@ -96,8 +97,8 @@ exports.getAllCampaigns = asyncErrorHandler(async (req, res) => {
     pagination: {
       total,
       currentPage: page,
-      totalPages: Math.ceil(total / limit)
-    }
+      totalPages: Math.ceil(total / limit),
+    },
   });
 });
 
@@ -138,9 +139,9 @@ exports.sendCampaignNow = asyncErrorHandler(async (req, res) => {
           recipient._id,
           'CAMPAIGN_EMAIL',
           'general_notification', // Base template
-          { 
+          {
             message: campaign.htmlContent,
-            recipientName: recipient.name || 'User'
+            recipientName: recipient.name || 'User',
           },
           campaign.subject, // FCM Title (if used, but here used for internal ref)
           campaign.subject, // FCM Body
@@ -148,10 +149,10 @@ exports.sendCampaignNow = asyncErrorHandler(async (req, res) => {
           null, // bookingId
           campaign.subject,
           'general_notification',
-          { 
+          {
             message: campaign.htmlContent,
-            recipientName: recipient.name || 'User'
-          }
+            recipientName: recipient.name || 'User',
+          },
         );
         pushedCount++;
       } catch (err) {
@@ -166,8 +167,10 @@ exports.sendCampaignNow = asyncErrorHandler(async (req, res) => {
     campaign.metrics.totalSent = pushedCount;
     campaign.metrics.totalFailed = failedCount;
     await campaign.save();
-    
-    logger.info(`Campaign ${campaignId} queuing completed. Pushed: ${pushedCount}, Failed: ${failedCount}`);
+
+    logger.info(
+      `Campaign ${campaignId} queuing completed. Pushed: ${pushedCount}, Failed: ${failedCount}`,
+    );
   });
 
   success(res, 200, 'Campaign broadcast started via SQS pipeline');
@@ -189,7 +192,7 @@ exports.getAudienceEstimate = asyncErrorHandler(async (req, res) => {
 exports.deleteCampaign = asyncErrorHandler(async (req, res) => {
   const { campaignId } = req.params;
   const campaign = await Campaign.findByIdAndUpdate(campaignId, { isDeleted: true }, { new: true });
-  
+
   if (!campaign) return error(res, 404, 'Campaign not found');
   success(res, 200, 'Campaign deleted successfully');
 });

@@ -20,14 +20,14 @@ const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = nu
   // If weeklyAvailability exists, use day-specific hours
   if (weeklyAvailability) {
     let dayInfo = null;
-    
+
     // Handle both Map and plain object formats
     if (typeof weeklyAvailability.get === 'function') {
       dayInfo = weeklyAvailability.get(currentDay);
     } else if (typeof weeklyAvailability === 'object') {
       dayInfo = weeklyAvailability[currentDay];
     }
-    
+
     if (dayInfo) {
       open = dayInfo.open || opening_time;
       close = dayInfo.close || closing_time;
@@ -51,7 +51,7 @@ const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = nu
   if (openParts.length !== 2 || closeParts.length !== 2) {
     return 'Closed';
   }
-  
+
   const openMinutes = parseInt(openParts[0], 10) * 60 + parseInt(openParts[1] || '0', 10);
   const closeMinutes = parseInt(closeParts[0], 10) * 60 + parseInt(closeParts[1] || '0', 10);
 

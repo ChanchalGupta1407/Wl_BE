@@ -29,7 +29,10 @@ const runVerificationReminder = async () => {
       .select('name email');
 
     let sent = 0;
-    const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/$/, '');
+    const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(
+      /\/$/,
+      '',
+    );
 
     for (const user of users) {
       try {

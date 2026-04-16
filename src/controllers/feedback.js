@@ -56,7 +56,6 @@ exports.submitFeedback = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Feedback already submitted for this booking.');
   }
 
-
   // Create and save the feedback
   const feedback = new Feedback({
     userId,
@@ -120,12 +119,14 @@ exports.getPendingFeedback = asyncErrorHandler(async (req, res) => {
   }
 
   // Batch feedback check — single query
-  const bookingIds = completedBookings.map(b => b._id);
-  const existingFeedbacks = await Feedback.find({ bookingId: { $in: bookingIds } }).select('bookingId').lean();
-  const feedbackBookingIds = new Set(existingFeedbacks.map(f => f.bookingId.toString()));
+  const bookingIds = completedBookings.map((b) => b._id);
+  const existingFeedbacks = await Feedback.find({ bookingId: { $in: bookingIds } })
+    .select('bookingId')
+    .lean();
+  const feedbackBookingIds = new Set(existingFeedbacks.map((f) => f.bookingId.toString()));
 
   // Find first booking without feedback
-  const pendingBooking = completedBookings.find(b => !feedbackBookingIds.has(b._id.toString()));
+  const pendingBooking = completedBookings.find((b) => !feedbackBookingIds.has(b._id.toString()));
 
   if (pendingBooking) {
     return success(res, 200, 'Pending feedback found', {
@@ -196,7 +197,9 @@ exports.getFeedbackByBooking = asyncErrorHandler(async (req, res) => {
   const feedback = await Feedback.findOne({
     bookingId,
     userId,
-  }).populate('entityId', 'name').lean();
+  })
+    .populate('entityId', 'name')
+    .lean();
 
   if (!feedback) {
     return error(res, 404, 'No feedback found for this booking.');
@@ -332,7 +335,6 @@ exports.getFeedbackForEntity = asyncErrorHandler(async (req, res) => {
 
   const totalResult = await Feedback.aggregate(countPipeline);
   const totalFeedback = totalResult.length > 0 ? totalResult[0].total : 0;
-
 
   success(res, 200, 'Successfully fetched feedbacks', {
     data: feedback,

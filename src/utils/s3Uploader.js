@@ -20,10 +20,8 @@ const uploadStreamToS3 = async (fileBuffer, fileName, contentType, optimize = fa
 
   if (optimize && contentType.startsWith('image/')) {
     try {
-      body = await sharp(fileBuffer)
-        .webp({ quality: 80 })
-        .toBuffer();
-      
+      body = await sharp(fileBuffer).webp({ quality: 80 }).toBuffer();
+
       const extensionIndex = fileName.lastIndexOf('.');
       if (extensionIndex !== -1) {
         finalFileName = fileName.substring(0, extensionIndex) + '-optimized.webp';
