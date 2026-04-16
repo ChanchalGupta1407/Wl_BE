@@ -7,7 +7,7 @@ const logger = require('../utils/logger');
 const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
   // Support both single token (backward compatibility) and array of tokens
   const tokens = Array.isArray(fcmTokens) ? fcmTokens : [fcmTokens].filter(Boolean);
-  
+
   if (tokens.length === 0) {
     logger.warn(`No FCM tokens provided for user ${userId}. Skipping push notification.`);
     return;
@@ -20,9 +20,7 @@ const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
     try {
       const message = {
         tokens: tokens,
-        data: Object.fromEntries(
-          Object.entries(data).map(([key, value]) => [key, String(value)])
-        ),
+        data: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, String(value)])),
         android: {
           notification: {
             clickAction: 'FLUTTER_NOTIFICATION_CLICK',
@@ -46,8 +44,10 @@ const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
       }
 
       const response = await admin.messaging().sendEachForMulticast(message);
-      logger.info(`FCM multicast sent successfully to ${tokens.length} tokens for user ${userId} (Success: ${response.successCount}, Failure: ${response.failureCount})`);
-      
+      logger.info(
+        `FCM multicast sent successfully to ${tokens.length} tokens for user ${userId} (Success: ${response.successCount}, Failure: ${response.failureCount})`,
+      );
+
       // Handle invalid tokens
       if (response.failureCount > 0) {
         const invalidTokens = [];
@@ -65,9 +65,11 @@ const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
         });
 
         if (invalidTokens.length > 0) {
-          logger.warn(`Detected ${invalidTokens.length} invalid tokens for user ${userId}. Removing them.`);
+          logger.warn(
+            `Detected ${invalidTokens.length} invalid tokens for user ${userId}. Removing them.`,
+          );
           await User.findByIdAndUpdate(userId, {
-            $pull: { devices: { fcmToken: { $in: invalidTokens } } }
+            $pull: { devices: { fcmToken: { $in: invalidTokens } } },
           });
         }
       }
@@ -75,7 +77,10 @@ const sendNotification = async (userId, fcmTokens, title, body, data = {}) => {
       return response;
     } catch (error) {
       attempts++;
-      logger.error(`Error sending multicast FCM to user ${userId} (attempt ${attempts}/${MAX_RETRIES}):`, error);
+      logger.error(
+        `Error sending multicast FCM to user ${userId} (attempt ${attempts}/${MAX_RETRIES}):`,
+        error,
+      );
       if (attempts < MAX_RETRIES) {
         await new Promise((resolve) => setTimeout(resolve, 1000 * Math.pow(2, attempts - 1)));
       }

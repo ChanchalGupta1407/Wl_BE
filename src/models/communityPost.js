@@ -71,7 +71,7 @@ const commentSchema = new mongoose.Schema(
       trim: true,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 const communityPostSchema = new mongoose.Schema(
@@ -127,7 +127,7 @@ const communityPostSchema = new mongoose.Schema(
       expiresAt: { type: Date },
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Index for efficiently fetching posts by entity

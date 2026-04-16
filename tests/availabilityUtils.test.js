@@ -36,14 +36,14 @@ test('Availability Utils', async (t) => {
     // 7 days: Monday 2026-03-02 to Sunday 2026-03-08
     const startsAt = new Date('2026-03-02T09:00:00Z');
     const endsAt = new Date('2026-03-08T18:00:00Z');
-    
+
     // Booking is for 9 hours each day (09:00 to 18:00)
     const dailyHours = 9;
 
     // Out of 7 days, Saturday and Sunday are closed. So 5 open days.
     // 5 days * 9 hours = 45 valid hours
     const validHours = calculateValidHours(startsAt, endsAt, mockWeeklyAvailability, dailyHours);
-    
+
     assert.strictEqual(validHours, 45, 'Should only count the 5 open days');
   });
 
@@ -53,7 +53,7 @@ test('Availability Utils', async (t) => {
     const dailyHours = 9;
 
     const validHours = calculateValidHours(startsAt, endsAt, null, dailyHours);
-    
+
     assert.strictEqual(validHours, 63, 'Should count all 7 days (7 * 9 = 63)');
   });
 });

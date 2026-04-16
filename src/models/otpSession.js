@@ -35,7 +35,7 @@ const otpSessionSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // Method: Check rate limiting (60s cooldown)
@@ -67,11 +67,11 @@ otpSessionSchema.methods.verifyOtp = function (code) {
   // 4. Increment attempts on failure
   this.attempts += 1;
   const remaining = 3 - this.attempts;
-  
-  return { 
-    success: false, 
+
+  return {
+    success: false,
     message: remaining > 0 ? `Invalid OTP. ${remaining} attempts remaining.` : 'Too many attempts',
-    shouldDelete: remaining <= 0 
+    shouldDelete: remaining <= 0,
   };
 };
 

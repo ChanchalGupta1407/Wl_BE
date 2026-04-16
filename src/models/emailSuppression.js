@@ -62,7 +62,7 @@ const emailSuppressionSchema = new mongoose.Schema(
       default: Date.now,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 /**
@@ -95,7 +95,7 @@ emailSuppressionSchema.statics.suppressEmail = async function (email, reason, me
         ...metadata,
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, new: true },
   );
 };
 

@@ -103,7 +103,15 @@ const activeSubscriptionSchema = new mongoose.Schema(
     status: {
       type: String,
       required: true,
-      enum: ['active', 'past_due', 'cancelled', 'pending_payment', 'failed_payment', 'expired', 'pending_cancellation'],
+      enum: [
+        'active',
+        'past_due',
+        'cancelled',
+        'pending_payment',
+        'failed_payment',
+        'expired',
+        'pending_cancellation',
+      ],
       default: 'pending_payment',
       index: true,
     },
@@ -205,7 +213,9 @@ activeSubscriptionSchema.statics.findActiveForSubscriber = function (subscriberI
     subscriberType,
     status: 'active',
     endDate: { $gt: new Date() },
-  }).populate('plan').sort({ createdAt: -1 });
+  })
+    .populate('plan')
+    .sort({ createdAt: -1 });
 };
 
 // --- Virtual: isExpired ---

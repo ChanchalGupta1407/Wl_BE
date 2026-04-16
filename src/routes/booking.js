@@ -192,9 +192,9 @@ const restrictEntities = (req, res, next) => {
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/users/60d0fe4f5311236168a109c2/all" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/users/60d0fe4f5311236168a109c2/all" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/users/:userId/all', validateUserId('userId'), validateUserAccess, getBookingByUser);
 /**
@@ -330,9 +330,9 @@ router.get('/users/:userId/all', validateUserId('userId'), validateUserAccess, g
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/users/60d0fe4f5311236168a109c2/type?type=upcoming&limit=10&page=1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/users/60d0fe4f5311236168a109c2/type?type=upcoming&limit=10&page=1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, getBookingsByType);
 
@@ -471,9 +471,9 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/bookings" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Day", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150, "payment_id": "pay_abcdef123456"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/bookings" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"user_id": "60d0fe4f5311236168a109c1", "entity_id": "60d0fe4f5311236168a109c2", "booking_type": "Day", "booking_name": "Individual", "durationType": "hourly", "booking_start_date": "2025-12-01", "booking_end_date": "2025-12-01", "booking_start_time": "10:00", "booking_end_time": "12:00", "table_no": ["60d0fe4f5311236168a109c3"], "no_of_guests": 2, "total_price": 150, "payment_id": "pay_abcdef123456"}'
  */
 /**
  * @swagger
@@ -583,14 +583,12 @@ router.get('/users/:userId/type', validateUserId('userId'), validateUserAccess, 
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/bookings?entity_id=60d0fe4f5311236168a109c3&status=CONFIRMED" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/bookings?entity_id=60d0fe4f5311236168a109c3&status=CONFIRMED" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.post('/bookings', addBooking); // Added missing route
 router.get('/bookings', filterBookings);
-
-
 
 /**
  * @swagger
@@ -692,9 +690,9 @@ router.get('/bookings', filterBookings);
  *           .then(data => console.log(data));
  *       - lang: "cURL"
  *         source: |
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/bookings/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/bookings/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
 

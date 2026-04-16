@@ -215,7 +215,7 @@ const updateTicketStatus = asyncErrorHandler(async (req, res) => {
   const ticket = await SupportTicket.findByIdAndUpdate(
     id,
     { status, adminId: req.user.user_id },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   )
     .populate('userId', 'name email phone')
     .populate('adminId', 'name email');

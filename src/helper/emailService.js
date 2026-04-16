@@ -74,7 +74,9 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
   try {
     const isSuppressed = await EmailSuppression.isSuppressed(to);
     if (isSuppressed) {
-      logger.warn(`[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`);
+      logger.warn(
+        `[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`,
+      );
       return; // Silently skip — do NOT throw, as callers don't need to handle this
     }
   } catch (suppressionCheckErr) {
@@ -90,17 +92,17 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       if (LOGO_URL && LOGO_URL.includes('.s3.')) {
         LOGO_URL = 'https://workleisure.in/latestLogo.webpp';
       }
-      
+
       let finalRoundLogo = options.roundLogo || templateData.roundLogo;
       if (finalRoundLogo && finalRoundLogo.includes('.s3.')) {
         finalRoundLogo = 'https://workleisure.in/latestLogo.webpp';
       }
 
-      const dataWithLogo = { 
-        ...templateData, 
-        logo: LOGO_URL, 
+      const dataWithLogo = {
+        ...templateData,
+        logo: LOGO_URL,
         roundLogo: finalRoundLogo,
-        isTransactional 
+        isTransactional,
       };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
@@ -124,11 +126,11 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         headers: {
           'X-Mailer': 'Workleisure Mailer',
           ...(isTransactional
-            ? {} 
+            ? {}
             : {
                 'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
                 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-                'Precedence': 'bulk',
+                Precedence: 'bulk',
               }),
         },
       };
@@ -141,7 +143,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         return; // Email sent successfully, exit function
       } catch (sesError) {
         logger.error(
-          `[SES FAILED] Failed to send email via SES to ${to}: ${sesError.message}. Switching to nodemailer fallback...`
+          `[SES FAILED] Failed to send email via SES to ${to}: ${sesError.message}. Switching to nodemailer fallback...`,
         );
         await fallbackTransporter.sendMail(mailOptions);
         logger.info(

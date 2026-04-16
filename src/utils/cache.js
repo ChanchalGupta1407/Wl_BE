@@ -9,7 +9,7 @@ const dashboardCache = new NodeCache({ stdTTL: 21600 });
 
 /**
  * Helper to invalidate entity-related cache
- * @param {string} entityId 
+ * @param {string} entityId
  */
 const invalidateEntityCache = (entityId) => {
   if (entityId) {

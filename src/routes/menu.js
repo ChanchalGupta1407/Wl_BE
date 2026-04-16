@@ -36,20 +36,13 @@ router.get('/menuitems', getMenuItems);
 router
   .route('/menuitems/:id')
   .get(getMenuItemById)
-  .put(
-    validateRequiredFields(['name', 'price', 'category']),
-    updateMenuItem,
-  )
+  .put(validateRequiredFields(['name', 'price', 'category']), updateMenuItem)
   .delete(deleteMenuItem);
 
 // ─── Extended Endpoints ───────────────────────────────────────────────────────
 
 // Bulk create menu items (after AI extraction review)
-router.post(
-  '/menuitems/bulk',
-  validateRequiredFields(['items', 'entityId']),
-  bulkCreateMenuItems,
-);
+router.post('/menuitems/bulk', validateRequiredFields(['items', 'entityId']), bulkCreateMenuItems);
 
 // Toggle item availability
 router.patch('/menuitems/:id/toggle-availability', toggleAvailability);

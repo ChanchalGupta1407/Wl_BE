@@ -17,12 +17,19 @@ const logger = require('../utils/logger');
 
 exports.placeOrder = asyncErrorHandler(async (req, res) => {
   const {
-    entityId, bookingId, items, orderType,
-    specialInstructions, paymentMethod, creditsToUse = 0,
+    entityId,
+    bookingId,
+    items,
+    orderType,
+    specialInstructions,
+    paymentMethod,
+    creditsToUse = 0,
   } = req.body;
   const userId = req.user.user_id;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Details: Placing food order at entity ${entityId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Details: Placing food order at entity ${entityId}`,
+  );
 
   // Validate entity
   const entity = await Entity.findById(entityId);
@@ -61,7 +68,9 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
   });
 
   const menuMap = {};
-  menuItems.forEach((mi) => { menuMap[mi._id.toString()] = mi; });
+  menuItems.forEach((mi) => {
+    menuMap[mi._id.toString()] = mi;
+  });
 
   // Build order items with price snapshots
   let totalAmount = 0;
@@ -174,7 +183,9 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
 
   // If we need a razorpay checkout, stop here and return the order details + RP order
   if (razorpayOrderDetails) {
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Pending Payment | Details: Food order created, awaiting Razorpay verification.`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Pending Payment | Details: Food order created, awaiting Razorpay verification.`,
+    );
     return res.json({
       success: true,
       statusCode: 201,
@@ -212,7 +223,9 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     console.error('Food order notification error:', notifErr);
   }
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Success | Details: Food order placed successfully (Free / Credits only)`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: placeOrder | User: ${userId} | Status: Success | Details: Food order placed successfully (Free / Credits only)`,
+  );
   success(res, 201, 'Food order placed successfully', { order: populated });
 });
 
@@ -222,7 +235,9 @@ exports.verifyFoodOrderPayment = asyncErrorHandler(async (req, res) => {
   const { foodOrderId, orderId, paymentId, signature } = req.body;
   const userId = req.user.user_id;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Details: Verifying payment for food order ${foodOrderId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Details: Verifying payment for food order ${foodOrderId}`,
+  );
 
   const order = await FoodOrder.findById(foodOrderId);
   if (!order) return error(res, 404, 'Food order not found.');
@@ -244,12 +259,12 @@ exports.verifyFoodOrderPayment = asyncErrorHandler(async (req, res) => {
   try {
     const payment = await razorpayService.fetchPayment(paymentId);
     if (payment.status !== 'captured') {
-        return error(res, 400, 'Payment not captured. Please contact support.');
+      return error(res, 400, 'Payment not captured. Please contact support.');
     }
   } catch (err) {
-      logger.error('Error fetching Razorpay payment: %O', err);
-      // Wait and don't fail immediately, webhook might catch it later, but for user UX, return err
-      return error(res, 500, 'Could not verify payment status with payment gateway.');
+    logger.error('Error fetching Razorpay payment: %O', err);
+    // Wait and don't fail immediately, webhook might catch it later, but for user UX, return err
+    return error(res, 500, 'Could not verify payment status with payment gateway.');
   }
 
   order.paymentStatus = 'PAID';
@@ -287,7 +302,9 @@ exports.verifyFoodOrderPayment = asyncErrorHandler(async (req, res) => {
     console.error('Food order notification error (post-payment):', notifErr);
   }
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Status: Success | Details: Payment verified for food order ${foodOrderId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: verifyFoodOrderPayment | User: ${userId} | Status: Success | Details: Payment verified for food order ${foodOrderId}`,
+  );
   success(res, 200, 'Payment verified and order confirmed successfully.', { order: populated });
 });
 
@@ -331,12 +348,19 @@ exports.getEntityOrders = asyncErrorHandler(async (req, res) => {
   ]);
 
   const counts = {};
-  statusCounts.forEach((s) => { counts[s._id] = s.count; });
+  statusCounts.forEach((s) => {
+    counts[s._id] = s.count;
+  });
 
   success(res, 200, 'Entity orders fetched successfully', {
     orders,
     statusCounts: counts,
-    pagination: { total, page: parseInt(page), limit: parseInt(limit), totalPages: Math.ceil(total / parseInt(limit)) },
+    pagination: {
+      total,
+      page: parseInt(page),
+      limit: parseInt(limit),
+      totalPages: Math.ceil(total / parseInt(limit)),
+    },
   });
 });
 
@@ -361,7 +385,12 @@ exports.getMyOrders = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Your orders fetched successfully', {
     orders,
-    pagination: { total, page: parseInt(page), limit: parseInt(limit), totalPages: Math.ceil(total / parseInt(limit)) },
+    pagination: {
+      total,
+      page: parseInt(page),
+      limit: parseInt(limit),
+      totalPages: Math.ceil(total / parseInt(limit)),
+    },
   });
 });
 
@@ -371,7 +400,9 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
   const { status, estimatedReadyTime } = req.body;
   const order = await FoodOrder.findById(req.params.id);
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Details: Updating food order ${req.params.id} to status ${status}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Details: Updating food order ${req.params.id} to status ${status}`,
+  );
 
   if (!order) return error(res, 404, 'Order not found.');
 
@@ -408,7 +439,9 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
     console.error('Food order status notification error:', notifErr);
   }
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Food order ${req.params.id} status updated to ${status}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: updateOrderStatus | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Food order ${req.params.id} status updated to ${status}`,
+  );
   success(res, 200, `Order status updated to ${status}`, { order: populated });
 });
 

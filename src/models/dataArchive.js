@@ -24,7 +24,7 @@ const dataArchiveSchema = new mongoose.Schema(
     originalCreatedAt: Date,
     originalUpdatedAt: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 dataArchiveSchema.index({ collectionName: 1, archivedAt: 1 });

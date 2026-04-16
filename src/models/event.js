@@ -239,7 +239,7 @@ const EventSchema = new mongoose.Schema(
       default: false,
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 EventSchema.pre('validate', function (next) {

@@ -21,7 +21,11 @@ const campaignSchema = new mongoose.Schema(
     },
     // Audience filter logic
     audienceFilter: {
-      role: { type: String, enum: ['all', 'professional', 'entity', 'referral_partner'], default: 'all' },
+      role: {
+        type: String,
+        enum: ['all', 'professional', 'entity', 'referral_partner'],
+        default: 'all',
+      },
       city: { type: String, default: null },
       isVerified: { type: Boolean, default: null },
       lastActivityDays: { type: Number, default: null },
@@ -74,7 +78,7 @@ const campaignSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // Soft delete middleware

@@ -40,7 +40,12 @@ router.put('/events/:id', auth, eventController.updateEvent);
 router.post('/events/:id/request-change', auth, eventController.requestEventChange);
 
 // Register for an event (free events only without checkout)
-router.post('/events/:id/register', auth, eventRegistrationLimiter, eventController.registerForEvent);
+router.post(
+  '/events/:id/register',
+  auth,
+  eventRegistrationLimiter,
+  eventController.registerForEvent,
+);
 
 // =======================
 //   Event Payment Routes (Razorpay Integration)

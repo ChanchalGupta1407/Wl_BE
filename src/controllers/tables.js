@@ -10,9 +10,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   const entity_id = req.params.entityId;
 
   // Normalize payload
-  const tablesData = Array.isArray(req.body.tables)
-    ? req.body.tables
-    : [req.body];
+  const tablesData = Array.isArray(req.body.tables) ? req.body.tables : [req.body];
 
   // Entity ID is validated by middleware, just check if it exists
   const entity = await Entity.findById(entity_id);
@@ -40,11 +38,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
       isNaN(Number(occupancy)) ||
       Number(occupancy) <= 0
     ) {
-      return error(
-        res,
-        400,
-        `Occupancy must be a number greater than 0 at index ${i}`
-      );
+      return error(res, 400, `Occupancy must be a number greater than 0 at index ${i}`);
     }
 
     const newTable = new Table({
@@ -128,7 +122,7 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
     // Legacy fallback, assume IST timezone (+05:30)
     queryStart = new Date(`${date}T${startTime}:00+05:30`);
     queryEnd = new Date(`${date}T${endTime}:00+05:30`);
-    
+
     if (queryEnd <= queryStart) {
       queryEnd.setDate(queryEnd.getDate() + 1);
     }
@@ -160,16 +154,16 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
 
   // Extract booked table IDs
   const bookedTableIds = new Set();
-  bookedTables.forEach(booking => {
+  bookedTables.forEach((booking) => {
     if (Array.isArray(booking.table_no)) {
-      booking.table_no.forEach(tableId => bookedTableIds.add(tableId.toString()));
+      booking.table_no.forEach((tableId) => bookedTableIds.add(tableId.toString()));
     } else if (booking.table_no) {
       bookedTableIds.add(booking.table_no.toString());
     }
   });
 
   // Filter out booked tables
-  const availableTables = allTables.filter(table => !bookedTableIds.has(table._id.toString()));
+  const availableTables = allTables.filter((table) => !bookedTableIds.has(table._id.toString()));
   const availableSeats = availableTables.reduce((sum, table) => sum + (table.occupancy || 0), 0);
 
   return success(res, 200, 'Available tables fetched successfully', {

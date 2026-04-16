@@ -4,7 +4,6 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const razorpayService = require('../services/razorpayService');
 const logger = require('../utils/logger');
 
-
 // @route   POST /api/v1/admin/plans
 // @desc    Create a new subscription plan
 // @access  Admin

@@ -292,7 +292,7 @@ const UserSchema = new mongoose.Schema(
         fcmToken: { type: String, required: true },
         platform: { type: String, enum: ['android', 'ios', 'web'], default: 'web' },
         lastUsed: { type: Date, default: Date.now },
-      }
+      },
     ],
     isVerified: {
       type: Boolean,
@@ -502,7 +502,10 @@ UserSchema.set('toJSON', { virtuals: true });
 UserSchema.set('toObject', { virtuals: true });
 
 // --- TTL index for auto-clearing expired OTPs ---
-UserSchema.index({ otpExpiry: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { otp: { $type: 'string' } } });
+UserSchema.index(
+  { otpExpiry: 1 },
+  { expireAfterSeconds: 0, partialFilterExpression: { otp: { $type: 'string' } } },
+);
 
 // --- Soft-delete query middleware ---
 UserSchema.pre(/^find/, function () {

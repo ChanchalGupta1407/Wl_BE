@@ -16,9 +16,9 @@ const NOTIFICATION_TYPES = {
 const NOTIFICATION_MESSAGES = {
   INVITATION_ACCEPTED: 'invitation_accepted', // Template name
   // Add other notification message templates here
-   NEW_USER_REGISTERED: 'new_user_registered',
-   COMMUNITY_CONNECTION_REQUEST: 'community_connection_request',
-   COMMUNITY_CONNECTION_ACCEPTED: 'community_connection_accepted',
+  NEW_USER_REGISTERED: 'new_user_registered',
+  COMMUNITY_CONNECTION_REQUEST: 'community_connection_request',
+  COMMUNITY_CONNECTION_ACCEPTED: 'community_connection_accepted',
 };
 
 const NOTIFICATION_TITLES = {

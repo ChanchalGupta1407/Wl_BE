@@ -13,9 +13,12 @@ const { getWifiCredentials } = require('../services/wifiService');
 const { sendNotification } = require('../utils/fcmSender');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 
-
-
-async function createBookingNotification(customerId, entityOwnerId, bookingId, bookingDetails = {}) {
+async function createBookingNotification(
+  customerId,
+  entityOwnerId,
+  bookingId,
+  bookingDetails = {},
+) {
   const {
     customerName = 'Customer',
     ownerName = 'Owner',
@@ -63,7 +66,11 @@ async function createBookingNotification(customerId, entityOwnerId, bookingId, b
     {},
     'New Booking',
     'You have a new booking.',
-    { bookingId: bookingId.toString(), customerId: customerId.toString(), url: '/entity-manager/all-bookings' },
+    {
+      bookingId: bookingId.toString(),
+      customerId: customerId.toString(),
+      url: '/entity-manager/all-bookings',
+    },
     bookingId,
     // Email params for the owner
     `New Booking Received – ${customerName}`,
@@ -103,7 +110,12 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
     { newStatus: newStatus.toLowerCase() },
     fcmTitleOwner,
     `A booking has been ${newStatus.toLowerCase()} by the customer.`,
-    { bookingId: bookingId.toString(), newStatus: newStatus, customerId: customerId.toString(), url: '/entity-manager/all-bookings' },
+    {
+      bookingId: bookingId.toString(),
+      newStatus: newStatus,
+      customerId: customerId.toString(),
+      url: '/entity-manager/all-bookings',
+    },
     bookingId,
   );
 }
@@ -120,7 +132,7 @@ const notifyProfessionals = async (professionals, title, body) => {
         { message: body },
         title,
         body,
-        { type: 'offer', url: '/workspace' }
+        { type: 'offer', url: '/workspace' },
       );
     }
   } catch (err) {
@@ -138,7 +150,7 @@ async function sendGeneralNotification(
   fcmData = {},
   emailSubject = null,
   emailTemplateName = null,
-  emailTemplateData = {}
+  emailTemplateData = {},
 ) {
   try {
     // Standardized to use the centralized notification service
@@ -153,7 +165,7 @@ async function sendGeneralNotification(
       null, // bookingId
       emailSubject,
       emailTemplateName,
-      emailTemplateData
+      emailTemplateData,
     );
   } catch (error) {
     logger.error('Error in sendGeneralNotification:', error);
@@ -221,7 +233,11 @@ async function sendBookingReminder(booking, minutesLeft = 15) {
           { entityName },
           'Upcoming Booking Reminder',
           `A booking by ${customerName} at ${entityName} starts ${timeText}.`,
-          { bookingId: booking._id.toString(), customerId: (user?._id || user).toString(), url: '/entity-manager/all-bookings' },
+          {
+            bookingId: booking._id.toString(),
+            customerId: (user?._id || user).toString(),
+            url: '/entity-manager/all-bookings',
+          },
           booking._id,
           // Email params for the entity owner
           `Reminder: Booking at ${entityName} starts soon`,
@@ -332,10 +348,13 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
 
   if (isScheduled && scheduledFor) {
     const scheduledTime = new Date(scheduledFor).toLocaleTimeString('en-IN', {
-      hour: '2-digit', minute: '2-digit', hour12: true,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
     });
     const scheduledDate = new Date(scheduledFor).toLocaleDateString('en-IN', {
-      day: 'numeric', month: 'short',
+      day: 'numeric',
+      month: 'short',
     });
     fcmTitle = '📅 Scheduled Food Order!';
     fcmBody = `${customerName} pre-ordered (${itemCount} item${itemCount !== 1 ? 's' : ''}) — ₹${totalAmount}. Prepare by ${scheduledTime}, ${scheduledDate}`;
@@ -346,7 +365,14 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
     entityOwnerId,
     NOTIFICATION_TYPES.FOOD_ORDER,
     'food_order_placed_owner',
-    { customerName, orderNumber, itemCount, totalAmount, isScheduled, scheduledFor: scheduledFor?.toString() },
+    {
+      customerName,
+      orderNumber,
+      itemCount,
+      totalAmount,
+      isScheduled,
+      scheduledFor: scheduledFor?.toString(),
+    },
     fcmTitle,
     fcmBody,
     {
@@ -392,7 +418,9 @@ async function notifyFoodOrderStatusUpdate(customerId, orderDetails = {}) {
     fcmBody = `🎉 Your order #${orderNumber} at ${entityName} is ready for pickup!`;
   } else if (newStatus === 'PREPARING' && estimatedReadyTime) {
     const eta = new Date(estimatedReadyTime).toLocaleTimeString('en-IN', {
-      hour: '2-digit', minute: '2-digit', hour12: true,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
     });
     fcmBody = `👨‍🍳 Your order #${orderNumber} is being prepared. Estimated ready by ${eta}.`;
   }
@@ -459,4 +487,3 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
     },
   );
 }
-

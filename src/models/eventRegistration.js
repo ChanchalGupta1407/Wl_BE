@@ -95,7 +95,7 @@ const EventRegistrationSchema = new mongoose.Schema(
       fourHours: { type: Boolean, default: false },
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Virtual for accessing user details automatically when populated

@@ -6,7 +6,10 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { checkRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
+const {
+  checkRequiredFields,
+  isProfessionalProfileComplete,
+} = require('../utils/validationHelpers');
 const { sendEmail } = require('../helper/emailService');
 
 const OTP_EXPIRY_MS = 2 * 60 * 1000;
@@ -232,7 +235,11 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
   // Block disposable/temporary email addresses before any OTP or email sending
   const { isDisposableEmail } = require('../utils/emailValidator');
   if (isDisposableEmail(normalizedEmail)) {
-    return error(res, 400, 'Disposable or temporary email addresses are not allowed. Please use a permanent email.');
+    return error(
+      res,
+      400,
+      'Disposable or temporary email addresses are not allowed. Please use a permanent email.',
+    );
   }
 
   // Check if user is blocked or if it's a non-professional email
@@ -306,7 +313,7 @@ exports.verifyEmailOtpAndLogin = asyncErrorHandler(async (req, res) => {
 
   // Use the model method for verification logic (attempts, expiry, master otp)
   const verification = session.verifyOtp(normalizedOtp);
-  
+
   if (!verification.success) {
     if (verification.shouldDelete) {
       await session.deleteOne();
@@ -369,7 +376,7 @@ exports.verifyEmailOtpAndLogin = asyncErrorHandler(async (req, res) => {
     source: metadata.source,
     eventTitle: metadata.eventTitle,
     isNewUser: wasNewUser,
-  }).catch(err => console.error('Error sending confirmation email:', err));
+  }).catch((err) => console.error('Error sending confirmation email:', err));
 
   return success(res, 200, 'Email verified successfully. Login successful.', {
     accessToken,

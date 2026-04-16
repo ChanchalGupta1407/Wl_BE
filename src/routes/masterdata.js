@@ -133,14 +133,12 @@ const router = express.Router();
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/masterdata" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"type": "Amenity", "value": "Swimming Pool", "description": "A large swimming pool for guests."}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/masterdata" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"type": "Amenity", "value": "Swimming Pool", "description": "A large swimming pool for guests."}'
  * */
-router
-  .route('/masterdata')
-  .post(createMasterData);
-  // .get(getMasterData); // This route is already documented in common.js
+router.route('/masterdata').post(createMasterData);
+// .get(getMasterData); // This route is already documented in common.js
 
 /**
  * @swagger
@@ -231,9 +229,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  *   put:
  *     summary: Update master data entry
  *     tags: [Master Data]
@@ -359,9 +357,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"value": "Updated Swimming Pool", "isActive": false}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"value": "Updated Swimming Pool", "isActive": false}'
  *   delete:
  *     summary: Delete master data entry
  *     tags: [Master Data]
@@ -445,9 +443,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X DELETE "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X DELETE "http://localhost:3000/api/masterdata/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router
   .route('/masterdata/:id')

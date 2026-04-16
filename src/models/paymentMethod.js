@@ -43,6 +43,9 @@ const paymentMethodSchema = new mongoose.Schema(
 );
 
 // Ensure only one default payment method per user
-paymentMethodSchema.index({ user: 1, isDefault: 1 }, { unique: true, partialFilterExpression: { isDefault: true } });
+paymentMethodSchema.index(
+  { user: 1, isDefault: 1 },
+  { unique: true, partialFilterExpression: { isDefault: true } },
+);
 
 module.exports = mongoose.model('PaymentMethod', paymentMethodSchema);

@@ -20,7 +20,9 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
 
   const professionalId = req.user.user_id; // Using user_id from req.user as per schema
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Details: Initiating purchase transaction for entity ${entityId} amount ${amount}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Details: Initiating purchase transaction for entity ${entityId} amount ${amount}`,
+  );
 
   if (!entityId || !amountInPaise || amountInPaise <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
@@ -41,7 +43,8 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       { $group: { _id: null, totalPoints: { $sum: '$points' } } },
     ]).session(session);
 
-    const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+    const professionalCreditBalance =
+      professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
     const professionalCreditBalanceInPaise = professionalCreditBalance * 100; // Convert points to paise for comparison
 
     if (professionalCreditBalanceInPaise < amountInPaise) {
@@ -56,15 +59,17 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     // Create negative CreditPoint for the professional (spending)
     const amountInPoints = amountInPaise / 100; // Convert paise back to points for CreditPoint
     await CreditPoint.create(
-      [{
-        userId: professionalId,
-        points: -amountInPoints,
-        source: 'PURCHASE',
-        sourceId: entityId,
-        onModel: 'Entity',
-        remarks: `Spent ${amountInPoints} points at ${entity.name}`,
-        status: 'ACTIVE',
-      }],
+      [
+        {
+          userId: professionalId,
+          points: -amountInPoints,
+          source: 'PURCHASE',
+          sourceId: entityId,
+          onModel: 'Entity',
+          remarks: `Spent ${amountInPoints} points at ${entity.name}`,
+          status: 'ACTIVE',
+        },
+      ],
       { session },
     );
 
@@ -72,19 +77,25 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     // Assuming entity.owner is the user ID who manages the entity
     if (entity.owner) {
       await CreditPoint.create(
-        [{
-          userId: entity.owner,
-          points: amountInPoints,
-          source: 'PURCHASE',
-          sourceId: entityId,
-          onModel: 'Entity',
-          remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
-          status: 'ACTIVE',
-        }],
+        [
+          {
+            userId: entity.owner,
+            points: amountInPoints,
+            source: 'PURCHASE',
+            sourceId: entityId,
+            onModel: 'Entity',
+            remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+            status: 'ACTIVE',
+          },
+        ],
         { session },
       );
     } else {
-      logger.warn('Entity %s (ID: %s) has no owner to receive credit points.', entity.name, entityId);
+      logger.warn(
+        'Entity %s (ID: %s) has no owner to receive credit points.',
+        entity.name,
+        entityId,
+      );
       // Depending on business logic, this might be an error or points could go to a 'system' user
     }
 
@@ -133,7 +144,9 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       );
     }
 
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Success | Details: Transaction completed`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Success | Details: Transaction completed`,
+    );
 
     res.status(201).json({
       success: true,
@@ -143,7 +156,9 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
-    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Error | Details: ${error.message}`);
+    logger.error(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createPurchaseTransaction | User: ${professionalId} | Status: Error | Details: ${error.message}`,
+    );
     return next(error);
   }
 });
@@ -151,7 +166,9 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
   const { entityId, amount, pointsToRedeem = 0 } = req.body;
   const professionalId = req.user.user_id;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Details: Creating send money order for entity ${entityId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Details: Creating send money order for entity ${entityId}`,
+  );
 
   if (!entityId || !amount || amount <= 0) {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
@@ -185,7 +202,9 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     orderId: order?.id || null,
   });
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Order created`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Order created`,
+  );
 
   res.status(200).json({
     success: true,
@@ -200,7 +219,9 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
   const { orderId, paymentId, signature, transactionId, pointsToRedeem = 0 } = req.body;
   const professionalId = req.user.user_id;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`,
+  );
 
   // 1. Validate payment signature outside of transaction
   const isFreeTransaction = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
@@ -246,7 +267,8 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
         { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
         { $group: { _id: null, totalPoints: { $sum: '$points' } } },
       ]).session(session);
-      const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+      const professionalCreditBalance =
+        professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
 
       if (professionalCreditBalance < redeemPointsValue) {
         throw new ErrorHandler('Insufficient credit balance', 400);
@@ -259,7 +281,7 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       if (!orderId || !paymentId || !signature) {
         throw new ErrorHandler('Missing payment verification fields', 400);
       }
-      
+
       walletTransaction.status = 'completed';
     }
 
@@ -267,33 +289,43 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     const entity = await Entity.findById(entityId).session(session);
 
     if (redeemPointsValue > 0) {
-      await CreditPoint.create([{
-        userId: professionalId,
-        points: -redeemPointsValue,
-        source: 'PURCHASE',
-        sourceId: entityId,
-        onModel: 'Entity',
-        remarks: `Spent ${redeemPointsValue} points at ${entity.name}`,
-        status: 'ACTIVE',
-      }], { session });
+      await CreditPoint.create(
+        [
+          {
+            userId: professionalId,
+            points: -redeemPointsValue,
+            source: 'PURCHASE',
+            sourceId: entityId,
+            onModel: 'Entity',
+            remarks: `Spent ${redeemPointsValue} points at ${entity.name}`,
+            status: 'ACTIVE',
+          },
+        ],
+        { session },
+      );
     }
 
     if (entity.owner) {
-      await CreditPoint.create([{
-        userId: entity.owner,
-        points: amountInPoints,
-        source: 'PURCHASE',
-        sourceId: entityId,
-        onModel: 'Entity',
-        remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
-        status: 'ACTIVE',
-      }], { session });
+      await CreditPoint.create(
+        [
+          {
+            userId: entity.owner,
+            points: amountInPoints,
+            source: 'PURCHASE',
+            sourceId: entityId,
+            onModel: 'Entity',
+            remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+            status: 'ACTIVE',
+          },
+        ],
+        { session },
+      );
     }
 
     await Entity.findByIdAndUpdate(
       entityId,
       { $inc: { walletBalance: amountInPaise } },
-      { session, new: true }
+      { session, new: true },
     );
 
     await walletTransaction.save({ session });
@@ -306,7 +338,7 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       'purchase_success_professional',
       { amount: amountInPoints, entityName: entity.name },
       'Payment Successful',
-      `You have successfully paid ${amountInPoints} to ${entity.name}.`
+      `You have successfully paid ${amountInPoints} to ${entity.name}.`,
     );
 
     if (entity.owner) {
@@ -316,11 +348,13 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
         'purchase_success_entity',
         { amount: amountInPoints, professionalName: professionalUser.name },
         'Payment Received',
-        `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`
+        `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
       );
     }
 
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Status: Success | Details: Payment verified`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Status: Success | Details: Payment verified`,
+    );
 
     res.status(200).json({
       success: true,
@@ -340,7 +374,9 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
 
   let entityId = req.user.entity_id;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Details: Requesting cashout ${amountInPaise}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Details: Requesting cashout ${amountInPaise}`,
+  );
 
   if (!entityId) {
     const userId = req.user.user_id;
@@ -365,7 +401,12 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
 
   // Check if entity has bank details
   if (!entity.bankDetails || !entity.bankDetails.accountNumber || !entity.bankDetails.ifsc) {
-    return next(new ErrorHandler('Please add bank details to your entity profile before requesting cashout', 400));
+    return next(
+      new ErrorHandler(
+        'Please add bank details to your entity profile before requesting cashout',
+        400,
+      ),
+    );
   }
 
   // Frequency Validation
@@ -385,8 +426,8 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
         return next(
           new ErrorHandler(
             `You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
-            400
-          )
+            400,
+          ),
         );
       }
     }
@@ -407,7 +448,12 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
 
   if (entity.walletBalance - totalPendingAmount < amountInPaise) {
-    return next(new ErrorHandler('Insufficient wallet balance considering your pending cashout requests', 400));
+    return next(
+      new ErrorHandler(
+        'Insufficient wallet balance considering your pending cashout requests',
+        400,
+      ),
+    );
   }
 
   const walletTransaction = await WalletTransaction.create({
@@ -418,7 +464,9 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     status: 'pending',
   });
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`,
+  );
 
   res.status(201).json({
     success: true,
@@ -451,7 +499,9 @@ const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
 const completeCashout = asyncHandler(async (req, res, next) => {
   const { transactionId } = req.body;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Details: Completing cashout for transaction ${transactionId}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Details: Completing cashout for transaction ${transactionId}`,
+  );
 
   if (!transactionId) {
     return next(new ErrorHandler('Please provide transactionId', 400));
@@ -490,7 +540,7 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       walletTransaction.entityId,
       {
         $inc: { walletBalance: -walletTransaction.amount },
-        $set: { lastCashoutDate: new Date() }
+        $set: { lastCashoutDate: new Date() },
       },
       { session, new: true },
     );
@@ -513,11 +563,11 @@ const completeCashout = asyncHandler(async (req, res, next) => {
         entity.email,
         entity.contact_no,
         'vendor',
-        entity._id.toString()
+        entity._id.toString(),
       );
       contactId = contactResponse.id;
 
-      // Update Entity with Contact ID 
+      // Update Entity with Contact ID
       await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.contactId': contactId });
     }
 
@@ -531,11 +581,13 @@ const completeCashout = asyncHandler(async (req, res, next) => {
           name: entity.bankDetails.beneficiaryName || entity.name,
           ifsc: entity.bankDetails.ifsc,
           account_number: entity.bankDetails.accountNumber,
-        }
+        },
       );
       fundAccountId = fundAccountResponse.id;
 
-      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.fundAccountId': fundAccountId });
+      await Entity.findByIdAndUpdate(entity._id, {
+        'razorpayAccount.fundAccountId': fundAccountId,
+      });
     }
 
     // 3. Initiate Payout
@@ -547,35 +599,39 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       'IMPS',
       'payout',
       true,
-      walletTransaction._id.toString()
+      walletTransaction._id.toString(),
     );
 
     walletTransaction.payoutId = payoutResponse.id;
     await walletTransaction.save();
 
-    logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Cashout initiated`);
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Cashout initiated`,
+    );
 
     res.status(200).json({
       success: true,
       message: 'Cashout initiated successfully',
       transaction: walletTransaction,
-      payout: payoutResponse
+      payout: payoutResponse,
     });
   } catch (error) {
     // If Razorpay error, refund the previously deducted balance
     logger.error('Cashout Error (Razorpay): %O', error);
-    
+
     walletTransaction.status = 'failed';
-    walletTransaction.failureReason = typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
+    walletTransaction.failureReason =
+      typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
     await walletTransaction.save();
 
     // Refund the entity
-    await Entity.findByIdAndUpdate(
-      walletTransaction.entityId,
-      { $inc: { walletBalance: walletTransaction.amount } }
-    );
+    await Entity.findByIdAndUpdate(walletTransaction.entityId, {
+      $inc: { walletBalance: walletTransaction.amount },
+    });
 
-    logger.error(`[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message} - Wallet balance refunded`);
+    logger.error(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message} - Wallet balance refunded`,
+    );
     return next(new ErrorHandler(error.message || 'Cashout failed at payment gateway', 500));
   }
 });
@@ -721,7 +777,9 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
   const userId = req.user.user_id;
   const { amount } = req.body; // amount in base unit (e.g., INR)
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Details: Adding money ${amount}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Details: Adding money ${amount}`,
+  );
 
   if (!amount || amount <= 0) {
     return error(res, 400, 'Amount must be a positive number');
@@ -750,7 +808,9 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
   ]);
   const newCreditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Status: Success | Details: Added money successfully`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: addMoneyToWallet | User: ${userId} | Status: Success | Details: Added money successfully`,
+  );
 
   success(res, 200, 'Money added to wallet successfully', {
     newCreditBalance: newCreditBalance,

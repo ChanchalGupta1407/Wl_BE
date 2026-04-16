@@ -8,7 +8,10 @@ const normalizeBookedSeats = (bookedSeats) => {
   return parsedSeats;
 };
 
-const normalizeCouponCode = (couponCode) => String(couponCode || '').trim().toUpperCase();
+const normalizeCouponCode = (couponCode) =>
+  String(couponCode || '')
+    .trim()
+    .toUpperCase();
 
 const parseDateOnly = (value) => parseEndOfDayIST(value);
 
@@ -39,7 +42,9 @@ const applyEventCoupon = (event, subtotal, couponCode) => {
   const coupon = coupons.find(
     (item) =>
       Boolean(item?.isActive) &&
-      String(item?.code || '').trim().toUpperCase() === normalizedCouponCode,
+      String(item?.code || '')
+        .trim()
+        .toUpperCase() === normalizedCouponCode,
   );
 
   if (!coupon) {

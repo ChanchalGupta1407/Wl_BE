@@ -25,7 +25,7 @@ const isUserActive = async (userId) => {
   }
 
   if (!ioInstance) return false;
-  
+
   const sockets = await ioInstance.in(userId.toString()).fetchSockets();
   return sockets.length > 0;
 };

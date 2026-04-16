@@ -10,7 +10,6 @@ const {
 } = require('../utils/currentStatus');
 const logger = require('../utils/logger');
 
-
 // Default fallback location
 const DEFAULT_LOCATION = {
   lat: 26.9124,
@@ -134,70 +133,80 @@ async function addDistanceAndSort(entities, userLatitude, userLongitude) {
   const currentDateTime = new Date();
 
   // Format the distance with appropriate unit (meters or kilometers)
-  const populatedEntities = await Promise.all(entitiesWithDistance.map(async (entity) => {
-    const entityObj = entity.toObject ? entity.toObject() : { ...entity };
+  const populatedEntities = await Promise.all(
+    entitiesWithDistance.map(async (entity) => {
+      const entityObj = entity.toObject ? entity.toObject() : { ...entity };
 
-    if (entity.distance === null) {
-      entityObj.distance = 'N/A';
-    } else if (entity.distance < 1000) {
-      // Less than 1km, show in meters
-      entityObj.distance = `${Math.round(entity.distance)} m`;
-    } else {
-      // 1km or more, show in kilometers with 1 decimal place
-      const km = (entity.distance / 1000).toFixed(1);
-      entityObj.distance = `${km.replace(/\.0$/, '')} km`;
-    }
-    entityObj.currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
-
-    // Calculate actual totalSeats and totalAvailableSeats
-    const allTablesForEntity = await Table.find({ entity: entityObj._id }).select('table_no occupancy isAvailable').lean();
-
-    let bookedTableIds = new Set();
-    const entityBookings = await Booking.find({
-      entity_id: entityObj._id,
-      booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-      starts_at: { $lte: currentDateTime },
-      ends_at: { $gte: currentDateTime }
-    }).select('table_no').lean();
-
-    entityBookings.forEach((b) => {
-      if (b.table_no && Array.isArray(b.table_no)) {
-        b.table_no.forEach(id => bookedTableIds.add(id.toString()));
-      } else if (b.table_no) {
-        bookedTableIds.add(b.table_no.toString());
+      if (entity.distance === null) {
+        entityObj.distance = 'N/A';
+      } else if (entity.distance < 1000) {
+        // Less than 1km, show in meters
+        entityObj.distance = `${Math.round(entity.distance)} m`;
+      } else {
+        // 1km or more, show in kilometers with 1 decimal place
+        const km = (entity.distance / 1000).toFixed(1);
+        entityObj.distance = `${km.replace(/\.0$/, '')} km`;
       }
-    });
+      entityObj.currentStatus = getEntityTimeStatus(
+        entity.opening_time,
+        entity.closing_time,
+        entity.weeklyAvailability,
+      );
 
-    let totalAvailableSeats = 0;
-    let totalSeats = 0;
-    const tables = [];
+      // Calculate actual totalSeats and totalAvailableSeats
+      const allTablesForEntity = await Table.find({ entity: entityObj._id })
+        .select('table_no occupancy isAvailable')
+        .lean();
 
-    if (Array.isArray(allTablesForEntity)) {
-      allTablesForEntity.forEach((table) => {
-        const occupancy = table.occupancy || 0;
-        totalSeats += occupancy; // sum of all seats
+      let bookedTableIds = new Set();
+      const entityBookings = await Booking.find({
+        entity_id: entityObj._id,
+        booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+        starts_at: { $lte: currentDateTime },
+        ends_at: { $gte: currentDateTime },
+      })
+        .select('table_no')
+        .lean();
 
-        // Check if table is available AND not currently booked
-        if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
-          totalAvailableSeats += occupancy;
+      entityBookings.forEach((b) => {
+        if (b.table_no && Array.isArray(b.table_no)) {
+          b.table_no.forEach((id) => bookedTableIds.add(id.toString()));
+        } else if (b.table_no) {
+          bookedTableIds.add(b.table_no.toString());
         }
-
-        tables.push({
-          _id: table._id,
-          table_no: table.table_no,
-          occupancy,
-          isAvailable: table.isAvailable,
-          isBookedNow: bookedTableIds.has(table._id.toString())
-        });
       });
-    }
 
-    entityObj.tables = tables;
-    entityObj.totalSeats = totalSeats;
-    entityObj.totalAvailableSeats = totalAvailableSeats;
+      let totalAvailableSeats = 0;
+      let totalSeats = 0;
+      const tables = [];
 
-    return entityObj;
-  }));
+      if (Array.isArray(allTablesForEntity)) {
+        allTablesForEntity.forEach((table) => {
+          const occupancy = table.occupancy || 0;
+          totalSeats += occupancy; // sum of all seats
+
+          // Check if table is available AND not currently booked
+          if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+            totalAvailableSeats += occupancy;
+          }
+
+          tables.push({
+            _id: table._id,
+            table_no: table.table_no,
+            occupancy,
+            isAvailable: table.isAvailable,
+            isBookedNow: bookedTableIds.has(table._id.toString()),
+          });
+        });
+      }
+
+      entityObj.tables = tables;
+      entityObj.totalSeats = totalSeats;
+      entityObj.totalAvailableSeats = totalAvailableSeats;
+
+      return entityObj;
+    }),
+  );
 
   return populatedEntities;
 }

@@ -1,11 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const {
-  logout,
-  refresh_token,
-  changePassword,
-  setPassword,
-} = require('../controllers/auth');
+const { logout, refresh_token, changePassword, setPassword } = require('../controllers/auth');
 
 /**
  * @swagger

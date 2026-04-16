@@ -33,11 +33,11 @@ const renderTemplate = async (templateName, data) => {
     const bodyContent = compiledBodyTemplate(data);
 
     // 2. Render the layout, passing the body content into it
-    // Note: We don't cache the layout compilation with the body injection because the layout itself is static, 
+    // Note: We don't cache the layout compilation with the body injection because the layout itself is static,
     // but we need to inject the dynamic body.
     // Actually, we can compile the layout once, and pass 'body' as a variable.
     const compiledLayoutTemplate = await getCompiledTemplate('layout');
-    
+
     // Merge data so layout has access to global vars like logo, year, etc.
     // content is passed as 'body'
     const finalHtml = compiledLayoutTemplate({

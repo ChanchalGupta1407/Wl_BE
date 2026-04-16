@@ -12,7 +12,6 @@ const { dashboardCache } = require('../utils/cache');
 const logger = require('../utils/logger');
 const WalletTransaction = require('../models/walletTransaction');
 
-
 /**
  * @description Retrieves dashboard-specific data based on the authenticated user's role.
  * Provides different metrics for administrators, referral partners, and entity managers.
@@ -23,9 +22,17 @@ const WalletTransaction = require('../models/walletTransaction');
 exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const { entity_id } = req.user;
 
-  const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id) ? new mongoose.Types.ObjectId(entity_id) : entity_id;
+  const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id)
+    ? new mongoose.Types.ObjectId(entity_id)
+    : entity_id;
 
-  const [bookingStatsResult, monthlyRevenueResult, salesOverTimeResult, heatmapResult, customerRetentionResult] = await Promise.all([
+  const [
+    bookingStatsResult,
+    monthlyRevenueResult,
+    salesOverTimeResult,
+    heatmapResult,
+    customerRetentionResult,
+  ] = await Promise.all([
     // Combined Stats
     Booking.aggregate([
       { $match: { entity_id: entityIdObj } },
@@ -33,10 +40,10 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
         $facet: {
           total: [{ $count: 'count' }],
           byStatus: [{ $group: { _id: '$booking_status', count: { $sum: 1 } } }],
-        }
-      }
+        },
+      },
     ]),
-    
+
     // Monthly Revenue
     Booking.aggregate([
       {
@@ -87,23 +94,25 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
     // Peak Heatmap
     Booking.aggregate([
       { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
-      { $group: { 
+      {
+        $group: {
           _id: { dayOfWeek: { $dayOfWeek: '$starts_at' }, hourOfDay: { $hour: '$starts_at' } },
-          count: { $sum: 1 }
-        }
-      }
+          count: { $sum: 1 },
+        },
+      },
     ]),
 
     // Customer Retention
     Booking.aggregate([
       { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
       { $group: { _id: '$user_id', bookingsCount: { $sum: 1 } } },
-      { $facet: {
+      {
+        $facet: {
           totalCustomers: [{ $count: 'count' }],
-          repeatCustomers: [{ $match: { bookingsCount: { $gt: 1 } } }, { $count: 'count' }]
-        }
-      }
-    ])
+          repeatCustomers: [{ $match: { bookingsCount: { $gt: 1 } } }, { $count: 'count' }],
+        },
+      },
+    ]),
   ]);
 
   // Extract counts
@@ -115,7 +124,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   if (bookingStatsResult.length > 0) {
     totalBookings = bookingStatsResult[0].total?.[0]?.count || 0;
     const byStatus = bookingStatsResult[0].byStatus || [];
-    byStatus.forEach(s => {
+    byStatus.forEach((s) => {
       if (s._id === 'ACCEPTED') totalApprovedBookings = s.count;
       else if (s._id === 'REJECTED') totalRejectedReservations = s.count;
       else if (s._id === 'CANCELLED') cancelledBookings = s.count;
@@ -123,16 +132,19 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   }
 
   // Format Heatmap
-  const peakHeatmap = heatmapResult.map(item => ({
+  const peakHeatmap = heatmapResult.map((item) => ({
     dayOfWeek: item._id.dayOfWeek,
     hourOfDay: item._id.hourOfDay,
-    count: item.count
+    count: item.count,
   }));
 
   // Format Retention
   const totalCompletedCustomers = customerRetentionResult[0]?.totalCustomers?.[0]?.count || 0;
   const repeatCustomers = customerRetentionResult[0]?.repeatCustomers?.[0]?.count || 0;
-  const retentionRate = totalCompletedCustomers > 0 ? ((repeatCustomers / totalCompletedCustomers) * 100).toFixed(2) : 0;
+  const retentionRate =
+    totalCompletedCustomers > 0
+      ? ((repeatCustomers / totalCompletedCustomers) * 100).toFixed(2)
+      : 0;
 
   const twelveMonthsAgo = new Date();
   twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
@@ -262,7 +274,6 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     gmvTrendResult,
     qrRevenueResult,
   ] = await Promise.all([
-
     // User stats
     User.aggregate([
       { $match: { role: { $ne: 'admin' } } },
@@ -273,10 +284,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
             { $match: { createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) } } },
             { $count: 'count' },
           ],
-          deleted: [
-            { $match: { isDeleted: true } },
-            { $count: 'count' },
-          ],
+          deleted: [{ $match: { isDeleted: true } }, { $count: 'count' }],
         },
       },
     ]),
@@ -319,9 +327,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     ]),
 
     // Support ticket stats
-    SupportTicket.aggregate([
-      { $group: { _id: '$status', count: { $sum: 1 } } },
-    ]),
+    SupportTicket.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
 
     // Food order stats
     FoodOrder.aggregate([
@@ -338,11 +344,13 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 
     // Booking revenue (excludes non-cash bookings, keeps legacy null status)
     Booking.aggregate([
-      { 
-        $match: { 
+      {
+        $match: {
           booking_status: { $in: ['COMPLETED', 'CANCELLED'] },
-          payment_status: { $nin: ['paid_with_credits', 'waiver_by_promo', 'waiver_by_subscription'] }
-        } 
+          payment_status: {
+            $nin: ['paid_with_credits', 'waiver_by_promo', 'waiver_by_subscription'],
+          },
+        },
       },
       {
         $group: {
@@ -352,7 +360,9 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
               $cond: [
                 { $eq: ['$booking_status', 'COMPLETED'] },
                 { $ifNull: ['$total_price', 0] },
-                { $subtract: [{ $ifNull: ['$total_price', 0] }, { $ifNull: ['$refund_amount', 0] }] },
+                {
+                  $subtract: [{ $ifNull: ['$total_price', 0] }, { $ifNull: ['$refund_amount', 0] }],
+                },
               ],
             },
           },
@@ -373,9 +383,9 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
         $group: {
           _id: null,
           total: {
-            $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] }
-          }
-        }
+            $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+          },
+        },
       },
     ]),
 
@@ -412,29 +422,30 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 
     // Subscription Churn (last 30 days)
     ActiveSubscription.aggregate([
-      { 
-        $match: { 
+      {
+        $match: {
           status: { $in: ['cancelled', 'expired', 'past_due'] },
-          updatedAt: { $gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) }
-        }
+          updatedAt: { $gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) },
+        },
       },
-      { $count: 'count' }
+      { $count: 'count' },
     ]),
 
     // GMV Trend (last 6 months booking revenue)
     Booking.aggregate([
-      { $match: { 
+      {
+        $match: {
           booking_status: { $in: ['COMPLETED', 'CONFIRMED'] },
-          createdAt: { $gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) }
-        }
+          createdAt: { $gte: new Date(now.getFullYear(), now.getMonth() - 5, 1) },
+        },
       },
       {
         $group: {
           _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
-          totalGMV: { $sum: '$total_price' }
-        }
+          totalGMV: { $sum: '$total_price' },
+        },
       },
-      { $sort: { '_id.year': 1, '_id.month': 1 } }
+      { $sort: { '_id.year': 1, '_id.month': 1 } },
     ]),
 
     // QR Revenue (WalletTransaction type 'purchase')
@@ -444,11 +455,12 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     ]),
   ]);
 
-
   // ── Extract user stats from facet result ──
   const userStats = userStatsResult[0];
   const userRoleCounts = {};
-  (userStats.byRole || []).forEach((r) => { userRoleCounts[r._id] = r.count; });
+  (userStats.byRole || []).forEach((r) => {
+    userRoleCounts[r._id] = r.count;
+  });
   const totalUsersVisited = Object.values(userRoleCounts).reduce((a, b) => a + b, 0);
   const totalProfessional = userRoleCounts['professional'] || 0;
   const totalEntityManager = userRoleCounts['entity_manager'] || 0;
@@ -477,7 +489,9 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const bookingStats = bookingStatsResult[0];
   const totalBookings = bookingStats.total?.[0]?.count || 0;
   const bookingStatusCounts = {};
-  (bookingStats.byStatus || []).forEach((s) => { bookingStatusCounts[s._id] = s.count; });
+  (bookingStats.byStatus || []).forEach((s) => {
+    bookingStatusCounts[s._id] = s.count;
+  });
   const confirmedBookings = bookingStatusCounts['CONFIRMED'] || 0;
   const completedBookings = bookingStatusCounts['COMPLETED'] || 0;
   const cancelledBookings = bookingStatusCounts['CANCELLED'] || 0;
@@ -485,31 +499,39 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 
   // ── Extract support ticket stats ──
   const ticketCounts = {};
-  (supportTicketStatsResult || []).forEach((s) => { ticketCounts[s._id] = s.count; });
+  (supportTicketStatsResult || []).forEach((s) => {
+    ticketCounts[s._id] = s.count;
+  });
 
   // ── Extract food order stats ──
   const foodStats = foodOrderStatsResult[0];
   const totalFoodOrders = foodStats.total?.[0]?.count || 0;
   const foodStatusCounts = {};
-  (foodStats.byStatus || []).forEach((s) => { foodStatusCounts[s._id] = s.count; });
+  (foodStats.byStatus || []).forEach((s) => {
+    foodStatusCounts[s._id] = s.count;
+  });
 
   // ── Revenue ──
   const bookingRevenue = bookingRevenueResult.length > 0 ? bookingRevenueResult[0].total : 0;
-  const subscriptionRevenue = subscriptionRevenueResult.length > 0 ? subscriptionRevenueResult[0].total : 0;
-  const qrRevenue = qrRevenueResult.length > 0 ? (qrRevenueResult[0].totalPaise / 100) : 0;
-  const expiredCreditsReleased = expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
+  const subscriptionRevenue =
+    subscriptionRevenueResult.length > 0 ? subscriptionRevenueResult[0].total : 0;
+  const qrRevenue = qrRevenueResult.length > 0 ? qrRevenueResult[0].totalPaise / 100 : 0;
+  const expiredCreditsReleased =
+    expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
   const avgDurationMs = avgDurationResult.length > 0 ? avgDurationResult[0].avgDuration : 0;
   const avgDurationHours = Math.round((avgDurationMs / (1000 * 60 * 60)) * 10) / 10;
   // Total revenue = actual cash collected (bookings + subscriptions + QR). Expired credits shown separately.
   const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue;
 
-
   // ── Active subscriptions breakdown ──
-  const totalActiveSubscriptions = activeSubscriptionsResult.reduce((acc, curr) => acc + curr.count, 0);
+  const totalActiveSubscriptions = activeSubscriptionsResult.reduce(
+    (acc, curr) => acc + curr.count,
+    0,
+  );
   const activeSubscriptionsBreakdown = {
-    professional: activeSubscriptionsResult.find(s => s._id === 'User')?.count || 0,
-    entity: activeSubscriptionsResult.find(s => s._id === 'Entity')?.count || 0,
-    organisation: activeSubscriptionsResult.find(s => s._id === 'Organisation')?.count || 0,
+    professional: activeSubscriptionsResult.find((s) => s._id === 'User')?.count || 0,
+    entity: activeSubscriptionsResult.find((s) => s._id === 'Entity')?.count || 0,
+    organisation: activeSubscriptionsResult.find((s) => s._id === 'Organisation')?.count || 0,
   };
 
   const responseData = {
@@ -550,12 +572,16 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   };
 
   // ── Injecting New Analytics ──
-  const recentChurns = churnedSubscriptionsResult.length > 0 ? churnedSubscriptionsResult[0].count : 0;
-  const churnRate = totalActiveSubscriptions > 0 ? ((recentChurns / (totalActiveSubscriptions + recentChurns)) * 100).toFixed(2) : 0;
-  
-  const gmvTrend = gmvTrendResult.map(item => ({
+  const recentChurns =
+    churnedSubscriptionsResult.length > 0 ? churnedSubscriptionsResult[0].count : 0;
+  const churnRate =
+    totalActiveSubscriptions > 0
+      ? ((recentChurns / (totalActiveSubscriptions + recentChurns)) * 100).toFixed(2)
+      : 0;
+
+  const gmvTrend = gmvTrendResult.map((item) => ({
     label: `${item._id.year}-${item._id.month.toString().padStart(2, '0')}`,
-    value: item.totalGMV
+    value: item.totalGMV,
   }));
 
   responseData.subscription_churn_rate = parseFloat(churnRate);
@@ -572,18 +598,31 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
 exports.getReferralPartnerDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
-  const [totalEntity, totalApprovedEntity, totalrejectedEntity, user, creditPointsResult] = await Promise.all([
-    Entity.countDocuments({ referredBy: user_id }),
-    Entity.countDocuments({ referredBy: user_id, audit_status: 'Approved' }),
-    Entity.countDocuments({ referredBy: user_id, audit_status: 'Rejected' }),
-    User.findById(user_id).select('referral_code'), // Only select referral_code
-    CreditPoint.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(user_id), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
-      { $group: { _id: null, totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
-    ]),
-  ]);
+  const [totalEntity, totalApprovedEntity, totalrejectedEntity, user, creditPointsResult] =
+    await Promise.all([
+      Entity.countDocuments({ referredBy: user_id }),
+      Entity.countDocuments({ referredBy: user_id, audit_status: 'Approved' }),
+      Entity.countDocuments({ referredBy: user_id, audit_status: 'Rejected' }),
+      User.findById(user_id).select('referral_code'), // Only select referral_code
+      CreditPoint.aggregate([
+        {
+          $match: {
+            userId: new mongoose.Types.ObjectId(user_id),
+            status: 'ACTIVE',
+            expiryDate: { $gt: new Date() },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+          },
+        },
+      ]),
+    ]);
 
-  const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
+  const totalCreditPoints =
+    creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
 
   success(res, 200, 'Fetched Dashboard Data for Referral Partner', {
     body: {
@@ -600,61 +639,71 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
   const { user_id } = req.user;
 
   const now = new Date();
-  const userIdObj = mongoose.Types.ObjectId.isValid(user_id) ? new mongoose.Types.ObjectId(user_id) : user_id;
+  const userIdObj = mongoose.Types.ObjectId.isValid(user_id)
+    ? new mongoose.Types.ObjectId(user_id)
+    : user_id;
 
-  const [bookingStatsResult, creditPointsResult, totalSpentResult, favoriteWorkspaceResult] = await Promise.all([
-    Booking.aggregate([
-      { $match: { user_id: userIdObj } },
-      {
-        $facet: {
-          total: [{ $match: { booking_status: { $ne: 'REJECTED' } } }, { $count: 'count' }],
-          upcoming: [
-            { 
-              $match: { 
-                starts_at: { 
-                  $gte: (() => {
-                    const startOfToday = new Date(now);
-                    startOfToday.setHours(0, 0, 0, 0);
-                    return startOfToday;
-                  })()
-                }, 
-                booking_status: { $nin: ['CANCELLED', 'COMPLETED'] } 
-              } 
-            },
-            { $count: 'count' }
-          ],
-          completed: [{ $match: { booking_status: 'COMPLETED' } }, { $count: 'count' }],
-          cancelled: [{ $match: { booking_status: 'CANCELLED' } }, { $count: 'count' }],
-        }
-      }
-    ]),
-    CreditPoint.aggregate([
-      { $match: { userId: userIdObj, status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
-      { $group: { _id: null, totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
-    ]),
-    Booking.aggregate([
-      { $match: { user_id: userIdObj, booking_status: 'COMPLETED' } },
-      { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
-    ]),
-    Booking.aggregate([
-      { $match: { user_id: userIdObj, booking_status: 'COMPLETED' } },
-      { $group: { _id: '$entity_id', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 1 },
-      { $lookup: { from: 'entities', localField: '_id', foreignField: '_id', as: 'entity' } },
-      { $unwind: '$entity' },
-      { $project: { name: '$entity.name', count: 1 } }
-    ])
-  ]);
+  const [bookingStatsResult, creditPointsResult, totalSpentResult, favoriteWorkspaceResult] =
+    await Promise.all([
+      Booking.aggregate([
+        { $match: { user_id: userIdObj } },
+        {
+          $facet: {
+            total: [{ $match: { booking_status: { $ne: 'REJECTED' } } }, { $count: 'count' }],
+            upcoming: [
+              {
+                $match: {
+                  starts_at: {
+                    $gte: (() => {
+                      const startOfToday = new Date(now);
+                      startOfToday.setHours(0, 0, 0, 0);
+                      return startOfToday;
+                    })(),
+                  },
+                  booking_status: { $nin: ['CANCELLED', 'COMPLETED'] },
+                },
+              },
+              { $count: 'count' },
+            ],
+            completed: [{ $match: { booking_status: 'COMPLETED' } }, { $count: 'count' }],
+            cancelled: [{ $match: { booking_status: 'CANCELLED' } }, { $count: 'count' }],
+          },
+        },
+      ]),
+      CreditPoint.aggregate([
+        { $match: { userId: userIdObj, status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
+        {
+          $group: {
+            _id: null,
+            totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+          },
+        },
+      ]),
+      Booking.aggregate([
+        { $match: { user_id: userIdObj, booking_status: 'COMPLETED' } },
+        { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
+      ]),
+      Booking.aggregate([
+        { $match: { user_id: userIdObj, booking_status: 'COMPLETED' } },
+        { $group: { _id: '$entity_id', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 1 },
+        { $lookup: { from: 'entities', localField: '_id', foreignField: '_id', as: 'entity' } },
+        { $unwind: '$entity' },
+        { $project: { name: '$entity.name', count: 1 } },
+      ]),
+    ]);
 
   const totalBookings = bookingStatsResult[0]?.total?.[0]?.count || 0;
   const upcomingBookings = bookingStatsResult[0]?.upcoming?.[0]?.count || 0;
   const completedBookings = bookingStatsResult[0]?.completed?.[0]?.count || 0;
   const cancelledBookings = bookingStatsResult[0]?.cancelled?.[0]?.count || 0;
 
-  const totalCreditPoints = creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
+  const totalCreditPoints =
+    creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
   const totalSpent = totalSpentResult.length > 0 ? totalSpentResult[0].totalAmount : 0;
-  const favoriteWorkspace = favoriteWorkspaceResult.length > 0 ? favoriteWorkspaceResult[0].name : null;
+  const favoriteWorkspace =
+    favoriteWorkspaceResult.length > 0 ? favoriteWorkspaceResult[0].name : null;
 
   success(res, 200, 'Fetched Dashboard Data for Professional', {
     body: {

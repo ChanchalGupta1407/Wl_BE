@@ -104,7 +104,9 @@ const run = async () => {
       }
     });
     const registeredAfter = mongoose.modelNames().length;
-    console.log(`✅ Registered ${registeredAfter - registeredBefore} new Mongoose models (${registeredAfter} total).\n`);
+    console.log(
+      `✅ Registered ${registeredAfter - registeredBefore} new Mongoose models (${registeredAfter} total).\n`,
+    );
 
     // --- Connect to DB ---
     await mongoose.connect(process.env.DB_URL);
@@ -140,7 +142,9 @@ const run = async () => {
       const droppableIndexes = indexes.filter((idx) => idx.name !== '_id_');
 
       console.log(`--------------------------------------------------`);
-      console.log(`📦 ${collectionName} [${modelName}] — ${droppableIndexes.length} droppable index(es)`);
+      console.log(
+        `📦 ${collectionName} [${modelName}] — ${droppableIndexes.length} droppable index(es)`,
+      );
 
       if (droppableIndexes.length === 0) {
         console.log('  ℹ️ No extra indexes to drop.');
@@ -164,7 +168,9 @@ const run = async () => {
           } catch (err) {
             process.stdout.write(`❌ ${err.message}\n`);
             stats.totalErrors++;
-            logger.error(`[clearIndexes] Failed to drop ${collectionName}.${idx.name}: ${err.message}`);
+            logger.error(
+              `[clearIndexes] Failed to drop ${collectionName}.${idx.name}: ${err.message}`,
+            );
           }
         }
       }
@@ -191,8 +197,9 @@ const run = async () => {
       console.log(`\n💡 Restart the application to let Mongoose recreate required indexes.`);
     }
 
-    logger.info(`[clearIndexes] Complete — Scanned: ${stats.totalCollections}, Found: ${stats.totalIndexesFound}, Dropped: ${stats.totalDropped}, Errors: ${stats.totalErrors}`);
-
+    logger.info(
+      `[clearIndexes] Complete — Scanned: ${stats.totalCollections}, Found: ${stats.totalIndexesFound}, Dropped: ${stats.totalDropped}, Errors: ${stats.totalErrors}`,
+    );
   } catch (error) {
     console.error('\n💥 Critical Error:', error.message);
     logger.error(`[clearIndexes] Critical: ${error.message}`);

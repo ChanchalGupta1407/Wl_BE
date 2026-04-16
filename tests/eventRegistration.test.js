@@ -117,78 +117,79 @@ test('Event registration controller tests', async (t) => {
     });
   }
 
-  await t.test('verifyEventPaymentAndRegister stores paidAmount and decrements remaining seats', async (t) => {
-    const event = await seedBaseEvent({ remainingSeats: 10 });
+  await t.test(
+    'verifyEventPaymentAndRegister stores paidAmount and decrements remaining seats',
+    async (t) => {
+      const event = await seedBaseEvent({ remainingSeats: 10 });
 
-    await EventRegistration.create({
-      eventId: event._id,
-      userId: HOST_ID,
-      bookedSeats: 4,
-      totalAmount: 800,
-      paymentStatus: 'Pending',
-      paymentMethod: 'online',
-      joinedStatus: 'Confirmed',
-      paidAmount: 0,
-    });
-
-    const transaction = await PaymentTransaction.create({
-      user: USER_ID,
-      orderId: 'order_test_paid',
-      amount: 360,
-      currency: 'INR',
-      status: 'pending',
-      type: 'event_registration',
-      metadata: {
+      await EventRegistration.create({
         eventId: event._id,
-        bookedSeats: 2,
-        seatPrice: 180,
-        subtotal: 360,
-        couponCode: '',
-        couponDiscount: 0,
-        groupOfferPeople: 2,
-      },
-    });
+        userId: HOST_ID,
+        bookedSeats: 4,
+        totalAmount: 800,
+        paymentStatus: 'Pending',
+        paymentMethod: 'online',
+        joinedStatus: 'Confirmed',
+        paidAmount: 0,
+      });
 
-    t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
-    t.mock.method(razorpayService, 'fetchPayment', async () => ({
-      status: 'captured',
-      amount: 36000,
-    }));
-
-    const result = await new Promise((resolve, reject) => {
-      const req = {
-        body: {
-          orderId: 'order_test_paid',
-          paymentId: 'pay_test_paid',
-          signature: 'sig_test_paid',
-          transactionId: transaction._id.toString(),
+      const transaction = await PaymentTransaction.create({
+        user: USER_ID,
+        orderId: 'order_test_paid',
+        amount: 360,
+        currency: 'INR',
+        status: 'pending',
+        type: 'event_registration',
+        metadata: {
+          eventId: event._id,
+          bookedSeats: 2,
+          seatPrice: 180,
+          subtotal: 360,
+          couponCode: '',
+          couponDiscount: 0,
+          groupOfferPeople: 2,
         },
-        user: { user_id: USER_ID },
-      };
+      });
 
-      eventController.verifyEventPaymentAndRegister(
-        req,
-        createMockRes(resolve),
-        (error) => reject(error),
-      );
-    });
+      t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+      t.mock.method(razorpayService, 'fetchPayment', async () => ({
+        status: 'captured',
+        amount: 36000,
+      }));
 
-    assert.strictEqual(result.statusCode, 200);
-    assert.strictEqual(result.body.success, true);
-    assert.strictEqual(result.body.data.registration.paidAmount, 360);
-    assert.strictEqual(result.body.data.event.remainingSeats, 4);
+      const result = await new Promise((resolve, reject) => {
+        const req = {
+          body: {
+            orderId: 'order_test_paid',
+            paymentId: 'pay_test_paid',
+            signature: 'sig_test_paid',
+            transactionId: transaction._id.toString(),
+          },
+          user: { user_id: USER_ID },
+        };
 
-    const savedRegistration = await EventRegistration.findOne({
-      eventId: event._id,
-      userId: USER_ID,
-    }).lean();
-    const updatedEvent = await Event.findById(event._id).lean();
+        eventController.verifyEventPaymentAndRegister(req, createMockRes(resolve), (error) =>
+          reject(error),
+        );
+      });
 
-    assert.ok(savedRegistration);
-    assert.strictEqual(savedRegistration.paymentStatus, 'Paid');
-    assert.strictEqual(savedRegistration.paidAmount, 360);
-    assert.strictEqual(updatedEvent.remainingSeats, 4);
-  });
+      assert.strictEqual(result.statusCode, 200);
+      assert.strictEqual(result.body.success, true);
+      assert.strictEqual(result.body.data.registration.paidAmount, 360);
+      assert.strictEqual(result.body.data.event.remainingSeats, 4);
+
+      const savedRegistration = await EventRegistration.findOne({
+        eventId: event._id,
+        userId: USER_ID,
+      }).lean();
+      const updatedEvent = await Event.findById(event._id).lean();
+
+      assert.ok(savedRegistration);
+      assert.strictEqual(savedRegistration.paymentStatus, 'Paid');
+      assert.strictEqual(savedRegistration.paidAmount, 360);
+      assert.strictEqual(updatedEvent.remainingSeats, 4);
+    },
+  );
 
   await t.test('getEventById recalculates stale remaining seats from registrations', async () => {
     const event = await seedBaseEvent({ remainingSeats: 6 });

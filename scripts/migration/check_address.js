@@ -1,4 +1,3 @@
-
 const mongoose = require('mongoose');
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
@@ -10,7 +9,7 @@ async function checkAddress() {
     await connectDB();
     console.log('Connected to DB');
 
-    const pincode = "53434";
+    const pincode = '53434';
     const address = await Address.findOne({ pincode: pincode });
 
     if (address) {
@@ -18,7 +17,6 @@ async function checkAddress() {
     } else {
       console.log(`No address found for pincode ${pincode}`);
     }
-
   } catch (error) {
     console.error('Error:', error);
   } finally {

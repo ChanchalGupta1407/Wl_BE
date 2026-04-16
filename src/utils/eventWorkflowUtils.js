@@ -41,7 +41,8 @@ const assertEventPricingIntegrity = (event, transaction, bookedSeats) => {
 const maybeNotifyEventJoin = (result, userId) => {
   if (
     result?.success &&
-    (result?.message === 'Event registration completed successfully' || result?.message === 'Registered successfully') &&
+    (result?.message === 'Event registration completed successfully' ||
+      result?.message === 'Registered successfully') &&
     result?.data?.registration &&
     userId
   ) {

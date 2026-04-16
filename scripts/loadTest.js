@@ -75,7 +75,7 @@ function parseArgs() {
     concurrency: 1,
     total: null,
     warmup: 5,
-    delay: 0
+    delay: 0,
   };
 
   for (let i = 1; i < args.length; i++) {
@@ -119,18 +119,18 @@ function getEndpointConfig(endpointType) {
       url: `${BASE_URL}/admin/entities`,
       method: 'get',
       headers: {
-        Authorization: `Bearer ${process.env.ADMIN_TOKEN}`
+        Authorization: `Bearer ${process.env.ADMIN_TOKEN}`,
       },
-      data: undefined
+      data: undefined,
     };
   } else {
     return {
       url: `${BASE_URL}/entities`,
       method: 'post',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
       },
-      data: {}
+      data: {},
     };
   }
 }
@@ -149,7 +149,7 @@ async function executeRequest(config) {
       data: config.data,
       httpAgent,
       httpsAgent,
-      timeout: 30000
+      timeout: 30000,
     });
 
     const endTime = process.hrtime.bigint();
@@ -159,7 +159,7 @@ async function executeRequest(config) {
       success: true,
       duration,
       status: response.status,
-      dataSize: JSON.stringify(response.data).length
+      dataSize: JSON.stringify(response.data).length,
     };
   } catch (error) {
     const endTime = process.hrtime.bigint();
@@ -169,7 +169,7 @@ async function executeRequest(config) {
       success: false,
       duration,
       status: error.response?.status || 0,
-      error: error.response?.data || error.message
+      error: error.response?.data || error.message,
     };
   }
 }
@@ -195,9 +195,9 @@ async function runWarmup(config, count) {
  * Calculate statistics from results
  */
 function calculateStats(results) {
-  const successful = results.filter(r => r.success);
-  const failed = results.filter(r => !r.success);
-  const durations = successful.map(r => r.duration).sort((a, b) => a - b);
+  const successful = results.filter((r) => r.success);
+  const failed = results.filter((r) => !r.success);
+  const durations = successful.map((r) => r.duration).sort((a, b) => a - b);
 
   if (durations.length === 0) {
     return {
@@ -206,7 +206,7 @@ function calculateStats(results) {
       failed: failed.length,
       successRate: 0,
       durations: {},
-      errors: failed.map(f => ({ status: f.status, error: f.error }))
+      errors: failed.map((f) => ({ status: f.status, error: f.error })),
     };
   }
 
@@ -216,20 +216,20 @@ function calculateStats(results) {
     total: results.length,
     successful: successful.length,
     failed: failed.length,
-    successRate: (successful.length / results.length * 100).toFixed(2),
+    successRate: ((successful.length / results.length) * 100).toFixed(2),
     durations: {
       min: durations[0].toFixed(2),
       max: durations[durations.length - 1].toFixed(2),
       avg: (sum / durations.length).toFixed(2),
       median: durations[Math.floor(durations.length / 2)].toFixed(2),
       p95: durations[Math.floor(durations.length * 0.95)].toFixed(2),
-      p99: durations[Math.floor(durations.length * 0.99)].toFixed(2)
+      p99: durations[Math.floor(durations.length * 0.99)].toFixed(2),
     },
     statusCodes: successful.reduce((acc, r) => {
       acc[r.status] = (acc[r.status] || 0) + 1;
       return acc;
     }, {}),
-    errors: failed.slice(0, 5).map(f => ({ status: f.status, error: f.error }))
+    errors: failed.slice(0, 5).map((f) => ({ status: f.status, error: f.error })),
   };
 }
 
@@ -265,7 +265,9 @@ function displayResults(stats, totalTime, config) {
     console.log(`\n❌ Failed Requests: ${stats.failed}`);
     console.log('   Sample errors (showing first 5):');
     stats.errors.forEach((err, idx) => {
-      console.log(`   ${idx + 1}. Status ${err.status}: ${JSON.stringify(err.error).substring(0, 100)}`);
+      console.log(
+        `   ${idx + 1}. Status ${err.status}: ${JSON.stringify(err.error).substring(0, 100)}`,
+      );
     });
   }
 
@@ -315,7 +317,7 @@ async function run() {
 
     // Delay between batches if specified
     if (args.delay > 0 && batch < totalBatches - 1) {
-      await new Promise(resolve => setTimeout(resolve, args.delay));
+      await new Promise((resolve) => setTimeout(resolve, args.delay));
     }
   }
 
@@ -330,7 +332,7 @@ async function run() {
 }
 
 // Execute the script
-run().catch(error => {
+run().catch((error) => {
   console.error('\n❌ Fatal error:', error.message);
   process.exit(1);
 });

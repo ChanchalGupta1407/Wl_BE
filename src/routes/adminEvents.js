@@ -31,4 +31,3 @@ router.put('/events/:id', adminEventController.adminUpdateEvent);
 router.delete('/events/:id', adminEventController.deleteEvent);
 
 module.exports = router;
-

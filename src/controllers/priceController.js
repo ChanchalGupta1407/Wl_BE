@@ -4,15 +4,36 @@ const Entity = require('../models/entity');
 const Subscription = require('../models/activeSubscription');
 const User = require('../models/user');
 const PromoCode = require('../models/promoCodes');
-const { calculateFinalBookingPrice, getActiveSubscriptionForBooking } = require('../services/pricingService');
+const {
+  calculateFinalBookingPrice,
+  getActiveSubscriptionForBooking,
+} = require('../services/pricingService');
 
-const getPrice = (entity, bookingType, duration, booking_start_date, booking_end_date, booking_start_time, booking_end_time) => {
+const getPrice = (
+  entity,
+  bookingType,
+  duration,
+  booking_start_date,
+  booking_end_date,
+  booking_start_time,
+  booking_end_time,
+) => {
   // Deprecated: Logic moved to PricingService
   return 0;
 };
 
 exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
-  const { entityId, bookingType, duration, userId, isExtension, starts_at, ends_at, promo_code, no_of_guests } = req.body;
+  const {
+    entityId,
+    bookingType,
+    duration,
+    userId,
+    isExtension,
+    starts_at,
+    ends_at,
+    promo_code,
+    no_of_guests,
+  } = req.body;
 
   if (!entityId || !bookingType || !duration || !userId) {
     return error(res, 400, 'Missing required fields: entityId, bookingType, duration, userId');
@@ -46,7 +67,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   const diffDays = Math.round((eDate - sDate) / (24 * 60 * 60 * 1000)) + 1;
 
   // For extensions, the base price calculation is proportional to the entity's hour price vs standard 150
-  // However, PricingService has the standard logic. We'll pass it to PricingService, 
+  // However, PricingService has the standard logic. We'll pass it to PricingService,
   // and manually adjust the base if it's an extension.
   pricingResult = await calculateFinalBookingPrice(
     userId,
@@ -57,7 +78,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     no_of_guests,
     entity.weeklyAvailability,
     promo_code,
-    entityId
+    entityId,
   );
 
   payableAmount = pricingResult.finalAmount;
@@ -75,10 +96,10 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   if (isExtension) {
     const pricePerHour = entity.pricePerHour || 150;
     const ratio = pricePerHour / 150;
-    
+
     // Override base Amount for extension display
     baseAmount = Math.round(Math.ceil(durationHours) * 49 * ratio);
-    
+
     // If not covered by subscription, update payable
     if (pricingResult.finalAmount > 0) {
       payableAmount = baseAmount * (no_of_guests || 1);
@@ -87,13 +108,14 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
 
   // Set originalAmount (base price before discounts)
   originalAmount = baseAmount;
-  
+
   if (isExtension && !originalAmount) {
     originalAmount = payableAmount;
   }
 
   // Derive hasActiveSubscription from pricingResult (if available)
-  const hasActiveSubscription = typeof pricingResult !== 'undefined' && pricingResult.activeSubscription ? true : false;
+  const hasActiveSubscription =
+    typeof pricingResult !== 'undefined' && pricingResult.activeSubscription ? true : false;
 
   // Promo info comes from PricingService
   const promoApplied = pricingResult?.promoApplied || null;
@@ -113,20 +135,20 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     const guests = no_of_guests || 1;
     const coveredGuests = Math.min(guests, 2);
     // Use duration from req.body or calculate from timestamps
-    const totalBookingHours = Math.ceil(duration || ((endsAt - startsAt) / (1000 * 60 * 60)));
+    const totalBookingHours = Math.ceil(duration || (endsAt - startsAt) / (1000 * 60 * 60));
 
     subscriptionInfo = {
       isActive: true,
       planName: plan.name,
       planPeriod: period,
       endDate: activeSub.endDate,
-      
+
       // Quota tracking
       totalQuotaHours: pricingResult.totalQuotaHours || 0,
       usedHours: pricingResult.usedHours || 0,
       remainingHours: pricingResult.remainingHours || 0,
       hoursToDebit: pricingResult.hoursToDebit || 0,
-      
+
       // Guest and hour details
       coveredGuests: coveredGuests,
       totalGuests: guests,

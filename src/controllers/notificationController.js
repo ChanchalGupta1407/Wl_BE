@@ -52,14 +52,16 @@ const getUserNotifications = asyncErrorHandler(async (req, res) => {
   // Use $facet to combine data + count in a single query
   const [result] = await Notification.aggregate([
     { $match: filter },
-    { $facet: {
-      notifications: [
-        { $sort: { createdAt: -1 } },
-        { $skip: (parsedPage - 1) * parsedLimit },
-        { $limit: parsedLimit },
-      ],
-      totalCount: [{ $count: 'count' }],
-    }},
+    {
+      $facet: {
+        notifications: [
+          { $sort: { createdAt: -1 } },
+          { $skip: (parsedPage - 1) * parsedLimit },
+          { $limit: parsedLimit },
+        ],
+        totalCount: [{ $count: 'count' }],
+      },
+    },
   ]);
 
   const notifications = result.notifications;
@@ -88,11 +90,16 @@ const sendNotificationToUser = asyncErrorHandler(async (req, res) => {
   }
 
   const user = await User.findById(userId);
-  if (!user || !user.fcmToken) {
-    return error(res, 404, 'User not found or FCM token missing');
+  if (!user) {
+    return error(res, 404, 'User not found');
   }
 
-  await sendNotification(user._id, user.fcmToken, title, body);
+  const tokens = (user.devices || []).map((d) => d.fcmToken).filter(Boolean);
+  if (tokens.length === 0) {
+    return error(res, 400, 'User has no registered devices for push notifications');
+  }
+
+  await sendNotification(user._id, tokens, title, body);
   success(res, 200, `Notification sent to ${user.name}`);
 });
 
@@ -108,20 +115,24 @@ const sendNotificationToAllProfessionals = asyncErrorHandler(async (req, res) =>
     return error(res, 400, 'title and body are required');
   }
 
+  // Query on the actual devices array field, not the virtual fcmToken
   const professionals = await User.find({
     role: 'professional',
     status: 'Unblock',
-    fcmToken: { $ne: null },
+    'devices.0': { $exists: true },
   });
   if (professionals.length === 0) {
-    return error(res, 400, 'No professional users with FCM tokens found');
+    return error(res, 400, 'No professional users with registered devices found');
   }
 
   await Promise.allSettled(
-    professionals.map((prof) => sendNotification(prof._id, prof.fcmToken, title, body)),
+    professionals.map((prof) => {
+      const tokens = prof.devices.map((d) => d.fcmToken).filter(Boolean);
+      return sendNotification(prof._id, tokens, title, body);
+    }),
   );
 
-  success(res, 200, 'Notifications sent to all professionals');
+  success(res, 200, `Notifications sent to ${professionals.length} professionals`);
 });
 
 const clearUserNotifications = asyncErrorHandler(async (req, res) => {

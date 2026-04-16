@@ -83,13 +83,9 @@ const addressSchema = new mongoose.Schema(
 );
 
 addressSchema.pre('save', function (next) {
-  const addressComponents = [
-    this.street,
-    this.city,
-    this.state,
-    this.pincode,
-    this.country,
-  ].filter(Boolean);
+  const addressComponents = [this.street, this.city, this.state, this.pincode, this.country].filter(
+    Boolean,
+  );
   this.formattedAddress = addressComponents.join(', ');
   next();
 });

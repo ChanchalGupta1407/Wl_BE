@@ -6,7 +6,7 @@ const dotenv = require('dotenv');
 
 dotenv.config();
 
-const REGION = process.env.AWS_REGION
+const REGION = process.env.AWS_REGION;
 
 const snsClient = new SNSClient({ region: REGION });
 const sqsClient = new SQSClient({ region: REGION });

@@ -1,6 +1,9 @@
 const Razorpay = require('razorpay');
 
-if (process.env.NODE_ENV === 'production' && (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET)) {
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET)
+) {
   throw new Error('FATAL ERROR: Razorpay API keys are required in production.');
 }
 

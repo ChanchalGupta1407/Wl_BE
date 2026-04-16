@@ -18,7 +18,11 @@ const nearbyConfig = require('../config/nearbyConfig');
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
 
-const { getEntityTimeStatus, calculateDistance, buildBaseQuery } = require('../utils/currentStatus');
+const {
+  getEntityTimeStatus,
+  calculateDistance,
+  buildBaseQuery,
+} = require('../utils/currentStatus');
 const { invokeBedrockImageAnalysis } = require('../services/bedrockService');
 const { performAiAudit } = require('../services/aiAuditService');
 require('dotenv').config();
@@ -38,7 +42,6 @@ const isEncryptedWifi = (val) => {
   return parts.length === 2 && parts[0].length === 32;
 };
 
-
 // Use configurable default location from nearbyConfig
 const DEFAULT_LOCATION = nearbyConfig.DEFAULT_LOCATION;
 
@@ -51,7 +54,18 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { fromDate, toDate, entity_name, status, activity_status, audit_status, sortBy, sortOrder, includeDeleted, onlyDeleted } = req.query;
+  const {
+    fromDate,
+    toDate,
+    entity_name,
+    status,
+    activity_status,
+    audit_status,
+    sortBy,
+    sortOrder,
+    includeDeleted,
+    onlyDeleted,
+  } = req.query;
   const query = {};
 
   // Exclude soft-deleted entities by default, unless includeDeleted or onlyDeleted is true
@@ -61,7 +75,8 @@ exports.getAllEntitiesForAdmin = asyncErrorHandler(async function (req, res) {
     query.isDeleted = { $ne: true };
   }
 
-  const options = (includeDeleted === 'true' || onlyDeleted === 'true') ? { _includeDeleted: true } : {};
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
 
   if (fromDate && toDate) {
     query.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
@@ -194,7 +209,11 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
   let formattedContactNo = contact_no;
   if (contact_no) {
     if (!validatePhoneNumber(contact_no)) {
-      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+      return error(
+        res,
+        400,
+        'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+      );
     }
     formattedContactNo = formatPhoneNumber(contact_no);
   }
@@ -225,9 +244,9 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
     wifi:
       wifi?.ssid || wifi?.password
         ? {
-          ssid: wifi.ssid || '',
-          password: wifi.password ? encryptWifi(wifi.password) : '',
-        }
+            ssid: wifi.ssid || '',
+            password: wifi.password ? encryptWifi(wifi.password) : '',
+          }
         : undefined,
   });
 
@@ -315,7 +334,9 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     // Get location params from body (preferred) or query (fallback)
     const lat = req.body.lat ?? req.query.lat;
     const lng = req.body.lng ?? req.query.lng;
-    const maxDistance = parseFloat(req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM);
+    const maxDistance = parseFloat(
+      req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM,
+    );
     const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
     // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
@@ -449,7 +470,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const selectedDay = days[dateObj.getDay()];
 
-
       const selectedFromMinutes =
         parseInt(selectedFrom.split(':')[0]) * 60 + parseInt(selectedFrom.split(':')[1]);
 
@@ -480,7 +500,10 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
                 {
                   $ne: [
                     {
-                      $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
+                      $ifNull: [
+                        { $getField: { field: 'status', input: '$$daySchedule' } },
+                        'Closed',
+                      ],
                     },
                     'Closed',
                   ],
@@ -554,7 +577,10 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
                 {
                   $ne: [
                     {
-                      $ifNull: [{ $getField: { field: 'status', input: '$$daySchedule' } }, 'Closed']
+                      $ifNull: [
+                        { $getField: { field: 'status', input: '$$daySchedule' } },
+                        'Closed',
+                      ],
                     },
                     'Closed',
                   ],
@@ -642,12 +668,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     // Apply location filter if nearby is enabled and we have valid coordinates
     if (applyLocationFilter) {
       // 1. Main Query uses $near (for sorting)
-      const locationQuery = buildBaseQuery(
-        parseFloat(lng),
-        parseFloat(lat),
-        maxDistance,
-        true
-      );
+      const locationQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), maxDistance, true);
       // Merge location query with existing filters
       Object.assign(query, locationQuery);
 
@@ -656,7 +677,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         parseFloat(lng),
         parseFloat(lat),
         maxDistance,
-        false // useNear = false -> uses $geoWithin
+        false, // useNear = false -> uses $geoWithin
       );
       Object.assign(countQuery, locationCountQuery);
     }
@@ -698,7 +719,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           select: 'starts_at ends_at table_no booking_status',
         })
         .select(
-          'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings'
+          'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
         )
         .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
         .skip(skip)
@@ -708,10 +729,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     ]);
 
     // --- Batch table fetch (audit fix #3: eliminates N+1 queries) ---
-    const entityIds = entities.map(e => e._id);
-    const allTables = await Table.find({ entity: { $in: entityIds } }).select('entity table_no occupancy isAvailable').lean();
+    const entityIds = entities.map((e) => e._id);
+    const allTables = await Table.find({ entity: { $in: entityIds } })
+      .select('entity table_no occupancy isAvailable')
+      .lean();
     const tablesByEntity = new Map();
-    allTables.forEach(t => {
+    allTables.forEach((t) => {
       const key = t.entity.toString();
       if (!tablesByEntity.has(key)) tablesByEntity.set(key, []);
       tablesByEntity.get(key).push(t);
@@ -719,61 +742,73 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     // Calculate dynamic available seats
     const currentDateTime = new Date();
-    const processedEntitiesRaw = await Promise.all(entities.map(async (entity) => {
-      try {
-        // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
-        // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
-        const entityObj = { ...entity };
+    const processedEntitiesRaw = await Promise.all(
+      entities.map(async (entity) => {
+        try {
+          // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
+          // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
+          const entityObj = { ...entity };
 
-        let bookedTableIds = new Set();
-        if (entity.bookings && Array.isArray(entity.bookings)) {
-          entity.bookings.forEach((b) => {
-            if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+          let bookedTableIds = new Set();
+          if (entity.bookings && Array.isArray(entity.bookings)) {
+            entity.bookings.forEach((b) => {
+              if (
+                b.booking_status === 'CANCELLED' ||
+                b.booking_status === 'COMPLETED' ||
+                b.booking_status === 'REJECTED'
+              )
+                return;
 
-            if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
-              if (b.table_no && Array.isArray(b.table_no)) {
-                b.table_no.forEach(id => bookedTableIds.add(id.toString()));
-              } else if (b.table_no) {
-                bookedTableIds.add(b.table_no.toString());
+              if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
+                if (b.table_no && Array.isArray(b.table_no)) {
+                  b.table_no.forEach((id) => bookedTableIds.add(id.toString()));
+                } else if (b.table_no) {
+                  bookedTableIds.add(b.table_no.toString());
+                }
               }
-            }
-          });
+            });
+          }
+
+          // Use pre-fetched tables instead of individual query (was N+1)
+          const allTablesForEntity = tablesByEntity.get(entityObj._id.toString()) || [];
+
+          let dynamicAvailableSeats = 0;
+          let totalSeats = 0;
+
+          if (Array.isArray(allTablesForEntity)) {
+            allTablesForEntity.forEach((table) => {
+              const occupancy = table.occupancy || 0;
+              totalSeats += occupancy;
+
+              if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+                dynamicAvailableSeats += occupancy;
+              }
+            });
+          }
+
+          entityObj.totalSeats = totalSeats;
+          entityObj.totalAvailableSeats = dynamicAvailableSeats;
+          entityObj.available_seats = dynamicAvailableSeats;
+          // Remove bookings from response to reduce payload size if not needed
+          delete entityObj.bookings;
+
+          return entityObj;
+        } catch (err) {
+          logger.error('Error processing entity %s: %O', entity._id, err);
+          return null;
         }
+      }),
+    );
 
-        // Use pre-fetched tables instead of individual query (was N+1)
-        const allTablesForEntity = tablesByEntity.get(entityObj._id.toString()) || [];
-
-        let dynamicAvailableSeats = 0;
-        let totalSeats = 0;
-
-        if (Array.isArray(allTablesForEntity)) {
-          allTablesForEntity.forEach((table) => {
-            const occupancy = table.occupancy || 0;
-            totalSeats += occupancy;
-
-            if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
-              dynamicAvailableSeats += occupancy;
-            }
-          });
-        }
-
-        entityObj.totalSeats = totalSeats;
-        entityObj.totalAvailableSeats = dynamicAvailableSeats;
-        entityObj.available_seats = dynamicAvailableSeats;
-        // Remove bookings from response to reduce payload size if not needed
-        delete entityObj.bookings;
-
-        return entityObj;
-      } catch (err) {
-        logger.error('Error processing entity %s: %O', entity._id, err);
-        return null;
-      }
-    }));
-    
     const processedEntities = processedEntitiesRaw.filter(Boolean); // Filter out any entities that failed processing
 
-    const formattedEntities = processedEntities.map((entity) => { // Changed from entities.map to processedEntities.map
-      const currentStatus = getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability);
+    const formattedEntities = processedEntities.map((entity) => {
+      // Changed from entities.map to processedEntities.map
+      const currentStatus = getEntityTimeStatus(
+        entity.opening_time,
+        entity.closing_time,
+        entity.weeklyAvailability,
+      );
 
       //  Distance Calculation Added
       let distance = null;
@@ -855,13 +890,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         amenities: (entity.amenities || []).map((a) => ({
           amenity: a.amenity
             ? {
-              _id: a.amenity._id,
-              type: a.amenity.type,
-              value: a.amenity.value,
-              description: a.amenity.description,
-              icon: a.amenity.icon,
-              isActive: a.amenity.isActive,
-            }
+                _id: a.amenity._id,
+                type: a.amenity.type,
+                value: a.amenity.value,
+                description: a.amenity.description,
+                icon: a.amenity.icon,
+                isActive: a.amenity.isActive,
+              }
             : null,
           status: a.status || 'Pending',
           isVerified: a.isVerified || false,
@@ -872,13 +907,13 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         spacetypes: (entity.spacetypes || []).map((s) => ({
           spacetype: s.spacetype
             ? {
-              _id: s.spacetype._id,
-              type: s.spacetype.type,
-              value: s.spacetype.value,
-              description: s.spacetype.description,
-              icon: s.spacetype.icon,
-              isActive: s.spacetype.isActive,
-            }
+                _id: s.spacetype._id,
+                type: s.spacetype.type,
+                value: s.spacetype.value,
+                description: s.spacetype.description,
+                icon: s.spacetype.icon,
+                isActive: s.spacetype.isActive,
+              }
             : null,
           status: s.status || 'Pending',
           imageUrl: s.imageUrl || null,
@@ -982,13 +1017,17 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     if (!entity) return error(res, 404, 'Entity not found');
 
     const Table = require('../models/tables');
-    allTablesForEntity = await Table.find({ entity: entityId }).select('table_no occupancy isAvailable').lean();
+    allTablesForEntity = await Table.find({ entity: entityId })
+      .select('table_no occupancy isAvailable')
+      .lean();
 
     // Admin + Custom Highlights
     adminHighlights = await KeyHighlight.find({
       entityId,
       referenceId: { $ne: null },
-    }).populate('referenceId', '_id name icon').lean();
+    })
+      .populate('referenceId', '_id name icon')
+      .lean();
 
     entityCache.set(cacheKey, { entity, allTablesForEntity, adminHighlights });
   }
@@ -1004,11 +1043,16 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
 
   if (entity.bookings && Array.isArray(entity.bookings)) {
     entity.bookings.forEach((b) => {
-      if (b.booking_status === 'CANCELLED' || b.booking_status === 'COMPLETED' || b.booking_status === 'REJECTED') return;
+      if (
+        b.booking_status === 'CANCELLED' ||
+        b.booking_status === 'COMPLETED' ||
+        b.booking_status === 'REJECTED'
+      )
+        return;
 
       if (currentDateTime >= new Date(b.starts_at) && currentDateTime <= new Date(b.ends_at)) {
         if (b.table_no && Array.isArray(b.table_no)) {
-          b.table_no.forEach(id => bookedTableIds.add(id.toString()));
+          b.table_no.forEach((id) => bookedTableIds.add(id.toString()));
         } else if (b.table_no) {
           bookedTableIds.add(b.table_no.toString());
         }
@@ -1031,15 +1075,13 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
         table_no: table.table_no,
         occupancy,
         isAvailable: table.isAvailable,
-        isBookedNow: bookedTableIds.has(table._id.toString())
+        isBookedNow: bookedTableIds.has(table._id.toString()),
       });
     });
   }
 
   const keyHighlights = [
-    ...(entity.keyHighlights || [])
-      .filter((h) => h.isCustom)
-      .map((h) => formatHighlight(h, true)),
+    ...(entity.keyHighlights || []).filter((h) => h.isCustom).map((h) => formatHighlight(h, true)),
 
     ...adminHighlights
       .filter((h) => h.referenceId)
@@ -1137,7 +1179,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     owner: entity.owner,
     mockReview,
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
+    currentStatus: getEntityTimeStatus(
+      entity.opening_time,
+      entity.closing_time,
+      entity.weeklyAvailability,
+    ),
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
@@ -1162,7 +1208,9 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   // Check if user is authorized to view this profile
   // Admin can view any profile. Entity owner/manager can view their own.
   if (req.user.role !== 'admin' && req.user.entity_id?.toString() !== entityId) {
-    return next(new ErrorHandler('Forbidden - You do not have permission to view this profile', 403));
+    return next(
+      new ErrorHandler('Forbidden - You do not have permission to view this profile', 403),
+    );
   }
 
   const tables = await Table.find({ entity: entity._id });
@@ -1178,9 +1226,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   }).populate('referenceId', '_id name icon');
 
   const keyHighlights = [
-    ...(entity.keyHighlights || [])
-      .filter((h) => h.isCustom)
-      .map((h) => formatHighlight(h, true)),
+    ...(entity.keyHighlights || []).filter((h) => h.isCustom).map((h) => formatHighlight(h, true)),
 
     ...adminHighlights
       .filter((h) => h.referenceId)
@@ -1273,7 +1319,11 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     owner: entity.owner,
     mockReview,
     openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(entity.opening_time, entity.closing_time, entity.weeklyAvailability),
+    currentStatus: getEntityTimeStatus(
+      entity.opening_time,
+      entity.closing_time,
+      entity.weeklyAvailability,
+    ),
     bankDetails: entity.bankDetails, // Included for protected route
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
@@ -1289,7 +1339,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     const updatedUser = await User.findByIdAndUpdate(
       user_id,
       { $set: updateData },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     ).select('-password -otp -otpExpiry -refreshToken');
 
     if (!updatedUser) {
@@ -1311,7 +1361,6 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'Entity ID is missing or invalid');
   }
 
-
   // Handle isNewUser flag
   if ('isNewUser' in updateData) {
     const entity = await Entity.findById(id).select('owner');
@@ -1330,7 +1379,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     let addressDoc = await Address.findOneAndUpdate(
       { _id: updateData.address._id || new mongoose.Types.ObjectId() },
       updateData.address,
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, new: true, setDefaultsOnInsert: true },
     );
 
     updateData.address = addressDoc._id;
@@ -1350,7 +1399,10 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   if (updateData.keyHighlights && Array.isArray(updateData.keyHighlights)) {
     updateData.keyHighlights = updateData.keyHighlights.map((kh) => {
       const item = { ...kh };
-      if (!item._id || (typeof item._id === 'string' && !mongoose.Types.ObjectId.isValid(item._id))) {
+      if (
+        !item._id ||
+        (typeof item._id === 'string' && !mongoose.Types.ObjectId.isValid(item._id))
+      ) {
         delete item._id;
       }
       return {
@@ -1360,7 +1412,6 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         icon: item.icon || 'Star',
         color: item.color || '#000000',
       };
-
     });
   }
 
@@ -1368,12 +1419,12 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   if (updateData.amenities && Array.isArray(updateData.amenities)) {
     // Filter out invalid entries and ensure proper structure
     const validAmenities = updateData.amenities
-      .filter(a => {
+      .filter((a) => {
         // Check if amenity ID exists (either as direct ID or nested object)
         const amenityId = a.amenity?._id || a.amenity;
         return amenityId && mongoose.Types.ObjectId.isValid(String(amenityId));
       })
-      .map(a => ({
+      .map((a) => ({
         amenity: a.amenity?._id || a.amenity, // Extract ID if populated object
         status: a.status || 'Pending',
         isVerified: a.isVerified || false,
@@ -1393,12 +1444,12 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   if (updateData.spacetypes && Array.isArray(updateData.spacetypes)) {
     // Filter out invalid entries and ensure proper structure
     const validSpacetypes = updateData.spacetypes
-      .filter(s => {
+      .filter((s) => {
         // Check if spacetype ID exists (either as direct ID or nested object)
         const spacetypeId = s.spacetype?._id || s.spacetype;
         return spacetypeId && mongoose.Types.ObjectId.isValid(String(spacetypeId));
       })
-      .map(s => ({
+      .map((s) => ({
         spacetype: s.spacetype?._id || s.spacetype, // Extract ID if populated object
         status: s.status || 'Pending',
         isVerified: s.isVerified || false,
@@ -1427,7 +1478,11 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
 
   if (updateData.contact_no) {
     if (!validatePhoneNumber(updateData.contact_no)) {
-      return error(res, 400, 'Invalid contact number format. Please enter a valid 10-digit number or with country code.');
+      return error(
+        res,
+        400,
+        'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+      );
     }
     updateData.contact_no = formatPhoneNumber(updateData.contact_no);
   }
@@ -1435,7 +1490,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
     { $set: updateData },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   )
     .populate('owner')
     .populate('amenities.amenity')
@@ -1459,14 +1514,12 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       { entityName: updatedProfile.name },
       `Entity Profile Updated`,
       `Your entity "${updatedProfile.name}" profile has been updated.`,
-      { entityId: updatedProfile._id.toString() }
+      { entityId: updatedProfile._id.toString() },
     );
   }
   await checkAndMarkOnboardingComplete(updatedProfile);
   success(res, 200, 'Entity Updated Successfully', { data: updatedProfile });
-
 });
-
 
 /**
  * @description Updates the opening and closing times and status for an entity.
@@ -1505,7 +1558,11 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
   const { status } = req.body;
 
   if (!status || !['Approved', 'Rejected', 'Pending'].includes(status)) {
-    return error(res, 400, 'Invalid status provided. Must be "Approved", "Rejected", or "Pending".');
+    return error(
+      res,
+      400,
+      'Invalid status provided. Must be "Approved", "Rejected", or "Pending".',
+    );
   }
 
   // Find the entity first to perform checks and then update
@@ -1539,7 +1596,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
     // }
 
     // 1. At least 1 active table
-    const activeTables = entity.tables.filter(table => table.isAvailable);
+    const activeTables = entity.tables.filter((table) => table.isAvailable);
     if (activeTables.length === 0) {
       return error(res, 400, 'Approval failed: Entity must have at least one active table.');
     }
@@ -1551,22 +1608,34 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
     // 3. Basic profile information (name, email, contact, address, opening/closing times)
     if (!entity.name || !entity.email || !entity.contact_no || !entity.address) {
-      return error(res, 400, 'Approval failed: Basic profile information (name, email, contact, address) is incomplete.');
+      return error(
+        res,
+        400,
+        'Approval failed: Basic profile information (name, email, contact, address) is incomplete.',
+      );
     }
     if (!entity.opening_time || !entity.closing_time) {
-      return error(res, 400, 'Approval failed: Entity operating hours (opening_time, closing_time) are not set.');
+      return error(
+        res,
+        400,
+        'Approval failed: Entity operating hours (opening_time, closing_time) are not set.',
+      );
     }
 
     // 4. Amenities: at least one verified amenity
     // Assuming amenity status and verification is on the nested amenity object within the entity
-    const verifiedAmenities = entity.amenities.filter(a => a.status === 'Approved' && a.isVerified);
+    const verifiedAmenities = entity.amenities.filter(
+      (a) => a.status === 'Approved' && a.isVerified,
+    );
     if (verifiedAmenities.length === 0) {
       return error(res, 400, 'Approval failed: Entity must have at least one verified amenity.');
     }
 
     // 5. Space Types: at least one verified space type
     // Assuming spacetype status and verification is on the nested spacetype object within the entity
-    const verifiedSpaceTypes = entity.spacetypes.filter(s => s.status === 'Approved' && s.isVerified);
+    const verifiedSpaceTypes = entity.spacetypes.filter(
+      (s) => s.status === 'Approved' && s.isVerified,
+    );
     if (verifiedSpaceTypes.length === 0) {
       return error(res, 400, 'Approval failed: Entity must have at least one verified space type.');
     }
@@ -1621,7 +1690,8 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
       let referralBonus = 0;
 
       if (referralConfig.commission.percentage > 0) {
-        referralBonus = (referralConfig.commission.onboardingFee * referralConfig.commission.percentage) / 100;
+        referralBonus =
+          (referralConfig.commission.onboardingFee * referralConfig.commission.percentage) / 100;
       } else {
         referralBonus = referralConfig.commission.fixedAmount;
       }
@@ -1665,7 +1735,6 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, `Entity status updated to ${status} successfully`, { data: entity });
 });
-
 
 exports.addRemoveAmenity = asyncErrorHandler(async (req, res) => {
   const { entityId, amenityId } = req.params;
@@ -1769,7 +1838,9 @@ exports.restoreEntity = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
 
   // We must bypass the isDeleted filter to find the deleted entity
-  const entity = await Entity.findOne({ _id: entityId, isDeleted: true }, null, { _includeDeleted: true });
+  const entity = await Entity.findOne({ _id: entityId, isDeleted: true }, null, {
+    _includeDeleted: true,
+  });
   if (!entity) return error(res, 404, 'Deleted entity not found');
 
   entity.isDeleted = false;
@@ -1822,22 +1893,28 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
 
       if (type === 'amenity') {
         // Try to find by subdocument ID first, then by MasterData ID
-        const item = entity.amenities.id(id) || entity.amenities.find((a) => a.amenity && a.amenity.toString() === id);
+        const item =
+          entity.amenities.id(id) ||
+          entity.amenities.find((a) => a.amenity && a.amenity.toString() === id);
         const actualMasterDataId = item ? item.amenity : id;
         itemToUpdate = item;
 
-        const amenityDoc = await MasterData.findById(actualMasterDataId).select('value description');
+        const amenityDoc =
+          await MasterData.findById(actualMasterDataId).select('value description');
         title = amenityDoc ? amenityDoc.value : 'amenity image';
         extraInstructions =
           'Treat related equipment (like Wi-Fi routers or modems) as valid representations of Free Wi-Fi if they clearly indicate the amenity.';
         updateField = 'amenities';
       } else if (type === 'spaceType') {
         // Try to find by subdocument ID first, then by MasterData ID
-        const item = entity.spacetypes.id(id) || entity.spacetypes.find((s) => s.spacetype && s.spacetype.toString() === id);
+        const item =
+          entity.spacetypes.id(id) ||
+          entity.spacetypes.find((s) => s.spacetype && s.spacetype.toString() === id);
         const actualMasterDataId = item ? item.spacetype : id;
         itemToUpdate = item;
 
-        const spaceTypeDoc = await MasterData.findById(actualMasterDataId).select('value description');
+        const spaceTypeDoc =
+          await MasterData.findById(actualMasterDataId).select('value description');
         title = spaceTypeDoc ? spaceTypeDoc.value : 'space type image';
         updateField = 'spacetypes';
       } else if (type === 'gst') {
@@ -1871,44 +1948,50 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
       } else {
         // Try Local Heuristic AI Audit first
         aiAuditResult = await performAiAudit(imageUrl, title || type);
-        
-        if (aiAuditResult.success && aiAuditResult.status === "Approved") {
+
+        if (aiAuditResult.success && aiAuditResult.status === 'Approved') {
           isVerified = true;
           isRejected = false;
-          verificationReason = aiAuditResult.reasoning || "Verified by System Audit.";
-          logger.info(`Local Audit Verified for ${type} ${title}: (Score: ${aiAuditResult.confidenceScore})`);
+          verificationReason = aiAuditResult.reasoning || 'Verified by System Audit.';
+          logger.info(
+            `Local Audit Verified for ${type} ${title}: (Score: ${aiAuditResult.confidenceScore})`,
+          );
         } else {
           // Fallback to Bedrock if Local AI is Rejected, Review, or Uncertain
-          const reasonPrefix = aiAuditResult.status === "Uncertain" 
-            ? "Local AI uncertain" 
-            : `Local AI ${aiAuditResult.status} (Score: ${aiAuditResult.confidenceScore || 0})`;
-            
+          const reasonPrefix =
+            aiAuditResult.status === 'Uncertain'
+              ? 'Local AI uncertain'
+              : `Local AI ${aiAuditResult.status} (Score: ${aiAuditResult.confidenceScore || 0})`;
+
           logger.info(`${reasonPrefix} for ${type} ${title}. Falling back to Bedrock.`);
-          
+
           try {
             bedrockResponse = await invokeBedrockImageAnalysis(
-              imageUrl, 
-              process.env.BEDROCK_VISION_MODEL_ID || "anthropic.claude-3-sonnet-20240229-v1:0", 
-              { type, title }
+              imageUrl,
+              process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+              { type, title },
             );
 
             if (bedrockResponse && bedrockResponse.isVerified !== undefined) {
               isVerified = bedrockResponse.isVerified;
               isRejected = !isVerified;
-              verificationReason = isVerified 
-                ? "Verified by System Audit (Fallback)." 
-                : `Rejected by System Audit (Fallback): ${bedrockResponse.verificationResults?.reason || "Image quality or relevance issues"}`;
-              logger.info(`Bedrock Fallback result for ${type} ${title}: ${isVerified ? 'Verified' : 'Rejected'}`);
+              verificationReason = isVerified
+                ? 'Verified by System Audit (Fallback).'
+                : `Rejected by System Audit (Fallback): ${bedrockResponse.verificationResults?.reason || 'Image quality or relevance issues'}`;
+              logger.info(
+                `Bedrock Fallback result for ${type} ${title}: ${isVerified ? 'Verified' : 'Rejected'}`,
+              );
             } else {
               isVerified = false;
               isRejected = false; // Set to false to indicate "Review" status
-              verificationReason = "System analysis did not return a definitive result. Manual review required.";
+              verificationReason =
+                'System analysis did not return a definitive result. Manual review required.';
             }
           } catch (err) {
             logger.error(`Bedrock fallback failed for ${type} ${title}:`, err);
             isVerified = false;
             isRejected = false;
-            verificationReason = "Audit failed (Local & Fallback). Manual review required.";
+            verificationReason = 'Audit failed (Local & Fallback). Manual review required.';
           }
         }
       }
@@ -1956,7 +2039,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
         title,
         imageUrl,
         verificationDetails: verificationReason,
-        status: !isVerified && !isRejected ? 'Review' : (isRejected ? 'Rejected' : 'Approved'),
+        status: !isVerified && !isRejected ? 'Review' : isRejected ? 'Rejected' : 'Approved',
         isVerified: isVerified,
         bedrockVerified: bedrockResponse ? bedrockResponse.isVerified : false,
         localAiVerified: aiAuditResult ? aiAuditResult.isVerified : false,
@@ -2180,7 +2263,7 @@ exports.verifyOnboardingPayment = asyncErrorHandler(async (req, res) => {
       { entityName: entity.name, amount: entity.onboardingPayment.amount },
       'Onboarding Payment Successful!',
       `Your onboarding payment of ₹${entity.onboardingPayment.amount} for "${entity.name}" has been received.`,
-      { entityId: entity._id.toString() }
+      { entityId: entity._id.toString() },
     );
   }
 

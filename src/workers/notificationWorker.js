@@ -42,28 +42,40 @@ const startNotificationWorker = () => {
 
             // --- SES BOUNCE/COMPLAINT HANDLING ---
             // If the message is a bounce or complaint from SES, we should handle it
-            if (notificationData.notificationType === 'Bounce' || notificationData.notificationType === 'Complaint') {
+            if (
+              notificationData.notificationType === 'Bounce' ||
+              notificationData.notificationType === 'Complaint'
+            ) {
               const bounceData = notificationData.bounce || notificationData.complaint;
-              const recipients = bounceData?.bouncedRecipients || bounceData?.complainedRecipients || [];
-              
+              const recipients =
+                bounceData?.bouncedRecipients || bounceData?.complainedRecipients || [];
+
               for (const r of recipients) {
                 const email = r.emailAddress;
                 if (email) {
-                  logger.warn(`SES ${notificationData.notificationType} for ${email}. Opting user out of emails.`);
+                  logger.warn(
+                    `SES ${notificationData.notificationType} for ${email}. Opting user out of emails.`,
+                  );
                   await User.findOneAndUpdate(
                     { email: email.toLowerCase() },
-                    { 'notificationPreferences.receiveEmailNotifications': false }
+                    { 'notificationPreferences.receiveEmailNotifications': false },
                   );
                 }
               }
 
-              const deleteParams = { QueueUrl: NOTIFICATION_SQS_QUEUE_URL, ReceiptHandle: message.ReceiptHandle };
+              const deleteParams = {
+                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                ReceiptHandle: message.ReceiptHandle,
+              };
               await sqsClient.send(new DeleteMessageCommand(deleteParams));
               continue;
             }
 
             if (!notificationData.notificationId || !notificationData.userId) {
-              const deleteParams = { QueueUrl: NOTIFICATION_SQS_QUEUE_URL, ReceiptHandle: message.ReceiptHandle };
+              const deleteParams = {
+                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                ReceiptHandle: message.ReceiptHandle,
+              };
               await sqsClient.send(new DeleteMessageCommand(deleteParams));
               continue;
             }
@@ -73,11 +85,13 @@ const startNotificationWorker = () => {
 
             const currentEnv = process.env.NODE_ENV || 'development';
             if (notificationData.environment && notificationData.environment !== currentEnv) {
-              await sqsClient.send(new (require('@aws-sdk/client-sqs').ChangeMessageVisibilityCommand)({
-                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                ReceiptHandle: message.ReceiptHandle,
-                VisibilityTimeout: 60,
-              }));
+              await sqsClient.send(
+                new (require('@aws-sdk/client-sqs').ChangeMessageVisibilityCommand)({
+                  QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+                  ReceiptHandle: message.ReceiptHandle,
+                  VisibilityTimeout: 60,
+                }),
+              );
               continue;
             }
 
@@ -88,22 +102,28 @@ const startNotificationWorker = () => {
             });
 
             // Increment campaign metrics if this was a campaign email
-            if (notificationData.type === 'CAMPAIGN_EMAIL' && notificationData.fcmData?.campaignId) {
+            if (
+              notificationData.type === 'CAMPAIGN_EMAIL' &&
+              notificationData.fcmData?.campaignId
+            ) {
               try {
                 await Campaign.findByIdAndUpdate(notificationData.fcmData.campaignId, {
-                  $inc: { 'metrics.totalSent': 1 }
+                  $inc: { 'metrics.totalSent': 1 },
                 });
               } catch (metricsError) {
                 logger.error(`Error updating campaign metrics:`, metricsError);
               }
             }
 
-            const deleteParams = { QueueUrl: NOTIFICATION_SQS_QUEUE_URL, ReceiptHandle: message.ReceiptHandle };
+            const deleteParams = {
+              QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
+              ReceiptHandle: message.ReceiptHandle,
+            };
             await sqsClient.send(new DeleteMessageCommand(deleteParams));
 
             // Add a small delay between messages if it's a campaign or just to be safe with SES
             if (INTER_MESSAGE_DELAY_MS > 0) {
-              await new Promise(resolve => setTimeout(resolve, INTER_MESSAGE_DELAY_MS));
+              await new Promise((resolve) => setTimeout(resolve, INTER_MESSAGE_DELAY_MS));
             }
           } catch (processError) {
             logger.error(`Error processing SQS message:`, processError);

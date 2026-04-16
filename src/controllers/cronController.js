@@ -8,7 +8,6 @@ const { runWalletTransactionExpiry } = require('../cron/walletTransactionExpiryC
 const { runVendorPaymentReminder } = require('../cron/vendorPaymentReminderCron');
 const logger = require('../utils/logger');
 
-
 const cronJobs = [
   {
     id: 'bookingCompletion',
@@ -43,13 +42,15 @@ const cronJobs = [
   {
     id: 'subscriptionRecovery',
     name: 'Subscription Recovery',
-    description: 'Auto-activates stuck subscriptions where payment was captured but activation failed.',
+    description:
+      'Auto-activates stuck subscriptions where payment was captured but activation failed.',
     schedule: '*/10 * * * * (Every 10 Minutes)',
   },
   {
     id: 'walletTransactionExpiry',
     name: 'Wallet Transaction Expiry',
-    description: 'Recovers orphaned Send Money (QR) payments: completes transaction or issues auto-refund.',
+    description:
+      'Recovers orphaned Send Money (QR) payments: completes transaction or issues auto-refund.',
     schedule: '*/15 * * * * (Every 15 Minutes)',
   },
   {
@@ -98,10 +99,14 @@ const triggerCron = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Invalid Cron ID' });
     }
 
-    res.status(200).json({ success: true, message: `Cron ${cronId} triggered successfully.`, result });
+    res
+      .status(200)
+      .json({ success: true, message: `Cron ${cronId} triggered successfully.`, result });
   } catch (error) {
     logger.error('Error triggering cron %s: %O', cronId, error);
-    res.status(500).json({ success: false, message: 'Failed to trigger cron job.', error: error.message });
+    res
+      .status(500)
+      .json({ success: false, message: 'Failed to trigger cron job.', error: error.message });
   }
 };
 

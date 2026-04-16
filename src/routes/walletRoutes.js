@@ -18,7 +18,6 @@ const {
 } = require('../controllers/walletController');
 const { authorize } = require('../middlewares/auth');
 
-
 router.get('/details', getWalletDetails);
 router.post('/purchase', createPurchaseTransaction);
 router.post('/send-to-entity', createPurchaseTransaction); // legacy

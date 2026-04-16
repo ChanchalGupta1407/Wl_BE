@@ -13,8 +13,10 @@ const razorpayService = require('../services/razorpayService');
 const pricingService = require('../services/pricingService');
 const logger = require('../utils/logger');
 const { syncEventRemainingSeats, reserveEventSeats } = require('../utils/eventSeatUtils');
-const { assertEventPricingIntegrity, maybeNotifyEventJoin } = require('../utils/eventWorkflowUtils');
-
+const {
+  assertEventPricingIntegrity,
+  maybeNotifyEventJoin,
+} = require('../utils/eventWorkflowUtils');
 
 /**
  * @description Handles incoming webhooks from Razorpay to manage subscription lifecycle.
@@ -26,7 +28,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   const signature = req.headers['x-razorpay-signature'];
 
   // Add transaction logging immediately
-  logger.info(`[TRANSACTION] [${new Date().toISOString()}] Action: handleRazorpayWebhook | Details: Received event ${req.body?.event || 'unknown'}`);
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: handleRazorpayWebhook | Details: Received event ${req.body?.event || 'unknown'}`,
+  );
 
   // 1. Validate the webhook signature
   try {
@@ -72,18 +76,18 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         subscription.status = 'active';
         subscription.endDate = newEndDate;
         subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
-        
+
         // Reset hour quota for the new billing cycle but carry over any excess un-used hours
         const quota = pricingService.getQuotaForPlan(subscription.plan.period);
         const totalHours = quota ? quota.maxHours : 0;
         subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
-        
+
         subscription.lastPayment = {
           paymentId: paymentDetails.id,
           amount: paymentDetails.amount / 100, // Convert from paise to rupees
           date: new Date(paymentDetails.created_at * 1000),
         };
-        
+
         // Push this payment into payment history
         subscription.paymentHistory.push({
           paymentId: paymentDetails.id,
@@ -111,11 +115,19 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Payment Successful',
             `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
-            { planName: subscription.plan?.name || 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+            {
+              planName: subscription.plan?.name || 'Subscription',
+              year: new Date().getFullYear(),
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       } else {
-        logger.warn('Webhook Warning: Received \'subscription.charged\' for unknown subscription ID: %s', subscriptionId);
+        logger.warn(
+          "Webhook Warning: Received 'subscription.charged' for unknown subscription ID: %s",
+          subscriptionId,
+        );
       }
       break;
     }
@@ -127,7 +139,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         { paymentGatewaySubscriptionId: cancelledSubscriptionId },
         { status: 'cancelled' },
         { new: true },
-      ).populate('subscriber').populate('plan');
+      )
+        .populate('subscriber')
+        .populate('plan');
 
       if (subscription) {
         let subscriberEmail;
@@ -145,7 +159,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Cancelled',
             'Your subscription has been cancelled.',
-            { planName: subscription.plan?.name || 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+            {
+              planName: subscription.plan?.name || 'Subscription',
+              year: new Date().getFullYear(),
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       }
@@ -158,7 +177,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       if (subscriptionId) {
         const subscription = await ActiveSubscription.findOne({
           paymentGatewaySubscriptionId: subscriptionId,
-        }).populate('subscriber').populate('plan');
+        })
+          .populate('subscriber')
+          .populate('plan');
 
         if (subscription) {
           subscription.status = 'past_due';
@@ -179,7 +200,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
               subscriberEmail,
               'Subscription Payment Failed',
               'Your subscription payment failed. Please update your payment method.',
-              { planName: subscription.plan?.name || 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+              {
+                planName: subscription.plan?.name || 'Subscription',
+                year: new Date().getFullYear(),
+                logo: process.env.LOGO_URL,
+                roundLogo: process.env.ROUND_LOGO,
+              },
             );
           }
         }
@@ -191,7 +217,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       const subscriptionId = payload.subscription.id;
       const subscription = await ActiveSubscription.findOne({
         paymentGatewaySubscriptionId: subscriptionId,
-      }).populate('subscriber').populate('plan');
+      })
+        .populate('subscriber')
+        .populate('plan');
 
       if (subscription) {
         subscription.status = 'past_due';
@@ -212,7 +240,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Halted',
             'Your subscription has been halted due to payment failure. Please update your payment method.',
-            { planName: subscription.plan?.name || 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+            {
+              planName: subscription.plan?.name || 'Subscription',
+              year: new Date().getFullYear(),
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       }
@@ -223,7 +256,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       const subscriptionId = payload.subscription.id;
       const subscription = await ActiveSubscription.findOne({
         paymentGatewaySubscriptionId: subscriptionId,
-      }).populate('subscriber').populate('plan');
+      })
+        .populate('subscriber')
+        .populate('plan');
 
       if (subscription) {
         subscription.status = 'active';
@@ -244,7 +279,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Resumed',
             'Your subscription has been resumed.',
-            { planName: subscription.plan?.name || 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+            {
+              planName: subscription.plan?.name || 'Subscription',
+              year: new Date().getFullYear(),
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       }
@@ -255,9 +295,9 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       const paymentId = payload.payment.entity.id;
       const orderId = payload.payment.entity.order_id;
       const subscriptionId = payload.payment.entity.subscription_id;
-      
+
       let subscriptionQuery = {
-        status: { $in: ['pending_payment', 'pending_capture'] }
+        status: { $in: ['pending_payment', 'pending_capture'] },
       };
 
       if (subscriptionId) {
@@ -268,12 +308,14 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         subscriptionQuery['paymentDetails.paymentId'] = paymentId;
       }
 
-      const subscription = await ActiveSubscription.findOne(subscriptionQuery).populate('subscriber').populate('plan');
+      const subscription = await ActiveSubscription.findOne(subscriptionQuery)
+        .populate('subscriber')
+        .populate('plan');
 
       if (subscription) {
         subscription.status = 'active';
         subscription.paymentDetails.status = 'captured';
-        
+
         const paymentEntity = payload.payment.entity;
         subscription.paymentHistory.push({
           paymentId: paymentEntity.id,
@@ -301,7 +343,12 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             subscriberEmail,
             'Subscription Activated',
             'Your subscription has been successfully activated!',
-            { planName: subscription.plan ? subscription.plan.name : 'Subscription', year: new Date().getFullYear(), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+            {
+              planName: subscription.plan ? subscription.plan.name : 'Subscription',
+              year: new Date().getFullYear(),
+              logo: process.env.LOGO_URL,
+              roundLogo: process.env.ROUND_LOGO,
+            },
           );
         }
       } else {
@@ -310,8 +357,10 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         const transaction = await PaymentTransaction.findOne(transactionQuery);
 
         if (transaction && transaction.type === 'event_registration') {
-          logger.info(`[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`);
-          
+          logger.info(
+            `[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`,
+          );
+
           if (transaction.status !== 'completed') {
             const session = await mongoose.startSession();
             try {
@@ -321,7 +370,10 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
                 const userId = t.user;
                 const bookedSeats = Number(t.metadata?.bookedSeats || 1);
 
-                const existingRegistration = await EventRegistration.findOne({ eventId, userId }).session(session);
+                const existingRegistration = await EventRegistration.findOne({
+                  eventId,
+                  userId,
+                }).session(session);
                 if (!existingRegistration) {
                   const event = await Event.findById(eventId).session(session);
                   if (event) {
@@ -356,22 +408,28 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
                       t.completedAt = new Date();
                       await t.save({ session });
 
-                      logger.info(`[Webhook] Successfully processed event registration via fallback for user ${userId} and event ${eventId}`);
-                      
+                      logger.info(
+                        `[Webhook] Successfully processed event registration via fallback for user ${userId} and event ${eventId}`,
+                      );
+
                       const notificationResult = {
                         success: true,
                         message: 'Event registration completed successfully',
-                        data: { registration }
+                        data: { registration },
                       };
                       maybeNotifyEventJoin(notificationResult, userId);
                     } else {
-                      logger.error(`[Webhook] Fallback failed: Not enough seats for event ${eventId}`);
+                      logger.error(
+                        `[Webhook] Fallback failed: Not enough seats for event ${eventId}`,
+                      );
                       t.status = 'payment_captured_booking_failed';
                       await t.save({ session });
                     }
                   }
                 } else {
-                  logger.info(`[Webhook] Registration already exists for user ${userId} and event ${eventId}. Marking transaction as completed.`);
+                  logger.info(
+                    `[Webhook] Registration already exists for user ${userId} and event ${eventId}. Marking transaction as completed.`,
+                  );
                   t.status = 'completed';
                   t.paymentId = paymentId;
                   t.completedAt = new Date();
@@ -385,7 +443,10 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             }
           }
         } else {
-          logger.warn('Webhook Warning: Received \'payment.captured\' for unknown or already processed payment ID: %s', paymentId);
+          logger.warn(
+            "Webhook Warning: Received 'payment.captured' for unknown or already processed payment ID: %s",
+            paymentId,
+          );
         }
       }
       break;
@@ -399,10 +460,14 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         if (walletTransaction.status !== 'completed') {
           walletTransaction.status = 'completed';
           await walletTransaction.save();
-          logger.info('[Webhook] Payout %s processed. Transaction %s marked as completed.', payoutId, walletTransaction._id);
+          logger.info(
+            '[Webhook] Payout %s processed. Transaction %s marked as completed.',
+            payoutId,
+            walletTransaction._id,
+          );
         }
       } else {
-        logger.warn('[Webhook] Received \'payout.processed\' for unknown payout ID: %s', payoutId);
+        logger.warn("[Webhook] Received 'payout.processed' for unknown payout ID: %s", payoutId);
       }
       break;
     }
@@ -428,18 +493,24 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             await Entity.findByIdAndUpdate(
               walletTransaction.entityId,
               { $inc: { walletBalance: walletTransaction.amount } },
-              { session }
+              { session },
             );
 
-            logger.info('[Webhook] Payout %s %s. Transaction %s marked as %s and refunded.', payoutId, event.split('.')[1], walletTransaction._id, walletTransaction.status);
+            logger.info(
+              '[Webhook] Payout %s %s. Transaction %s marked as %s and refunded.',
+              payoutId,
+              event.split('.')[1],
+              walletTransaction._id,
+              walletTransaction.status,
+            );
           }
         } else {
-          logger.warn('[Webhook] Received \'%s\' for unknown payout ID: %s', event, payoutId);
+          logger.warn("[Webhook] Received '%s' for unknown payout ID: %s", event, payoutId);
         }
         await session.commitTransaction();
       } catch (error) {
         await session.abortTransaction();
-        logger.error('[Webhook] Error processing \'%s\' for payout %s: %O', event, payoutId, error);
+        logger.error("[Webhook] Error processing '%s' for payout %s: %O", event, payoutId, error);
       } finally {
         session.endSession();
       }

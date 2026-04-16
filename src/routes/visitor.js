@@ -77,9 +77,9 @@ const { getVisitorAnalytics } = require('../controllers/visitor');
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/visitors/analytics" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/visitors/analytics" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/visitors/analytics', getVisitorAnalytics);
 
