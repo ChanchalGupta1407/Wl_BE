@@ -28,9 +28,7 @@ exports.toggleWishlist = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  const index = user.wishlist.findIndex(
-    (id) => id.toString() === entityId,
-  );
+  const index = user.wishlist.findIndex((id) => id.toString() === entityId);
 
   let added;
   if (index > -1) {
@@ -62,7 +60,8 @@ exports.getWishlist = asyncErrorHandler(async (req, res) => {
     .select('wishlist')
     .populate({
       path: 'wishlist',
-      select: 'name images address pricePerHour weeklyAvailability mockReview amenities tables totalSeats totalAvailableSeats',
+      select:
+        'name images address pricePerHour weeklyAvailability mockReview amenities tables totalSeats totalAvailableSeats',
       populate: [
         { path: 'address', select: 'formattedAddress street city state country postalCode' },
         { path: 'amenities.amenity', select: '_id type value description icon isActive' },

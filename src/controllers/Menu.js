@@ -3,22 +3,41 @@ const { BUYING_CATEGORIES } = require('../models/Menu');
 const Entity = require('../models/entity');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
+const {
+  BedrockRuntimeClient,
+  ConverseCommand,
+  InvokeModelCommand,
+} = require('@aws-sdk/client-bedrock-runtime');
 
 // ─── CREATE ───────────────────────────────────────────────────────────────────
 
 exports.createMenuItem = asyncErrorHandler(async (req, res) => {
   const {
-    name, description, price, category, buyingCategory,
-    foodType, tags, preparationTime, servingSize,
-    customizations, isRecommended, image, entityId, isAvailable, sortOrder,
+    name,
+    description,
+    price,
+    category,
+    buyingCategory,
+    foodType,
+    tags,
+    preparationTime,
+    servingSize,
+    customizations,
+    isRecommended,
+    image,
+    entityId,
+    isAvailable,
+    sortOrder,
   } = req.body;
 
   const entity = await Entity.findById(entityId);
   if (!entity) return error(res, 404, 'Entity not found.');
 
   const menuItem = new Menu({
-    name, description, price, category,
+    name,
+    description,
+    price,
+    category,
     buyingCategory: buyingCategory || 'Other',
     foodType: foodType || 'veg',
     tags: tags || [],
@@ -26,7 +45,8 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
     servingSize,
     customizations: customizations || [],
     isRecommended: isRecommended || false,
-    image, entity: entityId,
+    image,
+    entity: entityId,
     isAvailable: isAvailable !== undefined ? isAvailable : true,
     sortOrder: sortOrder || 0,
   });
@@ -143,17 +163,39 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
 
 exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
   const {
-    name, description, price, category, buyingCategory, foodType,
-    tags, preparationTime, servingSize, customizations,
-    isRecommended, image, isAvailable, sortOrder,
+    name,
+    description,
+    price,
+    category,
+    buyingCategory,
+    foodType,
+    tags,
+    preparationTime,
+    servingSize,
+    customizations,
+    isRecommended,
+    image,
+    isAvailable,
+    sortOrder,
   } = req.body;
 
   const menuItem = await Menu.findByIdAndUpdate(
     req.params.id,
     {
-      name, description, price, category, buyingCategory,
-      foodType, tags, preparationTime, servingSize,
-      customizations, isRecommended, image, isAvailable, sortOrder,
+      name,
+      description,
+      price,
+      category,
+      buyingCategory,
+      foodType,
+      tags,
+      preparationTime,
+      servingSize,
+      customizations,
+      isRecommended,
+      image,
+      isAvailable,
+      sortOrder,
     },
     { new: true, runValidators: true },
   ).populate('entity', 'name');
@@ -168,7 +210,9 @@ exports.toggleAvailability = asyncErrorHandler(async (req, res) => {
 
   menuItem.isAvailable = !menuItem.isAvailable;
   await menuItem.save();
-  success(res, 200, `Menu item marked as ${menuItem.isAvailable ? 'available' : 'unavailable'}`, { menuItem });
+  success(res, 200, `Menu item marked as ${menuItem.isAvailable ? 'available' : 'unavailable'}`, {
+    menuItem,
+  });
 });
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -258,7 +302,11 @@ Rules:
       extractedItems = JSON.parse(cleanOutput);
     } catch (parseErr) {
       console.error('Failed to parse AI menu extraction:', parseErr);
-      return error(res, 422, 'Could not parse menu from the uploaded file. Please try a clearer image or add items manually.');
+      return error(
+        res,
+        422,
+        'Could not parse menu from the uploaded file. Please try a clearer image or add items manually.',
+      );
     }
 
     if (!Array.isArray(extractedItems)) {
@@ -313,7 +361,7 @@ CRITICAL RULES:
     });
 
     const response = await client.send(command);
-    
+
     // Safety check as Nova may return slightly different content structure compared to Claude
     let description = '';
     if (response?.output?.message?.content?.[0]?.text) {
@@ -348,16 +396,16 @@ exports.generateItemImage = asyncErrorHandler(async (req, res) => {
     });
 
     const payload = {
-      taskType: "TEXT_IMAGE",
+      taskType: 'TEXT_IMAGE',
       textToImageParams: {
-        text: prompt
+        text: prompt,
       },
       imageGenerationConfig: {
         numberOfImages: 1,
         height: 1024,
         width: 1024,
-        cfgScale: 8.0
-      }
+        cfgScale: 8.0,
+      },
     };
 
     // Note: Nova Canvas is currently generally available in us-east-1, us-west-2, etc.
@@ -373,16 +421,16 @@ exports.generateItemImage = asyncErrorHandler(async (req, res) => {
 
     const response = await client.send(command);
     const responseBody = JSON.parse(new TextDecoder().decode(response.body));
-    
+
     // Both Titan V2 and Nova Canvas return images in base64 format under the "images" array
     const base64Image = responseBody.images?.[0] || responseBody.imagesBase64?.[0];
 
     if (!base64Image) {
-      throw new Error("No image returned from Bedrock");
+      throw new Error('No image returned from Bedrock');
     }
 
-    success(res, 200, 'Image generated successfully', { 
-      imageBase64: `data:image/png;base64,${base64Image}` 
+    success(res, 200, 'Image generated successfully', {
+      imageBase64: `data:image/png;base64,${base64Image}`,
     });
   } catch (err) {
     console.error('Bedrock image generation error:', err);
@@ -414,9 +462,12 @@ exports.aiCategorizeItems = asyncErrorHandler(async (req, res) => {
   }
 
   const buyingCatList = BUYING_CATEGORIES.join(', ');
-  const itemsList = items.map((item, i) => 
-    `${i + 1}. "${item.name}" (category: ${item.category || 'N/A'}, foodType: ${item.foodType || 'N/A'}, description: ${item.description || 'N/A'})`
-  ).join('\n');
+  const itemsList = items
+    .map(
+      (item, i) =>
+        `${i + 1}. "${item.name}" (category: ${item.category || 'N/A'}, foodType: ${item.foodType || 'N/A'}, description: ${item.description || 'N/A'})`,
+    )
+    .join('\n');
 
   const prompt = `You are a food menu categorization expert for WorkLeisure, a coworking-cafe platform.
 
@@ -482,7 +533,9 @@ Return ONLY the JSON array, no other text.`;
       suggestedCategory: suggestions[i]?.suggestedCategory || 'Other',
     }));
 
-    success(res, 200, `AI categorization suggestions for ${result.length} items`, { suggestions: result });
+    success(res, 200, `AI categorization suggestions for ${result.length} items`, {
+      suggestions: result,
+    });
   } catch (err) {
     console.error('Bedrock categorization error:', err);
     return error(res, 500, 'AI categorization failed. Please try again.');
@@ -511,7 +564,11 @@ exports.bulkUpdateCategory = asyncErrorHandler(async (req, res) => {
     }));
 
   if (bulkOps.length === 0) {
-    return error(res, 400, 'No valid updates provided. Ensure all buyingCategory values are valid.');
+    return error(
+      res,
+      400,
+      'No valid updates provided. Ensure all buyingCategory values are valid.',
+    );
   }
 
   const result = await Menu.bulkWrite(bulkOps);
@@ -557,7 +614,7 @@ exports.checkDuplicates = asyncErrorHandler(async (req, res) => {
 
   items.forEach((extracted, idx) => {
     const extractedName = (extracted.name || '').toLowerCase().trim();
-    
+
     // Check for exact match (case-insensitive)
     if (existingNameMap[extractedName]) {
       duplicates.push({
@@ -611,15 +668,17 @@ exports.checkDuplicates = asyncErrorHandler(async (req, res) => {
  */
 function calculateSimilarity(a, b) {
   if (!a || !b) return 0;
-  
+
   const tokensA = new Set(a.split(/\s+/).filter(Boolean));
   const tokensB = new Set(b.split(/\s+/).filter(Boolean));
-  
+
   if (tokensA.size === 0 || tokensB.size === 0) return 0;
-  
+
   let intersection = 0;
-  tokensA.forEach((t) => { if (tokensB.has(t)) intersection++; });
-  
+  tokensA.forEach((t) => {
+    if (tokensB.has(t)) intersection++;
+  });
+
   const union = new Set([...tokensA, ...tokensB]).size;
   return intersection / union;
 }

@@ -101,17 +101,17 @@ app.use(helmet());
 
 // Global rate limiting to prevent abuse
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, 
-  max: 100,
-  standardHeaders: true, 
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  standardHeaders: true,
   legacyHeaders: false,
-  validate: false, 
+  validate: false,
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',
   },
 });
-// app.use(limiter);
+app.use(limiter);
 
 // Initialize Firebase Admin SDK if not already initialized
 if (!admin.apps.length) {
@@ -242,7 +242,6 @@ app.use('/api/wallet', walletRoutes);
 app.use('/api', supportTicketRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/community', communityRoutes);
-
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);

@@ -24,12 +24,12 @@ const seed = async () => {
     const tester = await DevWhitelist.findOneAndUpdate(
       { email: email.toLowerCase() },
       { name, isActive: true },
-      { upsert: true, new: true }
+      { upsert: true, new: true },
     );
 
     console.log(`SUCCESS: ${email} is now whitelisted for Shadow Autofill.`);
     console.log(tester);
-    
+
     await mongoose.connection.close();
   } catch (error) {
     console.error('Seeding failed:', error);

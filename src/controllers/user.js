@@ -6,7 +6,11 @@ const Booking = require('../models/booking');
 const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { validateRequiredFields, isProfessionalProfileComplete } = require('../utils/validationHelpers');
+const {
+  validateRequiredFields,
+  isProfessionalProfileComplete,
+} = require('../utils/validationHelpers');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const LEAD_STATUS_OPTIONS = [
   'New',
@@ -17,11 +21,17 @@ const LEAD_STATUS_OPTIONS = [
   'Lost',
 ];
 
-const isProfessionalLead = (user) =>
-  user?.role === 'professional' &&
-  user?.isVerified === true &&
-  user?.isDeleted !== true &&
-  (user?.isNewUser === true || !user?.contact_no || !user?.name || !user?.email);
+const isProfessionalLead = (user) => {
+  if (user?.isDeleted === true) return false;
+  if (user?.isLead === true) return true; // Prioritize explicit flag
+
+  // Backward compatibility for existing records
+  return (
+    user?.role === 'professional' &&
+    user?.isVerified === true &&
+    (user?.isNewUser === true || !user?.contact_no || !user?.name || !user?.email)
+  );
+};
 
 const createLeadActivity = ({ type = 'system', text, actor = 'admin', date = new Date() }) => ({
   type,
@@ -169,6 +179,7 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
     contact_no: phone ? String(phone).trim() : null,
     isVerified: true,
     isNewUser: true,
+    isLead: true,
     leadStatus: status,
     leadSource: source || 'Admin Created',
     leadOwner: owner ? String(owner).trim() : null,
@@ -262,6 +273,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         role: user.role,
         isNewUser: user.isNewUser,
         profileComplete: role === 'professional' ? isProfessionalProfileComplete(user) : undefined,
+        hasPasswordSet: user.passwordSetByUser !== false,
         contact_no: user.contact_no,
         subscription: user.subscription,
         address: user.address,
@@ -424,6 +436,31 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   if (password) {
     const saltRounds = 10;
     updateData.password = await bcrypt.hash(password, saltRounds);
+    updateData.passwordSetByUser = true;
+  }
+
+  if (typeof updateData.contact_no !== 'undefined') {
+    updateData.contact_no = updateData.contact_no ? String(updateData.contact_no).trim() : null;
+
+    if (updateData.contact_no) {
+      if (!validatePhoneNumber(updateData.contact_no)) {
+        return error(
+          res,
+          400,
+          'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+        );
+      }
+      updateData.contact_no = formatPhoneNumber(updateData.contact_no);
+
+      const existingPhoneUser = await User.findOne({
+        contact_no: updateData.contact_no,
+        _id: { $ne: userId },
+      }).select('_id');
+
+      if (existingPhoneUser) {
+        return error(res, 400, 'Contact number is already registered');
+      }
+    }
   }
 
   const existingUserForCompletion = await User.findById(userId).select('role');
@@ -435,6 +472,8 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 
     if (nextName && nextEmail && nextContact) {
       updateData.isNewUser = false;
+      updateData.isLead = false;
+      updateData.leadStatus = 'Converted';
     }
   }
 
@@ -450,12 +489,18 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
 });
 
 exports.getAllUsers = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, role, search, status } = req.query;
+  const { page = 1, limit = 10, role, search, status, includeDeleted, onlyDeleted } = req.query;
 
-  // ✅ Fetch only non-deleted users
-  const query = {
-    isDeleted: { $ne: true },
-  };
+  // ✅ Fetch non-deleted users by default, unless includeDeleted or onlyDeleted is true
+  const query = {};
+  if (onlyDeleted === 'true') {
+    query.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    query.isDeleted = { $ne: true };
+  }
+
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
 
   if (role) {
     query.role = role;
@@ -479,7 +524,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   const skip = (page - 1) * limit;
 
   const [users, totalUsers] = await Promise.all([
-    User.find(query)
+    User.find(query, null, options)
       .populate({
         path: 'entity_id',
         select: 'name address contact_no owner',
@@ -495,7 +540,7 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
       .limit(limit)
       .exec(),
 
-    User.countDocuments(query),
+    User.countDocuments(query).setOptions(options),
   ]);
 
   const response = users.map((user) => ({
@@ -532,7 +577,9 @@ exports.getAdminLeads = asyncErrorHandler(async (req, res) => {
     isVerified: true,
     isDeleted: { $ne: true },
   })
-    .select('name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities')
+    .select(
+      'name email role contact_no address isNewUser createdAt updatedAt lastLogin isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities',
+    )
     .sort({ createdAt: -1 })
     .lean();
 
@@ -683,11 +730,7 @@ exports.updateAdminLead = asyncErrorHandler(async (req, res) => {
     };
   }
 
-  const updatedUser = await User.findByIdAndUpdate(
-    leadUser._id,
-    updateOperation,
-    { new: true },
-  )
+  const updatedUser = await User.findByIdAndUpdate(leadUser._id, updateOperation, { new: true })
     .select(
       'name email role contact_no address isNewUser createdAt updatedAt lastLogin isDeleted isVerified leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities',
     )
@@ -830,6 +873,76 @@ exports.deleteUser = asyncErrorHandler(async (req, res) => {
   }
 
   success(res, 200, 'User soft deleted successfully', { body: user });
+});
+
+/**
+ * @description Restores a soft-deleted user. This is an administrative action.
+ * @route PATCH /api/admin/users/:userId/restore
+ * @param {object} req - The request object containing the user ID in params.
+ * @param {object} res - The response object.
+ */
+exports.restoreUser = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params;
+
+  const user = await User.findOne({ _id: userId, isDeleted: true }, null, {
+    _includeDeleted: true,
+  });
+  if (!user) {
+    return error(res, 404, 'Deleted user not found');
+  }
+
+  user.isDeleted = false;
+  await user.save();
+
+  success(res, 200, 'User restored successfully', { data: user });
+});
+
+/**
+ * @description Registers or updates a device FCM token for push notifications
+ */
+exports.registerDevice = asyncErrorHandler(async (req, res) => {
+  const { fcmToken, platform } = req.body;
+  const userId = req.user.user_id;
+
+  if (!fcmToken) {
+    return error(res, 400, 'FCM Token is required');
+  }
+
+  // 1. Remove this token from any other user (security: one token, one user)
+  await User.updateMany(
+    { _id: { $ne: userId }, 'devices.fcmToken': fcmToken },
+    { $pull: { devices: { fcmToken } } },
+  );
+
+  // 2. Add or update the token for the current user
+  const user = await User.findById(userId);
+  if (!user) return error(res, 404, 'User not found');
+
+  const existingDeviceIndex = user.devices.findIndex((d) => d.fcmToken === fcmToken);
+
+  if (existingDeviceIndex > -1) {
+    // Update existing device
+    user.devices[existingDeviceIndex].platform =
+      platform || user.devices[existingDeviceIndex].platform;
+    user.devices[existingDeviceIndex].lastUsed = new Date();
+  } else {
+    // Add new device
+    user.devices.push({
+      fcmToken,
+      platform: platform || 'web',
+      lastUsed: new Date(),
+    });
+  }
+
+  // Limit to a reasonable number of devices (e.g., 5) to prevent array bloat
+  if (user.devices.length > 5) {
+    user.devices.sort((a, b) => b.lastUsed - a.lastUsed);
+    user.devices = user.devices.slice(0, 5);
+  }
+
+  await user.save();
+
+  success(res, 200, 'Device registered successfully');
 });
 
 exports.getUserAttendance = asyncErrorHandler(async (req, res) => {

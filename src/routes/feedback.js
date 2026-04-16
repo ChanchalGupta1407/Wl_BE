@@ -178,9 +178,9 @@ router.post(
   '/feedback/booking/:bookingId',
   [
     // auth,
-    validateBookingId
+    validateBookingId,
   ],
-  submitFeedback
+  submitFeedback,
 );
 
 /**
@@ -402,11 +402,7 @@ router.get('/feedback/:bookingId', validateBookingId, getFeedbackByBooking);
  *         source: |
  *           curl -X GET "http://localhost:3000/api/feedback/entity/60d0fe4f5311236168a109c0?page=1&limit=10" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
-router.get(
-  '/feedback/entity/:entityId',
-  validateRestaurantId,
-  getFeedbackForEntity
-);
+router.get('/feedback/entity/:entityId', validateRestaurantId, getFeedbackForEntity);
 
 /**
  * @swagger
@@ -544,11 +540,8 @@ router.get(
  * */
 router.post(
   '/feedback/:feedbackId/reply',
-  [
-    validateFeedbackId,
-    validateRequiredFields(['replyText'])
-  ],
-  replyToFeedback
+  [validateFeedbackId, validateRequiredFields(['replyText'])],
+  replyToFeedback,
 );
 
 /**
@@ -644,9 +637,5 @@ router.post(
  *         source: |
  *           curl -X GET "http://localhost:3000/api/entity/60d0fe4f5311236168a109c0/summary" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
-router.get(
-  '/entity/:entityId/summary',
-  validateRestaurantId,
-  feedbackCountAndRating
-);
+router.get('/entity/:entityId/summary', validateRestaurantId, feedbackCountAndRating);
 module.exports = router;

@@ -89,7 +89,10 @@ async function preProcessItem(modelName, item, tableMap) {
           throw new Error('Parsed value is not an array');
         }
       } catch (parseError) {
-        console.warn(`Could not parse table_no string "${item.table_no}" for booking. Skipping transformation.`, parseError);
+        console.warn(
+          `Could not parse table_no string "${item.table_no}" for booking. Skipping transformation.`,
+          parseError,
+        );
         // If parsing fails, try to treat the string as a single table_no
         tableNos = [item.table_no];
       }
@@ -102,7 +105,9 @@ async function preProcessItem(modelName, item, tableMap) {
         if (tableObjectId) {
           tableObjectIds.push(tableObjectId);
         } else {
-          console.warn(`Table number "${tNo}" not found in Table model for booking ${item.payment_id}. Skipping this table.`);
+          console.warn(
+            `Table number "${tNo}" not found in Table model for booking ${item.payment_id}. Skipping this table.`,
+          );
         }
       }
       item.table_no = tableObjectIds;
@@ -111,19 +116,28 @@ async function preProcessItem(modelName, item, tableMap) {
 
   if (modelName === 'user' && item.workLocation) {
     if (!mongoose.Types.ObjectId.isValid(item.workLocation)) {
-      console.warn(`User ${item.email}: Invalid workLocation "${item.workLocation}". Attempting to find by pincode...`);
+      console.warn(
+        `User ${item.email}: Invalid workLocation "${item.workLocation}". Attempting to find by pincode...`,
+      );
       try {
         const Address = require('../../src/models/address');
         const address = await Address.findOne({ pincode: item.workLocation });
         if (address) {
-          console.log(`User ${item.email}: Found address ${address._id} for pincode ${item.workLocation}.`);
+          console.log(
+            `User ${item.email}: Found address ${address._id} for pincode ${item.workLocation}.`,
+          );
           item.workLocation = address._id;
         } else {
-          console.warn(`User ${item.email}: No address found for pincode "${item.workLocation}". Setting workLocation to null.`);
+          console.warn(
+            `User ${item.email}: No address found for pincode "${item.workLocation}". Setting workLocation to null.`,
+          );
           item.workLocation = null;
         }
       } catch (err) {
-        console.error(`User ${item.email}: Error looking up address for pincode "${item.workLocation}":`, err);
+        console.error(
+          `User ${item.email}: Error looking up address for pincode "${item.workLocation}":`,
+          err,
+        );
         item.workLocation = null;
       }
     }
@@ -150,12 +164,15 @@ const importData = async (mongoUri, modelNames) => {
       try {
         const TableModel = require(path.join('../../src/models', 'tables'));
         const tables = await TableModel.find({}).lean();
-        tables.forEach(table => {
+        tables.forEach((table) => {
           tableMap.set(table.table_no, table._id);
         });
         console.log(`Pre-populated table map with ${tableMap.size} entries.`);
       } catch (tableError) {
-        console.warn('Could not pre-populate table map (Table model not found or error fetching tables):', tableError.message);
+        console.warn(
+          'Could not pre-populate table map (Table model not found or error fetching tables):',
+          tableError.message,
+        );
       }
     }
     const dataDir = path.join(__dirname, 'data');

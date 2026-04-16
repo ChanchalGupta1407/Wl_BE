@@ -1,7 +1,6 @@
 const mongoose = require('mongoose');
 const logger = require('../utils/logger');
 
-
 const connectDB = async (mongoUri) => {
   try {
     const connectionString = mongoUri || process.env.DB_URL;
@@ -15,6 +14,5 @@ const connectDB = async (mongoUri) => {
     process.exit(1);
   }
 };
-
 
 module.exports = connectDB;

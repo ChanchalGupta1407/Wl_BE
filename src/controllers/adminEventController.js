@@ -1,13 +1,11 @@
 const Event = require('../models/event');
-const {
-  buildEventDateFields,
-  formatEventForClient,
-  isEventPast,
-} = require('../utils/eventUtils');
+const User = require('../models/user');
+const { buildEventDateFields, formatEventForClient, isEventPast } = require('../utils/eventUtils');
 const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
 const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
+  sendNewEventBroadcastAlert,
   sendEventModerationToHost,
   sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
@@ -21,7 +19,7 @@ const populateAttendees = {
 
 const ensureEventExists = async (eventId) => {
   const event = await Event.findById(eventId);
-  if (!event || event.isDeleted) return null;
+  if (!event) return null;
   return event;
 };
 
@@ -32,7 +30,7 @@ const populateEvent = (query) =>
       select: 'name address location images keyHighlights',
       populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
     })
-    .populate('host', 'name email profile_img')
+    .populate('host', 'name email profile_img role')
     .populate(populateAttendees);
 
 const getStringOrDefault = (value, defaultValue = '') =>
@@ -108,7 +106,7 @@ const validateEventVenuePayload = ({ normalizedVenueId, venueName, location } = 
   if (trimmedState.length > 100) return 'State must be under 100 characters';
 
   if (!trimmedPostalCode) return 'Zip/Postal Code is required';
-  
+
   // Only allow letters, numbers, spaces, and hyphens in postal code. Limit length 20.
   if (!/^[a-zA-Z0-9\s-]+$/.test(trimmedPostalCode) || trimmedPostalCode.length > 20) {
     return 'Please enter a valid Zip/Postal Code';
@@ -218,6 +216,7 @@ exports.createAdminEvent = async (req, res, next) => {
 
     void sendEventCreatedToHost(newEvent._id);
     void sendEventCreatedToEntity(newEvent._id);
+    // void sendNewEventBroadcastAlert(newEvent._id);
 
     return res.status(201).json({
       success: true,
@@ -232,24 +231,65 @@ exports.createAdminEvent = async (req, res, next) => {
 // GET /api/admin/events
 exports.getAdminEvents = async (req, res, next) => {
   try {
-    const { status, venueId, hostId, visibility, category, page, limit, dateFilter } = req.query;
+    const {
+      status,
+      venueId,
+      hostId,
+      visibility,
+      category,
+      page,
+      limit,
+      dateFilter,
+      search,
+      changeRequestStatus,
+      requesterRole,
+    } = req.query;
 
-    const query = { isDeleted: false };
+    const query = {};
     if (status) query.status = status;
     if (venueId) query.venueId = venueId;
     if (hostId) query.hostId = hostId;
     if (visibility) query.visibility = visibility;
     if (category) query.category = { $in: [category] };
+    if (changeRequestStatus) {
+      query['changeRequest.status'] = changeRequestStatus;
+    }
+    if (requesterRole === 'professional' || requesterRole === 'entity_manager') {
+      const matchingRequesters = await User.find({
+        role: requesterRole,
+      }).select('_id');
+      const requesterIds = matchingRequesters.map((user) => user._id);
+
+      query.$and = query.$and || [];
+      query.$and.push({
+        $or: [{ source: requesterRole }, { 'changeRequest.requestedBy': { $in: requesterIds } }],
+      });
+    }
+    if (search && String(search).trim()) {
+      const searchRegex = new RegExp(String(search).trim(), 'i');
+      query.$or = [
+        { title: searchRegex },
+        { tagline: searchRegex },
+        { description: searchRegex },
+        { venueName: searchRegex },
+        { hostName: searchRegex },
+        { 'location.search': searchRegex },
+        { 'location.city': searchRegex },
+        { 'location.fullAddress': searchRegex },
+      ];
+    }
 
     const now = new Date();
     if (dateFilter === 'past') {
       query.endDateTime = { $lt: now };
     } else if (dateFilter === 'active') {
-      query.$or = [
+      const dateQuery = [
         { endDateTime: { $gte: now } },
         { endDateTime: null },
         { endDateTime: { $exists: false } },
       ];
+      query.$and = query.$and || [];
+      query.$and.push({ $or: dateQuery });
     }
 
     const parsedPage = page ? Number(page) : 1;
@@ -283,7 +323,7 @@ exports.getAdminEvents = async (req, res, next) => {
 exports.getAdminEventById = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const event = await populateEvent(Event.findOne({ _id: id, isDeleted: false }));
+    const event = await populateEvent(Event.findOne({ _id: id }));
 
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
@@ -328,6 +368,7 @@ exports.approveEvent = async (req, res, next) => {
       source: 'admin',
       notes: nextAdminNotes || '',
     });
+    // void sendNewEventBroadcastAlert(eventId);
 
     return res
       .status(200)
@@ -413,17 +454,21 @@ exports.deleteEvent = async (req, res, next) => {
   try {
     const { id: eventId } = req.params;
 
-    const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
-      { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
-      { new: true, runValidators: true }
-    ));
+    const updated = await populateEvent(
+      Event.findOneAndUpdate(
+        { _id: eventId },
+        { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
+        { new: true, runValidators: true },
+      ),
+    );
 
     if (!updated) {
       return res.status(404).json({ success: false, message: 'Event not found' });
     }
 
-    return res.status(200).json({ success: true, message: 'Event deleted', data: formatEventForClient(updated) });
+    return res
+      .status(200)
+      .json({ success: true, message: 'Event deleted', data: formatEventForClient(updated) });
   } catch (error) {
     next(error);
   }
@@ -444,7 +489,9 @@ exports.adminUpdateEvent = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Past events cannot be edited' });
     }
 
-    const normalizedStatus = String(existingEvent.status || '').trim().toLowerCase();
+    const normalizedStatus = String(existingEvent.status || '')
+      .trim()
+      .toLowerCase();
     if (!['pending approval', 'pending', 'approved'].includes(normalizedStatus)) {
       return res.status(400).json({
         success: false,
@@ -452,7 +499,10 @@ exports.adminUpdateEvent = async (req, res, next) => {
       });
     }
 
-    const wasApproved = String(existingEvent.status || '').trim().toLowerCase() === 'approved';
+    const wasApproved =
+      String(existingEvent.status || '')
+        .trim()
+        .toLowerCase() === 'approved';
 
     for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
       delete updateData[protectedField];
@@ -524,6 +574,15 @@ exports.adminUpdateEvent = async (req, res, next) => {
         requestedAt: existingEvent.changeRequest?.requestedAt || null,
         sections: existingEvent.changeRequest?.sections || '',
         details: existingEvent.changeRequest?.details || '',
+        requestedFields: Array.isArray(existingEvent.changeRequest?.requestedFields)
+          ? existingEvent.changeRequest.requestedFields
+              .map((field) => ({
+                key: field?.key || '',
+                label: field?.label || '',
+                value: field?.value || '',
+              }))
+              .filter((field) => field.key && field.label && String(field.value || '').trim())
+          : [],
         images: Array.isArray(existingEvent.changeRequest?.images)
           ? existingEvent.changeRequest.images.filter(Boolean)
           : [],
@@ -531,36 +590,50 @@ exports.adminUpdateEvent = async (req, res, next) => {
       };
     }
 
-    const updated = await populateEvent(Event.findOneAndUpdate(
-      { _id: eventId, isDeleted: false },
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ));
+    const updated = await populateEvent(
+      Event.findOneAndUpdate(
+        { _id: eventId },
+        { $set: updateData },
+        { new: true, runValidators: true },
+      ),
+    );
 
     if (wasApproved) {
-      const hostId = existingEvent.hostId;
-      const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+      const coreFieldsChanged =
+        existingEvent.title !== updated.title ||
+        existingEvent.startDateTime?.getTime() !== updated.startDateTime?.getTime() ||
+        existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime() ||
+        String(existingEvent.venueId || '') !== String(updated.venueId || '') ||
+        existingEvent.venueName !== updated.venueName ||
+        existingEvent.location?.fullAddress !== updated.location?.fullAddress;
 
-      if (hostId) {
-        await createAndQueueNotification(
-          hostId,
-          NOTIFICATION_TYPES.GENERAL,
-          'general_notification',
-          { message: adminMessage },
-          'Event updated',
-          adminMessage,
-          { eventId: updated._id.toString() },
-          null,
-          'Event updated',
-          'general_notification',
-          { message: adminMessage },
-        );
+      if (coreFieldsChanged) {
+        const hostId = existingEvent.hostId;
+        const adminMessage = `Your approved event "${updated.title}" has been updated by the admin.`;
+
+        if (hostId) {
+          await createAndQueueNotification(
+            hostId,
+            NOTIFICATION_TYPES.GENERAL,
+            'general_notification',
+            { message: adminMessage },
+            'Event updated',
+            adminMessage,
+            { eventId: updated._id.toString() },
+            null,
+            'Event updated',
+            'general_notification',
+            { message: adminMessage },
+          );
+        }
+
+        void sendEventUpdatedNotifications(eventId);
       }
-
-      void sendEventUpdatedNotifications(eventId);
     }
 
-    return res.status(200).json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
+    return res
+      .status(200)
+      .json({ success: true, message: 'Event updated', data: formatEventForClient(updated) });
   } catch (error) {
     next(error);
   }

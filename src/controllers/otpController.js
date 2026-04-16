@@ -1,11 +1,15 @@
 const User = require('../models/user');
+const OtpSession = require('../models/otpSession');
 const Enquiry = require('../models/enquirySchema');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
-const { checkRequiredFields } = require('../utils/validationHelpers');
+const {
+  checkRequiredFields,
+  isProfessionalProfileComplete,
+} = require('../utils/validationHelpers');
 const { sendEmail } = require('../helper/emailService');
 
 const OTP_EXPIRY_MS = 2 * 60 * 1000;
@@ -26,9 +30,6 @@ const buildJwtPayload = (user) => ({
   isOtpAuth: true,
 });
 
-const isProfessionalProfileComplete = (user) =>
-  Boolean(user?.name && user?.email && user?.contact_no);
-
 const buildAuthResponse = (user) => ({
   id: user._id,
   name: user.name,
@@ -37,6 +38,7 @@ const buildAuthResponse = (user) => ({
   role: user.role,
   isNewUser: user.isNewUser,
   profileComplete: isProfessionalProfileComplete(user),
+  hasPasswordSet: user.passwordSetByUser !== false,
 });
 
 const createTokensForUser = async (user) => {
@@ -230,49 +232,56 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Please provide a valid email address');
   }
 
-  let user = await User.findOne({ email: normalizedEmail });
-  const isNewUser = !user;
-
-  if (user && user.role !== 'professional') {
-    return error(res, 409, 'This email is already linked to a non-professional account');
+  // Block disposable/temporary email addresses before any OTP or email sending
+  const { isDisposableEmail } = require('../utils/emailValidator');
+  if (isDisposableEmail(normalizedEmail)) {
+    return error(
+      res,
+      400,
+      'Disposable or temporary email addresses are not allowed. Please use a permanent email.',
+    );
   }
 
-  if (user?.isBlocked) {
-    return error(res, 403, 'This account is blocked. Please contact support.');
+  // Check if user is blocked or if it's a non-professional email
+  const existingUser = await User.findOne({ email: normalizedEmail }).select('role isBlocked');
+  if (existingUser) {
+    if (existingUser.role !== 'professional') {
+      return error(res, 409, 'This email is already linked to a non-professional account');
+    }
+    if (existingUser.isBlocked) {
+      return error(res, 403, 'This account is blocked. Please contact support.');
+    }
   }
 
-  if (!user) {
-    const randomPassword = crypto.randomBytes(16).toString('hex');
-    const hashedPassword = await bcrypt.hash(randomPassword, 10);
-    const derivedName = String(name || normalizedEmail.split('@')[0]).trim();
-
-    user = await User.create({
-      name: derivedName || 'Workleisure User',
-      email: normalizedEmail,
-      password: hashedPassword,
-      role: 'professional',
-      isVerified: false,
-      isNewUser: true,
-    });
-
-    await createLeadForEventAuthUser({
-      email: normalizedEmail,
-      name: user.name,
-      action,
-      source,
-      eventTitle,
-    });
+  // Check for existing OTP session for rate limiting
+  let session = await OtpSession.findOne({ email: normalizedEmail });
+  if (session && session.isRateLimited()) {
+    return error(res, 429, 'Please wait 60 seconds before requesting a new OTP');
   }
 
   const otp = buildOtp();
-  user.otp = otp;
-  user.otpExpiry = new Date(Date.now() + otpExpiryMs);
-  await user.save();
+  const expiresAt = new Date(Date.now() + otpExpiryMs);
+
+  if (session) {
+    // Update existing session (Pre-save hook handles attempts reset and lastSentAt)
+    session.otp = otp;
+    session.expiresAt = expiresAt;
+    session.metadata = { action, source, eventTitle, name };
+    await session.save();
+  } else {
+    // Create new session
+    session = await OtpSession.create({
+      email: normalizedEmail,
+      otp,
+      expiresAt,
+      metadata: { action, source, eventTitle, name },
+    });
+  }
 
   await sendEmailOtpMessage({
     email: normalizedEmail,
     otp,
-    name: user.name,
+    name: name || normalizedEmail.split('@')[0],
     action,
     source,
     eventTitle,
@@ -280,12 +289,12 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
 
   return success(res, 200, 'OTP sent successfully to your email', {
     email: normalizedEmail,
-    isNewUser,
+    isNewUser: !existingUser,
   });
 });
 
 exports.verifyEmailOtpAndLogin = asyncErrorHandler(async (req, res) => {
-  const { email, otp, action, source, eventTitle } = req.body;
+  const { email, otp } = req.body;
 
   const missingFields = checkRequiredFields(req.body, ['email', 'otp']);
   if (missingFields.length > 0) {
@@ -295,34 +304,79 @@ exports.verifyEmailOtpAndLogin = asyncErrorHandler(async (req, res) => {
   const normalizedEmail = String(email).trim().toLowerCase();
   const normalizedOtp = String(otp).trim();
 
-  const user = await User.findOne({
-    email: normalizedEmail,
-    role: 'professional',
-    otpExpiry: { $gt: Date.now() },
-  });
+  // Find the OTP session
+  const session = await OtpSession.findOne({ email: normalizedEmail });
 
-  if (!user) {
+  if (!session) {
     return error(res, 401, 'Invalid OTP or OTP expired');
   }
 
-  if (user.otp !== normalizedOtp) {
-    return error(res, 401, 'Invalid OTP');
+  // Use the model method for verification logic (attempts, expiry, master otp)
+  const verification = session.verifyOtp(normalizedOtp);
+
+  if (!verification.success) {
+    if (verification.shouldDelete) {
+      await session.deleteOne();
+    } else {
+      await session.save();
+    }
+    return error(res, 401, verification.message);
   }
 
-  const wasNewUser = user.isNewUser === true;
-  user.otp = null;
-  user.otpExpiry = null;
-  user.isVerified = true;
+  // OTP is valid - Now find or create the user
+  let user = await User.findOne({ email: normalizedEmail });
+  let wasNewUser = false;
+
+  if (!user) {
+    // Create new professional user
+    wasNewUser = true;
+    const { name, action, source, eventTitle } = session.metadata || {};
+    const randomPassword = crypto.randomBytes(16).toString('hex');
+    const hashedPassword = await bcrypt.hash(randomPassword, 10);
+    const derivedName = String(name || normalizedEmail.split('@')[0]).trim();
+
+    user = await User.create({
+      name: derivedName || 'Workleisure User',
+      email: normalizedEmail,
+      password: hashedPassword,
+      passwordSetByUser: false,
+      role: 'professional',
+      isVerified: true,
+      isNewUser: true,
+      isLead: true,
+      leadSource: source || 'Email OTP',
+    });
+
+    // Create a lead/enquiry entry for record keeping
+    await createLeadForEventAuthUser({
+      email: normalizedEmail,
+      name: user.name,
+      action,
+      source,
+      eventTitle,
+    });
+  } else {
+    // Existing user - ensure verified
+    if (!user.isVerified) {
+      user.isVerified = true;
+      await user.save();
+    }
+  }
+
+  // Success - Cleanup session and generate tokens
+  const metadata = session.metadata || {};
+  await session.deleteOne();
 
   const { accessToken, refreshToken } = await createTokensForUser(user);
 
-  await sendOtpConfirmationMessage({
+  // Send confirmation email asynchronously
+  sendOtpConfirmationMessage({
     user,
-    action,
-    source,
-    eventTitle,
+    action: metadata.action,
+    source: metadata.source,
+    eventTitle: metadata.eventTitle,
     isNewUser: wasNewUser,
-  });
+  }).catch((err) => console.error('Error sending confirmation email:', err));
 
   return success(res, 200, 'Email verified successfully. Login successful.', {
     accessToken,

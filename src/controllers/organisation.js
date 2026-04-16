@@ -107,7 +107,16 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'Only organisation owner can update profile');
   }
 
-  const { contact_no, companyType, gstNumber, website, linkedin, instagram, address, profileImage } = req.body;
+  const {
+    contact_no,
+    companyType,
+    gstNumber,
+    website,
+    linkedin,
+    instagram,
+    address,
+    profileImage,
+  } = req.body;
 
   let addressId = null;
   if (address) {
@@ -145,11 +154,17 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
 
   //It is for reference only we can change in future according to our use case
   const verificationLink = `https://workleisure.in/verify-organisation/${token}`;
-  await sendEmail(organisation.email, 'Account Verification', 'email_verification', {
-    verificationLink,
-    logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO
-  }, { isTransactional: true });
+  await sendEmail(
+    organisation.email,
+    'Account Verification',
+    'email_verification',
+    {
+      verificationLink,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+    },
+    { isTransactional: true },
+  );
 
   success(res, 200, 'Organisation profile updated successfully. Verification email sent.', {
     body: organisation,
@@ -176,15 +191,22 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
-  const { search } = req.query;
+  const { search, includeDeleted, onlyDeleted } = req.query;
 
-  // Include only pending and non-deleted organisations
+  // Include only pending organisations
   const filter = {
     status: 'Pending',
   };
 
-  // ✅ Exclude soft-deleted organisations
-  filter.isDeleted = { $ne: true }; // Exclude soft-deleted organisations
+  // Exclude soft-deleted organisations by default, unless includeDeleted or onlyDeleted is true
+  if (onlyDeleted === 'true') {
+    filter.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    filter.isDeleted = { $ne: true };
+  }
+
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
 
   // 🔍 Optional search by name, email, or contact number
   if (search?.trim()) {
@@ -197,7 +219,7 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
   }
 
   //  Fetch data
-  const pendingOrganisations = await Organisation.find(filter)
+  const pendingOrganisations = await Organisation.find(filter, null, options)
     .populate('owner', 'name email')
     .sort({ createdAt: -1 });
 
@@ -205,8 +227,6 @@ const getPendingOrganisations = asyncErrorHandler(async (req, res) => {
     body: pendingOrganisations,
   });
 });
-
-
 
 /**
  * @description Verifies or rejects an organisation (for admin).
@@ -274,11 +294,18 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 const getAllOrganisations = asyncErrorHandler(async (req, res) => {
-  const { page = 1, limit = 10, search, status } = req.query;
+  const { page = 1, limit = 10, search, status, includeDeleted, onlyDeleted } = req.query;
   const filter = {};
 
-  // Exclude soft-deleted organisations
-  filter.isDeleted = { $ne: true };
+  // Exclude soft-deleted organisations by default, unless includeDeleted or onlyDeleted is true
+  if (onlyDeleted === 'true') {
+    filter.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    filter.isDeleted = { $ne: true };
+  }
+
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
 
   if (search) {
     filter.$or = [
@@ -292,14 +319,15 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
     filter.status = status;
   }
 
-  const organisations = await Organisation.find(filter)
-    .populate('owner', 'name email')
-    .sort({ createdAt: -1 }) // ⬅️ NEW line here
-    .limit(limit * 1)
-    .skip((page - 1) * limit)
-    .exec();
-
-  const count = await Organisation.countDocuments(filter);
+  const [organisations, count] = await Promise.all([
+    Organisation.find(filter, null, options)
+      .populate('owner', 'name email')
+      .sort({ createdAt: -1 })
+      .limit(limit * 1)
+      .skip((page - 1) * limit)
+      .exec(),
+    Organisation.countDocuments(filter).setOptions(options),
+  ]);
 
   success(res, 200, 'Organisations fetched successfully', {
     body: {
@@ -312,7 +340,6 @@ const getAllOrganisations = asyncErrorHandler(async (req, res) => {
     },
   });
 });
-
 
 /**
  * @description Retrieves a single organisation by ID.
@@ -342,7 +369,7 @@ const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   const organisation = await Organisation.findByIdAndUpdate(
     organisationId,
     { isDeleted: true },
-    { new: true }
+    { new: true },
   );
 
   if (!organisation) {
@@ -353,7 +380,28 @@ const deleteOrganisation = asyncErrorHandler(async (req, res) => {
   });
 });
 
+/**
+ * @description Restores a soft-deleted organisation.
+ * @route PATCH /api/admin/organisations/:organisationId/restore
+ * @param {object} req - The request object containing organisation ID in params.
+ * @param {object} res - The response object.
+ */
+const restoreOrganisation = asyncErrorHandler(async (req, res) => {
+  const { organisationId } = req.params;
 
+  const organisation = await Organisation.findOne({ _id: organisationId, isDeleted: true }, null, {
+    _includeDeleted: true,
+  });
+
+  if (!organisation) {
+    return error(res, 404, 'Deleted organisation not found');
+  }
+
+  organisation.isDeleted = false;
+  await organisation.save();
+
+  success(res, 200, 'Organisation restored successfully', { body: organisation });
+});
 
 /**
  * @description Creates a new organisation by an admin, optionally creating a new owner user.
@@ -462,7 +510,7 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
     companyName: organisation.companyName,
     role,
     logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO
+    roundLogo: process.env.ROUND_LOGO,
   });
 
   // If the invited user exists, send a push/in-app notification
@@ -559,7 +607,12 @@ const respondToInvitation = asyncErrorHandler(async (req, res) => {
       organisationOwner.email,
       `Invitation Accepted for ${organisation.companyName}`,
       'email_invitation_accepted',
-      { userName: user.name, companyName: organisation.companyName, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+      {
+        userName: user.name,
+        companyName: organisation.companyName,
+        logo: process.env.LOGO_URL,
+        roundLogo: process.env.ROUND_LOGO,
+      },
     );
   }
   if (organisation) {
@@ -588,10 +641,14 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
 
   // Authorization check: Only owner or employee of the organisation can view employees
   const isOwner = organisation.owner.toString() === userId.toString();
-  const isEmployee = organisation.employees.some(emp => emp.toString() === userId.toString());
+  const isEmployee = organisation.employees.some((emp) => emp.toString() === userId.toString());
 
   if (!isOwner && !isEmployee) {
-    return error(res, 403, 'Access denied. You are not authorized to view employees of this organisation.');
+    return error(
+      res,
+      403,
+      'Access denied. You are not authorized to view employees of this organisation.',
+    );
   }
 
   const filter = { organisation: organisationId };
@@ -613,8 +670,13 @@ const getOrganisationEmployees = asyncErrorHandler(async (req, res) => {
   }
 
   const employees = await User.find(filter)
-    .select('name email role contact_no profile_img isVerified lastLogin designation employeeId dob workLocation monthlyCreditPoints creditPoints isBlocked createdAt')
-    .populate({ path: 'workLocation', select: 'city state country pincode addressLine1 addressLine2 name code' })
+    .select(
+      'name email role contact_no profile_img isVerified lastLogin designation employeeId dob workLocation monthlyCreditPoints creditPoints isBlocked createdAt',
+    )
+    .populate({
+      path: 'workLocation',
+      select: 'city state country pincode addressLine1 addressLine2 name code',
+    })
     .limit(limit * 1)
     .skip((page - 1) * limit)
     .exec();
@@ -648,7 +710,11 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
 
   // Authorization check: Only the organisation owner can update employee details
   if (organisation.owner.toString() !== userId.toString()) {
-    return error(res, 403, 'Access denied. Only the organisation owner can update employee details.');
+    return error(
+      res,
+      403,
+      'Access denied. Only the organisation owner can update employee details.',
+    );
   }
   const allowedFields = [
     'role',
@@ -689,7 +755,11 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
         workLocationId = existing._id;
       }
     } else if (workLocation && typeof workLocation === 'object') {
-      const saved = await Address.findOneAndUpdate({ ...workLocation }, { ...workLocation }, { upsert: true, new: true });
+      const saved = await Address.findOneAndUpdate(
+        { ...workLocation },
+        { ...workLocation },
+        { upsert: true, new: true },
+      );
       workLocationId = saved._id;
     }
     updates.workLocation = workLocationId;
@@ -698,7 +768,7 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const employee = await User.findOneAndUpdate(
     { _id: employeeId, organisation: organisationId },
     { $set: updates },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   ).select('-password');
 
   if (!employee) {
@@ -717,7 +787,8 @@ const updateOrganisationEmployee = asyncErrorHandler(async (req, res) => {
 const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
   const { organisationId, employeeId } = req.params;
   const userId = req.user.user_id;
-  let organisation = await Organisation.findById(organisationId); if (!organisation) {
+  let organisation = await Organisation.findById(organisationId);
+  if (!organisation) {
     return error(res, 404, 'Organisation not found.');
   }
 
@@ -801,11 +872,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
   if (contact_no) {
     if (!validatePhoneNumber(contact_no)) {
-      return error(
-        res,
-        400,
-        'Invalid phone number. Please enter a valid 10-digit mobile number.'
-      );
+      return error(res, 400, 'Invalid phone number. Please enter a valid 10-digit mobile number.');
     }
   }
 
@@ -816,20 +883,22 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       .populate('organisation', 'companyName');
 
     if (existingEmployee) {
-      const orgName = existingEmployee.organisation ? existingEmployee.organisation.companyName : 'another organisation';
+      const orgName = existingEmployee.organisation
+        ? existingEmployee.organisation.companyName
+        : 'another organisation';
       return error(res, 400, {
         message: 'Employee ID already exists . Please choose a different one.',
         details: {
           existingEmployee: {
             name: existingEmployee.name,
             email: existingEmployee.email,
-            organisation: orgName
+            organisation: orgName,
           },
           suggestions: [
             `${employeeId}-${Date.now().toString().slice(-4)}`,
-            `${employeeId}-${Math.random().toString(36).slice(-4).toUpperCase()}`
-          ]
-        }
+            `${employeeId}-${Math.random().toString(36).slice(-4).toUpperCase()}`,
+          ],
+        },
       });
     }
   }
@@ -839,7 +908,8 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
   // Handle address creation/linking
   if (addressObject) {
-    const addressData = typeof addressObject === 'string' ? { street: addressObject } : addressObject;
+    const addressData =
+      typeof addressObject === 'string' ? { street: addressObject } : addressObject;
     const newAddress = new Address(addressData);
     const savedAddress = await newAddress.save();
     savedAddressId = savedAddress._id;
@@ -864,11 +934,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
 
   if (!user) {
     if (!name) {
-      return error(
-        res,
-        400,
-        'Employee name is required to create a new employee.',
-      );
+      return error(res, 400, 'Employee name is required to create a new employee.');
     }
     // Automatically create new user if not found and name is provided
     const generatedPassword = crypto.randomBytes(8).toString('hex');
@@ -884,7 +950,11 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       // If employeeId is provided, check for uniqueness
       const existingEmployee = await User.findOne({ employeeId: finalEmployeeId });
       if (existingEmployee) {
-        return error(res, 400, `Employee ID '${finalEmployeeId}' already exists. Please provide a unique ID or leave it blank to auto-generate.`);
+        return error(
+          res,
+          400,
+          `Employee ID '${finalEmployeeId}' already exists. Please provide a unique ID or leave it blank to auto-generate.`,
+        );
       }
     }
 
@@ -914,7 +984,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
       loginLink: `${process.env.FRONTEND_URL}signin`,
       companyName: organisation.companyName,
       logo: process.env.LOGO_URL,
-      roundLogo: process.env.ROUND_LOGO
+      roundLogo: process.env.ROUND_LOGO,
     });
   }
 
@@ -961,8 +1031,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     { organisationId: organisationId },
   );
 
-  const populatedUser = await User.findById(user._id)
-    .populate('address')
+  const populatedUser = await User.findById(user._id).populate('address');
 
   success(res, 200, 'Employee added to organisation successfully.', { body: populatedUser });
 });
@@ -1161,7 +1230,13 @@ const resendEmployeeVerification = asyncErrorHandler(async (req, res) => {
   // 4. Send a new verification email
   const frontendBaseUrl = process.env.FRONTEND_BASE_URL || 'https://workleisure.in';
   const verificationLink = `${frontendBaseUrl}/verify-email/${token}`;
-  await sendEmail(employee.email, 'Email Verification', 'email_verification', { verificationLink, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO }, { isTransactional: true });
+  await sendEmail(
+    employee.email,
+    'Email Verification',
+    'email_verification',
+    { verificationLink, logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO },
+    { isTransactional: true },
+  );
 
   // 5. Optionally, update employee's isVerified status to false if it was true
   // This ensures they have to re-verify if their status was somehow set to true without actual verification
@@ -1236,6 +1311,7 @@ module.exports = {
   getAllOrganisations,
   getOrganisationById,
   deleteOrganisation,
+  restoreOrganisation,
   adminCreateOrganisation,
   inviteEmployee,
   respondToInvitation,

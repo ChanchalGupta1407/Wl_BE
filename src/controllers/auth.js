@@ -12,6 +12,7 @@ const logger = require('../utils/logger'); // Added logger import
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
+const { registerFcmToken } = require('../utils/deviceRegistration');
 const {
   NOTIFICATION_TYPES,
   NOTIFICATION_MESSAGES,
@@ -27,6 +28,7 @@ const {
   checkRequiredFields,
   isProfessionalProfileComplete,
 } = require('../utils/validationHelpers');
+const { validatePhoneNumber, formatPhoneNumber } = require('../helper/helperFunctions');
 
 const findUserOrganisation = async (userId) => {
   return await Organisation.findOne({
@@ -39,12 +41,18 @@ const sendVerification = async (email, token, name) => {
   try {
     const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
-    await sendEmail(email, 'Email Verification', 'email_verification', {
-      verificationLink,
-      logo: process.env.LOGO_URL,
-      roundLogo: process.env.ROUND_LOGO,
-      name: name,
-    }, { isTransactional: true });
+    await sendEmail(
+      email,
+      'Email Verification',
+      'email_verification',
+      {
+        verificationLink,
+        logo: process.env.LOGO_URL,
+        roundLogo: process.env.ROUND_LOGO,
+        name: name,
+      },
+      { isTransactional: true },
+    );
   } catch (err) {
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
@@ -88,6 +96,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
       name = companyName;
     }
 
+    const passwordProvidedByUser = typeof password === 'string' && password.trim() !== '';
+
     if (!password) {
       password = Math.random().toString(36).slice(-8);
     }
@@ -102,12 +112,47 @@ exports.register = asyncErrorHandler(async (req, res) => {
     }
 
     email = email.toLowerCase();
+    contact_no = String(contact_no || '').trim();
+
+    // Block disposable/temporary email addresses before any DB work or email sending
+    const { validateEmailStrict } = require('../utils/emailValidator');
+    const emailValidation = validateEmailStrict(email);
+    if (!emailValidation.valid) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 400, emailValidation.reason);
+    }
+
+    if (!validatePhoneNumber(contact_no)) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(
+        res,
+        400,
+        'Invalid contact number format. Please enter a valid 10-digit number or with country code.',
+      );
+    }
+    contact_no = formatPhoneNumber(contact_no);
 
     let user = await User.findOne({ email });
+    const existingPhoneUser = await User.findOne({ contact_no });
+
+    if (user && existingPhoneUser) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 409, 'An account already exists with this email or contact number.');
+    }
+
     if (user) {
       await session.abortTransaction();
       session.endSession();
-      return error(res, 400, 'User already exists');
+      return error(res, 409, 'A user with this email already exists.');
+    }
+
+    if (existingPhoneUser) {
+      await session.abortTransaction();
+      session.endSession();
+      return error(res, 409, 'A user with this contact_no already exists.');
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
@@ -120,13 +165,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
       profile_img,
       role: userRole,
       isVerified: false, // Default to false for all roles
+      isLead: userRole === 'professional' && !contact_no,
+      passwordSetByUser: passwordProvidedByUser,
     });
 
-    const token = jwt.sign(
-      { id: user._id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
+    const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
+      expiresIn: '24h',
+    });
 
     const newUser = await user.save({ session });
 
@@ -150,8 +195,8 @@ exports.register = asyncErrorHandler(async (req, res) => {
               registeredUserId: newUser._id.toString(),
               role: newUser.role,
             },
-            admin
-          ]
+            admin,
+          ],
         });
       }
     }
@@ -200,7 +245,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
                 companyName: organisation.companyName,
               },
               organisationOwner, // Pass the user object
-            ]
+            ],
           });
 
           // Note: Actual email moved outside transaction below
@@ -306,7 +351,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             `Your Entity "${newEntity.name}" Submitted for Review`,
             `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
             { entityId: newEntity._id.toString() },
-          ]
+          ],
         });
 
         // Notify administrators about a new entity awaiting approval
@@ -322,7 +367,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
               `New Entity "${newEntity.name}" Awaiting Approval`,
               `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
               { entityId: newEntity._id.toString() },
-            ]
+            ],
           });
         }
       } catch (entityError) {
@@ -369,8 +414,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       newUser.address = savedAddress._id; // Also save to user
       await newUser.save({ session });
 
-
-
       // Notify new organisation owner about organisation submission
       pendingNotifications.push({
         type: 'createAndQueueNotification',
@@ -382,7 +425,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
           `Your Organisation "${newOrg.companyName}" Submitted for Review`,
           `Your organisation "${newOrg.companyName}" has been successfully submitted and is awaiting review.`,
           { organisationId: newOrg._id.toString() },
-        ]
+        ],
       });
 
       // Notify administrators about a new organisation awaiting approval
@@ -398,7 +441,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
             `New Organisation "${newOrg.companyName}" Awaiting Approval`,
             `A new organisation "${newOrg.companyName}" has been submitted and requires your approval.`,
             { organisationId: newOrg._id.toString() },
-          ]
+          ],
         });
       }
     }
@@ -416,9 +459,13 @@ exports.register = asyncErrorHandler(async (req, res) => {
     // 🔴 EXTERNAL CALLS EXECUTED SAFELY OUTSIDE THE TRANSACTION 🔴
     for (const notification of pendingNotifications) {
       if (notification.type === 'createAndQueueNotification') {
-        await createAndQueueNotification(...notification.args).catch(err => console.error('Error queuing notification:', err));
+        await createAndQueueNotification(...notification.args).catch((err) =>
+          console.error('Error queuing notification:', err),
+        );
       } else if (notification.type === 'sendGeneralNotification') {
-        await sendGeneralNotification(...notification.args).catch(err => console.error('Error sending general notification:', err));
+        await sendGeneralNotification(...notification.args).catch((err) =>
+          console.error('Error sending general notification:', err),
+        );
       }
     }
 
@@ -480,17 +527,37 @@ exports.register = asyncErrorHandler(async (req, res) => {
       { userId: newUser._id.toString() },
     );
 
-    success(
-      res,
-      200,
-      'User created successfully. Please check your email for verification.',
-      { data: responseBody },
-    );
+    success(res, 200, 'User created successfully. Please check your email for verification.', {
+      data: responseBody,
+    });
   } catch (err) {
     if (session.inTransaction()) {
       await session.abortTransaction();
       session.endSession();
     }
+
+    if (err?.code === 11000) {
+      const duplicateField = Object.keys(err.keyPattern || {})[0];
+
+      if (duplicateField === 'contact_no') {
+        return error(res, 409, 'A user with this contact_no already exists.');
+      }
+
+      if (duplicateField === 'email') {
+        return error(res, 409, 'A user with this email already exists.');
+      }
+
+      return error(res, 409, 'A user with these details already exists.');
+    }
+
+    if (err?.message === 'A user with this contact_no already exists.') {
+      return error(res, 409, err.message);
+    }
+
+    if (err?.message === 'A user with this email already exists.') {
+      return error(res, 409, err.message);
+    }
+
     throw err; // Re-throw the error to be caught by asyncErrorHandler
   }
 });
@@ -518,11 +585,23 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (!user.isVerified) {
-    return error(res, 401, 'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.');
+    return error(
+      res,
+      401,
+      'User is not verified. Please verify your email. If you cannot find the verification email, kindly check your spam or junk folder.',
+    );
   }
 
   if (user.status === 'Block') {
     return error(res, 401, 'User is blocked. Please contact support.');
+  }
+
+  if (user.role === 'professional' && user.passwordSetByUser === false) {
+    return error(
+      res,
+      403,
+      'Please sign in with email OTP first and set your password from your profile.',
+    );
   }
 
   if (user.role === 'entity_manager' && user.entity_id) {
@@ -539,8 +618,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   }
 
   if (fcmToken) {
-    user.fcmToken = fcmToken;
-    await user.save();
+    await registerFcmToken(user._id, fcmToken, 'web');
   }
   // TODO: In the future, send a login successful email to the user.
 
@@ -579,6 +657,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     role: user.role,
     isNewUser: user.isNewUser,
     profileComplete: isProfessionalProfileComplete(user),
+    hasPasswordSet: user.passwordSetByUser !== false,
   };
 
   if (user.entity_id) {
@@ -695,6 +774,12 @@ exports.logout = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'User not found.');
   }
 
+  // Remove FCM token from devices[] if provided in request body
+  const { fcmToken } = req.body || {};
+  if (fcmToken && user.devices && user.devices.length > 0) {
+    user.devices = user.devices.filter((d) => d.fcmToken !== fcmToken);
+  }
+
   user.refreshToken = null;
   await user.save();
 
@@ -717,7 +802,11 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email: email.toLowerCase() });
 
   if (!user) {
-    return success(res, 200, 'If this email is registered, you will receive a password reset link.');
+    return success(
+      res,
+      200,
+      'If this email is registered, you will receive a password reset link.',
+    );
   }
 
   if (!user.isVerified) {
@@ -728,12 +817,18 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
 
   const resetLink = `${process.env.FRONTEND_URL}reset-password?token=${encodeURIComponent(token)}`;
 
-  await sendEmail(email, 'Reset your password', 'email_password_reset', {
-    resetLink,
-    name: user.name,
-    logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO,
-  }, { isTransactional: true });
+  await sendEmail(
+    email,
+    'Reset your password',
+    'email_password_reset',
+    {
+      resetLink,
+      name: user.name,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+    },
+    { isTransactional: true },
+  );
 
   return success(res, 200, 'If this email is registered, you will receive a password reset link.');
 });
@@ -746,7 +841,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
  */
 exports.resendVerification = asyncErrorHandler(async (req, res) => {
   const { email } = req.body;
-  
+
   if (!email || typeof email !== 'string' || !email.trim()) {
     return error(res, 400, 'Email is required');
   }
@@ -761,19 +856,23 @@ exports.resendVerification = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Email is already verified');
   }
 
-  const token = jwt.sign(
-    { id: user._id, email: user.email },
-    process.env.JWT_SECRET,
-    { expiresIn: '24h' }
-  );
+  const token = jwt.sign({ id: user._id, email: user.email }, process.env.JWT_SECRET, {
+    expiresIn: '24h',
+  });
 
   const verificationLink = `${process.env.FRONTEND_URL}verify-email/${token}`;
-  
-  await sendEmail(user.email, 'Account Verification', 'email_verification', {
-    verificationLink,
-    logo: process.env.LOGO_URL,
-    roundLogo: process.env.ROUND_LOGO
-  }, { isTransactional: true });
+
+  await sendEmail(
+    user.email,
+    'Account Verification',
+    'email_verification',
+    {
+      verificationLink,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+    },
+    { isTransactional: true },
+  );
 
   success(res, 200, 'Verification email resent successfully');
 });
@@ -825,12 +924,13 @@ exports.resetPassword = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'User not found');
   }
 
-  if (typeof newPassword !== 'string' || newPassword.length < 6) {
-    return error(res, 400, 'New password must be at least 6 characters long');
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return error(res, 400, 'New password must be at least 8 characters long');
   }
 
   const hashedPassword = await bcrypt.hash(newPassword, 10);
   user.password = hashedPassword;
+  user.passwordSetByUser = true;
   user.refreshToken = null; // Invalidate sessions
   await user.save();
 
@@ -881,8 +981,8 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'New password and confirm password do not match');
   }
 
-  if (typeof newPassword !== 'string' || newPassword.length < 6) {
-    return error(res, 400, 'New password must be at least 6 characters long');
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return error(res, 400, 'New password must be at least 8 characters long');
   }
 
   const user = await User.findById(userId);
@@ -892,7 +992,11 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
 
   // Google-only users who never set a password can't use change password
   if (user.authProvider === 'google' && !user.password) {
-    return error(res, 400, 'Your account uses Google Sign-In. Please use "Forgot Password" to set a password first.');
+    return error(
+      res,
+      400,
+      'Your account uses Google Sign-In. Please use "Forgot Password" to set a password first.',
+    );
   }
 
   const isMatch = await bcrypt.compare(oldPassword, user.password);
@@ -901,6 +1005,7 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
   }
 
   user.password = await bcrypt.hash(newPassword, 10);
+  user.passwordSetByUser = true;
   // Invalidate existing refresh tokens after password change
   user.refreshToken = null;
   await user.save();
@@ -908,7 +1013,42 @@ exports.changePassword = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Password changed successfully');
 });
 
+exports.setPassword = asyncErrorHandler(async (req, res) => {
+  const userId = req.user && (req.user._id || req.user.user_id);
+  if (!userId) {
+    return error(res, 401, 'Unauthorized');
+  }
 
+  const { newPassword, confirmPassword } = req.body;
+
+  if (!newPassword || !confirmPassword) {
+    return error(res, 400, 'New password and confirm password are required');
+  }
+
+  if (newPassword !== confirmPassword) {
+    return error(res, 400, 'New password and confirm password do not match');
+  }
+
+  if (typeof newPassword !== 'string' || newPassword.length < 8) {
+    return error(res, 400, 'New password must be at least 8 characters long');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  if (user.passwordSetByUser !== false) {
+    return error(res, 400, 'Password is already set. Please use change password.');
+  }
+
+  user.password = await bcrypt.hash(newPassword, 10);
+  user.passwordSetByUser = true;
+  user.refreshToken = null;
+  await user.save();
+
+  success(res, 200, 'Password set successfully');
+});
 
 const admin = require('../config/firebaseAdmin');
 
@@ -940,9 +1080,11 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         photoURL: photoURL,
         role: 'professional', // Default role for new Google users
         isVerified: true, // Google users are auto-verified
+        isLead: true,
         authProvider: 'google',
         status: 'Active',
         isNewUser: true,
+        passwordSetByUser: false,
       });
     } else {
       // Existing user logging in via Google
@@ -970,9 +1112,9 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       }
     }
 
-    // Handle FCM token
+    // Handle FCM token — register in devices[] array
     if (fcmToken) {
-      user.fcmToken = fcmToken;
+      await registerFcmToken(user._id, fcmToken, 'web');
     }
 
     await user.save();
@@ -1022,6 +1164,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       isNewUser: user.isNewUser,
       photoURL: user.photoURL,
       profileComplete: isProfessionalProfileComplete(user),
+      hasPasswordSet: user.passwordSetByUser !== false,
     };
 
     if (user.entity_id) {
@@ -1066,7 +1209,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       refreshToken,
       user: responseData,
     });
-
   } catch (err) {
     logger.error('Google login error: %O', err);
 

@@ -128,9 +128,9 @@ const {
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/conversations" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"participants": ["60d0fe4f5311236168a109c1", "60d0fe4f5311236168a109c2"], "type": "individual"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/conversations" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"participants": ["60d0fe4f5311236168a109c1", "60d0fe4f5311236168a109c2"], "type": "individual"}'
  * *   get:
  *     summary: Get user conversations
  *     tags: [Conversation]
@@ -193,14 +193,11 @@ const {
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/conversations" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/conversations" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
-router
-  .route('/')
-  .post(createConversation)
-  .get(getUserConversationsRest);
+router.route('/').post(createConversation).get(getUserConversationsRest);
 
 /**
  * @swagger
@@ -288,9 +285,9 @@ router
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/:conversationId', getConversationById);
 
@@ -415,9 +412,9 @@ router.get('/:conversationId', getConversationById);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/participants" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"newParticipants": ["60d0fe4f5311236168a109c3"]}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/participants" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"newParticipants": ["60d0fe4f5311236168a109c3"]}'
  * */
 router.put('/:conversationId/participants', addParticipants);
 
@@ -529,9 +526,9 @@ router.put('/:conversationId/participants', addParticipants);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/participants/60d0fe4f5311236168a109c3" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/participants/60d0fe4f5311236168a109c3" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.put('/:conversationId/participants/:participantId', removeParticipant);
 
@@ -654,9 +651,9 @@ router.put('/:conversationId/participants/:participantId', removeParticipant);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/rename" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "New Project Name"}'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/rename" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "New Project Name"}'
  * */
 router.put('/:conversationId/rename', renameConversation);
 
@@ -761,9 +758,9 @@ router.put('/:conversationId/rename', renameConversation);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X POST "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/leave" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X POST "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/leave" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.post('/:conversationId/leave', leaveConversation);
 
@@ -853,9 +850,9 @@ router.post('/:conversationId/leave', leaveConversation);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/read" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X PUT "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c0/read" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.put('/:conversationId/read', markMessagesAsRead);
 
@@ -970,9 +967,9 @@ router.put('/:conversationId/read', markMessagesAsRead);
  *           })
  *           .then(response => response.json())
  *           .then(data => console.log(data));
-  *       - lang: "cURL"
-  *         source: |
-  *           curl -X GET "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c1/messages?limit=10&skip=0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
+ *       - lang: "cURL"
+ *         source: |
+ *           curl -X GET "http://localhost:3000/api/conversations/60d0fe4f5311236168a109c1/messages?limit=10&skip=0" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/:conversationId/messages', getConversationMessages);
 

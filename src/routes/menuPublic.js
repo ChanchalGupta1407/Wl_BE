@@ -1,9 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const {
-  getMenuByEntity,
-  getBuyingCategories,
-} = require('../controllers/Menu');
+const { getMenuByEntity, getBuyingCategories } = require('../controllers/Menu');
 
 // ─── Public Menu Endpoints (no auth required) ────────────────────────────────
 

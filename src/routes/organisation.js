@@ -135,8 +135,6 @@ const router = express.Router();
  */
 router.post('/', createOrganisation);
 
-
-
 /**
  * @swagger
  * /organisation/my-organisation:
@@ -202,7 +200,7 @@ router.post('/', createOrganisation);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/my-organisation', {
@@ -328,7 +326,7 @@ router.get('/my-organisation', getMyOrganisation);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/profile', {
@@ -347,7 +345,7 @@ router.get('/my-organisation', getMyOrganisation);
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/profile" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"companyName": "Updated Company Name", "email": "updated@mynewcompany.com"}'
-*/
+ */
 
 router.put('/:organisationId/profile', updateOrganisationProfile);
 
@@ -456,7 +454,7 @@ router.put('/:organisationId/profile', updateOrganisationProfile);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1', {
@@ -474,7 +472,7 @@ router.put('/:organisationId/profile', updateOrganisationProfile);
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"role": "professional"}'
-*/
+ */
 
 router.put('/:organisationId/profile', updateOrganisationProfile);
 
@@ -587,7 +585,7 @@ router.put('/:organisationId/profile', updateOrganisationProfile);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/invite', {
@@ -606,7 +604,7 @@ router.put('/:organisationId/profile', updateOrganisationProfile);
  *       - lang: "cURL"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/invite" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"email": "employee@example.com", "role": "professional"}'
-*/
+ */
 
 router.post('/:organisationId/employees/invite', inviteEmployee);
 
@@ -719,7 +717,7 @@ router.post('/:organisationId/employees/invite', inviteEmployee);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/invite', {
@@ -738,7 +736,7 @@ router.post('/:organisationId/employees/invite', inviteEmployee);
  *       - lang: "cURL"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/invite" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"email": "employee@example.com", "role": "professional"}'
-*/
+ */
 
 router.post('/:organisationId/employees/invite', inviteEmployee);
 
@@ -942,7 +940,7 @@ router.post('/:organisationId/employees/invite', inviteEmployee);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees', {
@@ -956,7 +954,7 @@ router.post('/:organisationId/employees/invite', inviteEmployee);
  *       - lang: "cURL"
  *         source: |
  *           curl -X GET "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
-*/
+ */
 
 router
   .route('/:organisationId/employees')
@@ -1068,7 +1066,7 @@ router
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1', {
@@ -1086,7 +1084,7 @@ router
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"role": "professional"}'
-*/
+ */
 
 router
   .route('/:organisationId/employees/:employeeId')
@@ -1178,7 +1176,7 @@ router
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/dashboard-stats', {
@@ -1192,7 +1190,7 @@ router
  *       - lang: "cURL"
  *         source: |
  *           curl -X GET "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/dashboard-stats" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
-*/
+ */
 
 router.get('/:organisationId/dashboard-stats', getOrganisationDashboardStats);
 
@@ -1296,7 +1294,7 @@ router.get('/:organisationId/dashboard-stats', getOrganisationDashboardStats);
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1/resend-verification', {
@@ -1310,7 +1308,7 @@ router.get('/:organisationId/dashboard-stats', getOrganisationDashboardStats);
  *       - lang: "cURL"
  *         source: |
  *           curl -X POST "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1/resend-verification" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
-*/
+ */
 
 router.post(
   '/:organisationId/employees/:employeeId/resend-verification',
@@ -1427,7 +1425,7 @@ router.post(
  *                 value:
  *                   success: false
  *                   message: Internal server error
-  *     x-code-samples:
+ *     x-code-samples:
  *       - lang: "JavaScript"
  *         source: |
  *           fetch('/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1/block-status', {
@@ -1445,10 +1443,7 @@ router.post(
  *       - lang: "cURL"
  *         source: |
  *           curl -X PUT "http://localhost:3000/api/organisations/60d0fe4f5311236168a109c0/employees/60d0fe4f5311236168a109c1/block-status" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"status": "Block"}'
-*/
+ */
 
-router.put(
-  '/:organisationId/employees/:employeeId/block-status',
-  updateEmployeeBlockStatus,
-);
+router.put('/:organisationId/employees/:employeeId/block-status', updateEmployeeBlockStatus);
 module.exports = router;

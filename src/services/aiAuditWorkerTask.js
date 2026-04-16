@@ -7,16 +7,86 @@ const aiAuditRules = require('../config/aiAuditRules.json');
 
 const MODEL_PATH = path.join(__dirname, '../../yolov8n.onnx');
 const CLASSES = [
-  'person', 'bicycle', 'car', 'motorcycle', 'airplane', 'bus', 'train', 'truck', 'boat', 
-  'traffic light', 'fire hydrant', 'stop sign', 'parking meter', 'bench', 'bird', 'cat', 
-  'dog', 'horse', 'sheep', 'cow', 'elephant', 'bear', 'zebra', 'giraffe', 'backpack', 
-  'umbrella', 'handbag', 'tie', 'suitcase', 'frisbee', 'skis', 'snowboard', 'sports ball', 
-  'kite', 'baseball bat', 'baseball glove', 'skateboard', 'surfboard', 'tennis racket', 
-  'bottle', 'wine glass', 'cup', 'fork', 'knife', 'spoon', 'bowl', 'banana', 'apple', 
-  'sandwich', 'orange', 'broccoli', 'carrot', 'hot dog', 'pizza', 'donut', 'cake', 
-  'chair', 'couch', 'potted plant', 'bed', 'dining table', 'toilet', 'tv', 'laptop', 
-  'mouse', 'remote', 'keyboard', 'cell phone', 'microwave', 'oven', 'toaster', 'sink', 
-  'refrigerator', 'book', 'clock', 'vase', 'scissors', 'teddy bear', 'hair drier', 'toothbrush'
+  'person',
+  'bicycle',
+  'car',
+  'motorcycle',
+  'airplane',
+  'bus',
+  'train',
+  'truck',
+  'boat',
+  'traffic light',
+  'fire hydrant',
+  'stop sign',
+  'parking meter',
+  'bench',
+  'bird',
+  'cat',
+  'dog',
+  'horse',
+  'sheep',
+  'cow',
+  'elephant',
+  'bear',
+  'zebra',
+  'giraffe',
+  'backpack',
+  'umbrella',
+  'handbag',
+  'tie',
+  'suitcase',
+  'frisbee',
+  'skis',
+  'snowboard',
+  'sports ball',
+  'kite',
+  'baseball bat',
+  'baseball glove',
+  'skateboard',
+  'surfboard',
+  'tennis racket',
+  'bottle',
+  'wine glass',
+  'cup',
+  'fork',
+  'knife',
+  'spoon',
+  'bowl',
+  'banana',
+  'apple',
+  'sandwich',
+  'orange',
+  'broccoli',
+  'carrot',
+  'hot dog',
+  'pizza',
+  'donut',
+  'cake',
+  'chair',
+  'couch',
+  'potted plant',
+  'bed',
+  'dining table',
+  'toilet',
+  'tv',
+  'laptop',
+  'mouse',
+  'remote',
+  'keyboard',
+  'cell phone',
+  'microwave',
+  'oven',
+  'toaster',
+  'sink',
+  'refrigerator',
+  'book',
+  'clock',
+  'vase',
+  'scissors',
+  'teddy bear',
+  'hair drier',
+  'toothbrush',
 ];
 
 let session = null;
@@ -27,7 +97,7 @@ let session = null;
 process.on('message', async (data) => {
   const { id, imageUrl, targetType } = data;
   console.log(`[AI CHILD] Processing image ${imageUrl} for target ${targetType} (ID: ${id})`);
-  
+
   try {
     const result = await run(imageUrl, targetType);
     process.send({ id, success: true, ...result });
@@ -50,7 +120,7 @@ async function run(imageUrl, targetType) {
   const response = await fetch(imageUrl, { signal: controller.signal });
   clearTimeout(timeoutId);
   const buffer = await response.buffer();
-  
+
   const { data } = await sharp(buffer)
     .resize(640, 640, { fit: 'fill' })
     .removeAlpha()
@@ -69,10 +139,10 @@ async function run(imageUrl, targetType) {
   // 3. Inference
   const outputs = await session.run({ images: inputTensor });
   const output = Object.values(outputs)[0];
-  
+
   // 4. Decode
   const detections = decodeOutput(output);
-  
+
   // 5. Heuristic Score
   return calculateHeuristicScore(detections, targetType);
 }
@@ -86,7 +156,10 @@ function decodeOutput(output, confidenceThreshold = 0.25) {
     let classId = -1;
     for (let j = 4; j < dims; j++) {
       const score = data[j * num_anchors + i];
-      if (score > maxScore) { maxScore = score; classId = j - 4; }
+      if (score > maxScore) {
+        maxScore = score;
+        classId = j - 4;
+      }
     }
     if (maxScore > confidenceThreshold) {
       const x = data[0 * num_anchors + i];
@@ -98,7 +171,7 @@ function decodeOutput(output, confidenceThreshold = 0.25) {
         confidence: maxScore,
         center: [x, y],
         areaRatio: (w * h) / (640 * 640),
-        yCenterNorm: y / 640
+        yCenterNorm: y / 640,
       });
     }
   }
@@ -106,8 +179,8 @@ function decodeOutput(output, confidenceThreshold = 0.25) {
 }
 
 function calculateHeuristicScore(detections, targetType) {
-  const amenityRule = aiAuditRules.amenities.find(a => 
-    a.name.toLowerCase() === targetType.toLowerCase()
+  const amenityRule = aiAuditRules.amenities.find(
+    (a) => a.name.toLowerCase() === targetType.toLowerCase(),
   );
 
   // IF NO RULE IS FOUND, MARK AS UNCERTAIN
@@ -116,9 +189,9 @@ function calculateHeuristicScore(detections, targetType) {
     return {
       isVerified: false,
       confidenceScore: 0,
-      status: "Uncertain",
+      status: 'Uncertain',
       reasoning: `No specific logic-based rule defined for ${targetType}. Manual verification required.`,
-      detections
+      detections,
     };
   }
 
@@ -128,10 +201,10 @@ function calculateHeuristicScore(detections, targetType) {
   // Weighted Proxy Scoring
   let proxyContribution = 0;
   let penaltyTotal = 0;
-  amenityRule.proxies.forEach(proxy => {
-    const matches = detections.filter(d => d.label === proxy.label);
+  amenityRule.proxies.forEach((proxy) => {
+    const matches = detections.filter((d) => d.label === proxy.label);
     if (matches.length > 0) {
-      const bestConf = Math.max(...matches.map(d => d.confidence));
+      const bestConf = Math.max(...matches.map((d) => d.confidence));
       proxyContribution += bestConf * proxy.weight;
       reasoning.push(`Found ${proxy.label} (${bestConf.toFixed(2)})`);
     } else if (proxy.is_required) {
@@ -143,9 +216,13 @@ function calculateHeuristicScore(detections, targetType) {
 
   // Incompatibility
   if (aiAuditRules.meta_rules) {
-    aiAuditRules.meta_rules.forEach(meta => {
-      if (detections.some(d => d.label === meta.pair[0]) && detections.some(d => d.label === meta.pair[1])) {
-        score = 0; reasoning.push(`REJECT: ${meta.description}`);
+    aiAuditRules.meta_rules.forEach((meta) => {
+      if (
+        detections.some((d) => d.label === meta.pair[0]) &&
+        detections.some((d) => d.label === meta.pair[1])
+      ) {
+        score = 0;
+        reasoning.push(`REJECT: ${meta.description}`);
       }
     });
   }
@@ -154,17 +231,26 @@ function calculateHeuristicScore(detections, targetType) {
   const approveThreshold = amenityRule.approve_threshold || aiAuditRules.thresholds.approve;
   const reviewThreshold = amenityRule.review_threshold || aiAuditRules.thresholds.review;
 
-  let status = "Rejected";
-  if (score >= approveThreshold) status = "Approved";
-  else if (score >= reviewThreshold) status = "Review";
-  
+  let status = 'Rejected';
+  if (score >= approveThreshold) status = 'Approved';
+  else if (score >= reviewThreshold) status = 'Review';
+
   // IF THE SCORE IS 0 AND NO PENALTIES APPLIED, WE JUST DON'T KNOW
   if (score === 0 && penaltyTotal === 0 && proxyContribution === 0) {
-    status = "Uncertain";
-    reasoning.push("No relevant visual markers found. Marking as Uncertain.");
+    status = 'Uncertain';
+    reasoning.push('No relevant visual markers found. Marking as Uncertain.');
   }
 
-  const finalReasoning = reasoning.length > 0 ? reasoning.join(". ") : "No specific visual markers identified by the system.";
+  const finalReasoning =
+    reasoning.length > 0
+      ? reasoning.join('. ')
+      : 'No specific visual markers identified by the system.';
 
-  return { isVerified: score >= approveThreshold, confidenceScore: score, status, reasoning: finalReasoning, detections };
+  return {
+    isVerified: score >= approveThreshold,
+    confidenceScore: score,
+    status,
+    reasoning: finalReasoning,
+    detections,
+  };
 }

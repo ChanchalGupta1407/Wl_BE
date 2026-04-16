@@ -51,7 +51,10 @@ class RazorpayService {
 
   async cancelSubscription(subscriptionId, cancelAtCycleEnd = false) {
     try {
-      const subscription = await this.razorpay.subscriptions.cancel(subscriptionId, cancelAtCycleEnd);
+      const subscription = await this.razorpay.subscriptions.cancel(
+        subscriptionId,
+        cancelAtCycleEnd,
+      );
       return subscription;
     } catch (error) {
       logger.error('Error canceling Razorpay subscription: %O', error);
@@ -159,16 +162,12 @@ class RazorpayService {
         type,
         reference_id: referenceId,
       };
-      const response = await axios.post(
-        `${this.razorpayXBaseUrl}/contacts`,
-        contactData,
-        {
-          headers: {
-            'Authorization': this.getAuthHeader(),
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      const response = await axios.post(`${this.razorpayXBaseUrl}/contacts`, contactData, {
+        headers: {
+          Authorization: this.getAuthHeader(),
+          'Content-Type': 'application/json',
+        },
+      });
       return response.data;
     } catch (error) {
       logger.error('Error creating Razorpay contact: %O', error.response?.data || error.message);
@@ -183,24 +182,32 @@ class RazorpayService {
         account_type: accountType,
         bank_account: bankAccountDetails,
       };
-      const response = await axios.post(
-        `${this.razorpayXBaseUrl}/fund_accounts`,
-        fundAccountData,
-        {
-          headers: {
-            'Authorization': this.getAuthHeader(),
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      const response = await axios.post(`${this.razorpayXBaseUrl}/fund_accounts`, fundAccountData, {
+        headers: {
+          Authorization: this.getAuthHeader(),
+          'Content-Type': 'application/json',
+        },
+      });
       return response.data;
     } catch (error) {
-      logger.error('Error creating Razorpay fund account: %O', error.response?.data || error.message);
+      logger.error(
+        'Error creating Razorpay fund account: %O',
+        error.response?.data || error.message,
+      );
       throw new Error(error.response?.data?.error?.description || error.message);
     }
   }
 
-  async createPayout(accountNumber, fundAccountId, amount, currency = 'INR', mode = 'IMPS', purpose = 'payout', queueIfLowBalance = true, referenceId) {
+  async createPayout(
+    accountNumber,
+    fundAccountId,
+    amount,
+    currency = 'INR',
+    mode = 'IMPS',
+    purpose = 'payout',
+    queueIfLowBalance = true,
+    referenceId,
+  ) {
     try {
       const payoutData = {
         account_number: accountNumber,
@@ -214,7 +221,9 @@ class RazorpayService {
       };
 
       // Check if we're in test mode (RazorpayX is not available with standard test keys)
-      const isTestMode = process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') || process.env.RAZORPAY_TEST_MODE === 'true';
+      const isTestMode =
+        process.env.RAZORPAY_KEY_ID?.startsWith('rzp_test_') ||
+        process.env.RAZORPAY_TEST_MODE === 'true';
 
       if (isTestMode) {
         logger.info('[RazorpayX] Test mode - simulating payout: %O', payoutData);
@@ -234,16 +243,12 @@ class RazorpayService {
         };
       }
 
-      const response = await axios.post(
-        `${this.razorpayXBaseUrl}/payouts`,
-        payoutData,
-        {
-          headers: {
-            'Authorization': this.getAuthHeader(),
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      const response = await axios.post(`${this.razorpayXBaseUrl}/payouts`, payoutData, {
+        headers: {
+          Authorization: this.getAuthHeader(),
+          'Content-Type': 'application/json',
+        },
+      });
       return response.data;
     } catch (error) {
       logger.error('Error creating Razorpay payout: %O', error.response?.data || error.message);
@@ -253,4 +258,3 @@ class RazorpayService {
 }
 
 module.exports = new RazorpayService();
-

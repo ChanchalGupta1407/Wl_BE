@@ -103,7 +103,7 @@ At the end, append a short reason why it was verified or rejected.`;
         rawResponse: result,
         prompt: prompt,
         imageUrl: imageUrl,
-        reason: modelOutput || 'No response from Bedrock', 
+        reason: modelOutput || 'No response from Bedrock',
       },
     };
   } catch (error) {

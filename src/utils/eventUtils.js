@@ -31,10 +31,10 @@ const pad2 = (value) => String(value).padStart(2, '0');
 const parseEndOfDayIST = (value) => {
   if (!value) return null;
   const normalizedValue = String(value).trim();
-  
+
   // Handling standard YYYY-MM-DD inputs from frontend datepickers
   const dateOnlyMatch = normalizedValue.match(/^(\d{4})-(\d{2})-(\d{2})(T\d.*)?$/);
-  
+
   if (dateOnlyMatch) {
     const [, year, month, day] = dateOnlyMatch;
     const ms = Date.UTC(Number(year), Number(month) - 1, Number(day), 18, 29, 59, 999);
@@ -44,7 +44,7 @@ const parseEndOfDayIST = (value) => {
   // Fallback for valid full date objects/strings
   const date = new Date(normalizedValue);
   if (Number.isNaN(date.getTime())) return null;
-  
+
   const ms = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 18, 29, 59, 999);
   return new Date(ms);
 };
@@ -64,7 +64,8 @@ const asLegacyDateTime = (date, time, fallbackTime) => {
  */
 const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, endTime } = {}) => {
   const normalizedStart = asValidDate(startDateTime) || asLegacyDateTime(date, startTime, '00:00');
-  let normalizedEnd = asValidDate(endDateTime) || asLegacyDateTime(date, endTime || startTime, '23:59');
+  let normalizedEnd =
+    asValidDate(endDateTime) || asLegacyDateTime(date, endTime || startTime, '23:59');
 
   if (normalizedStart && normalizedEnd && normalizedEnd <= normalizedStart) {
     normalizedEnd = new Date(normalizedEnd.getTime() + 24 * 60 * 60 * 1000);
@@ -81,6 +82,24 @@ const buildEventDateFields = ({ startDateTime, endDateTime, date, startTime, end
     startDateTime: null,
     endDateTime: null,
   };
+};
+
+const normalizeRequesterRole = (source = '', hostRole = '') => {
+  const normalizedSource = String(source || '')
+    .trim()
+    .toLowerCase();
+  if (normalizedSource === 'professional' || normalizedSource === 'entity_manager') {
+    return normalizedSource;
+  }
+
+  const normalizedHostRole = String(hostRole || '')
+    .trim()
+    .toLowerCase();
+  if (normalizedHostRole === 'professional' || normalizedHostRole === 'entity_manager') {
+    return normalizedHostRole;
+  }
+
+  return '';
 };
 
 /**
@@ -103,10 +122,16 @@ const formatEventForClient = (eventDoc) => {
       .join(', ');
 
   // Flatten fields your frontend event UI reads directly.
-  event.venueName = venue?.name || event.venueName || event.location?.search || event.location?.city || '';
+  event.venueName =
+    venue?.name || event.venueName || event.location?.search || event.location?.city || '';
   event.venueAddress =
-    fullAddress || event.venueAddress || event.location?.fullAddress || event.location?.search || '';
+    fullAddress ||
+    event.venueAddress ||
+    event.location?.fullAddress ||
+    event.location?.search ||
+    '';
   event.hostName = host?.name || event.hostName || '';
+  event.requesterRole = normalizeRequesterRole(event.source, host?.role);
   event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
   event.images = Array.isArray(event.images)
     ? event.images.filter(Boolean)
@@ -132,6 +157,15 @@ const formatEventForClient = (eventDoc) => {
     requestedAt: event.changeRequest?.requestedAt || null,
     sections: event.changeRequest?.sections || '',
     details: event.changeRequest?.details || '',
+    requestedFields: Array.isArray(event.changeRequest?.requestedFields)
+      ? event.changeRequest.requestedFields
+          .map((field) => ({
+            key: field?.key || '',
+            label: field?.label || '',
+            value: field?.value || '',
+          }))
+          .filter((field) => field.key && field.label && String(field.value || '').trim())
+      : [],
     images: Array.isArray(event.changeRequest?.images)
       ? event.changeRequest.images.filter(Boolean)
       : [],
@@ -166,6 +200,7 @@ module.exports = {
   pad2,
   parseEndOfDayIST,
   buildEventDateFields,
+  normalizeRequesterRole,
   formatEventForClient,
   isEventPast,
 };

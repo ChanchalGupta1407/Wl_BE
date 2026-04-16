@@ -85,10 +85,14 @@ const sendNotificationDirectly = async ({
   const jobId = `direct-${notificationId}`; // Create a pseudo job ID for logging consistency
   logger.info(`Processing direct notification: ${jobId} for notification ID: ${notificationId}`);
 
-  const targetUser = await User.findById(userId).select('name notificationPreferences fcmToken email contact_no');
+  const targetUser = await User.findById(userId).select(
+    'name notificationPreferences devices email contact_no',
+  );
   const notificationDoc = await Notification.findById(notificationId);
-  
-  console.log(`[DEBUG] Notification ${notificationId} for User: ${userId} (${targetUser?.name || 'Unknown'})`);
+
+  console.log(
+    `[DEBUG] Notification ${notificationId} for User: ${userId} (${targetUser?.name || 'Unknown'})`,
+  );
   console.log(`[DEBUG] Target Email: ${targetUser?.email || 'MISSING'}`);
 
   if (!notificationDoc) {
@@ -192,46 +196,64 @@ const sendNotificationDirectly = async ({
     }
   }
 
-  // Send push notification (if FCM token exists and details are provided)
+  // Send push notification (if devices exist and details are provided)
   const shouldSendFCM = !userPreferences || userPreferences.receivePushNotifications !== false;
-  if (
-    shouldSendFCM &&
-    targetUser.fcmToken &&
-    fcmTitle &&
-    fcmBody
-  ) {
+  const fcmTokens = (targetUser.devices || []).map((d) => d.fcmToken).filter(Boolean);
+
+  if (shouldSendFCM && fcmTokens.length > 0 && fcmTitle && fcmBody) {
     try {
+      // SMART HANDOVER: Check if user was active in the last 30 seconds
+      // We use updatedAt as a proxy for activity since it updates on profile/state changes
+      const lastActive = targetUser.updatedAt;
+      // Temporarily disabled (always false) to ensure system push notifications are delivered to the phone tray
+      const isActiveNow = false; // lastActive && new Date() - new Date(lastActive) < 30000;
+
+      // Standardize fcmData for deep linking
+      const enrichedFcmData = {
+        ...(fcmData || {}),
+        notificationId: notificationId.toString(),
+        userId: userId.toString(),
+        click_action: 'FLUTTER_NOTIFICATION_CLICK',
+        isSilent: isActiveNow ? 'true' : 'false',
+      };
+
+      // If active, we omit the 'notification' block to make it a data-only (silent) push
+      const fcmOptions = {
+        userId,
+        fcmTokens,
+        title: isActiveNow ? null : fcmTitle,
+        body: isActiveNow ? null : fcmBody,
+        data: enrichedFcmData,
+      };
+
       const fcmResponse = await sendFCMNotification(
-        targetUser.fcmToken,
-        fcmTitle,
-        fcmBody,
-        fcmData,
+        fcmOptions.userId,
+        fcmOptions.fcmTokens,
+        fcmOptions.title,
+        fcmOptions.body,
+        fcmOptions.data,
       );
       notificationDoc.deliveryStatus.fcm = { status: 'SENT', response: fcmResponse };
-      logger.info(`FCM sent for job ${jobId} to user ${userId}`);
+      logger.info(
+        `FCM ${isActiveNow ? 'silent' : 'visible'} multicast sent for job ${jobId} to user ${userId}`,
+      );
     } catch (fcmError) {
       notificationDoc.deliveryStatus.fcm = {
         status: 'FAILED',
         response: { message: fcmError.message, stack: fcmError.stack },
       };
       logger.error(`Failed to send FCM for job ${jobId} to user ${userId}:`, fcmError);
-      // Do not re-throw here, allow other channels to attempt sending
     }
   } else {
     notificationDoc.deliveryStatus.fcm = {
       status: 'SKIPPED',
-      response: { message: 'Conditions not met for FCM' },
+      response: { message: 'Conditions not met for FCM or no devices' },
     };
   }
 
   // Send email notification
   const shouldSendEmail = !userPreferences || userPreferences.receiveEmailNotifications !== false;
-  if (
-    shouldSendEmail &&
-    targetUser.email &&
-    emailSubject &&
-    emailTemplateName
-  ) {
+  if (shouldSendEmail && targetUser.email && emailSubject && emailTemplateName) {
     console.log(`[DEBUG] Sending Email to ${targetUser.email} using template ${emailTemplateName}`);
     try {
       const emailResponse = await sendEmail(
@@ -279,12 +301,10 @@ const sendNotificationDirectly = async ({
   // Send WhatsApp notification
   // Default whatsappMessage to fcmBody if not explicitly provided
   const finalWhatsappMessage = whatsappMessage !== undefined ? whatsappMessage : fcmBody;
-  
-  const shouldSendWhatsapp = !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
-  if (
-    shouldSendWhatsapp &&
-    targetUser.contact_no
-  ) {
+
+  const shouldSendWhatsapp =
+    !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
+  if (shouldSendWhatsapp && targetUser.contact_no) {
     try {
       let whatsappResponse = null;
 
@@ -294,29 +314,28 @@ const sendNotificationDirectly = async ({
         if (Array.isArray(whatsappTemplateContext) && whatsappTemplateContext.length > 0) {
           components.push({
             type: 'body',
-            parameters: whatsappTemplateContext.map(text => ({
+            parameters: whatsappTemplateContext.map((text) => ({
               type: 'text',
               text: String(text),
             })),
           });
         }
-        
+
         whatsappResponse = await sendWhatsAppTemplate(
           targetUser.contact_no,
           whatsappTemplateName,
           'en', // Default language
-          components
+          components,
         );
       } else if (finalWhatsappMessage) {
-        whatsappResponse = await sendWhatsAppMessage(
-          targetUser.contact_no,
-          finalWhatsappMessage,
-        );
+        whatsappResponse = await sendWhatsAppMessage(targetUser.contact_no, finalWhatsappMessage);
       }
 
       if (whatsappResponse) {
         notificationDoc.deliveryStatus.whatsapp = { status: 'SENT', response: whatsappResponse };
-        logger.info(`WhatsApp message (${whatsappTemplateName ? 'Template' : 'Text'}) sent for job ${jobId} to user ${userId}`);
+        logger.info(
+          `WhatsApp message (${whatsappTemplateName ? 'Template' : 'Text'}) sent for job ${jobId} to user ${userId}`,
+        );
       } else {
         notificationDoc.deliveryStatus.whatsapp = {
           status: 'SKIPPED',

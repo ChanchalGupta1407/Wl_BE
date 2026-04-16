@@ -6,6 +6,7 @@ const {
   getPendingOrganisations,
   verifyOrganisation,
   deleteOrganisation,
+  restoreOrganisation,
   adminCreateOrganisation,
   getOrganisationById,
 } = require('../controllers/organisation');
@@ -13,6 +14,7 @@ const {
   getAllEntitiesForAdmin,
   approveRejectEntity,
   deleteEntity,
+  restoreEntity,
 } = require('../controllers/entity');
 const {
   getAllAudits,
@@ -30,6 +32,7 @@ const {
   blockUser,
   changeUserRole,
   deleteUser,
+  restoreUser,
   updateUserDetails,
   createAdminLead,
   getAdminLeads,
@@ -908,6 +911,7 @@ router.get('/organisations/pending', getPendingOrganisations);
   *           curl -X DELETE "http://localhost:3000/api/admin/organisations/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.route('/organisations/:organisationId').get(getOrganisationById).delete(deleteOrganisation);
+router.patch('/organisations/:organisationId/restore', restoreOrganisation);
 
 /*
  * @swagger
@@ -1313,6 +1317,7 @@ router.put('/admin/entity/status/:entityId', approveRejectEntity);
  *           curl -X DELETE "http://localhost:3000/api/admin/admin/entity/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/admin/entity/:entityId', deleteEntity);
+router.patch('/admin/entity/:entityId/restore', restoreEntity);
 
 // Audit management
 /*
@@ -2832,6 +2837,7 @@ router.put('/users/:userId', updateUserDetails);
  *           curl -X DELETE "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/users/:userId', deleteUser);
+router.patch('/users/:userId/restore', restoreUser);
 
 /*
  * @swagger
@@ -3059,6 +3065,7 @@ router.put('/users/:userId/block', blockUser);
  * */
 router.put('/users/:userId/role', changeUserRole);
 router.delete('/users/:userId', deleteUser);
+router.patch('/users/:userId/restore', restoreUser);
 
 // Notification management
 /*
@@ -3313,6 +3320,14 @@ const {
   respondToTicket,
 } = require('../controllers/supportTicketController');
 
+const {
+  createCampaign,
+  getAllCampaigns,
+  sendCampaignNow,
+  getAudienceEstimate,
+  deleteCampaign,
+} = require('../controllers/campaignController');
+
 /**
  * @swagger
  * tags:
@@ -3472,5 +3487,12 @@ router.get('/transactions/payments', getAllPaymentTransactions);
 router.get('/transactions/wallet', getAllWalletTransactions);
 router.post('/transactions/payments/:transactionId/refund', issueManualRefund);
 router.get('/transactions/stats', getTransactionStats);
+
+// Email Campaign Management Routes
+router.post('/email-campaigns', createCampaign);
+router.get('/email-campaigns', getAllCampaigns);
+router.post('/email-campaigns/:campaignId/send', sendCampaignNow);
+router.post('/email-campaigns/audience-estimate', getAudienceEstimate);
+router.delete('/email-campaigns/:campaignId', deleteCampaign);
 
 module.exports = router;

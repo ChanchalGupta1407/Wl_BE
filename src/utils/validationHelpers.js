@@ -57,8 +57,10 @@ exports.geocodeAddress = async (address) => {
         address.city,
         address.state,
         address.pincode,
-        address.country || 'India'
-      ].filter(Boolean).join(', ');
+        address.country || 'India',
+      ]
+        .filter(Boolean)
+        .join(', ');
     }
 
     if (!searchQuery) {
@@ -69,7 +71,7 @@ exports.geocodeAddress = async (address) => {
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(searchQuery)}&limit=1`;
 
     const response = await fetch(url, {
-      headers: { 'User-Agent': 'WorkLeisure/1.0' }
+      headers: { 'User-Agent': 'WorkLeisure/1.0' },
     });
 
     if (!response.ok) {
@@ -83,7 +85,7 @@ exports.geocodeAddress = async (address) => {
       logger.debug('Geocoded "%s" to: %s, %s', searchQuery, data[0].lat, data[0].lon);
       return {
         lat: parseFloat(data[0].lat),
-        lng: parseFloat(data[0].lon)
+        lng: parseFloat(data[0].lon),
       };
     }
 
@@ -94,4 +96,3 @@ exports.geocodeAddress = async (address) => {
     return null;
   }
 };
-

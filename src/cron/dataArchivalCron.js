@@ -13,10 +13,10 @@ const logger = require('../utils/logger');
  */
 const archiveDocuments = async (Model, query, collectionName) => {
   const docs = await Model.find(query).limit(500).lean();
-  
+
   if (docs.length === 0) return 0;
 
-  const archiveEntries = docs.map(doc => ({
+  const archiveEntries = docs.map((doc) => ({
     originalId: doc._id,
     collectionName,
     data: doc,
@@ -29,8 +29,8 @@ const archiveDocuments = async (Model, query, collectionName) => {
 
   try {
     await DataArchive.insertMany(archiveEntries, { session });
-    await Model.deleteMany({ _id: { $in: docs.map(d => d._id) } }, { session });
-    
+    await Model.deleteMany({ _id: { $in: docs.map((d) => d._id) } }, { session });
+
     await session.commitTransaction();
     logger.info(`[Archival] Successfully archived ${docs.length} records from ${collectionName}`);
     return docs.length;
@@ -45,7 +45,7 @@ const archiveDocuments = async (Model, query, collectionName) => {
 
 const runDataArchival = async () => {
   logger.info('[Archival] Starting data archival process...');
-  
+
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
@@ -56,9 +56,9 @@ const runDataArchival = async () => {
     PaymentTransaction,
     {
       status: { $in: ['completed', 'failed', 'refunded'] },
-      createdAt: { $lt: thirtyDaysAgo }
+      createdAt: { $lt: thirtyDaysAgo },
     },
-    'PaymentTransaction'
+    'PaymentTransaction',
   );
 
   // 2. Archive Old Wallet Transactions (> 30 days, completed or failed)
@@ -66,9 +66,9 @@ const runDataArchival = async () => {
     WalletTransaction,
     {
       status: { $in: ['completed', 'failed', 'reversed'] },
-      createdAt: { $lt: thirtyDaysAgo }
+      createdAt: { $lt: thirtyDaysAgo },
     },
-    'WalletTransaction'
+    'WalletTransaction',
   );
 
   // 3. Archive Old Bookings (> 90 days, COMPLETED or CANCELLED)
@@ -76,9 +76,9 @@ const runDataArchival = async () => {
     Booking,
     {
       booking_status: { $in: ['COMPLETED', 'CANCELLED'] },
-      ends_at: { $lt: ninetyDaysAgo }
+      ends_at: { $lt: ninetyDaysAgo },
     },
-    'Booking'
+    'Booking',
   );
 
   logger.info(`[Archival] Data archival process complete. Total records moved: ${totalArchived}`);

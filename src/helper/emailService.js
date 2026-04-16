@@ -2,17 +2,28 @@ const nodemailer = require('nodemailer');
 require('dotenv').config();
 const logger = require('../utils/logger');
 const { renderTemplate } = require('../utils/templateService');
+const { sesClient } = require('../config/aws');
+const EmailSuppression = require('../models/emailSuppression');
 
 const transporter = nodemailer.createTransport({
+  SES: { ses: sesClient, aws: require('@aws-sdk/client-ses') },
+});
+
+const fallbackTransporter = nodemailer.createTransport({
   service: 'gmail',
-  host: 'smtp.gmail.com',
-  port: 587,
-  secure: false,
   auth: {
-    user: process.env.EMAIL_USER, // sender gmail address
-    pass: process.env.EMAIL_PW, //app password from gmail account
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PW,
   },
 });
+
+// SES error codes that indicate permanent delivery failure — do NOT retry these
+const PERMANENT_FAILURE_CODES = [
+  'MessageRejected',
+  'AccountSendingPausedException',
+  'MailFromDomainNotVerifiedException',
+  'ConfigurationSetDoesNotExist',
+];
 
 /**
  * Strips HTML tags and decodes common entities to produce a plain-text version.
@@ -51,7 +62,7 @@ const htmlToPlainText = (html) => {
 const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
-  let { isTransactional = true, replyTo } = options;
+  let { isTransactional = true, replyTo, fromName, fromEmail } = options;
 
   // Intercept emails during tests to prevent SMTP failures and logs clutter
   if (process.env.NODE_ENV === 'test') {
@@ -59,58 +70,84 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
     return; // Skip actual SMTP call
   }
 
+  // ─── Suppression list check: skip emails to bounced/complained addresses ───
+  try {
+    const isSuppressed = await EmailSuppression.isSuppressed(to);
+    if (isSuppressed) {
+      logger.warn(
+        `[EMAIL SUPPRESSED] Skipping email to ${to} (bounced/complained). Template: ${templateName}`,
+      );
+      return; // Silently skip — do NOT throw, as callers don't need to handle this
+    }
+  } catch (suppressionCheckErr) {
+    // If suppression check fails (DB down, etc.), still attempt to send.
+    // Better to risk a bounce than silently drop transactional emails.
+    logger.error('[EMAIL SUPPRESSION] Failed to check suppression list:', suppressionCheckErr);
+  }
+
   while (attempts < MAX_RETRIES) {
     try {
-      // Use LOGO_URL from environment variables and fallback if it's the broken S3 bucket
+      // Use LOGO_URL and ROUND_LOGO from environment variables
       let LOGO_URL = process.env.LOGO_URL;
-      if (LOGO_URL && LOGO_URL.includes('.s3.')) {
-        LOGO_URL = 'https://workleisure.in/latestLogo.webpp';
-      }
-      
-      let finalRoundLogo = options.roundLogo || templateData.roundLogo;
-      if (finalRoundLogo && finalRoundLogo.includes('.s3.')) {
-        finalRoundLogo = 'https://workleisure.in/latestLogo.webpp';
-      }
 
-      const dataWithLogo = { 
-        ...templateData, 
-        logo: LOGO_URL, 
+      let finalRoundLogo = options.roundLogo || templateData.roundLogo || process.env.ROUND_LOGO;
+
+      const dataWithLogo = {
+        ...templateData,
+        logo: LOGO_URL,
         roundLogo: finalRoundLogo,
-        isTransactional 
+        isTransactional,
       };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
       // Generate a plain-text fallback from the HTML content
       const plainTextContent = htmlToPlainText(htmlContent);
 
+      const defaultSenderEmail = process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER;
+      const senderEmail = fromEmail || defaultSenderEmail;
+      const senderName = fromName || 'Workleisure';
+
       const mailOptions = {
         from: {
-          name: 'Workleisure',
-          address: process.env.EMAIL_USER,
+          name: senderName,
+          address: senderEmail,
         },
         to: to,
         subject: subject,
         html: htmlContent,
         text: plainTextContent, // Plain-text fallback for spam filter compliance
-        replyTo: replyTo || process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
+        replyTo: replyTo || process.env.SUPPORT_EMAIL || senderEmail,
         headers: {
           'X-Mailer': 'Workleisure Mailer',
           ...(isTransactional
-            ? {} // Omit high priority for transactional emails; default is safer
+            ? {}
             : {
-                'List-Unsubscribe': `<mailto:${process.env.EMAIL_USER}?subject=unsubscribe>`,
+                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
+                'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
                 Precedence: 'bulk',
               }),
         },
       };
 
-      await transporter.sendMail(mailOptions);
+      // SES explicitly disabled per configuration. Directly using fallback nodemailer.
+      logger.info(`[SES SKIPPED] Directly using fallback nodemailer for ${to}`);
+      await fallbackTransporter.sendMail(mailOptions);
       logger.info(
-        `Email sent successfully to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+        `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,
       );
-      return; // Email sent successfully, exit function
+      return; // Email sent successfully via fallback, exit function
     } catch (error) {
       attempts++;
+
+      // Don't retry permanent SES failures — they will never succeed
+      const errorCode = error?.code || error?.name || '';
+      if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
+        logger.error(
+          `[PERMANENT SES FAILURE] Aborting email to ${to}. Error: ${errorCode} — ${error.message}`,
+        );
+        throw error; // Throw immediately, no retries
+      }
+
       logger.error(
         `Error sending email to ${to} with template ${templateName} (attempt ${attempts}/${MAX_RETRIES}):`,
         error,

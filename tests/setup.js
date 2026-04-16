@@ -5,8 +5,8 @@ const emailService = require('../src/helper/emailService');
 
 // Globally mock the sendEmail function to prevent any real emails from being dispatched during tests
 emailService.sendEmail = async (to, subject, templateName, templateData) => {
-    console.log(`[TEST MOCK] Intercepted email to: ${to}, subject: ${subject}`);
-    return Promise.resolve();
+  console.log(`[TEST MOCK] Intercepted email to: ${to}, subject: ${subject}`);
+  return Promise.resolve();
 };
 
 // ── Optimization 1: Fast Bcrypt ──────────────────────────────────────────────
@@ -16,12 +16,12 @@ bcrypt.genSalt = async (rounds, ...rest) => originalGenSalt(1, ...rest);
 
 const originalHash = bcrypt.hash.bind(bcrypt);
 bcrypt.hash = async (data, saltOrRounds, ...rest) => {
-    // If called with a numeric salt round, force it to 1
-    if (typeof saltOrRounds === 'number') {
-        return originalHash(data, 1, ...rest);
-    }
-    // If called with a pre-generated salt string, use it as-is
-    return originalHash(data, saltOrRounds, ...rest);
+  // If called with a numeric salt round, force it to 1
+  if (typeof saltOrRounds === 'number') {
+    return originalHash(data, 1, ...rest);
+  }
+  // If called with a pre-generated salt string, use it as-is
+  return originalHash(data, saltOrRounds, ...rest);
 };
 
 // Set dummy values for all required env variables in tests
@@ -41,69 +41,69 @@ let mongod;
  * Optimization 4: Skip index building when globalTestRunner has already warmed them.
  */
 module.exports.connect = async () => {
-    let uri;
-    if (process.env.GLOBAL_MONGO_URI) {
-        // Use the globally started instance
-        uri = process.env.GLOBAL_MONGO_URI;
-    } else {
-        mongod = await MongoMemoryReplSet.create({
-            replSet: {
-                name: 'rs0',
-                count: 1,
-                storageEngine: 'wiredTiger',
-            },
-        });
-        uri = mongod.getUri();
-    }
+  let uri;
+  if (process.env.GLOBAL_MONGO_URI) {
+    // Use the globally started instance
+    uri = process.env.GLOBAL_MONGO_URI;
+  } else {
+    mongod = await MongoMemoryReplSet.create({
+      replSet: {
+        name: 'rs0',
+        count: 1,
+        storageEngine: 'wiredTiger',
+      },
+    });
+    uri = mongod.getUri();
+  }
 
-    // Disconnect if already connected to prevent connection leaks
-    if (mongoose.connection.readyState !== 0) {
-        await mongoose.disconnect();
-    }
+  // Disconnect if already connected to prevent connection leaks
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
 
-    await mongoose.connect(uri);
+  await mongoose.connect(uri);
 
-    // Increase transaction lock timeout from default (usually 5ms in some envs) to 3000ms
-    try {
-        await mongoose.connection.db.admin().command({
-            setParameter: 1,
-            maxTransactionLockRequestTimeoutMillis: 3000
-        });
-    } catch (err) {
-        console.warn('Failed to set maxTransactionLockRequestTimeoutMillis:', err.message);
-    }
+  // Increase transaction lock timeout from default (usually 5ms in some envs) to 3000ms
+  try {
+    await mongoose.connection.db.admin().command({
+      setParameter: 1,
+      maxTransactionLockRequestTimeoutMillis: 3000,
+    });
+  } catch (err) {
+    console.warn('Failed to set maxTransactionLockRequestTimeoutMillis:', err.message);
+  }
 
-    // Optimization 4: Skip index building if global runner already warmed them
-    if (!process.env.GLOBAL_INDEXES_READY) {
-        await Promise.all(mongoose.modelNames().map(modelName => mongoose.model(modelName).init()));
-    }
+  // Optimization 4: Skip index building if global runner already warmed them
+  if (!process.env.GLOBAL_INDEXES_READY) {
+    await Promise.all(mongoose.modelNames().map((modelName) => mongoose.model(modelName).init()));
+  }
 };
 
 /**
  * Drop database, close the connection and stop the server.
  */
 module.exports.closeDatabase = async () => {
-    if (mongoose.connection.readyState !== 0) {
-        if (!process.env.GLOBAL_MONGO_URI) {
-            await mongoose.connection.dropDatabase();
-        }
-        await mongoose.connection.close();
+  if (mongoose.connection.readyState !== 0) {
+    if (!process.env.GLOBAL_MONGO_URI) {
+      await mongoose.connection.dropDatabase();
     }
-    
-    if (mongod && !process.env.GLOBAL_MONGO_URI) {
-        await mongod.stop();
-    }
+    await mongoose.connection.close();
+  }
+
+  if (mongod && !process.env.GLOBAL_MONGO_URI) {
+    await mongod.stop();
+  }
 };
 
 /**
  * Remove all documents from all exported collections.
  */
 module.exports.clearDatabase = async () => {
-    if (mongoose.connection.readyState !== 0) {
-        const collections = mongoose.connection.collections;
-        for (const key in collections) {
-            const collection = collections[key];
-            await collection.deleteMany({});
-        }
+  if (mongoose.connection.readyState !== 0) {
+    const collections = mongoose.connection.collections;
+    for (const key in collections) {
+      const collection = collections[key];
+      await collection.deleteMany({});
     }
+  }
 };

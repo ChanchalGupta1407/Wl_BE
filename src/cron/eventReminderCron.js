@@ -2,10 +2,7 @@ const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
 const User = require('../models/user');
 const logger = require('../utils/logger');
-const {
-  sendEventReminder,
-  sendEventDiscoveryBroadcast,
-} = require('../helper/eventEmailHelper');
+const { sendEventReminder, sendEventDiscoveryBroadcast } = require('../helper/eventEmailHelper');
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -21,7 +18,10 @@ const inWindow = (ms, timingKey) => {
   return inFourHourWindow(ms);
 };
 
-const normalizeLocationPart = (value) => String(value || '').trim().toLowerCase();
+const normalizeLocationPart = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
 const getEventDiscoveryTarget = (event) => {
   const city = normalizeLocationPart(event?.location?.city);
@@ -118,33 +118,33 @@ const runEventReminder = async () => {
               `[EventReminder] Skipping discovery broadcast for event ${event._id} because it has no targetable location.`,
             );
           } else {
-          const registeredIds = await EventRegistration.distinct('userId', {
-            eventId: event._id,
-            joinedStatus: 'Confirmed',
-          });
-          const registeredSet = new Set(registeredIds.map((id) => id.toString()));
-          if (event.hostId) {
-            registeredSet.add(event.hostId.toString());
-          }
+            const registeredIds = await EventRegistration.distinct('userId', {
+              eventId: event._id,
+              joinedStatus: 'Confirmed',
+            });
+            const registeredSet = new Set(registeredIds.map((id) => id.toString()));
+            if (event.hostId) {
+              registeredSet.add(event.hostId.toString());
+            }
 
-          const audience = await User.find({
-            isDeleted: { $ne: true },
-            isBlocked: { $ne: true },
-            email: { $exists: true, $nin: [null, ''] },
-            role: { $nin: ['archived_employee'] },
-            'notificationPreferences.receiveEmailNotifications': { $ne: false },
-            'notificationPreferences.notificationTypes.promotional': { $ne: false },
-          })
-            .select('email name isVerified address workLocation')
-            .populate('address', 'city state pincode postalCode')
-            .populate('workLocation', 'city state pincode postalCode');
+            const audience = await User.find({
+              isDeleted: { $ne: true },
+              isBlocked: { $ne: true },
+              email: { $exists: true, $nin: [null, ''] },
+              role: { $nin: ['archived_employee'] },
+              'notificationPreferences.receiveEmailNotifications': { $ne: false },
+              'notificationPreferences.notificationTypes.promotional': { $ne: false },
+            })
+              .select('email name isVerified address workLocation')
+              .populate('address', 'city state pincode postalCode')
+              .populate('workLocation', 'city state pincode postalCode');
 
-          for (const u of audience) {
-            if (registeredSet.has(u._id.toString())) continue;
-            if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
-            await sendEventDiscoveryBroadcast(u.email, u.name, event._id, u.isVerified === true);
-            sent += 1;
-          }
+            for (const u of audience) {
+              if (registeredSet.has(u._id.toString())) continue;
+              if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
+              await sendEventDiscoveryBroadcast(u.email, u.name, event._id, u.isVerified === true);
+              sent += 1;
+            }
           }
         }
       }

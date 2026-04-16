@@ -17,7 +17,7 @@ async function optimizeExistingImages() {
 
     // 2. Find Entities that have images
     const entities = await Entity.find({
-      images: { $exists: true, $not: { $size: 0 } }
+      images: { $exists: true, $not: { $size: 0 } },
     });
 
     console.log(`Checking ${entities.length} entities for optimization requirements...`);
@@ -26,12 +26,12 @@ async function optimizeExistingImages() {
     for (const entity of entities) {
       const imgLen = entity.images.length;
       const optLen = entity.optimizedImages ? entity.optimizedImages.length : 0;
-      
+
       if (optLen >= imgLen) continue; // Already fully optimized
 
       count++;
       console.log(`Processing Entity: ${entity.name} (${entity._id})`);
-      
+
       const newOptimizedImages = [...(entity.optimizedImages || [])];
       let updated = false;
 
@@ -40,14 +40,14 @@ async function optimizeExistingImages() {
         if (newOptimizedImages[i]) continue;
 
         const imageUrl = entity.images[i];
-        console.log(`  Optimizing image ${i+1}/${entity.images.length}: ${imageUrl}`);
+        console.log(`  Optimizing image ${i + 1}/${entity.images.length}: ${imageUrl}`);
 
         try {
           // Download image
           const response = await axios({
             url: imageUrl,
             method: 'GET',
-            responseType: 'arraybuffer'
+            responseType: 'arraybuffer',
           });
 
           const buffer = Buffer.from(response.data);
@@ -58,7 +58,7 @@ async function optimizeExistingImages() {
 
           // Upload with optimization flag
           const uploadResult = await uploadStreamToS3(buffer, originalKey, 'image/webp', true);
-          
+
           if (uploadResult && uploadResult.Location) {
             newOptimizedImages[i] = uploadResult.Location;
             updated = true;
@@ -72,9 +72,11 @@ async function optimizeExistingImages() {
       if (updated) {
         await Entity.updateOne(
           { _id: entity._id },
-          { $set: { optimizedImages: newOptimizedImages } }
+          { $set: { optimizedImages: newOptimizedImages } },
         );
-        console.log(`  Updated entity ${entity._id} with ${newOptimizedImages.length} optimized images.`);
+        console.log(
+          `  Updated entity ${entity._id} with ${newOptimizedImages.length} optimized images.`,
+        );
       }
     }
 

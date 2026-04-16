@@ -1,6 +1,6 @@
 const express = require('express');
 const { validateMongooseId, validateEntityId } = require('../middlewares/validators');
-const {auth} = require('../middlewares/auth');
+const { auth } = require('../middlewares/auth');
 const {
   getUserDetails,
   updateUserDetails,
@@ -9,6 +9,7 @@ const {
   deleteUser,
   getUserDetailsById,
   searchUsers,
+  registerDevice,
 } = require('../controllers/user');
 const {
   toggleWishlist,
@@ -18,9 +19,8 @@ const {
 const {
   markNotificationAsOpened,
   getUserNotifications,
-  clearUserNotifications
+  clearUserNotifications,
 } = require('../controllers/notificationController');
-
 
 const userRouter = express.Router();
 
@@ -30,6 +30,8 @@ const validateNotificationId = validateEntityId('notificationId', 'Notification'
 
 // Apply auth middleware to all routes
 userRouter.use(auth);
+
+userRouter.post('/register-device', registerDevice);
 
 // User profile routes
 /**
@@ -859,10 +861,9 @@ userRouter.get('/profile/notifications', getUserNotifications);
 userRouter.put(
   '/profile/notifications/:notificationId/open',
   validateNotificationId,
-  markNotificationAsOpened
+  markNotificationAsOpened,
 );
 userRouter.delete('/profile/notifications/clear', clearUserNotifications);
-
 
 // Wishlist routes
 userRouter.post('/wishlist/:entityId', toggleWishlist);

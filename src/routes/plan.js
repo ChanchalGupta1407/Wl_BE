@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   createPlan,
-  getPlans,  // Changed from getAllPlans
+  getPlans, // Changed from getAllPlans
   getPlanById,
   updatePlan,
   deletePlan,
@@ -238,10 +238,7 @@ const { isAdmin } = require('../middlewares/adminAuth');
  *         source: |
  *           curl -X GET "http://localhost:3000/api/admin/plans" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  */
-router
-  .route('/admin/plans')
-  .post(isAdmin, createPlan)
-  .get(isAdmin, getPlans);  // Changed from getAllPlans
+router.route('/admin/plans').post(isAdmin, createPlan).get(isAdmin, getPlans); // Changed from getAllPlans
 
 /**
  * @swagger

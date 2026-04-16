@@ -55,11 +55,23 @@ const getUserCreditBalance = asyncErrorHandler(async (req, res) => {
   }
 
   const creditPointsResult = await CreditPoint.aggregate([
-    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
-    { $group: { _id: null, totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
+    {
+      $match: {
+        userId: new mongoose.Types.ObjectId(userId),
+        status: 'ACTIVE',
+        expiryDate: { $gt: new Date() },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+      },
+    },
   ]);
 
-  const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
+  const creditBalance =
+    creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
 
   success(res, 200, 'User credit balance fetched successfully', {
     creditBalance: creditBalance,

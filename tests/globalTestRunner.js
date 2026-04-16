@@ -13,7 +13,7 @@ const fs = require('fs');
 async function runTests() {
   console.log('🚀 Starting Global MongoMemoryReplSet...');
   const startTime = Date.now();
-  
+
   const mongod = await MongoMemoryReplSet.create({
     replSet: {
       name: 'rs0',
@@ -31,7 +31,7 @@ async function runTests() {
 
   // Discover and require all model files to register them with Mongoose
   const modelsDir = path.join(__dirname, '..', 'src', 'models');
-  const modelFiles = fs.readdirSync(modelsDir).filter(f => f.endsWith('.js'));
+  const modelFiles = fs.readdirSync(modelsDir).filter((f) => f.endsWith('.js'));
   for (const file of modelFiles) {
     try {
       require(path.join(modelsDir, file));
@@ -41,9 +41,7 @@ async function runTests() {
   }
 
   // Build indexes for all registered models
-  await Promise.all(
-    mongoose.modelNames().map(name => mongoose.model(name).init())
-  );
+  await Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).init()));
 
   console.log(`✅ Indexes built for ${mongoose.modelNames().length} models`);
   await mongoose.disconnect();
@@ -60,7 +58,9 @@ async function runTests() {
   // The command to run is passed as arguments
   const commandArgs = process.argv.slice(2);
   if (commandArgs.length === 0) {
-    console.error('❌ No test command provided. Example: node tests/globalTestRunner.js npm run test:internal');
+    console.error(
+      '❌ No test command provided. Example: node tests/globalTestRunner.js npm run test:internal',
+    );
     process.exit(1);
   }
 
@@ -75,7 +75,9 @@ async function runTests() {
   testProcess.on('exit', async (code) => {
     const totalTime = ((Date.now() - startTime) / 1000).toFixed(1);
     console.log('----------------------------------------------------');
-    console.log(`🛑 Tests finished in ${totalTime}s (exit code: ${code}). Shutting down Global MongoDB...`);
+    console.log(
+      `🛑 Tests finished in ${totalTime}s (exit code: ${code}). Shutting down Global MongoDB...`,
+    );
     await mongod.stop();
     console.log('✅ Global MongoDB stopped.');
     process.exit(code);

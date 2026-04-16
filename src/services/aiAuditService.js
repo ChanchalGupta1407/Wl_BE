@@ -9,7 +9,7 @@ let requestCounter = 0;
 const startChildProcess = () => {
   childProcess = fork(path.join(__dirname, './aiAuditWorkerTask.js'), [], {
     env: { ...process.env }, // Pass environment variables
-    stdio: 'inherit' // Optional: see logs in main console
+    stdio: 'inherit', // Optional: see logs in main console
   });
 
   childProcess.on('message', (result) => {
@@ -29,8 +29,8 @@ const startChildProcess = () => {
       req.resolve({
         success: false,
         isVerified: false,
-        status: "Uncertain",
-        reasoning: `AI Process Error: ${err.message}`
+        status: 'Uncertain',
+        reasoning: `AI Process Error: ${err.message}`,
       });
       pendingRequests.delete(id);
     }
@@ -47,8 +47,8 @@ const startChildProcess = () => {
       req.resolve({
         success: false,
         isVerified: false,
-        status: "Uncertain",
-        reasoning: "AI Process terminated unexpectedly."
+        status: 'Uncertain',
+        reasoning: 'AI Process terminated unexpectedly.',
       });
       pendingRequests.delete(id);
     }
@@ -65,7 +65,7 @@ exports.performAiAudit = (imageUrl, targetType) => {
     if (!childProcess) {
       startChildProcess();
     }
-    
+
     const id = ++requestCounter;
 
     const timeout = setTimeout(() => {
@@ -74,15 +74,15 @@ exports.performAiAudit = (imageUrl, targetType) => {
         resolve({
           success: false,
           isVerified: false,
-          status: "Uncertain",
-          reasoning: "AI Process timed out."
+          status: 'Uncertain',
+          reasoning: 'AI Process timed out.',
         });
         pendingRequests.delete(id);
       }
     }, AUDIT_TIMEOUT_MS);
 
     pendingRequests.set(id, { resolve, timeout });
-    
+
     // Send the task to the child
     childProcess.send({ id, imageUrl, targetType });
   });

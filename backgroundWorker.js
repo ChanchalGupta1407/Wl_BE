@@ -9,32 +9,34 @@ const { initCrons } = require('./src/cron/cronManager');
 const { setNotificationInterceptor } = require('./src/utils/socketService');
 
 // 1. Connect to Database inside the worker thread
-connectDB().then(() => {
-  console.log('[THREAD: BACKGROUND] Database connected');
+connectDB()
+  .then(() => {
+    console.log('[THREAD: BACKGROUND] Database connected');
 
-  // INTERCEPT SOCKET NOTIFICATIONS:
-  // Since this thread doesn't have the "io" instance, it must ask the main thread to emit.
-  setNotificationInterceptor((userId, event, data) => {
-    parentPort.postMessage({
-      type: 'EMIT_SOCKET_NOTIFICATION',
-      payload: { userId, event, data }
+    // INTERCEPT SOCKET NOTIFICATIONS:
+    // Since this thread doesn't have the "io" instance, it must ask the main thread to emit.
+    setNotificationInterceptor((userId, event, data) => {
+      parentPort.postMessage({
+        type: 'EMIT_SOCKET_NOTIFICATION',
+        payload: { userId, event, data },
+      });
     });
+
+    // 2. Start SQS Notification Worker
+    if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
+      console.log('[THREAD: BACKGROUND] Starting SQS Notification Worker...');
+      startNotificationWorker();
+    } else {
+      console.log('[THREAD: BACKGROUND] Direct Notifications enabled - SQS Worker skipped');
+    }
+
+    // 3. Initialize Centralized Cron System
+    console.log('[THREAD: BACKGROUND] Initializing Crons...');
+    initCrons();
+
+    console.log('[THREAD: BACKGROUND] All background tasks initialized.');
+  })
+  .catch((err) => {
+    console.error('[THREAD: BACKGROUND] Failed to initialize:', err);
+    process.exit(1);
   });
-
-  // 2. Start SQS Notification Worker
-  if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
-    console.log('[THREAD: BACKGROUND] Starting SQS Notification Worker...');
-    startNotificationWorker();
-  } else {
-    console.log('[THREAD: BACKGROUND] Direct Notifications enabled - SQS Worker skipped');
-  }
-
-  // 3. Initialize Centralized Cron System
-  console.log('[THREAD: BACKGROUND] Initializing Crons...');
-  initCrons();
-
-  console.log('[THREAD: BACKGROUND] All background tasks initialized.');
-}).catch(err => {
-  console.error('[THREAD: BACKGROUND] Failed to initialize:', err);
-  process.exit(1);
-});

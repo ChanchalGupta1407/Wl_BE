@@ -72,20 +72,28 @@ async function run() {
   for (const booking of legacyBookings) {
     try {
       const startDate = new Date(booking.booking_start_date);
-      const endDate = booking.booking_end_date
-        ? new Date(booking.booking_end_date)
-        : startDate;
+      const endDate = booking.booking_end_date ? new Date(booking.booking_end_date) : startDate;
 
       const [sh, sm] = booking.booking_start_time.split(':').map(Number);
       const [eh, em] = booking.booking_end_time.split(':').map(Number);
 
       if (isNaN(sh) || isNaN(sm) || isNaN(eh) || isNaN(em)) {
-        throw new Error(`Invalid time format: start="${booking.booking_start_time}", end="${booking.booking_end_time}"`);
+        throw new Error(
+          `Invalid time format: start="${booking.booking_start_time}", end="${booking.booking_end_time}"`,
+        );
       }
 
       // Build UTC midnight of the date portions
-      const startDayUTC = Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate());
-      const endDayUTC = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
+      const startDayUTC = Date.UTC(
+        startDate.getUTCFullYear(),
+        startDate.getUTCMonth(),
+        startDate.getUTCDate(),
+      );
+      const endDayUTC = Date.UTC(
+        endDate.getUTCFullYear(),
+        endDate.getUTCMonth(),
+        endDate.getUTCDate(),
+      );
 
       const starts_at = new Date(startDayUTC + (sh * 60 + sm) * 60000);
       const ends_at = new Date(endDayUTC + (eh * 60 + em) * 60000);
@@ -99,8 +107,12 @@ async function run() {
 
       console.log(`  📌 Booking ${booking._id}`);
       console.log(`     Status: ${booking.booking_status}`);
-      console.log(`     Old:  ${booking.booking_start_date} @ ${booking.booking_start_time} → ${booking.booking_end_time}`);
-      console.log(`     New:  starts_at=${starts_at.toISOString()}  ends_at=${ends_at.toISOString()}`);
+      console.log(
+        `     Old:  ${booking.booking_start_date} @ ${booking.booking_start_time} → ${booking.booking_end_time}`,
+      );
+      console.log(
+        `     New:  starts_at=${starts_at.toISOString()}  ends_at=${ends_at.toISOString()}`,
+      );
 
       if (!DRY_RUN) {
         await bookingsCol.updateOne(

@@ -28,10 +28,15 @@ const createAndQueueNotification = async (
   whatsappTemplateContext = {},
 ) => {
   try {
+    const enrichedFcmData = {
+      ...(fcmData || {}),
+    };
+
     const newNotification = await Notification.create({
       userId: userId,
       type: type,
-      message: fcmBody, 
+      message: fcmBody,
+      data: enrichedFcmData,
       bookingId: bookingId,
       // Initialize deliveryStatus to PENDING or appropriate status
       deliveryStatus: {
@@ -50,7 +55,10 @@ const createAndQueueNotification = async (
       message: fcmBody,
       fcmTitle: fcmTitle,
       fcmBody: fcmBody,
-      fcmData: fcmData,
+      fcmData: {
+        ...enrichedFcmData,
+        notificationId: newNotification._id.toString(),
+      },
       emailSubject: emailSubject,
       emailTemplateName: emailTemplateName,
       emailTemplateData: emailTemplateData,
@@ -62,8 +70,10 @@ const createAndQueueNotification = async (
 
     // LOCAL DEVELOPMENT: Bypass SNS/SQS and send directly
     if (USE_DIRECT_NOTIFICATIONS) {
-      logger.info(`[LOCAL MODE] Sending notification directly (bypassing SNS/SQS) for user ${userId}`);
-      
+      logger.info(
+        `[LOCAL MODE] Sending notification directly (bypassing SNS/SQS) for user ${userId}`,
+      );
+
       // Send notification directly without going through SNS/SQS
       // Use setImmediate to not block the current request
       setImmediate(async () => {
@@ -99,6 +109,10 @@ const createAndQueueNotification = async (
         userId: {
           DataType: 'String',
           StringValue: userId.toString(),
+        },
+        environment: {
+          DataType: 'String',
+          StringValue: process.env.NODE_ENV || 'development',
         },
       },
     };

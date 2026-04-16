@@ -347,10 +347,18 @@ bookingSchema.pre('save', function (next) {
     if (this.starts_at instanceof Date && this.ends_at instanceof Date) {
       // Derive legacy date fields (UTC midnight of the date portion)
       this.booking_start_date = new Date(
-        Date.UTC(this.starts_at.getUTCFullYear(), this.starts_at.getUTCMonth(), this.starts_at.getUTCDate()),
+        Date.UTC(
+          this.starts_at.getUTCFullYear(),
+          this.starts_at.getUTCMonth(),
+          this.starts_at.getUTCDate(),
+        ),
       );
       this.booking_end_date = new Date(
-        Date.UTC(this.ends_at.getUTCFullYear(), this.ends_at.getUTCMonth(), this.ends_at.getUTCDate()),
+        Date.UTC(
+          this.ends_at.getUTCFullYear(),
+          this.ends_at.getUTCMonth(),
+          this.ends_at.getUTCDate(),
+        ),
       );
 
       // Derive legacy time strings (HH:MM in UTC)
@@ -358,22 +366,41 @@ bookingSchema.pre('save', function (next) {
       this.booking_end_time = `${pad2(this.ends_at.getUTCHours())}:${pad2(this.ends_at.getUTCMinutes())}`;
 
       // Derive legacy minutes
-      this.booking_start_minutes = this.starts_at.getUTCHours() * 60 + this.starts_at.getUTCMinutes();
+      this.booking_start_minutes =
+        this.starts_at.getUTCHours() * 60 + this.starts_at.getUTCMinutes();
       let endMin = this.ends_at.getUTCHours() * 60 + this.ends_at.getUTCMinutes();
       // Handle overnight: if end date is after start date, add 24h worth of minutes
-      if (this.booking_end_date.getTime() > this.booking_start_date.getTime() && this.booking_type === 'Day') {
+      if (
+        this.booking_end_date.getTime() > this.booking_start_date.getTime() &&
+        this.booking_type === 'Day'
+      ) {
         endMin += 24 * 60;
       }
       this.booking_end_minutes = endMin;
     }
     // Direction 2: legacy fields → starts_at/ends_at (for migration / old callers)
-    else if (this.booking_start_date instanceof Date && this.booking_start_time && this.booking_end_time) {
+    else if (
+      this.booking_start_date instanceof Date &&
+      this.booking_start_time &&
+      this.booking_end_time
+    ) {
       const startDate = new Date(
-        Date.UTC(this.booking_start_date.getUTCFullYear(), this.booking_start_date.getUTCMonth(), this.booking_start_date.getUTCDate()),
+        Date.UTC(
+          this.booking_start_date.getUTCFullYear(),
+          this.booking_start_date.getUTCMonth(),
+          this.booking_start_date.getUTCDate(),
+        ),
       );
-      const endDate = this.booking_end_date instanceof Date
-        ? new Date(Date.UTC(this.booking_end_date.getUTCFullYear(), this.booking_end_date.getUTCMonth(), this.booking_end_date.getUTCDate()))
-        : startDate;
+      const endDate =
+        this.booking_end_date instanceof Date
+          ? new Date(
+              Date.UTC(
+                this.booking_end_date.getUTCFullYear(),
+                this.booking_end_date.getUTCMonth(),
+                this.booking_end_date.getUTCDate(),
+              ),
+            )
+          : startDate;
 
       const [sh, sm] = this.booking_start_time.split(':').map(Number);
       const [eh, em] = this.booking_end_time.split(':').map(Number);
@@ -405,10 +432,18 @@ bookingSchema.pre('save', function (next) {
 
     // Day-range validation based on date portions
     const startDay = new Date(
-      Date.UTC(this.starts_at.getUTCFullYear(), this.starts_at.getUTCMonth(), this.starts_at.getUTCDate()),
+      Date.UTC(
+        this.starts_at.getUTCFullYear(),
+        this.starts_at.getUTCMonth(),
+        this.starts_at.getUTCDate(),
+      ),
     );
     const endDay = new Date(
-      Date.UTC(this.ends_at.getUTCFullYear(), this.ends_at.getUTCMonth(), this.ends_at.getUTCDate()),
+      Date.UTC(
+        this.ends_at.getUTCFullYear(),
+        this.ends_at.getUTCMonth(),
+        this.ends_at.getUTCDate(),
+      ),
     );
     const diffDays = Math.round((endDay - startDay) / (24 * 60 * 60 * 1000)) + 1;
 

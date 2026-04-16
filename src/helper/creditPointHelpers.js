@@ -56,18 +56,22 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
   }
 
   // Create a negative CreditPoint entry to log the overall deduction transaction
-  await CreditPoint.create([{
-    userId: userId,
-    points: -totalDeducted, // Negative to indicate deduction
-    amount: -totalDeducted, // Monetary value
-    source: 'BOOKING_DISCOUNT',
-    sourceId: referenceId,
-    bookingId: onModel === 'Booking' ? referenceId : null,
-    onModel: onModel,
-    remarks: `Deducted ${totalDeducted} points for transaction ${referenceId}`,
-    status: 'REDEEMED', // This is the overall deduction transaction
-  }], { session });
-
+  await CreditPoint.create(
+    [
+      {
+        userId: userId,
+        points: -totalDeducted, // Negative to indicate deduction
+        amount: -totalDeducted, // Monetary value
+        source: 'BOOKING_DISCOUNT',
+        sourceId: referenceId,
+        bookingId: onModel === 'Booking' ? referenceId : null,
+        onModel: onModel,
+        remarks: `Deducted ${totalDeducted} points for transaction ${referenceId}`,
+        status: 'REDEEMED', // This is the overall deduction transaction
+      },
+    ],
+    { session },
+  );
 
   return totalDeducted; // Return actual points deducted
 };
