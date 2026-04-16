@@ -1,5 +1,5 @@
 require('dotenv').config();
-const admin = require('firebase-admin');
+const admin = require('../config/firebaseAdmin');
 const User = require('../models/user');
 const logger = require('../utils/logger');
 
