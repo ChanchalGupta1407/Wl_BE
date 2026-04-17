@@ -129,8 +129,29 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         },
       };
 
-      // SES explicitly disabled per configuration. Directly using fallback nodemailer.
-      logger.info(`[SES SKIPPED] Directly using fallback nodemailer for ${to}`);
+      if (process.env.SES_CONFIGURATION_SET) {
+        mailOptions.headers['X-SES-CONFIGURATION-SET'] = process.env.SES_CONFIGURATION_SET;
+      }
+
+      // If SES is enabled, try it first
+      if (process.env.SES_ENABLED === 'true') {
+        try {
+          await transporter.sendMail(mailOptions);
+          logger.info(
+            `Email sent successfully via SES to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+          );
+          return;
+        } catch (sesError) {
+          // If SES fails with a permanent error, don't fallback, just throw
+          const errorCode = sesError?.code || sesError?.name || '';
+          if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
+            throw sesError;
+          }
+          logger.error(`[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`);
+        }
+      }
+
+      // Default to fallback transporter
       await fallbackTransporter.sendMail(mailOptions);
       logger.info(
         `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,

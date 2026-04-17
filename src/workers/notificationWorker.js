@@ -40,37 +40,7 @@ const startNotificationWorker = () => {
               notificationData = parsedBody;
             }
 
-            // --- SES BOUNCE/COMPLAINT HANDLING ---
-            // If the message is a bounce or complaint from SES, we should handle it
-            if (
-              notificationData.notificationType === 'Bounce' ||
-              notificationData.notificationType === 'Complaint'
-            ) {
-              const bounceData = notificationData.bounce || notificationData.complaint;
-              const recipients =
-                bounceData?.bouncedRecipients || bounceData?.complainedRecipients || [];
-
-              for (const r of recipients) {
-                const email = r.emailAddress;
-                if (email) {
-                  logger.warn(
-                    `SES ${notificationData.notificationType} for ${email}. Opting user out of emails.`,
-                  );
-                  await User.findOneAndUpdate(
-                    { email: email.toLowerCase() },
-                    { 'notificationPreferences.receiveEmailNotifications': false },
-                  );
-                }
-              }
-
-              const deleteParams = {
-                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                ReceiptHandle: message.ReceiptHandle,
-              };
-              await sqsClient.send(new DeleteMessageCommand(deleteParams));
-              continue;
-            }
-
+            // Check for required fields for standard notifications
             if (!notificationData.notificationId || !notificationData.userId) {
               const deleteParams = {
                 QueueUrl: NOTIFICATION_SQS_QUEUE_URL,

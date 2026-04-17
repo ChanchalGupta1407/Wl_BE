@@ -46,11 +46,11 @@ const {
   sendNotificationToAllProfessionals,
 } = require('../controllers/notificationController');
 const {
-  getAdminDashboardData,
   getVisitorsByDate,
   getEntityGrowth,
   getActiveDeactiveEntities,
   getBookingsByTime,
+  getEmailHealthData,
 } = require('../controllers/adminDashboardController');
 
 const {
@@ -74,6 +74,21 @@ router.use(authorize(['admin']));
  *   name: Admin - Dashboard Statistics
  *   description: Admin-level operations for retrieving dashboard statistics
  */
+
+/*
+ * @swagger
+ * /admin/dashboard/email-health:
+ *   get:
+ *     summary: Get email health statistics (Admin only)
+ *     tags: [Admin - Dashboard Statistics]
+ *     description: Retrieve statistics on email bounces, complaints, and unsubscribes.
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Email health data.
+ */
+router.get('/dashboard/email-health', getEmailHealthData);
 
 /*
  * @swagger

@@ -4,6 +4,30 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const PaymentTransaction = require('../models/paymentTransaction');
 const ActiveSubscription = require('../models/activeSubscription');
+const EmailSuppression = require('../models/emailSuppression');
+
+exports.getEmailHealthData = asyncErrorHandler(async (req, res) => {
+  const totalSuppressed = await EmailSuppression.countDocuments();
+  const bounces = await EmailSuppression.countDocuments({ reason: 'bounce' });
+  const complaints = await EmailSuppression.countDocuments({ reason: 'complaint' });
+  const unsubscribes = await EmailSuppression.countDocuments({ reason: 'unsubscribe' });
+
+  const recentSuppressions = await EmailSuppression.find()
+    .sort({ createdAt: -1 })
+    .limit(10);
+
+  res.status(200).json({
+    success: true,
+    message: 'Email health data fetched successfully',
+    data: {
+      totalSuppressed,
+      bounces,
+      complaints,
+      unsubscribes,
+      recentSuppressions,
+    },
+  });
+});
 
 // Deprecated: Use exports.getAdminDashboardData in src/controllers/dashboard.js instead
 // exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => { ... });
