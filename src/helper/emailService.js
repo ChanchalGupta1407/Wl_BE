@@ -149,9 +149,15 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
           // If SES fails with a permanent error, don't fallback, just throw
           const errorCode = sesError?.code || sesError?.name || '';
           if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
-            throw sesError;
+            // Bypass throw for unverified email in sandbox to allow Gmail fallback
+            if (errorCode === 'MessageRejected' && sesError.message && sesError.message.includes('Email address is not verified')) {
+              logger.warn(`[SES SANDBOX] SES rejected unverified email ${to}. Falling back to Gmail.`);
+            } else {
+              throw sesError;
+            }
+          } else {
+            logger.error(`[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`);
           }
-          logger.error(`[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`);
         }
       }
 
