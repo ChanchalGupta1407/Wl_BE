@@ -53,18 +53,6 @@ const startNotificationWorker = () => {
             const notificationId = new mongoose.Types.ObjectId(notificationData.notificationId);
             const userId = new mongoose.Types.ObjectId(notificationData.userId);
 
-            const currentEnv = process.env.NODE_ENV || 'development';
-            if (notificationData.environment && notificationData.environment !== currentEnv) {
-              await sqsClient.send(
-                new (require('@aws-sdk/client-sqs').ChangeMessageVisibilityCommand)({
-                  QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                  ReceiptHandle: message.ReceiptHandle,
-                  VisibilityTimeout: 60,
-                }),
-              );
-              continue;
-            }
-
             await sendNotificationDirectly({
               ...notificationData,
               notificationId: notificationId,

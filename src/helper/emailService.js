@@ -133,8 +133,12 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
         mailOptions.headers['X-SES-CONFIGURATION-SET'] = process.env.SES_CONFIGURATION_SET;
       }
 
-      // If SES is enabled, try it first
-      if (process.env.SES_ENABLED === 'true') {
+      // Strictly disable SES in local/dev to protect reputation (use Gmail fallback instead)
+      const isProdOrStage = !['development', 'test', 'local'].includes(process.env.NODE_ENV);
+      const useSES = process.env.SES_ENABLED === 'true' && isProdOrStage;
+
+      // If SES is enabled and we are in stage/prod, try it first
+      if (useSES) {
         try {
           await transporter.sendMail(mailOptions);
           logger.info(

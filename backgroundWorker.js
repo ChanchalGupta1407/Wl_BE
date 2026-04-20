@@ -22,12 +22,19 @@ connectDB()
       });
     });
 
-    // 2. Start SQS Notification Worker
-    if (process.env.USE_DIRECT_NOTIFICATIONS !== 'true') {
-      console.log('[THREAD: BACKGROUND] Starting SQS Notification Worker...');
+    // 2. Start SQS Notification Worker (stage/prod only)
+    // Dev/local/test environments always use direct notifications — no SQS polling.
+    const useDirectNotifications =
+      process.env.NODE_ENV === 'development' ||
+      process.env.NODE_ENV === 'test' ||
+      !process.env.NODE_ENV ||
+      process.env.USE_DIRECT_NOTIFICATIONS === 'true';
+
+    if (!useDirectNotifications) {
+      console.log(`[THREAD: BACKGROUND] Starting SQS Notification Worker (${process.env.NODE_ENV})...`);
       startNotificationWorker();
     } else {
-      console.log('[THREAD: BACKGROUND] Direct Notifications enabled - SQS Worker skipped');
+      console.log(`[THREAD: BACKGROUND] Direct Notifications mode (${process.env.NODE_ENV || 'development'}) — SQS Worker skipped`);
     }
 
     // 3. Initialize Centralized Cron System

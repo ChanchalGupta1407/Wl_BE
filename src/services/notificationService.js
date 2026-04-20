@@ -7,9 +7,14 @@ const { snsClient, NOTIFICATION_SNS_TOPIC_ARN } = require('../config/aws'); // I
 const { PublishCommand } = require('@aws-sdk/client-sns'); // Import PublishCommand
 const mongoose = require('mongoose'); // For ObjectId conversion
 
-// Environment flag to bypass SNS/SQS and send notifications directly
-// Set USE_DIRECT_NOTIFICATIONS=true in .env for local development
-const USE_DIRECT_NOTIFICATIONS = process.env.USE_DIRECT_NOTIFICATIONS === 'true';
+// Dev/local/test environments ALWAYS use direct notifications (no AWS SNS/SQS).
+// Only stage and prod use the full SNS → SQS pipeline.
+// Set USE_DIRECT_NOTIFICATIONS=true in stage/prod .env to override and bypass SNS/SQS if needed.
+const USE_DIRECT_NOTIFICATIONS =
+  process.env.NODE_ENV === 'development' ||
+  process.env.NODE_ENV === 'test' ||
+  !process.env.NODE_ENV ||
+  process.env.USE_DIRECT_NOTIFICATIONS === 'true';
 
 const createAndQueueNotification = async (
   userId,
