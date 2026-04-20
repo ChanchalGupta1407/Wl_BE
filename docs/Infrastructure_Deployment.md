@@ -28,7 +28,8 @@ Scheduled tasks are managed internally via a `cron` system (`src/cron/`), ensuri
 *   **Financial:** `walletTransactionExpiryCron.js`.
 
 ## 4. Background Workers
-*   **Notification Worker (`src/workers/notificationWorker.js`)**: Long-polls AWS SQS for queued notification payloads and dispatches them via FCM, SNS SMS, or In-App DB. Supports multi-environment filtering to prevent dev/production cross-processing.
+*   **Notification Worker (`src/workers/notificationWorker.js`)**: Long-polls AWS SQS for queued notification payloads and dispatches them via FCM, SNS SMS, or In-App DB.
+*   *Note: For a detailed breakdown of the isolated SQS/SNS architecture, SES feedback loops, and local bypass mechanisms, see [AWS Services Architecture](./AWS_Services_Architecture.md).*
 
 ## 5. Third-Party Integrations
 | Service | Purpose |
