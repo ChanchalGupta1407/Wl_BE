@@ -79,7 +79,8 @@ const handleSESNotification = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Invalid message format' });
       }
 
-      const notificationType = notification.notificationType;
+      // SES old feedback notifications use 'notificationType', while modern Event Destinations use 'eventType'
+      const notificationType = notification.notificationType || notification.eventType;
 
       if (notificationType === 'Bounce') {
         await handleBounce(notification, snsMessage.MessageId);
