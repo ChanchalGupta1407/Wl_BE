@@ -1,7 +1,9 @@
 const Enquiry = require('../models/enquirySchema');
 const User = require('../models/user');
+const EmailSuppression = require('../models/emailSuppression');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const logger = require('../utils/logger');
 
 const addEnquiry = asyncErrorHandler(async (req, res) => {
   const { firstName, lastName, email, phoneNumber, message } = req.body;
@@ -33,14 +35,27 @@ const unsubscribe = asyncErrorHandler(async (req, res) => {
     return res.status(400).send('Email is required for unsubscription.');
   }
 
+  const normalizedEmail = email.toLowerCase();
+
   const updatedUser = await User.findOneAndUpdate(
-    { email: email.toLowerCase() },
+    { email: normalizedEmail },
     { 'notificationPreferences.receiveEmailNotifications': false },
     { new: true },
   );
 
   if (!updatedUser) {
     return res.status(404).send('User not found.');
+  }
+
+  // Also add to EmailSuppression list to ensure system-level emails also honor the opt-out
+  try {
+    await EmailSuppression.suppressEmail(normalizedEmail, 'unsubscribe', {
+      source: 'web_unsubscribe',
+      userId: updatedUser._id,
+    });
+  } catch (suppressionErr) {
+    // Log but don't fail the unsubscribe request if DB write fails
+    logger.error(`[UNSUBSCRIBE] Failed to suppress ${normalizedEmail}:`, suppressionErr);
   }
 
   // Return a simple HTML page confirming the unsubscription
