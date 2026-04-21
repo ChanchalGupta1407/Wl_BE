@@ -92,11 +92,14 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
 
       let finalRoundLogo = options.roundLogo || templateData.roundLogo || process.env.ROUND_LOGO;
 
+      const unsubscribeUrl = `${process.env.BASE_URL || 'https://www.workleisure.in'}/unsubscribe?email=${encodeURIComponent(to)}`;
+
       const dataWithLogo = {
         ...templateData,
         logo: LOGO_URL,
         roundLogo: finalRoundLogo,
         isTransactional,
+        unsubscribeUrl,
       };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
@@ -122,7 +125,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
           ...(isTransactional
             ? {}
             : {
-                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
+                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/unsubscribe?email=${encodeURIComponent(to)}>`,
                 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
                 Precedence: 'bulk',
               }),
