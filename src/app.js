@@ -31,7 +31,7 @@ const conversationRoutes = require('./routes/conversation');
 const paymentRoutes = require('./routes/payment');
 const bookingRoutes = require('./routes/booking');
 const walletRoutes = require('./routes/walletRoutes');
-const trackRoutes = require('./routes/common');
+
 const foodOrderRoutes = require('./routes/foodOrder');
 
 const menuRoutes = require('./routes/menu');
@@ -210,7 +210,7 @@ if (isDevToolsAllowed) {
 }
 
 // Apply authentication middleware to routes that require it
-app.use('/api', trackRoutes);
+
 app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
 app.use(auth);
 app.use('/api/admin', adminRoutes);
