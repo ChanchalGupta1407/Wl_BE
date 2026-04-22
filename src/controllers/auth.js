@@ -19,6 +19,7 @@ const {
   NOTIFICATION_TITLES,
 } = require('../config/notificationTypes');
 const Table = require('../models/tables');
+const EmailSuppression = require('../models/emailSuppression');
 const mongoose = require('mongoose');
 const nearbyConfig = require('../config/nearbyConfig');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -37,7 +38,6 @@ const findUserOrganisation = async (userId) => {
 };
 
 const sendVerification = async (email, token, name) => {
-  // eslint-disable-next-line no-useless-catch
   try {
     const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
     const verificationLink = `${frontendBaseUrl}verify-email/${token}`;
@@ -54,7 +54,7 @@ const sendVerification = async (email, token, name) => {
       { isTransactional: true },
     );
   } catch (err) {
-    throw err; // Re-throw the error to be caught by asyncErrorHandler
+    logger.error(`[EMAIL FAILURE] Failed to send verification email to ${email}:`, err.message);
   }
 };
 
@@ -479,17 +479,21 @@ exports.register = asyncErrorHandler(async (req, res) => {
         const organisationOwner = await User.findById(organisation?.owner);
         if (organisationOwner && organisation) {
           // Send email notification outside transaction
-          await sendEmail(
-            organisationOwner.email,
-            'Invitation Accepted',
-            'email_invitation_accepted',
-            {
-              userName: newUser.name,
-              companyName: organisation.companyName,
-              logo: process.env.LOGO_URL,
-              roundLogo: process.env.ROUND_LOGO,
-            },
-          );
+          try {
+            await sendEmail(
+              organisationOwner.email,
+              'Invitation Accepted',
+              'email_invitation_accepted',
+              {
+                userName: newUser.name,
+                companyName: organisation.companyName,
+                logo: process.env.LOGO_URL,
+                roundLogo: process.env.ROUND_LOGO,
+              },
+            );
+          } catch (err) {
+            logger.error(`[EMAIL FAILURE] Failed to send invitation accepted email to ${organisationOwner.email}:`, err.message);
+          }
         }
       }
     }
@@ -582,6 +586,15 @@ exports.login = asyncErrorHandler(async (req, res) => {
   const user = await User.findOne({ email });
   if (!user) {
     return error(res, 401, 'User not found');
+  }
+
+  const isSuppressed = await EmailSuppression.isSuppressed(email);
+  if (isSuppressed) {
+    return error(
+      res,
+      403,
+      'Your email address is invalid or bounced our verification emails. Please register with a different valid email address or contact support.'
+    );
   }
 
   if (!user.isVerified) {
@@ -809,6 +822,15 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     );
   }
 
+  const isSuppressed = await EmailSuppression.isSuppressed(email.toLowerCase());
+  if (isSuppressed) {
+    return error(
+      res,
+      403,
+      'This email address has bounced previous emails and is blocked. Please contact support.'
+    );
+  }
+
   if (!user.isVerified) {
     return error(res, 403, 'Please verify your email before resetting your password');
   }
@@ -850,6 +872,15 @@ exports.resendVerification = asyncErrorHandler(async (req, res) => {
 
   if (!user) {
     return success(res, 200, 'If this email is registered, a new verification link will be sent.');
+  }
+
+  const isSuppressed = await EmailSuppression.isSuppressed(email.toLowerCase());
+  if (isSuppressed) {
+    return error(
+      res,
+      403,
+      'This email address has bounced previous emails and is blocked. We cannot send further verification emails. Please contact support.'
+    );
   }
 
   if (user.isVerified) {

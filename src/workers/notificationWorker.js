@@ -40,37 +40,7 @@ const startNotificationWorker = () => {
               notificationData = parsedBody;
             }
 
-            // --- SES BOUNCE/COMPLAINT HANDLING ---
-            // If the message is a bounce or complaint from SES, we should handle it
-            if (
-              notificationData.notificationType === 'Bounce' ||
-              notificationData.notificationType === 'Complaint'
-            ) {
-              const bounceData = notificationData.bounce || notificationData.complaint;
-              const recipients =
-                bounceData?.bouncedRecipients || bounceData?.complainedRecipients || [];
-
-              for (const r of recipients) {
-                const email = r.emailAddress;
-                if (email) {
-                  logger.warn(
-                    `SES ${notificationData.notificationType} for ${email}. Opting user out of emails.`,
-                  );
-                  await User.findOneAndUpdate(
-                    { email: email.toLowerCase() },
-                    { 'notificationPreferences.receiveEmailNotifications': false },
-                  );
-                }
-              }
-
-              const deleteParams = {
-                QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                ReceiptHandle: message.ReceiptHandle,
-              };
-              await sqsClient.send(new DeleteMessageCommand(deleteParams));
-              continue;
-            }
-
+            // Check for required fields for standard notifications
             if (!notificationData.notificationId || !notificationData.userId) {
               const deleteParams = {
                 QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
@@ -82,18 +52,6 @@ const startNotificationWorker = () => {
 
             const notificationId = new mongoose.Types.ObjectId(notificationData.notificationId);
             const userId = new mongoose.Types.ObjectId(notificationData.userId);
-
-            const currentEnv = process.env.NODE_ENV || 'development';
-            if (notificationData.environment && notificationData.environment !== currentEnv) {
-              await sqsClient.send(
-                new (require('@aws-sdk/client-sqs').ChangeMessageVisibilityCommand)({
-                  QueueUrl: NOTIFICATION_SQS_QUEUE_URL,
-                  ReceiptHandle: message.ReceiptHandle,
-                  VisibilityTimeout: 60,
-                }),
-              );
-              continue;
-            }
 
             await sendNotificationDirectly({
               ...notificationData,

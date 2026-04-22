@@ -5,13 +5,16 @@ const logger = require('../utils/logger');
  * Handles SES bounce/complaint notifications delivered via Amazon SNS.
  *
  * Setup instructions:
- * 1. Create two SNS topics in ap-south-1:
- *    - `ses-bounces`
- *    - `ses-complaints`
- * 2. In SES Console → Configuration Sets (or default identity),
+ * 1. Create per-environment SNS topics in ap-south-1:
+ *    - `ses-bounces-dev`, `ses-complaints-dev`
+ *    - `ses-bounces-stage`, `ses-complaints-stage`
+ *    - `ses-bounces-prod`, `ses-complaints-prod`
+ * 2. In SES Console → Configuration Sets (wl-ses-{env}),
  *    add SNS destinations for Bounce and Complaint events.
  * 3. Subscribe this endpoint as an HTTPS subscriber to both topics:
- *    POST https://devbe.workleisure.in/api/webhooks/ses-notifications
+ *    DEV:   POST https://devbe.workleisure.in/api/webhooks/ses-notifications
+ *    STAGE: POST https://stagebe.workleisure.in/api/webhooks/ses-notifications
+ *    PROD:  POST https://restaurant-be.workleisure.in/api/webhooks/ses-notifications
  * 4. When AWS sends the SubscriptionConfirmation, this handler auto-confirms it.
  *
  * SNS Message Types:
@@ -20,6 +23,8 @@ const logger = require('../utils/logger');
  */
 
 const axios = require('axios');
+const MessageValidator = require('sns-validator');
+const validator = new MessageValidator();
 
 /**
  * POST /api/webhooks/ses-notifications
@@ -33,6 +38,19 @@ const handleSESNotification = async (req, res) => {
       snsMessage = JSON.parse(req.body);
     } else {
       snsMessage = req.body;
+    }
+
+    // Validate the SNS message signature
+    try {
+      await new Promise((resolve, reject) => {
+        validator.validate(snsMessage, (err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+      });
+    } catch (valErr) {
+      logger.error('[SES Webhook] SNS signature validation failed:', valErr);
+      return res.status(400).json({ success: false, message: 'Invalid SNS signature' });
     }
 
     const messageType = req.headers['x-amz-sns-message-type'];
@@ -61,7 +79,8 @@ const handleSESNotification = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Invalid message format' });
       }
 
-      const notificationType = notification.notificationType;
+      // SES old feedback notifications use 'notificationType', while modern Event Destinations use 'eventType'
+      const notificationType = notification.notificationType || notification.eventType;
 
       if (notificationType === 'Bounce') {
         await handleBounce(notification, snsMessage.MessageId);

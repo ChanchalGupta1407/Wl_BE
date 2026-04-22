@@ -92,11 +92,14 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
 
       let finalRoundLogo = options.roundLogo || templateData.roundLogo || process.env.ROUND_LOGO;
 
+      const unsubscribeUrl = `${process.env.BASE_URL || 'https://www.workleisure.in'}/unsubscribe?email=${encodeURIComponent(to)}`;
+
       const dataWithLogo = {
         ...templateData,
         logo: LOGO_URL,
         roundLogo: finalRoundLogo,
         isTransactional,
+        unsubscribeUrl,
       };
       const htmlContent = await renderTemplate(templateName, dataWithLogo);
 
@@ -122,15 +125,46 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
           ...(isTransactional
             ? {}
             : {
-                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/api/common/unsubscribe?email=${encodeURIComponent(to)}>`,
+                'List-Unsubscribe': `<mailto:${senderEmail}?subject=unsubscribe>, <${process.env.BASE_URL || 'https://api.workleisure.in'}/unsubscribe?email=${encodeURIComponent(to)}>`,
                 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
                 Precedence: 'bulk',
               }),
         },
       };
 
-      // SES explicitly disabled per configuration. Directly using fallback nodemailer.
-      logger.info(`[SES SKIPPED] Directly using fallback nodemailer for ${to}`);
+      if (process.env.SES_CONFIGURATION_SET) {
+        mailOptions.headers['X-SES-CONFIGURATION-SET'] = process.env.SES_CONFIGURATION_SET;
+      }
+
+      // Strictly disable SES in local/dev to protect reputation (use Gmail fallback instead)
+      const isProdOrStage = !['development', 'test', 'local'].includes(process.env.NODE_ENV);
+      const useSES = process.env.SES_ENABLED === 'true' && isProdOrStage;
+
+      // If SES is enabled and we are in stage/prod, try it first
+      if (useSES) {
+        try {
+          await transporter.sendMail(mailOptions);
+          logger.info(
+            `Email sent successfully via SES to ${to} with template ${templateName} (attempt ${attempts + 1})`,
+          );
+          return;
+        } catch (sesError) {
+          // If SES fails with a permanent error, don't fallback, just throw
+          const errorCode = sesError?.code || sesError?.name || '';
+          if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
+            // Bypass throw for unverified email in sandbox to allow Gmail fallback
+            if (errorCode === 'MessageRejected' && sesError.message && sesError.message.includes('Email address is not verified')) {
+              logger.warn(`[SES SANDBOX] SES rejected unverified email ${to}. Falling back to Gmail.`);
+            } else {
+              throw sesError;
+            }
+          } else {
+            logger.error(`[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`);
+          }
+        }
+      }
+
+      // Default to fallback transporter
       await fallbackTransporter.sendMail(mailOptions);
       logger.info(
         `Email sent successfully via FALLBACK to ${to} with template ${templateName} (attempt ${attempts + 1})`,
