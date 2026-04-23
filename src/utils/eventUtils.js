@@ -130,7 +130,11 @@ const formatEventForClient = (eventDoc) => {
     event.location?.fullAddress ||
     event.location?.search ||
     '';
-  event.hostName = host?.name || event.hostName || '';
+  if (host?.role === 'admin' || String(host?.name || event.hostName || '').toLowerCase() === 'admin user') {
+    event.hostName = 'Flagship Event';
+  } else {
+    event.hostName = host?.name || event.hostName || '';
+  }
   event.requesterRole = normalizeRequesterRole(event.source, host?.role);
   event.venueApprovalStatus = event.venueApprovalStatus || 'Pending';
   event.images = Array.isArray(event.images)
