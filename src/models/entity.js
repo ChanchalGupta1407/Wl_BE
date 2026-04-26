@@ -344,6 +344,19 @@ const entitySchema = new mongoose.Schema(
       min: 0,
       set: (v) => Math.round(v * 100) / 100,
     },
+    venueTier: {
+      type: String,
+      enum: ['standard', 'premium'],
+      default: 'standard',
+    },
+    isFoodOrderingMandatory: {
+      type: Boolean,
+      default: false,
+    },
+    minimumFoodSpend: {
+      type: Number,
+      default: 0,
+    },
 
     wifi: {
       ssid: { type: String },
