@@ -5,12 +5,12 @@
  * from the DataArchive collection back into their original collections.
  * 
  * Usage:
- *   node scripts/restoreArchivedData.js
+ *   node scripts/restoreArchivedData.js [--dry-run]
+ * 
+ * Flags:
+ *   --dry-run : Counts documents and logs intent without performing any database mutations.
  * 
  * Requires MONGODB_URI environment variable (or uses .env file).
- * 
- * IMPORTANT: Run this ONCE after deploying the cron fix. It is idempotent —
- * running it again will simply report 0 documents restored.
  */
 
 require('dotenv').config();
@@ -22,7 +22,8 @@ const PaymentTransaction = require('../src/models/paymentTransaction');
 const WalletTransaction = require('../src/models/walletTransaction');
 const DataArchive = require('../src/models/dataArchive');
 
-const BATCH_SIZE = 200;
+const BATCH_SIZE = 500;
+const IS_DRY_RUN = process.argv.includes('--dry-run');
 
 const modelMap = {
   Booking,
@@ -32,17 +33,24 @@ const modelMap = {
 
 /**
  * Restores archived documents for a given collection back to their original model.
- * Works in batches with transactions for safety.
  */
 const restoreCollection = async (collectionName) => {
   const Model = modelMap[collectionName];
   if (!Model) {
-    console.log(`[SKIP] No model mapping for collection: ${collectionName}`);
+    console.log(`[SKIP] No model mapping found for: ${collectionName}`);
     return 0;
   }
 
   let totalRestored = 0;
   let hasMore = true;
+
+  if (IS_DRY_RUN) {
+    const count = await DataArchive.countDocuments({ collectionName });
+    console.log(`[DRY RUN] Would restore ${count} documents for ${collectionName}`);
+    return count;
+  }
+
+  console.log(`[START] Restoring ${collectionName}...`);
 
   while (hasMore) {
     const archivedDocs = await DataArchive.find({ collectionName })
@@ -58,85 +66,74 @@ const restoreCollection = async (collectionName) => {
     session.startTransaction();
 
     try {
-      // Extract the original documents from the archive
       const originalDocs = archivedDocs.map((doc) => doc.data);
 
-      // Re-insert into the original collection. Use insertMany with ordered:false
-      // so that if some docs already exist (e.g. partial previous run), it continues.
+      // Re-insert into the original collection
       await Model.insertMany(originalDocs, { session, ordered: false }).catch((err) => {
-        // BulkWriteError code 11000 = duplicate key (doc already restored)
-        if (err.code === 11000 || err.writeErrors?.every((e) => e.code === 11000)) {
-          console.log(
-            `[INFO] Some ${collectionName} docs already existed (duplicates skipped).`,
-          );
+        if (err.code === 11000 || (err.writeErrors && err.writeErrors.every(e => e.code === 11000))) {
+          // Some documents already exist, which is fine for idempotency
         } else {
           throw err;
         }
       });
 
-      // Remove restored entries from the archive
+      // Remove from archive
       const archivedIds = archivedDocs.map((doc) => doc._id);
       await DataArchive.deleteMany({ _id: { $in: archivedIds } }, { session });
 
       await session.commitTransaction();
       totalRestored += archivedDocs.length;
-      console.log(
-        `[${collectionName}] Restored batch of ${archivedDocs.length} (total: ${totalRestored})`,
-      );
+      process.stdout.write(`\r[${collectionName}] Restored: ${totalRestored} documents...`);
     } catch (error) {
       await session.abortTransaction();
-      console.error(`[ERROR] Failed to restore batch for ${collectionName}:`, error.message);
-      hasMore = false; // Stop on error to prevent infinite loop
+      console.error(`\n[ERROR] Failed during batch for ${collectionName}:`, error.message);
+      hasMore = false;
     } finally {
       session.endSession();
     }
   }
 
+  console.log(`\n[DONE] Finished ${collectionName}.`);
   return totalRestored;
 };
 
 const main = async () => {
+  if (IS_DRY_RUN) {
+    console.log('--------------------------------------------------');
+    console.log('!!! RUNNING IN DRY RUN MODE - NO DATA WILL BE MOVED !!!');
+    console.log('--------------------------------------------------\n');
+  }
+
   const mongoUri = process.env.MONGODB_URI || process.env.MONGO_URI;
   if (!mongoUri) {
-    console.error('ERROR: No MONGODB_URI or MONGO_URI found in environment. Aborting.');
+    console.error('ERROR: No MONGODB_URI found in environment.');
     process.exit(1);
   }
 
-  console.log('Connecting to MongoDB...');
-  await mongoose.connect(mongoUri);
-  console.log('Connected.\n');
+  try {
+    console.log('Connecting to MongoDB...');
+    await mongoose.connect(mongoUri);
+    console.log('Connected.\n');
 
-  // Show what's in the archive before we start
-  for (const collectionName of Object.keys(modelMap)) {
-    const count = await DataArchive.countDocuments({ collectionName });
-    console.log(`[Archive] ${collectionName}: ${count} documents to restore`);
-  }
-  console.log('');
+    const collections = Object.keys(modelMap);
+    let grandTotal = 0;
 
-  // Restore each collection
-  let grandTotal = 0;
-  for (const collectionName of Object.keys(modelMap)) {
-    const restored = await restoreCollection(collectionName);
-    grandTotal += restored;
-    console.log(`[DONE] ${collectionName}: ${restored} documents restored.\n`);
-  }
-
-  console.log(`\n=== RESTORATION COMPLETE ===`);
-  console.log(`Total documents restored: ${grandTotal}`);
-
-  // Verify archive is empty for these collections
-  for (const collectionName of Object.keys(modelMap)) {
-    const remaining = await DataArchive.countDocuments({ collectionName });
-    if (remaining > 0) {
-      console.warn(`[WARNING] ${remaining} ${collectionName} docs still in archive!`);
+    for (const col of collections) {
+      const count = await restoreCollection(col);
+      grandTotal += count;
     }
-  }
 
-  await mongoose.disconnect();
-  console.log('Disconnected from MongoDB. Done.');
+    console.log(`\n==================================================`);
+    console.log(`${IS_DRY_RUN ? 'DRY RUN' : 'RESTORATION'} COMPLETE`);
+    console.log(`Total documents processed: ${grandTotal}`);
+    console.log(`==================================================\n`);
+
+  } catch (error) {
+    console.error('Fatal error during execution:', error);
+  } finally {
+    await mongoose.disconnect();
+    console.log('Disconnected from MongoDB.');
+  }
 };
 
-main().catch((err) => {
-  console.error('Fatal error:', err);
-  process.exit(1);
-});
+main();
