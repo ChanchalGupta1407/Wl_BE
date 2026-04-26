@@ -177,6 +177,7 @@ exports.createEvent = async (req, res, next) => {
       groupingOffers,
       questionnaire,
       coupons,
+      highlights,
       location,
       visibility,
     } = req.body;
@@ -243,14 +244,15 @@ exports.createEvent = async (req, res, next) => {
       createdBy: hostId,
       image: primaryImage,
       images: normalizedImages,
-      status: 'Pending Approval', // Default status for new events
-      venueApprovalStatus: 'Pending',
+      status: req.user?.role === 'admin' ? 'Approved' : 'Pending Approval',
+      venueApprovalStatus: req.user?.role === 'admin' ? 'Approved' : 'Pending',
       internalNotes: getStringOrDefault(internalNotes),
       adminNotes: getStringOrDefault(adminNotes),
       venueNotes: getStringOrDefault(venueNotes),
       groupingOffers: Array.isArray(groupingOffers) ? groupingOffers : [],
       questionnaire: typeof questionnaire === 'string' ? questionnaire : '',
       coupons: Array.isArray(coupons) ? coupons : [],
+      highlights: Array.isArray(highlights) ? highlights : [],
       location: location || {
         search: '',
         fullAddress: '',
@@ -270,7 +272,7 @@ exports.createEvent = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img');
+      .populate('host', 'name email profile_img role');
 
     res.status(201).json({
       success: true,
@@ -317,7 +319,7 @@ exports.getEvents = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate(publicPopulateAttendees)
       .sort({ startDateTime: 1 });
 
@@ -361,7 +363,7 @@ exports.getEventById = async (req, res, next) => {
       status: 'Approved',
     })
       .populate(populatePaths)
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate(publicPopulateAttendees);
 
     if (publicEvent) {
@@ -382,7 +384,7 @@ exports.getEventById = async (req, res, next) => {
       isDeleted: false,
     })
       .populate(populatePaths)
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate({
         path: 'attendees',
         populate: { path: 'user', select: 'name email profile_img' },
@@ -564,7 +566,7 @@ exports.updateEvent = async (req, res, next) => {
         { new: true, runValidators: true },
       )
         .populate('venue', 'name address')
-        .populate('host', 'name email profile_img');
+        .populate('host', 'name email profile_img role');
 
       return res.status(200).json({
         success: true,
@@ -643,7 +645,7 @@ exports.updateEvent = async (req, res, next) => {
         { new: true, runValidators: true },
       )
         .populate('venue', 'name address')
-        .populate('host', 'name email profile_img');
+        .populate('host', 'name email profile_img role');
 
       return res.status(200).json({
         success: true,
@@ -661,7 +663,7 @@ exports.updateEvent = async (req, res, next) => {
       { new: true, runValidators: true },
     )
       .populate('venue', 'name address')
-      .populate('host', 'name email profile_img');
+      .populate('host', 'name email profile_img role');
 
     res.status(200).json({
       success: true,
@@ -812,7 +814,7 @@ exports.getMyEvents = async (req, res, next) => {
         select: 'name address location images keyHighlights status activity_status audit_status',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate({
         path: 'attendees',
         populate: { path: 'user', select: 'name email profile_img' },
@@ -1037,7 +1039,7 @@ exports.getVenuePendingEvents = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate(populateAttendees)
       .sort({ createdAt: -1 });
 
@@ -1133,7 +1135,7 @@ exports.approveVenueEvent = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate(populateAttendees);
 
     void sendEventModerationToHost(eventId, {
@@ -1226,7 +1228,7 @@ exports.rejectVenueEvent = async (req, res, next) => {
         select: 'name address location images keyHighlights',
         populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
       })
-      .populate('host', 'name email profile_img')
+      .populate('host', 'name email profile_img role')
       .populate(populateAttendees);
 
     void sendEventModerationToHost(eventId, {
@@ -1723,5 +1725,51 @@ exports.verifyEventPaymentAndRegister = async (req, res, next) => {
       });
   } finally {
     await session.endSession();
+  }
+};
+exports.addEventHighlights = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { highlights } = req.body;
+    const userId = req.user.user_id;
+    const role = req.user.role;
+
+    if (!Array.isArray(highlights)) {
+      return res.status(400).json({ success: false, message: 'Highlights must be an array of image URLs' });
+    }
+
+    const event = await Event.findOne({ _id: id, isDeleted: false });
+    if (!event) {
+      return res.status(404).json({ success: false, message: 'Event not found' });
+    }
+
+    const isHost = String(event.hostId) === String(userId);
+    const isAdmin = role === 'admin';
+
+    if (!isHost && !isAdmin) {
+      return res.status(403).json({ success: false, message: 'Only the host or admin can add highlights' });
+    }
+
+    const schedule = require('../utils/eventUtils').buildEventDateFields(event);
+    if (!schedule || !schedule.endDateTime) {
+       return res.status(400).json({ success: false, message: 'Invalid event schedule' });
+    }
+
+    const now = new Date();
+    if (now <= schedule.endDateTime) {
+      return res.status(400).json({ success: false, message: 'Highlights can only be added after the event is completed' });
+    }
+
+    event.highlights = [...new Set([...(event.highlights || []), ...highlights])];
+    await event.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Event highlights added successfully',
+      data: { highlights: event.highlights }
+    });
+  } catch (error) {
+    logger.error('Error adding event highlights:', error);
+    next(error);
   }
 };

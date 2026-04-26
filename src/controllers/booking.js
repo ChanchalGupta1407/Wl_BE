@@ -141,6 +141,18 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   finalAmount = pricingResult.finalAmount;
   let activeSub = pricingResult.activeSubscription;
 
+  // --- Premium Venue Check ---
+  if (entity.venueTier === 'premium') {
+    const canAccessPremium = activeSub?.plan?.config?.canAccessPremiumVenues === true;
+    if (!canAccessPremium) {
+      return error(res, 403, 'Your current subscription plan does not grant access to premium venues.');
+    }
+  }
+
+  // --- Mandatory Food Ordering Check ---
+  const waiveFood = activeSub?.plan?.config?.waiveMandatoryFood === true;
+  const requiresFoodOrder = entity.isFoodOrderingMandatory && !waiveFood;
+
   // Handle multi-day 'Day' bookings
   if (booking_type === 'Day' && diffDays > 1) {
     finalAmount = finalAmount * diffDays;
@@ -266,6 +278,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         promo_code: appliedPromo ? appliedPromo.code : null,
         promo_code_id: appliedPromo ? appliedPromo._id : null,
         subscription_hours_used: pricingResult.hoursToDebit || 0,
+        requires_food_order: requiresFoodOrder,
       });
 
       await newBooking.save({ session });

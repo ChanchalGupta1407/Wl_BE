@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { authorize } = require('../middlewares/auth');
+const { gateByTierOrBooking } = require('../middlewares/subscriptionAuth');
 const {
   checkIn,
   checkOut,
@@ -132,7 +133,7 @@ router.delete('/check-out', checkOut);
  *       500:
  *         description: Internal server error
  */
-router.get('/venue/:venueId/people', getPeopleAtVenue);
+router.get('/venue/:venueId/people', gateByTierOrBooking(2), getPeopleAtVenue);
 
 // ─── Feed (Posts) ───────────────────────────────────────────────────────────
 
@@ -164,7 +165,7 @@ router.get('/venue/:venueId/people', getPeopleAtVenue);
  *       500:
  *         description: Internal server error
  */
-router.get('/venue/:venueId/posts', getCommunityPosts);
+router.get('/venue/:venueId/posts', gateByTierOrBooking(2), getCommunityPosts);
 
 /**
  * @swagger
@@ -187,7 +188,7 @@ router.get('/venue/:venueId/posts', getCommunityPosts);
  *       200:
  *         description: Global posts
  */
-router.get('/posts/global', getGlobalPosts);
+router.get('/posts/global', gateByTierOrBooking(2), getGlobalPosts);
 
 /**
  * @swagger
@@ -253,7 +254,7 @@ router.get('/posts/me', getMyPosts);
  *       500:
  *         description: Internal server error
  */
-router.post('/venue/:venueId/posts', createCommunityPost);
+router.post('/venue/:venueId/posts', gateByTierOrBooking(2), createCommunityPost);
 
 /**
  * @swagger
@@ -314,7 +315,7 @@ router.put('/posts/:postId/vote', voteInPoll);
  *       500:
  *         description: Internal server error
  */
-router.get('/venue/:venueId/chat', getEntityGroupChat);
+router.get('/venue/:venueId/chat', gateByTierOrBooking(2), getEntityGroupChat);
 
 // ─── Connection Requests ────────────────────────────────────────────────────
 
@@ -353,7 +354,7 @@ router.get('/venue/:venueId/chat', getEntityGroupChat);
  *       500:
  *         description: Internal server error
  */
-router.post('/connect', sendConnectionRequest);
+router.post('/connect', gateByTierOrBooking(2), sendConnectionRequest);
 
 /**
  * @swagger
@@ -393,7 +394,7 @@ router.post('/connect', sendConnectionRequest);
  *       500:
  *         description: Internal server error
  */
-router.put('/connect/:connectionId/respond', respondToConnection);
+router.put('/connect/:connectionId/respond', gateByTierOrBooking(2), respondToConnection);
 
 /**
  * @swagger

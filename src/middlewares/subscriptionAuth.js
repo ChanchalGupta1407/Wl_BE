@@ -1,4 +1,5 @@
 const ActiveSubscription = require('../models/activeSubscription');
+const subscriptionService = require('../services/subscriptionService');
 const { error } = require('../utils/responseHandler');
 
 /**
@@ -40,13 +41,8 @@ const checkFeature = (requiredFeature) => {
     }
 
     try {
-      // Find the active subscription for the subscriber
-      const subscription = await ActiveSubscription.findOne({
-        subscriber: subscriberId,
-        subscriberType: subscriberType,
-        status: 'active',
-        endDate: { $gt: new Date() },
-      }).populate('plan');
+      // Find the active subscription for the subscriber using the shared utility
+      const subscription = await subscriptionService.getActiveSubscription(subscriberId, subscriberType);
 
       if (!subscription || !subscription.plan) {
         return error(res, 403, 'No active subscription found. Access denied.');
@@ -72,4 +68,76 @@ const checkFeature = (requiredFeature) => {
   };
 };
 
-module.exports = { checkFeature };
+/**
+ * Middleware to check if a subscriber has at least the required plan tier,
+ * OR has an active/confirmed booking at this moment.
+ * Useful for networking tabs, event access, etc.
+ *
+ * @param {number} minTier - The minimum plan tier required (e.g., 2 for Pro, 3 for Elite).
+ */
+const gateByTierOrBooking = (minTier = 2) => {
+  return async (req, res, next) => {
+    const { user } = req;
+
+    if (!user) {
+      return error(res, 401, 'Authentication required.');
+    }
+
+    if (user.role === 'admin') return next();
+
+    // 1. Check for Active Subscription that meets the tier requirement
+    let subscriberId;
+    let subscriberType;
+
+    if (user.role === 'professional') {
+      subscriberId = user.user_id || user._id;
+      subscriberType = 'User';
+    } else if (user.role === 'entity_manager') {
+      subscriberId = user.entity_id;
+      subscriberType = 'Entity';
+    } else if (user.role === 'organisation') {
+      subscriberId = user.organisation_id;
+      subscriberType = 'Organisation';
+    } else {
+      return error(res, 403, 'Your user role does not support these features.');
+    }
+
+    try {
+      const subscription = await subscriptionService.getActiveSubscription(subscriberId, subscriberType);
+
+      if (subscription && subscription.plan && subscription.plan.tier >= minTier) {
+        req.subscription = subscription;
+        return next();
+      }
+
+      // 2. If no valid subscription tier, check for an active booking right now
+      if (user.role === 'professional' && subscriberId) {
+        const Booking = require('../models/booking');
+        const now = new Date();
+        const activeBooking = await Booking.findOne({
+          user_id: subscriberId,
+          booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+          starts_at: { $lte: now },
+          ends_at: { $gte: now },
+        });
+
+        if (activeBooking) {
+          req.activeBooking = activeBooking;
+          return next();
+        }
+      }
+
+      return error(
+        res,
+        403,
+        `Access denied. Requires either an active booking currently or a Tier ${minTier}+ subscription plan.`,
+      );
+    } catch (err) {
+      return error(res, 500, 'Error verifying access privileges.', {
+        error: err.message,
+      });
+    }
+  };
+};
+
+module.exports = { checkFeature, gateByTierOrBooking };

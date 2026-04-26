@@ -17,6 +17,12 @@ const EventSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    highlights: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
     category: [
       {
         type: String,
@@ -238,6 +244,12 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    highlights: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
   },
   { timestamps: true },
 );
