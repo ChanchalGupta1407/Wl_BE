@@ -85,11 +85,11 @@ const initCrons = () => {
   });
 
   // 6b. Unverified account reminders (daily 10:00 AM)
-  cron.schedule('0 10 * * *', () => {
-    runVerificationReminder().catch((err) =>
-      logger.error('[CronManager] Error in verificationReminder:', err),
-    );
-  });
+  // cron.schedule('0 10 * * *', () => {
+  //   runVerificationReminder().catch((err) =>
+  //     logger.error('[CronManager] Error in verificationReminder:', err),
+  //   );
+  // });
 
   // 7. Weekly Tasks (Monday 10:00 AM)
   cron.schedule('0 10 * * 1', () => {
