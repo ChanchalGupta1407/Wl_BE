@@ -10,7 +10,9 @@ const { runPaymentRecovery } = require('./paymentRecoveryCron');
 const { runSubscriptionRecovery } = require('./subscriptionRecoveryCron');
 const { runWalletTransactionExpiry } = require('./walletTransactionExpiryCron');
 const { runVendorPaymentReminder } = require('./vendorPaymentReminderCron');
-const { runDataArchival } = require('./dataArchivalCron');
+// DISABLED: Data archival was deleting bookings & transactions from primary collections,
+// causing dashboard stats and user history to lose data. See restore script in scripts/.
+// const { runDataArchival } = require('./dataArchivalCron');
 const { runEventReminder } = require('./eventReminderCron');
 const { runVerificationReminder } = require('./verificationReminderCron');
 
@@ -96,10 +98,12 @@ const initCrons = () => {
     );
   });
 
-  // 8. Daily Maintenance (2:00 AM)
-  cron.schedule('0 2 * * *', () => {
-    runDataArchival().catch((err) => logger.error('[CronManager] Error in dataArchival:', err));
-  });
+  // 8. Daily Maintenance (2:00 AM) — DISABLED
+  // Data archival was removing bookings & transactions from primary collections,
+  // breaking dashboard stats and user booking/transaction history.
+  // cron.schedule('0 2 * * *', () => {
+  //   runDataArchival().catch((err) => logger.error('[CronManager] Error in dataArchival:', err));
+  // });
 
   logger.info('[CronManager] All crons scheduled successfully.');
 };
