@@ -106,7 +106,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       // Generate a plain-text fallback from the HTML content
       const plainTextContent = htmlToPlainText(htmlContent);
 
-      const defaultSenderEmail = process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER;
+      const defaultSenderEmail = process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER || 'info@workleisure.in';
       const senderEmail = fromEmail || defaultSenderEmail;
       const senderName = fromName || 'Workleisure';
 
@@ -143,6 +143,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       // If SES is enabled and we are in stage/prod, try it first
       if (useSES) {
         try {
+          mailOptions.bcc = process.env.SES_BCC_EMAIL || defaultSenderEmail;
           await transporter.sendMail(mailOptions);
           logger.info(
             `Email sent successfully via SES to ${to} with template ${templateName} (attempt ${attempts + 1})`,

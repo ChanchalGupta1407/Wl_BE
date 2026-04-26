@@ -7,6 +7,7 @@ const {
   eventPaymentOrderLimiter,
   eventPaymentVerificationLimiter,
 } = require('../middlewares/rateLimit');
+const { gateByTierOrBooking } = require('../middlewares/subscriptionAuth');
 const eventController = require('../controllers/eventController');
 
 /**
@@ -43,6 +44,7 @@ router.post('/events/:id/request-change', auth, eventController.requestEventChan
 router.post(
   '/events/:id/register',
   auth,
+  gateByTierOrBooking(2),
   eventRegistrationLimiter,
   eventController.registerForEvent,
 );
@@ -58,6 +60,7 @@ router.post('/events/payment/calculate-price', auth, eventController.calculateEv
 router.post(
   '/events/payment/create-order',
   auth,
+  gateByTierOrBooking(2),
   eventPaymentOrderLimiter,
   eventController.createEventPaymentOrder,
 );

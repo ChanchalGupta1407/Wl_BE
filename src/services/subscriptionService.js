@@ -6,11 +6,25 @@ const Organisation = require('../models/organisation');
 
 const mongoose = require('mongoose');
 const razorpayService = require('./razorpayService');
-const emailService = require('../helper/emailService');
-const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error } = require('../utils/responseHandler');
+
 
 class SubscriptionService {
+  /**
+   * Retrieves the current active subscription for a given subscriber.
+   * Considers both 'active' and 'pending_cancellation' statuses.
+   * @param {string} subscriberId - The ID of the subscriber
+   * @param {string} subscriberType - The type of subscriber (User, Entity, Organisation)
+   */
+  async getActiveSubscription(subscriberId, subscriberType) {
+    if (!subscriberId || !subscriberType) return null;
+    return await ActiveSubscription.findOne({
+      subscriber: subscriberId,
+      subscriberType: subscriberType,
+      status: { $in: ['active', 'pending_cancellation'] },
+      $or: [{ endDate: { $gt: new Date() } }, { endDate: null }],
+    }).populate('plan');
+  }
+
   async createSubscription(planId, user) {
     const plan = await Plan.findById(planId);
     if (!plan || !plan.isActive) {
@@ -121,8 +135,8 @@ class SubscriptionService {
     let isOwner = false;
     if (
       subscription.subscriberType === 'User' &&
-      user.user_id && // Ensure user.user_id exists for professional users
-      subscription.subscriber._id.toString() === user.user_id.toString()
+      (user.user_id || user._id) && // Ensure user ID exists
+      subscription.subscriber._id.toString() === (user.user_id || user._id).toString()
     ) {
       isOwner = true;
     } else if (
@@ -178,7 +192,7 @@ class SubscriptionService {
     let authenticatedSubscriberType;
 
     if (user.role === 'professional') {
-      authenticatedSubscriberId = user.user_id; // Use user.user_id for professionals
+      authenticatedSubscriberId = user.user_id || user._id; // Robust user ID check
       authenticatedSubscriberType = 'User';
     } else if (user.role === 'entity_manager') {
       authenticatedSubscriberId = user.entity_id;
@@ -239,30 +253,41 @@ class SubscriptionService {
       await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
     }
 
-    // Create a new subscription on Razorpay with the new plan
-    const razorpayOptions = {
-      customer_notify: 1,
-      total_count: 360,
-      notes: {},
-    };
+    let newPaymentGatewaySubscriptionId;
+    let razorpayOrder = null;
+    let razorpaySubscription = null;
 
-    // Pass proration info as Razorpay notes for reference
-    if (proratedCredit > 0) {
-      razorpayOptions.notes.prorated_credit = proratedCredit;
-      razorpayOptions.notes.previous_plan = oldPlan.name;
-      razorpayOptions.notes.remaining_days = remainingDays;
+    if (newPlan.billingType === 'one_time') {
+      razorpayOrder = await razorpayService.createRazorpayOrder(newPlan.planPrice);
+      newPaymentGatewaySubscriptionId = razorpayOrder.id;
+    } else {
+      // Create a new subscription on Razorpay with the new plan
+      const razorpayOptions = {
+        customer_notify: 1,
+        total_count: 360,
+        notes: {},
+      };
+
+      // Pass proration info as Razorpay notes for reference
+      if (proratedCredit > 0) {
+        razorpayOptions.notes.prorated_credit = proratedCredit;
+        razorpayOptions.notes.previous_plan = oldPlan.name;
+        razorpayOptions.notes.remaining_days = remainingDays;
+      }
+
+      razorpaySubscription = await razorpayService.createSubscription(
+        newPlan.razorpay_plan_id,
+        razorpayOptions,
+      );
+      newPaymentGatewaySubscriptionId = razorpaySubscription.id;
     }
-
-    const razorpaySubscription = await razorpayService.createSubscription(
-      newPlan.razorpay_plan_id,
-      razorpayOptions,
-    );
 
     // Update the subscription in the local database
     subscription.previousPlan = oldPlan._id;
     subscription.plan = newPlanId;
     subscription.status = 'pending_payment';
-    subscription.paymentGatewaySubscriptionId = razorpaySubscription.id;
+    subscription.paymentGatewaySubscriptionId = newPaymentGatewaySubscriptionId;
+    subscription.billingType = newPlan.billingType;
 
     // Store proration credit
     if (proratedCredit > 0) {
@@ -281,9 +306,8 @@ class SubscriptionService {
     // in 'pending_payment' status. The confirmation email is sent from the
     // 'subscription.charged' webhook handler after Razorpay confirms payment.
 
-    return {
+    const returnObj = {
       subscription: subscription,
-      razorpaySubscription: razorpaySubscription,
       plan: newPlan,
       proration: {
         credit: proratedCredit,
@@ -293,6 +317,14 @@ class SubscriptionService {
         effectivePrice: Math.max(0, newPlan.planPrice - proratedCredit),
       },
     };
+
+    if (newPlan.billingType === 'one_time') {
+      returnObj.razorpayOrder = razorpayOrder;
+    } else {
+      returnObj.razorpaySubscription = razorpaySubscription;
+    }
+
+    return returnObj;
   }
 }
 
