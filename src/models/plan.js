@@ -153,11 +153,19 @@ const planSchema = new mongoose.Schema(
     razorpay_plan_id: {
       type: String,
     },
-    // ✅ Soft delete flag
     isDeleted: {
       type: Boolean,
       default: false,
       index: true,
+    },
+    config: {
+      isMultiCity: { type: Boolean, default: false },
+      canAccessPremiumVenues: { type: Boolean, default: false },
+      waiveMandatoryFood: { type: Boolean, default: false },
+    },
+    tier: {
+      type: Number,
+      default: 1, // 1: Day, 2: Week, 3: Month/Year
     },
   },
   { timestamps: true },

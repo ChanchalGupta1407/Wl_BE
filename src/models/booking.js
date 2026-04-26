@@ -318,6 +318,11 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    // Indicates if the venue requires mandatory food order and the user's plan didn't waive it
+    requires_food_order: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } },
 );
