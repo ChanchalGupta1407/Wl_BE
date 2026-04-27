@@ -51,7 +51,7 @@ const applyEventCoupon = (event, subtotal, couponCode) => {
     throw new Error('Invalid or inactive coupon code');
   }
 
-  const expiryDateTime = parseDateTimeIST(coupon.expiryDate, coupon.expiryTime);
+  const expiryDateTime = parseDateTimeIST(coupon.expiryDateTime);
   if (expiryDateTime && expiryDateTime.getTime() < Date.now()) {
     throw new Error('Coupon has expired');
   }

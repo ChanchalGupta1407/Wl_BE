@@ -55,10 +55,27 @@ const parseEndOfDayIST = (value) => {
  * @param {string} time - Time in HH:mm (24h)
  * @returns {Date|null}
  */
-const parseDateTimeIST = (date, time) => {
-  if (!date) return null;
-  const t = time || '23:59';
-  const dt = new Date(`${date}T${t}:00+05:30`);
+const parseDateTimeIST = (dateOrDateTime, maybeTime) => {
+  if (!dateOrDateTime) return null;
+
+  // Handle legacy (date, time) call if still used elsewhere
+  if (maybeTime) {
+    const dt = new Date(`${dateOrDateTime}T${maybeTime}:00+05:30`);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  // If it's already an ISO-like string with 'T'
+  if (dateOrDateTime.includes('T')) {
+    // If no timezone offset is present, assume +05:30
+    const hasOffset =
+      dateOrDateTime.includes('+') || (dateOrDateTime.split('T')[1] || '').includes('-');
+    const val = hasOffset || dateOrDateTime.endsWith('Z') ? dateOrDateTime : `${dateOrDateTime}+05:30`;
+    const dt = new Date(val);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+
+  // Handle YYYY-MM-DD by defaulting to end of day IST
+  const dt = new Date(`${dateOrDateTime}T23:59:00+05:30`);
   return Number.isNaN(dt.getTime()) ? null : dt;
 };
 
