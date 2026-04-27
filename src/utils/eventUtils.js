@@ -49,6 +49,19 @@ const parseEndOfDayIST = (value) => {
   return new Date(ms);
 };
 
+/**
+ * Parses a date and time string and returns a Date object in IST (UTC+5:30).
+ * @param {string} date - Date in YYYY-MM-DD
+ * @param {string} time - Time in HH:mm (24h)
+ * @returns {Date|null}
+ */
+const parseDateTimeIST = (date, time) => {
+  if (!date) return null;
+  const t = time || '23:59';
+  const dt = new Date(`${date}T${t}:00+05:30`);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+};
+
 const asLegacyDateTime = (date, time, fallbackTime) => {
   if (!date) return null;
   return asValidDate(`${date}T${time || fallbackTime}`);
@@ -203,6 +216,7 @@ module.exports = {
   asValidDate,
   pad2,
   parseEndOfDayIST,
+  parseDateTimeIST,
   buildEventDateFields,
   normalizeRequesterRole,
   formatEventForClient,

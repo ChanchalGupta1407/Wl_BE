@@ -172,6 +172,7 @@ const EventSchema = new mongoose.Schema(
         maxTotalUses: { type: Number, min: 0, default: 0 },
         maxUsesPerUser: { type: Number, min: 0, default: 0 },
         expiryDate: { type: String, default: '' },
+        expiryTime: { type: String, default: '23:59' },
         isActive: { type: Boolean, default: true },
       },
     ],
