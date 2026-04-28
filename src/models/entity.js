@@ -513,7 +513,7 @@ const entitySchema = new mongoose.Schema(
       },
       orderId: { type: String }, // Razorpay order ID
       paymentId: { type: String }, // Razorpay payment ID
-      amount: { type: Number, default: 1000 }, // Amount in INR
+      amount: { type: Number, default: 100000 }, // Amount in INR
       paidAt: { type: Date },
     },
 
