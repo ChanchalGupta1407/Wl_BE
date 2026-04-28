@@ -108,7 +108,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       bookingType: booking_type,
       startsAt,
       endsAt,
-      weeklyAvailability: entity.weeklyAvailability,
+      entity: entity,
     });
   } catch (validationErr) {
     return error(res, validationErr.statusCode || 400, validationErr.message);
@@ -927,7 +927,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
         bookingType: booking.booking_type,
         startsAt: new Date(booking.ends_at), // validating the extension block
         endsAt: newEndsAt,
-        weeklyAvailability: booking.entity_id.weeklyAvailability,
+        entity: booking.entity_id,
         isExtension: true,
       });
     } catch (validationErr) {
@@ -1459,7 +1459,7 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
       bookingType: booking.booking_type,
       startsAt: newStartsAt,
       endsAt: newEndsAt,
-      weeklyAvailability: entityDoc.weeklyAvailability,
+      entity: entityDoc,
       isExtension: true, // We treat reschedule similarly to extension: it can happen closer to the wire
     });
   } catch (validationErr) {

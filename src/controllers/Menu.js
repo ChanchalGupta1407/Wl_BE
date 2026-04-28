@@ -142,9 +142,28 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
     .select('-__v')
     .sort({ buyingCategory: 1, sortOrder: 1, name: 1 });
 
+  // Get current time in HH:MM format (IST)
+  const now = new Date();
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const istTime = new Date(now.getTime() + istOffset);
+  const currentHHMM = `${String(istTime.getUTCHours()).padStart(2, '0')}:${String(istTime.getUTCMinutes()).padStart(2, '0')}`;
+
+  // Filter based on scheduling
+  const filteredItems = menuItems.filter((item) => {
+    if (item.availableFromTime && item.availableToTime) {
+      if (item.availableFromTime <= item.availableToTime) {
+        return currentHHMM >= item.availableFromTime && currentHHMM <= item.availableToTime;
+      } else {
+        // Overnight availability (e.g. 22:00 to 04:00)
+        return currentHHMM >= item.availableFromTime || currentHHMM <= item.availableToTime;
+      }
+    }
+    return true;
+  });
+
   // Group by buyingCategory
   const grouped = {};
-  menuItems.forEach((item) => {
+  filteredItems.forEach((item) => {
     const cat = item.buyingCategory || 'Other';
     if (!grouped[cat]) grouped[cat] = [];
     grouped[cat].push(item);
@@ -156,7 +175,11 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
     items: grouped[cat],
   }));
 
-  success(res, 200, 'Entity menu fetched successfully', { categories, total: menuItems.length });
+  success(res, 200, 'Entity menu fetched successfully', {
+    categories,
+    total: filteredItems.length,
+    kitchenStatus: (await Entity.findById(entityId).select('kitchenStatus'))?.kitchenStatus || 'normal',
+  });
 });
 
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
@@ -256,6 +279,12 @@ For each item, return a JSON array where each object has:
 - "price": number (price in INR, just the number)
 - "category": string (e.g., "Starters", "Main Course", "Beverages", "Desserts")
 - "foodType": one of "veg", "non-veg", "egg", "vegan" (determine from item name/description, default to "veg" if unclear)
+- "customizations": array of objects (if the item has add-ons, sizes, or modifiers). Each customization object must have:
+    - "name": string (e.g., "Choose Size", "Extra Toppings")
+    - "isRequired": boolean
+    - "minSelections": number
+    - "maxSelections": number
+    - "options": array of objects, each with "label" (string) and "extraPrice" (number, default 0 if not specified)
 
 Rules:
 - Return ONLY the JSON array, no other text
@@ -284,7 +313,7 @@ Rules:
     }
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_MODEL_ID,
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
       messages: [{ role: 'user', content }],
       inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
     });
@@ -313,8 +342,34 @@ Rules:
       extractedItems = [];
     }
 
-    success(res, 200, `Extracted ${extractedItems.length} items from menu`, {
-      extractedItems,
+    // Sanitize and format extracted items
+    const sanitizedItems = extractedItems.map((item) => {
+      const sanitized = {
+        name: item.name || 'Unnamed Item',
+        description: item.description || '',
+        price: Number(item.price) || 0,
+        category: item.category || 'General',
+        foodType: ['veg', 'non-veg', 'egg', 'vegan'].includes(item.foodType) ? item.foodType : 'veg',
+        customizations: Array.isArray(item.customizations)
+          ? item.customizations.map((cust) => ({
+              name: cust.name || 'Customization',
+              isRequired: Boolean(cust.isRequired),
+              minSelections: Number(cust.minSelections) || 0,
+              maxSelections: Number(cust.maxSelections) || 1,
+              options: Array.isArray(cust.options)
+                ? cust.options.map((opt) => ({
+                    label: opt.label || 'Option',
+                    extraPrice: Number(opt.extraPrice) || 0,
+                  }))
+                : [],
+            }))
+          : [],
+      };
+      return sanitized;
+    });
+
+    success(res, 200, `Extracted ${sanitizedItems.length} items from menu`, {
+      extractedItems: sanitizedItems,
     });
   } catch (err) {
     console.error('Bedrock menu extraction error:', err);
@@ -355,7 +410,7 @@ CRITICAL RULES:
     });
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_VISION_MODEL_ID,
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
       messages: [{ role: 'user', content: [{ text: prompt }] }],
       inferenceConfig: { maxTokens: 200, temperature: 0.7 },
     });
@@ -505,7 +560,7 @@ Return ONLY the JSON array, no other text.`;
     });
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_VISION_MODEL_ID || process.env.BEDROCK_MODEL_ID,
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
       messages: [{ role: 'user', content: [{ text: prompt }] }],
       inferenceConfig: { maxTokens: 2048, temperature: 0.2 },
     });

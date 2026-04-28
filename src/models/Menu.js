@@ -70,11 +70,12 @@ const menuSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Customization groups (e.g., { name: "Toppings", options: [...] })
+    // Customization groups
     customizations: [
       {
         name: { type: String, required: true },
-        required: { type: Boolean, default: false },
+        isRequired: { type: Boolean, default: false },
+        minSelections: { type: Number, default: 0 },
         maxSelections: { type: Number, default: 1 },
         options: [
           {
@@ -84,6 +85,10 @@ const menuSchema = new mongoose.Schema(
         ],
       },
     ],
+
+    // Menu scheduling
+    availableFromTime: { type: String }, // e.g. "08:00"
+    availableToTime: { type: String }, // e.g. "23:00"
 
     // Flags
     isRecommended: { type: Boolean, default: false },

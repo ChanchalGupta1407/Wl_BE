@@ -257,8 +257,6 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
           entity_id: entity._id,
           entity_name: entity.name,
           address: entity.address,
-          opening_time: entity.opening_time,
-          closing_time: entity.closing_time,
           status: entity.status,
         },
       },

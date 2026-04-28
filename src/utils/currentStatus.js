@@ -1,66 +1,74 @@
 /**
  * Determine if an entity is currently open based on its operating hours
- * @param {string} opening_time - Global opening time in HH:MM format
- * @param {string} closing_time - Global closing time in HH:MM format
- * @param {Map|Object} weeklyAvailability - Optional day-specific availability
+ * @param {Object} entity - The entity object containing weeklyAvailability and specialHours
  * @returns {string} 'Open' or 'Closed'
  */
-const getEntityTimeStatus = (opening_time, closing_time, weeklyAvailability = null) => {
-  if (!opening_time || !closing_time) return 'Closed';
+const getEntityTimeStatus = (entity) => {
+  if (!entity) return 'Closed';
 
   const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const todayStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
+    .toISOString()
+    .split('T')[0];
+
+  // 1. Check special hours
+  if (entity.specialHours && entity.specialHours.length > 0) {
+    const specialDay = entity.specialHours.find((sh) => sh.date === todayStr);
+    if (specialDay) {
+      if (specialDay.status === 'Closed') return 'Closed';
+      if (!specialDay.shifts || specialDay.shifts.length === 0) return 'Closed';
+      const isOpen = specialDay.shifts.some((shift) => {
+        const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
+        const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
+        const openMin = openH * 60 + openM;
+        const closeMin = closeH * 60 + closeM;
+        if (closeMin < openMin) {
+          return currentMinutes >= openMin || currentMinutes <= closeMin;
+        }
+        return currentMinutes >= openMin && currentMinutes <= closeMin;
+      });
+      return isOpen ? 'Open' : 'Closed';
+    }
+  }
+
+  // 2. Check weekly availability
+  if (!entity.weeklyAvailability) return 'Closed';
+  
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const currentDay = days[now.getDay()];
+  
+  let dayInfo = null;
+  if (typeof entity.weeklyAvailability.get === 'function') {
+    dayInfo = entity.weeklyAvailability.get(currentDay);
+  } else if (typeof entity.weeklyAvailability === 'object') {
+    dayInfo = entity.weeklyAvailability[currentDay];
+  }
 
-  // Default to global open/close times
-  let open = opening_time;
-  let close = closing_time;
-  let dayStatus = 'Open';
+  if (!dayInfo || dayInfo.status === 'Closed') return 'Closed';
 
-  // If weeklyAvailability exists, use day-specific hours
-  if (weeklyAvailability) {
-    let dayInfo = null;
+  const schedule = dayInfo.toObject ? dayInfo.toObject() : dayInfo;
+  const shifts =
+    schedule.shifts && schedule.shifts.length > 0
+      ? schedule.shifts
+      : schedule.open && schedule.close
+      ? [{ open: schedule.open, close: schedule.close }]
+      : [];
 
-    // Handle both Map and plain object formats
-    if (typeof weeklyAvailability.get === 'function') {
-      dayInfo = weeklyAvailability.get(currentDay);
-    } else if (typeof weeklyAvailability === 'object') {
-      dayInfo = weeklyAvailability[currentDay];
+  if (shifts.length === 0) return 'Closed';
+
+  const isOpen = shifts.some((shift) => {
+    const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
+    const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
+    const openMin = openH * 60 + openM;
+    const closeMin = closeH * 60 + closeM;
+    if (closeMin < openMin) {
+      return currentMinutes >= openMin || currentMinutes <= closeMin;
     }
+    return currentMinutes >= openMin && currentMinutes <= closeMin;
+  });
 
-    if (dayInfo) {
-      open = dayInfo.open || opening_time;
-      close = dayInfo.close || closing_time;
-      dayStatus = dayInfo.status || 'Open';
-    }
-  }
-
-  // If day is marked as Closed, return Closed immediately
-  if (dayStatus === 'Closed') return 'Closed';
-
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-  // Parse HH:MM string format (e.g., "09:00", "18:00")
-  if (typeof open !== 'string' || typeof close !== 'string') {
-    return 'Closed';
-  }
-
-  const openParts = open.split(':');
-  const closeParts = close.split(':');
-
-  if (openParts.length !== 2 || closeParts.length !== 2) {
-    return 'Closed';
-  }
-
-  const openMinutes = parseInt(openParts[0], 10) * 60 + parseInt(openParts[1] || '0', 10);
-  const closeMinutes = parseInt(closeParts[0], 10) * 60 + parseInt(closeParts[1] || '0', 10);
-
-  if (closeMinutes < openMinutes) {
-    // Overnight: e.g. 18:00 (1080) to 02:00 (120)
-    return currentMinutes >= openMinutes || currentMinutes <= closeMinutes ? 'Open' : 'Closed';
-  }
-
-  return currentMinutes >= openMinutes && currentMinutes <= closeMinutes ? 'Open' : 'Closed';
+  return isOpen ? 'Open' : 'Closed';
 };
 
 function calculateDistance(lat1, lon1, lat2, lon2, inMeters = false) {
