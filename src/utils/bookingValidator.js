@@ -9,7 +9,7 @@ const { getDaySchedule } = require('./availabilityUtils');
  * @param {string} options.bookingType - 'Day', 'Weekly', or 'Monthly'
  * @param {Date} options.startsAt - Booking start datetime
  * @param {Date} options.endsAt - Booking end datetime
- * @param {Map|Object} options.weeklyAvailability - Entity's weekly availability schedule
+ * @param {Object} options.entity - Entity's full object with specialHours and weeklyAvailability
  * @param {Date} [options.now] - Current datetime (defaults to new Date())
  * @param {boolean} [options.isExtension=false] - Whether this is a booking extension
  */
@@ -17,7 +17,7 @@ exports.validateBookingTimes = ({
   bookingType,
   startsAt,
   endsAt,
-  weeklyAvailability,
+  entity,
   now = new Date(),
   isExtension = false,
 }) => {
@@ -56,39 +56,50 @@ exports.validateBookingTimes = ({
   if (bookingType === 'Day' || isExtension) {
     // Check the start day for Day bookings, or the extended end day for extensions
     const targetDate = isExtension ? endsAt : startsAt;
-    const schedule = getDaySchedule(targetDate, weeklyAvailability);
+    const schedule = getDaySchedule(targetDate, entity);
 
-    if (!schedule.isOpen) {
+    if (!schedule.isOpen || !schedule.shifts || schedule.shifts.length === 0) {
       throw new ErrorHandler(`The workspace is closed on the selected day`, 400);
     }
 
-    if (schedule.open && schedule.close) {
-      const targetMinutes = targetDate.getUTCHours() * 60 + targetDate.getUTCMinutes();
-      const [oh, om] = schedule.open.split(':').map(Number);
-      const [ch, cm] = schedule.close.split(':').map(Number);
+    const startMinutes = startsAt.getUTCHours() * 60 + startsAt.getUTCMinutes();
+    const endMinutes = endsAt.getUTCHours() * 60 + endsAt.getUTCMinutes();
+    const bookingDurationMins = Math.round((endsAt - startsAt) / 60000);
+
+    const isValidShift = schedule.shifts.some((shift) => {
+      const [oh, om] = (shift.open || '00:00').split(':').map(Number);
+      const [ch, cm] = (shift.close || '23:59').split(':').map(Number);
       const openMin = oh * 60 + om;
       const closeMin = ch * 60 + cm;
-      const overnight = closeMin < openMin;
+      const isOvernight = closeMin < openMin;
 
-      const isTimeInWindow = (min) => {
-        if (overnight) return min >= openMin || min <= closeMin;
+      const isTimeInShift = (min) => {
+        if (isOvernight) return min >= openMin || min <= closeMin;
         return min >= openMin && min <= closeMin;
       };
 
-      if (!isExtension && !isTimeInWindow(targetMinutes)) {
-        throw new ErrorHandler(
-          `Booking start time is outside workspace operating hours (${schedule.open} - ${schedule.close})`,
-          400,
-        );
-      }
+      const startValid = isExtension || isTimeInShift(startMinutes);
+      const endValid = isTimeInShift(endMinutes);
 
-      const endMinutes = endsAt.getUTCHours() * 60 + endsAt.getUTCMinutes();
-      if (!isTimeInWindow(endMinutes)) {
-        throw new ErrorHandler(
-          `Booking end time exceeds workspace closing time (${schedule.close})`,
-          400,
-        );
+      if (startValid && endValid) {
+        // Prevent booking from spanning across a gap outside the shift
+        // by verifying the booking duration isn't longer than the shift itself
+        const shiftDurationMins = isOvernight ? (1440 - openMin) + closeMin : closeMin - openMin;
+        if (bookingDurationMins <= shiftDurationMins) {
+          return true;
+        }
       }
+      return false;
+    });
+
+    if (!isValidShift) {
+      const shiftsText = schedule.shifts
+        .map((s) => `${s.open} - ${s.close}`)
+        .join(', ');
+      throw new ErrorHandler(
+        `Booking times fall outside valid operating shifts (${shiftsText})`,
+        400,
+      );
     }
   }
 };

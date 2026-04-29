@@ -804,11 +804,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     const formattedEntities = processedEntities.map((entity) => {
       // Changed from entities.map to processedEntities.map
-      const currentStatus = getEntityTimeStatus(
-        entity.opening_time,
-        entity.closing_time,
-        entity.weeklyAvailability,
-      );
+      const currentStatus = getEntityTimeStatus(entity);
 
       //  Distance Calculation Added
       let distance = null;
@@ -1178,12 +1174,8 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     referredOn: entity.createdAt,
     owner: entity.owner,
     mockReview,
-    openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(
-      entity.opening_time,
-      entity.closing_time,
-      entity.weeklyAvailability,
-    ),
+    openingHours: entity.weeklyAvailability && entity.weeklyAvailability.get && entity.weeklyAvailability.get('Monday') && entity.weeklyAvailability.get('Monday').shifts && entity.weeklyAvailability.get('Monday').shifts[0] ? `${entity.weeklyAvailability.get('Monday').shifts[0].open} - ${entity.weeklyAvailability.get('Monday').shifts[0].close}` : 'Multiple Shifts',
+    currentStatus: getEntityTimeStatus(entity),
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
@@ -1318,12 +1310,8 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     referredOn: entity.createdAt,
     owner: entity.owner,
     mockReview,
-    openingHours: `${entity.opening_time} - ${entity.closing_time}`,
-    currentStatus: getEntityTimeStatus(
-      entity.opening_time,
-      entity.closing_time,
-      entity.weeklyAvailability,
-    ),
+    openingHours: entity.weeklyAvailability && entity.weeklyAvailability.get && entity.weeklyAvailability.get('Monday') && entity.weeklyAvailability.get('Monday').shifts && entity.weeklyAvailability.get('Monday').shifts[0] ? `${entity.weeklyAvailability.get('Monday').shifts[0].open} - ${entity.weeklyAvailability.get('Monday').shifts[0].close}` : 'Multiple Shifts',
+    currentStatus: getEntityTimeStatus(entity),
     bankDetails: entity.bankDetails, // Included for protected route
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
@@ -1524,16 +1512,21 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
 /**
  * @description Updates the opening and closing times and status for an entity.
  * @route PUT /api/entities/timing
- * @param {object} req - The request object containing the updated opening_time, closing_time, and status.
+ * @param {object} req - The request object containing the updated status.
  * @param {object} res - The response object.
  */
 exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params; // Assuming entityId is passed in params
-  const { opening_time, closing_time, status } = req.body;
+  const { status, weeklyAvailability, specialHours } = req.body;
+
+  const updateData = {};
+  if (status) updateData.status = status;
+  if (weeklyAvailability) updateData.weeklyAvailability = weeklyAvailability;
+  if (specialHours) updateData.specialHours = specialHours;
 
   const updatedEntity = await Entity.findByIdAndUpdate(
     entityId,
-    { opening_time, closing_time, status },
+    updateData,
     { new: true, runValidators: true },
   );
 
@@ -1544,6 +1537,28 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   invalidateEntityCache(entityId);
 
   success(res, 200, 'Entity timings updated successfully', { data: updatedEntity });
+});
+
+exports.updateKitchenStatus = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+  const { status } = req.body;
+
+  if (!['normal', 'busy'].includes(status)) {
+    return error(res, 400, 'Invalid kitchen status. Use "normal" or "busy".');
+  }
+
+  const entity = await Entity.findByIdAndUpdate(
+    entityId,
+    { kitchenStatus: status },
+    { new: true, runValidators: true },
+  );
+
+  if (!entity) return error(res, 404, 'Entity not found.');
+
+  invalidateEntityCache(entityId);
+  success(res, 200, `Kitchen status updated to ${status}`, {
+    kitchenStatus: entity.kitchenStatus,
+  });
 });
 
 /**
@@ -1614,11 +1629,11 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
         'Approval failed: Basic profile information (name, email, contact, address) is incomplete.',
       );
     }
-    if (!entity.opening_time || !entity.closing_time) {
+    if (!entity.weeklyAvailability) {
       return error(
         res,
         400,
-        'Approval failed: Entity operating hours (opening_time, closing_time) are not set.',
+        'Approval failed: Entity weeklyAvailability is not set.',
       );
     }
 
@@ -1968,7 +1983,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
           try {
             bedrockResponse = await invokeBedrockImageAnalysis(
               imageUrl,
-              process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+              process.env.BEDROCK_VISION_MODEL_ID,
               { type, title },
             );
 

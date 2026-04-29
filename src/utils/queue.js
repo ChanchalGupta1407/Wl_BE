@@ -302,8 +302,10 @@ const sendNotificationDirectly = async ({
   // Default whatsappMessage to fcmBody if not explicitly provided
   const finalWhatsappMessage = whatsappMessage !== undefined ? whatsappMessage : fcmBody;
 
-  const shouldSendWhatsapp =
-    !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
+  // WhatsApp is hard-disabled for now due to sandbox limitations (no real number)
+  // const shouldSendWhatsapp =
+  //   !userPreferences || userPreferences.receiveWhatsappNotifications !== false;
+  const shouldSendWhatsapp = false;
   if (shouldSendWhatsapp && targetUser.contact_no) {
     try {
       let whatsappResponse = null;

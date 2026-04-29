@@ -285,6 +285,10 @@ const bookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isConfirmationSent: {
+      type: Boolean,
+      default: false,
+    },
 
     // Refund tracking
     refund_amount: {

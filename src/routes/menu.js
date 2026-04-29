@@ -33,16 +33,13 @@ router.post(
 
 router.get('/menuitems', getMenuItems);
 
-router
-  .route('/menuitems/:id')
-  .get(getMenuItemById)
-  .put(validateRequiredFields(['name', 'price', 'category']), updateMenuItem)
-  .delete(deleteMenuItem);
-
 // ─── Extended Endpoints ───────────────────────────────────────────────────────
 
 // Bulk create menu items (after AI extraction review)
 router.post('/menuitems/bulk', validateRequiredFields(['items', 'entityId']), bulkCreateMenuItems);
+
+// Bulk update buying categories
+router.put('/menuitems/bulk-update-category', bulkUpdateCategory);
 
 // Toggle item availability
 router.patch('/menuitems/:id/toggle-availability', toggleAvailability);
@@ -59,10 +56,15 @@ router.post('/menu/generate-image', generateItemImage);
 // AI-powered WL category suggestions
 router.post('/menuitems/ai-categorize', aiCategorizeItems);
 
-// Bulk update buying categories
-router.put('/menuitems/bulk-update-category', bulkUpdateCategory);
-
 // Check for duplicate items before bulk create
 router.post('/menuitems/check-duplicates', checkDuplicates);
+
+// ─── Parameterized Routes (Must be last) ──────────────────────────────────────
+
+router
+  .route('/menuitems/:id')
+  .get(getMenuItemById)
+  .put(validateRequiredFields(['name', 'price', 'category']), updateMenuItem)
+  .delete(deleteMenuItem);
 
 module.exports = router;

@@ -49,6 +49,7 @@ const docsRoutes = require('./routes/docs');
 const devToolsRoutes = require('./routes/devTools'); // Import dev tools routes
 const communityRoutes = require('./routes/community');
 const eventRoutes = require('./routes/event');
+const shiftTemplateRoutes = require('./routes/shiftTemplate');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -242,6 +243,7 @@ app.use('/api/wallet', walletRoutes);
 app.use('/api', supportTicketRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/community', communityRoutes);
+app.use('/api/shift-templates', shiftTemplateRoutes);
 
 // Global Error Handling Middleware: Catches errors from all routes and middlewares
 app.use(errorHandler);
