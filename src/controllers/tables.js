@@ -25,7 +25,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   const savedTables = [];
 
   for (let i = 0; i < tablesData.length; i++) {
-    const { table_no, occupancy, isAvailable } = tablesData[i];
+    const { table_no, occupancy, isAvailable, spaceType } = tablesData[i];
 
     //VALIDATIONS
     if (!table_no || typeof table_no !== 'string' || !table_no.trim()) {
@@ -45,6 +45,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
       table_no: table_no.trim(),
       occupancy: Number(occupancy),
       isAvailable: isAvailable !== undefined ? isAvailable : true,
+      spaceType: spaceType || null,
       entity: entity_id,
     });
 
@@ -66,7 +67,7 @@ exports.getTables = asyncErrorHandler(async function (req, res) {
   const { entity_id } = req.query;
 
   if (entity_id) {
-    const tables = await Table.find({ entity: entity_id }).populate('entity', 'name').exec();
+    const tables = await Table.find({ entity: entity_id }).populate('entity', 'name').populate('spaceType', 'name').exec();
 
     if (!tables || tables.length === 0) {
       return success(res, 200, 'No tables found for the specified entity.', {
@@ -88,7 +89,7 @@ exports.getTables = asyncErrorHandler(async function (req, res) {
 exports.getTablesByEntity = asyncErrorHandler(async (req, res) => {
   const entityId = req.params.entityId;
 
-  const tables = await Table.find({ entity: entityId }).populate('entity', 'name').exec();
+  const tables = await Table.find({ entity: entityId }).populate('entity', 'name').populate('spaceType', 'name').exec();
   if (tables.length === 0) {
     return success(res, 200, 'No tables found for the specified entity.', {
       count: 0,
@@ -111,7 +112,7 @@ exports.getAvailableTables = asyncErrorHandler(async (req, res) => {
 
   // Get all tables for this entity
   // Use $ne: false so that tables created before the field existed are considered available
-  const allTables = await Table.find({ entity: entityId, isAvailable: { $ne: false } });
+  const allTables = await Table.find({ entity: entityId, isAvailable: { $ne: false } }).populate('spaceType', 'name');
 
   let queryStart, queryEnd;
 

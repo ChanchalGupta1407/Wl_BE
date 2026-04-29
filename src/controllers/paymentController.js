@@ -46,6 +46,37 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
     // Parse booking data
     const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
+    // --- Validate Table Availability Before Payment ---
+    if (bookingData && bookingData.starts_at && bookingData.ends_at && bookingData.entity_id && bookingData.table_no) {
+      const startsAt = new Date(bookingData.starts_at);
+      const endsAt = new Date(bookingData.ends_at);
+      let tableNos = [];
+      
+      if (Array.isArray(bookingData.table_no)) {
+        tableNos = bookingData.table_no.map((id) => new mongoose.Types.ObjectId(id));
+      } else {
+        tableNos = [new mongoose.Types.ObjectId(bookingData.table_no)];
+      }
+
+      if (tableNos.length > 0) {
+        const conflictingBooking = await Booking.findOne({
+          entity_id: bookingData.entity_id,
+          booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+          table_no: { $in: tableNos },
+          starts_at: { $lt: endsAt },
+          ends_at: { $gt: startsAt },
+        });
+
+        if (conflictingBooking) {
+          logger.warn(`[TRANSACTION] createPaymentOrder | User: ${userId} | Status: Blocked | Details: Table already booked`);
+          return res.status(409).json({
+            success: false,
+            message: 'This table is already booked for the selected date and time. Please choose another table or time.',
+          });
+        }
+      }
+    }
+
     // Calculate redeemPointsValue based on originalAmount and pointsToRedeem
     const redeemPointsValue = Math.min(pointsToRedeem, originalAmount); // Can't discount more than original amount
     const finalAmount = amount; // The amount received from frontend is already the final payable amount
@@ -428,24 +459,35 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
           .session(session);
 
         if (entityDoc?.owner) {
-          const customer = await User.findById(newBooking.user_id)
-            .select('name')
-            .lean()
-            .session(session);
+          if (!newBooking.isConfirmationSent) {
+            const customer = await User.findById(newBooking.user_id)
+              .select('name')
+              .lean()
+              .session(session);
 
-          const bookingDateStr = formatDateIST(newBooking.starts_at);
-          const bookingTimeStr = `${formatTimeIST(newBooking.starts_at)} - ${formatTimeIST(newBooking.ends_at)}`;
+            const bookingDateStr = formatDateIST(newBooking.starts_at);
+            const bookingTimeStr = `${formatTimeIST(newBooking.starts_at)} - ${formatTimeIST(newBooking.ends_at)}`;
 
-          await createBookingNotification(newBooking.user_id, entityDoc.owner._id, newBooking._id, {
-            customerName: customer?.name || 'Customer',
-            ownerName: entityDoc.owner.name || 'Owner',
-            entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
-            bookingDate: bookingDateStr,
-            bookingTime: bookingTimeStr,
-            guests: newBooking.no_of_guests || 1,
-            bookingType: newBooking.booking_type,
-            amount: finalAmount,
-          });
+            await createBookingNotification(newBooking.user_id, entityDoc.owner._id, newBooking._id, {
+              customerName: customer?.name || 'Customer',
+              ownerName: entityDoc.owner.name || 'Owner',
+              entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
+              bookingDate: bookingDateStr,
+              bookingTime: bookingTimeStr,
+              guests: newBooking.no_of_guests || 1,
+              bookingType: newBooking.booking_type,
+              amount: finalAmount,
+            });
+
+            // Mark as sent to prevent duplicates across controllers
+            await Booking.findByIdAndUpdate(newBooking._id, { isConfirmationSent: true }).session(
+              session,
+            );
+          } else {
+            logger.info(
+              `[DEBUG] Confirmation already sent for booking ${newBooking._id}. Skipping.`,
+            );
+          }
         }
       } catch (ownerNotifErr) {
         logger.error('Entity owner booking notification failed: %O', ownerNotifErr);

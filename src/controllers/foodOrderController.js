@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const FoodOrder = require('../models/FoodOrder');
 const Menu = require('../models/Menu');
 const Entity = require('../models/entity');
@@ -84,21 +85,68 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
 
     let itemPrice = menuItem.price;
 
-    // Calculate customization extras
+    // Check menu scheduling (backend validation)
+    const nowHHMM = new Date().toLocaleTimeString('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    });
+    if (menuItem.availableFromTime && menuItem.availableToTime) {
+      const { availableFromTime: from, availableToTime: to } = menuItem;
+      let isAvailable = false;
+      if (from <= to) {
+        isAvailable = nowHHMM >= from && nowHHMM <= to;
+      } else {
+        isAvailable = nowHHMM >= from || nowHHMM <= to;
+      }
+      if (!isAvailable) {
+        return error(res, 400, `${menuItem.name} is not available at this time.`);
+      }
+    }
+
+    // Calculate customization extras and validate rules
     const customizationEntries = [];
-    if (item.customizations && Array.isArray(item.customizations)) {
-      for (const cust of item.customizations) {
-        const group = menuItem.customizations?.find((g) => g.name === cust.groupName);
+    const itemCustomizations = item.customizations || [];
+
+    // Check for required groups and min/max selections
+    for (const group of menuItem.customizations || []) {
+      const userSelectedGroup = itemCustomizations.find(
+        (c) => (c.name === group.name || c.groupName === group.name)
+      );
+      const selectedCount = userSelectedGroup?.selected?.length || 0;
+
+      if (group.isRequired && selectedCount < (group.minSelections || 1)) {
+        return error(
+          res,
+          400,
+          `Please select at least ${group.minSelections || 1} for ${group.name}`,
+        );
+      }
+      if (group.maxSelections && selectedCount > group.maxSelections) {
+        return error(res, 400, `Maximum ${group.maxSelections} allowed for ${group.name}`);
+      }
+    }
+
+    if (itemCustomizations.length > 0) {
+      for (const cust of itemCustomizations) {
+        const group = menuItem.customizations?.find(
+          (g) => g.name === cust.name || g.name === cust.groupName,
+        );
         if (group) {
           const selectedOptions = [];
           for (const sel of cust.selected || []) {
-            const opt = group.options.find((o) => o.label === sel);
+            // sel might be a string (label) or an object { label }
+            const label = typeof sel === 'string' ? sel : sel.label;
+            const opt = group.options.find((o) => o.label === label);
             if (opt) {
               itemPrice += opt.extraPrice;
               selectedOptions.push({ label: opt.label, extraPrice: opt.extraPrice });
             }
           }
-          customizationEntries.push({ groupName: cust.groupName, selected: selectedOptions });
+          customizationEntries.push({
+            groupName: group.name,
+            selected: selectedOptions,
+          });
         }
       }
     }
@@ -343,7 +391,7 @@ exports.getEntityOrders = asyncErrorHandler(async (req, res) => {
 
   // Also get counts by status for dashboard widgets
   const statusCounts = await FoodOrder.aggregate([
-    { $match: { entity: require('mongoose').Types.ObjectId(entityId) } },
+    { $match: { entity: new mongoose.Types.ObjectId(entityId) } },
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
 
@@ -352,9 +400,13 @@ exports.getEntityOrders = asyncErrorHandler(async (req, res) => {
     counts[s._id] = s.count;
   });
 
+  // Fetch kitchenStatus from Entity
+  const entity = await Entity.findById(entityId).select('kitchenStatus');
+
   success(res, 200, 'Entity orders fetched successfully', {
     orders,
     statusCounts: counts,
+    kitchenStatus: entity?.kitchenStatus || 'normal',
     pagination: {
       total,
       page: parseInt(page),

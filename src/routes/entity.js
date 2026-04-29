@@ -10,6 +10,7 @@ const {
   addRemoveSpaceType,
   updateProfile,
   updateEntityTiming,
+  updateKitchenStatus,
   approveRejectEntity,
   deleteEntity,
   entityVerification,
@@ -1069,6 +1070,7 @@ router.get('/entities/:entityId/profile', validateRestaurantId, getEntityProfile
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/timing" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"opening_time": "08:00", "closing_time": "23:00", "weeklyAvailability": {"Monday": {"open": "09:00", "close": "18:00", "status": "Open"}}}'
  * */
 router.put('/entities/:entityId/timing', validateRestaurantId, updateEntityTiming);
+router.put('/entities/:entityId/kitchen-status', validateRestaurantId, updateKitchenStatus);
 
 /**
  * @swagger

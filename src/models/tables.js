@@ -56,6 +56,11 @@ const tableSchema = new mongoose.Schema(
     isAvailable: {
       type: Boolean,
     },
+    spaceType: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'MasterData',
+      required: false,
+    },
     entity: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',

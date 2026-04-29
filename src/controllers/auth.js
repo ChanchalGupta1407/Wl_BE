@@ -84,8 +84,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       location,
       invitedCompanyName,
       images,
-      opening_time,
-      closing_time,
       status,
       amenities,
       spacetypes,
@@ -281,8 +279,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
         status: status || 'Closed',
         owner: newUser._id,
         images: images || [],
-        opening_time: opening_time || '09:00',
-        closing_time: closing_time || '18:00',
         amenities: amenities || [],
         spacetypes: spacetypes || [],
       };
@@ -682,8 +678,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
       ...responseData,
       entity_name: user.entity_name,
       address: user.address,
-      opening_time: user.opening_time,
-      closing_time: user.closing_time,
       status: user.status,
     };
   }
@@ -1207,8 +1201,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         ...responseData,
         entity_name: user.entity_name,
         address: user.address,
-        opening_time: user.opening_time,
-        closing_time: user.closing_time,
         status: user.status,
       };
     }
