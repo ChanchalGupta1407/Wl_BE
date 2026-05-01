@@ -516,16 +516,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       responseBody.keyHighlights = [];
     }
 
-    // General welcome notification for all roles after successful registration
-    await createAndQueueNotification(
-      newUser._id,
-      NOTIFICATION_TYPES.GENERAL,
-      'welcome_user',
-      { userName: newUser.name, loginLink: `${process.env.FRONTEND_URL}signin` },
-      `Welcome to Workleisure, ${newUser.name}!`,
-      `Your account has been successfully created. Please verify your email to get started.`,
-      { userId: newUser._id.toString() },
-    );
+
 
     success(res, 200, 'User created successfully. Please check your email for verification.', {
       data: responseBody,

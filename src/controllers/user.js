@@ -306,6 +306,7 @@ exports.getUserDetailsById = asyncErrorHandler(async (req, res) => {
         select: 'formattedAddress street city state pincode country',
       },
     })
+    .populate('organisation', 'name')
     .lean();
 
   if (!user) {
@@ -355,29 +356,64 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     linkedin,
     website,
     communitySettings,
+    notificationPreferences,
     address,
     workLocation,
     photoURL,
+    designation,
+    employeeId,
+    dob,
+    isVerified,
   } = req.body;
-  const updateData = {
-    name,
-    email,
-    contact_no,
-    profile_img,
-    photoURL,
-    role,
-    referral_code,
-    isNewUser,
-    bio,
-    company,
-    linkedin,
-    website,
-    communitySettings,
-  };
+
+  const updateData = {};
+
+  // Safely assign top-level fields if they are explicitly provided
+  if (name !== undefined) updateData.name = name;
+  if (email !== undefined) updateData.email = email;
+  if (profile_img !== undefined) updateData.profile_img = profile_img;
+  if (photoURL !== undefined) updateData.photoURL = photoURL;
+  if (role !== undefined) updateData.role = role;
+  if (referral_code !== undefined) updateData.referral_code = referral_code;
+  if (isNewUser !== undefined) updateData.isNewUser = isNewUser;
+  if (bio !== undefined) updateData.bio = bio;
+  if (company !== undefined) updateData.company = company;
+  if (linkedin !== undefined) updateData.linkedin = linkedin;
+  if (website !== undefined) updateData.website = website;
+  if (designation !== undefined) updateData.designation = designation;
+  if (employeeId !== undefined) updateData.employeeId = employeeId;
+  if (dob !== undefined) updateData.dob = dob;
+  if (isVerified !== undefined) updateData.isVerified = isVerified;
+
+  // Handle communitySettings with dot notation
+  if (communitySettings) {
+    if (communitySettings.defaultVisibility !== undefined) {
+      updateData['communitySettings.defaultVisibility'] = communitySettings.defaultVisibility;
+    }
+    if (communitySettings.hideMyRegularStatus !== undefined) {
+      updateData['communitySettings.hideMyRegularStatus'] = communitySettings.hideMyRegularStatus;
+    }
+  }
+
+  // Handle notificationPreferences with dot notation
+  if (notificationPreferences) {
+    if (notificationPreferences.receivePushNotifications !== undefined) {
+      updateData['notificationPreferences.receivePushNotifications'] = notificationPreferences.receivePushNotifications;
+    }
+    if (notificationPreferences.receiveEmailNotifications !== undefined) {
+      updateData['notificationPreferences.receiveEmailNotifications'] = notificationPreferences.receiveEmailNotifications;
+    }
+    if (notificationPreferences.receiveSmsNotifications !== undefined) {
+      updateData['notificationPreferences.receiveSmsNotifications'] = notificationPreferences.receiveSmsNotifications;
+    }
+    if (notificationPreferences.receiveWhatsappNotifications !== undefined) {
+      updateData['notificationPreferences.receiveWhatsappNotifications'] = notificationPreferences.receiveWhatsappNotifications;
+    }
+  }
 
   // Handle Address (single)
-  if (address) {
-    const { street, city, state, pincode, country } = address;
+  if (address !== undefined) {
+    const { street, city, state, pincode, country } = address || {};
     const addressFields = { street, city, state, pincode, country };
 
     const isAddressEmpty = Object.values(addressFields).every((value) => !value);
@@ -396,20 +432,17 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
       }
       updateData.address = userAddress._id;
     }
-  } else if (req.user.address) {
-    updateData.address = null;
   }
 
   // Handle Work Location (similar logic as address)
-  if (workLocation) {
-    const { street, city, state, pincode, country } = workLocation;
+  if (workLocation !== undefined) {
+    const { street, city, state, pincode, country } = workLocation || {};
     const workLocationFields = { street, city, state, pincode, country };
 
-    // Check if all work location fields are empty
     const isWorkLocationEmpty = Object.values(workLocationFields).every((value) => !value);
 
     if (isWorkLocationEmpty) {
-      updateData.workLocation = null; // Set workLocation to null if all fields are empty
+      updateData.workLocation = null;
     } else {
       const existingUser = await User.findById(userId);
       let userWorkLocation = existingUser?.workLocation
@@ -417,18 +450,13 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
         : null;
 
       if (userWorkLocation) {
-        // Update existing work location
         Object.assign(userWorkLocation, workLocationFields);
         await userWorkLocation.save();
       } else {
-        // Create new work location
         userWorkLocation = await Address.create(workLocationFields);
       }
       updateData.workLocation = userWorkLocation._id;
     }
-  } else if (req.user.workLocation) {
-    // If workLocation is not provided in req.body but user has an existing workLocation, set it to null
-    updateData.workLocation = null;
   }
 
   if (password) {
@@ -437,8 +465,8 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     updateData.passwordSetByUser = true;
   }
 
-  if (typeof updateData.contact_no !== 'undefined') {
-    updateData.contact_no = updateData.contact_no ? String(updateData.contact_no).trim() : null;
+  if (contact_no !== undefined) {
+    updateData.contact_no = contact_no ? String(contact_no).trim() : null;
 
     if (updateData.contact_no) {
       if (!validatePhoneNumber(updateData.contact_no)) {
@@ -461,12 +489,11 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  const existingUserForCompletion = await User.findById(userId).select('role');
+  const existingUserForCompletion = await User.findById(userId).select('role name email contact_no');
   if (existingUserForCompletion?.role === 'professional') {
-    const nextName = typeof updateData.name !== 'undefined' ? updateData.name : req.user?.name;
-    const nextEmail = typeof updateData.email !== 'undefined' ? updateData.email : req.user?.email;
-    const nextContact =
-      typeof updateData.contact_no !== 'undefined' ? updateData.contact_no : req.user?.contact_no;
+    const nextName = updateData.name !== undefined ? updateData.name : existingUserForCompletion.name;
+    const nextEmail = updateData.email !== undefined ? updateData.email : existingUserForCompletion.email;
+    const nextContact = updateData.contact_no !== undefined ? updateData.contact_no : existingUserForCompletion.contact_no;
 
     if (nextName && nextEmail && nextContact) {
       updateData.isNewUser = false;
