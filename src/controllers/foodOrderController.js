@@ -519,8 +519,30 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
     await User.findByIdAndUpdate(order.customer, {
       $inc: { 'creditPoints.balance': order.creditsUsed },
     });
-    order.refundAmount = order.creditsUsed;
+    order.refundAmount = (order.refundAmount || 0) + order.creditsUsed;
     order.refundStatus = 'processed';
+  }
+
+  // Refund Razorpay payment if applicable
+  if (order.paymentStatus === 'PAID' && order.finalAmount > 0 && order.paymentId) {
+    try {
+      logger.info(`[REFUND] Attempting Razorpay refund for order ${order.orderNumber}`);
+      const refund = await razorpayService.createRefund(order.paymentId, order.finalAmount, {
+        reason: reason || 'Order rejected by restaurant',
+        orderNumber: order.orderNumber,
+      });
+      
+      if (refund) {
+        order.refundAmount = (order.refundAmount || 0) + order.finalAmount;
+        order.refundStatus = 'processed';
+        order.paymentStatus = 'REFUNDED';
+        logger.info(`[REFUND] Razorpay refund processed: ${refund.id}`);
+      }
+    } catch (refundErr) {
+      logger.error(`[REFUND] Razorpay refund failed for order ${order.orderNumber}: %O`, refundErr);
+      order.refundStatus = 'failed';
+      // We don't block the cancellation even if refund fails, but we mark it for manual intervention
+    }
   }
 
   await order.save();
