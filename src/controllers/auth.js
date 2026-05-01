@@ -84,8 +84,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
       location,
       invitedCompanyName,
       images,
-      opening_time,
-      closing_time,
       status,
       amenities,
       spacetypes,
@@ -281,8 +279,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
         status: status || 'Closed',
         owner: newUser._id,
         images: images || [],
-        opening_time: opening_time || '09:00',
-        closing_time: closing_time || '18:00',
         amenities: amenities || [],
         spacetypes: spacetypes || [],
       };
@@ -520,16 +516,7 @@ exports.register = asyncErrorHandler(async (req, res) => {
       responseBody.keyHighlights = [];
     }
 
-    // General welcome notification for all roles after successful registration
-    await createAndQueueNotification(
-      newUser._id,
-      NOTIFICATION_TYPES.GENERAL,
-      'welcome_user',
-      { userName: newUser.name, loginLink: `${process.env.FRONTEND_URL}signin` },
-      `Welcome to Workleisure, ${newUser.name}!`,
-      `Your account has been successfully created. Please verify your email to get started.`,
-      { userId: newUser._id.toString() },
-    );
+
 
     success(res, 200, 'User created successfully. Please check your email for verification.', {
       data: responseBody,
@@ -682,8 +669,6 @@ exports.login = asyncErrorHandler(async (req, res) => {
       ...responseData,
       entity_name: user.entity_name,
       address: user.address,
-      opening_time: user.opening_time,
-      closing_time: user.closing_time,
       status: user.status,
     };
   }
@@ -1207,8 +1192,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         ...responseData,
         entity_name: user.entity_name,
         address: user.address,
-        opening_time: user.opening_time,
-        closing_time: user.closing_time,
         status: user.status,
       };
     }

@@ -108,7 +108,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       bookingType: booking_type,
       startsAt,
       endsAt,
-      weeklyAvailability: entity.weeklyAvailability,
+      entity: entity,
     });
   } catch (validationErr) {
     return error(res, validationErr.statusCode || 400, validationErr.message);
@@ -327,25 +327,33 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         .populate('owner');
 
       if (entityOwner?.owner) {
-        console.log(
-          `[DEBUG] Attempting to send notifications. Owner: ${entityOwner.owner._id}, Customer: ${user_id}`,
-        );
-        const customer = await User.findById(user_id).select('name').lean();
-        const bookingDateFormatted = formatDateIST(startsAt);
-        const bookingTimeStr = `${formatTimeIST(startsAt)} - ${formatTimeIST(endsAt)}`;
+        if (!newBooking.isConfirmationSent) {
+          console.log(
+            `[DEBUG] Attempting to send notifications. Owner: ${entityOwner.owner._id}, Customer: ${user_id}`,
+          );
+          const customer = await User.findById(user_id).select('name').lean();
+          const bookingDateFormatted = formatDateIST(startsAt);
+          const bookingTimeStr = `${formatTimeIST(startsAt)} - ${formatTimeIST(endsAt)}`;
 
-        await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id, {
-          customerName: customer?.name || 'Customer',
-          ownerName: entityOwner.owner.name || 'Owner',
-          entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
-          bookingDate: bookingDateFormatted,
-          bookingTime: bookingTimeStr,
-          guests: no_of_guests || 1,
-          bookingType: booking_type,
-          amount: finalAmount,
-          entityId: entity_id,
-        });
-        console.log(`[DEBUG] createBookingNotification completed for booking ${newBooking._id}`);
+          await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id, {
+            customerName: customer?.name || 'Customer',
+            ownerName: entityOwner.owner.name || 'Owner',
+            entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
+            bookingDate: bookingDateFormatted,
+            bookingTime: bookingTimeStr,
+            guests: no_of_guests || 1,
+            bookingType: booking_type,
+            amount: finalAmount,
+            entityId: entity_id,
+          });
+
+          // Mark as sent to prevent duplicates across controllers
+          await Booking.findByIdAndUpdate(newBooking._id, { isConfirmationSent: true });
+
+          console.log(`[DEBUG] createBookingNotification completed for booking ${newBooking._id}`);
+        } else {
+          console.log(`[DEBUG] Confirmation already sent for booking ${newBooking._id}. Skipping.`);
+        }
       } else {
         console.log(`[DEBUG] No owner found for entity ${entity_id}. Skipping notification.`);
       }
@@ -919,7 +927,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
         bookingType: booking.booking_type,
         startsAt: new Date(booking.ends_at), // validating the extension block
         endsAt: newEndsAt,
-        weeklyAvailability: booking.entity_id.weeklyAvailability,
+        entity: booking.entity_id,
         isExtension: true,
       });
     } catch (validationErr) {
@@ -1451,7 +1459,7 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
       bookingType: booking.booking_type,
       startsAt: newStartsAt,
       endsAt: newEndsAt,
-      weeklyAvailability: entityDoc.weeklyAvailability,
+      entity: entityDoc,
       isExtension: true, // We treat reschedule similarly to extension: it can happen closer to the wire
     });
   } catch (validationErr) {

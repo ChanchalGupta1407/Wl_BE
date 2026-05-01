@@ -1,4 +1,4 @@
-const { parseEndOfDayIST } = require('../utils/eventUtils');
+const { parseEndOfDayIST, parseDateTimeIST } = require('../utils/eventUtils');
 
 const normalizeBookedSeats = (bookedSeats) => {
   const parsedSeats = Number(bookedSeats);
@@ -51,8 +51,8 @@ const applyEventCoupon = (event, subtotal, couponCode) => {
     throw new Error('Invalid or inactive coupon code');
   }
 
-  const expiryDate = parseDateOnly(coupon.expiryDate);
-  if (expiryDate && expiryDate.getTime() < Date.now()) {
+  const expiryDateTime = parseDateTimeIST(coupon.expiryDateTime);
+  if (expiryDateTime && expiryDateTime.getTime() < Date.now()) {
     throw new Error('Coupon has expired');
   }
 

@@ -280,30 +280,52 @@ const entitySchema = new mongoose.Schema(
     termsAccepted: { type: Boolean, default: false },
     termsAcceptedAt: { type: Date, default: null },
 
-    opening_time: { type: String, default: '09:00' },
-    closing_time: { type: String, default: '18:00' },
-
     status: {
       type: String,
       enum: ['Open', 'Closed'],
       default: 'Closed',
       index: true,
     },
+    specialHours: {
+      type: [
+        new mongoose.Schema({
+          date: { type: String, required: true, index: true }, // Format: YYYY-MM-DD
+          status: { type: String, enum: ['Open', 'Closed'], default: 'Closed' },
+          shifts: {
+            type: [
+              new mongoose.Schema({
+                open: { type: String, required: true },
+                close: { type: String, required: true },
+              }, { _id: false }),
+            ],
+            default: [],
+          },
+        }, { _id: false }),
+      ],
+      default: [],
+    },
     weeklyAvailability: {
       type: Map,
       of: new mongoose.Schema({
-        open: { type: String, default: '09:00' },
-        close: { type: String, default: '18:00' },
         status: { type: String, default: 'Open' },
-      }),
+        shifts: {
+          type: [
+            new mongoose.Schema({
+              open: { type: String, required: true },
+              close: { type: String, required: true },
+            }, { _id: false }),
+          ],
+          default: [{ open: '09:00', close: '18:00' }],
+        },
+      }, { _id: false }),
       default: {
-        Monday: { open: '09:00', close: '18:00', status: 'Open' },
-        Tuesday: { open: '09:00', close: '18:00', status: 'Open' },
-        Wednesday: { open: '09:00', close: '18:00', status: 'Open' },
-        Thursday: { open: '09:00', close: '18:00', status: 'Open' },
-        Friday: { open: '09:00', close: '18:00', status: 'Open' },
-        Saturday: { open: '09:00', close: '18:00', status: 'Closed' },
-        Sunday: { open: '09:00', close: '18:00', status: 'Closed' },
+        Monday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
+        Tuesday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
+        Wednesday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
+        Thursday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
+        Friday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
+        Saturday: { shifts: [], status: 'Closed' },
+        Sunday: { shifts: [], status: 'Closed' },
       },
     },
     activity_status: {
@@ -513,8 +535,14 @@ const entitySchema = new mongoose.Schema(
       },
       orderId: { type: String }, // Razorpay order ID
       paymentId: { type: String }, // Razorpay payment ID
-      amount: { type: Number, default: 1000 }, // Amount in INR
+      amount: { type: Number, default: 100000 }, // Amount in INR
       paidAt: { type: Date },
+    },
+
+    kitchenStatus: {
+      type: String,
+      enum: ['normal', 'busy'],
+      default: 'normal',
     },
 
     isDeleted: {
@@ -559,19 +587,62 @@ entitySchema.pre('countDocuments', function () {
 
 // --- Virtual: isOpenNow ---
 entitySchema.virtual('isOpenNow').get(function () {
-  if (!this.weeklyAvailability) return false;
   const now = new Date();
+  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const todayStr = now.toISOString().split('T')[0];
+
+  // 1. Check special hours first
+  if (this.specialHours && this.specialHours.length > 0) {
+    const specialDay = this.specialHours.find((sh) => sh.date === todayStr);
+    if (specialDay) {
+      if (specialDay.status === 'Closed') return false;
+      if (!specialDay.shifts || specialDay.shifts.length === 0) return false;
+      return specialDay.shifts.some((shift) => {
+        const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
+        const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
+        const openMin = openH * 60 + openM;
+        const closeMin = closeH * 60 + closeM;
+        if (closeMin < openMin) {
+          // Overnight
+          return currentMinutes >= openMin || currentMinutes <= closeMin;
+        }
+        return currentMinutes >= openMin && currentMinutes <= closeMin;
+      });
+    }
+  }
+
+  // 2. Check weekly availability
+  if (!this.weeklyAvailability) return false;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const today = days[now.getUTCDay()];
   const todayAvail =
     this.weeklyAvailability instanceof Map
       ? this.weeklyAvailability.get(today)
       : this.weeklyAvailability?.[today];
-  if (!todayAvail || todayAvail.isClosed) return false;
-  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const [openH, openM] = (todayAvail.openTime || '00:00').split(':').map(Number);
-  const [closeH, closeM] = (todayAvail.closeTime || '23:59').split(':').map(Number);
-  return currentMinutes >= openH * 60 + openM && currentMinutes <= closeH * 60 + closeM;
+
+  if (!todayAvail || todayAvail.status === 'Closed') return false;
+
+  // Fallback for pre-migration data
+  const shifts =
+    todayAvail.shifts && todayAvail.shifts.length > 0
+      ? todayAvail.shifts
+      : todayAvail.open && todayAvail.close
+      ? [{ open: todayAvail.open, close: todayAvail.close }]
+      : [];
+
+  if (shifts.length === 0) return false;
+
+  return shifts.some((shift) => {
+    const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
+    const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
+    const openMin = openH * 60 + openM;
+    const closeMin = closeH * 60 + closeM;
+    if (closeMin < openMin) {
+      // Overnight
+      return currentMinutes >= openMin || currentMinutes <= closeMin;
+    }
+    return currentMinutes >= openMin && currentMinutes <= closeMin;
+  });
 });
 
 const Entity = mongoose.model('Entity', entitySchema);
