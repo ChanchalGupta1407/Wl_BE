@@ -364,19 +364,19 @@ exports.verifyEmailOtpAndLogin = asyncErrorHandler(async (req, res) => {
   }
 
   // Success - Cleanup session and generate tokens
-  const metadata = session.metadata || {};
+  // const metadata = session.metadata || {};
   await session.deleteOne();
 
   const { accessToken, refreshToken } = await createTokensForUser(user);
 
   // Send confirmation email asynchronously
-  sendOtpConfirmationMessage({
-    user,
-    action: metadata.action,
-    source: metadata.source,
-    eventTitle: metadata.eventTitle,
-    isNewUser: wasNewUser,
-  }).catch((err) => console.error('Error sending confirmation email:', err));
+  // sendOtpConfirmationMessage({
+  //   user,
+  //   action: metadata.action,
+  //   source: metadata.source,
+  //   eventTitle: metadata.eventTitle,
+  //   isNewUser: wasNewUser,
+  // }).catch((err) => console.error('Error sending confirmation email:', err));
 
   return success(res, 200, 'Email verified successfully. Login successful.', {
     accessToken,
