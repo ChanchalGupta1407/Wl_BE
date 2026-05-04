@@ -44,8 +44,8 @@ router.post('/events/:id/request-change', auth, eventController.requestEventChan
 router.post(
   '/events/:id/register',
   auth,
-  gateByTierOrBooking(2),
-  eventRegistrationLimiter,
+  // gateByTierOrBooking(2),
+  // eventRegistrationLimiter,
   eventController.registerForEvent,
 );
 
