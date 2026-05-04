@@ -771,7 +771,7 @@ exports.registerForEvent = async (req, res, next) => {
       return {
         success: true,
         message: 'Registered successfully',
-        data: populatedReg,
+        data: { registration: populatedReg },
       };
     });
 
