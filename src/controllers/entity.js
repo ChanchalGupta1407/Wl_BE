@@ -898,50 +898,32 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         contact_no: entity.contact_no,
         status: entity.status, // Removed || 'Closed'
         audit_status: entity.audit_status, // Added audit_status
-        tables: (entity.tables || []).map((t) => ({
-          _id: t._id,
-          table_no: t.table_no,
-          occupancy: t.occupancy,
-          isAvailable: t.isAvailable,
-          entity: t.entity,
-        })),
-        images: entity.images || [],
-        optimizedImages: entity.optimizedImages || [],
-        amenities: (entity.amenities || []).map((a) => ({
-          amenity: a.amenity
-            ? {
-                _id: a.amenity._id,
-                type: a.amenity.type,
-                value: a.amenity.value,
-                description: a.amenity.description,
-                icon: a.amenity.icon,
-                isActive: a.amenity.isActive,
-              }
-            : null,
-          status: a.status || 'Pending',
-          isVerified: a.isVerified || false,
-          imageUrl: a.imageUrl || null,
-          verificationResult: a.verificationResult || null,
-          _id: a._id,
-        })),
-        spacetypes: (entity.spacetypes || []).map((s) => ({
-          spacetype: s.spacetype
-            ? {
-                _id: s.spacetype._id,
-                type: s.spacetype.type,
-                value: s.spacetype.value,
-                description: s.spacetype.description,
-                icon: s.spacetype.icon,
-                isActive: s.spacetype.isActive,
-              }
-            : null,
-          status: s.status || 'Pending',
-          imageUrl: s.imageUrl || null,
-          isVerified: s.isVerified || false,
-          verificationResult: s.verificationResult || null,
-          _id: s._id,
-        })),
-        weeklyAvailability: entity.weeklyAvailability || {},
+        // tables: omitted for list view payload
+        images: (entity.images || []).slice(0, 1),
+        optimizedImages: (entity.optimizedImages || []).slice(0, 1),
+        amenities: (entity.amenities || []).map((a, index) => {
+          if (index < 3) {
+            return {
+              amenity: a.amenity
+                ? {
+                    _id: a.amenity._id,
+                    type: a.amenity.type,
+                    value: a.amenity.value,
+                    description: a.amenity.description,
+                    icon: a.amenity.icon,
+                    isActive: a.amenity.isActive,
+                  }
+                : null,
+              status: a.status || 'Pending',
+              isVerified: a.isVerified || false,
+              imageUrl: a.imageUrl || null,
+              _id: a._id,
+            };
+          }
+          return { _id: a._id }; // minimal placeholder for "+X more" calculation
+        }),
+        // spacetypes: omitted for list view payload
+        // weeklyAvailability: omitted for list view payload
         keyHighlights: entity.keyHighlights || [],
         mockReview: mockReview, // Now contains correct calculated rating
         verification: entity.verification || {
@@ -954,7 +936,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         currentStatus: currentStatus,
         distance: distance,
         pricePerHour: entity.pricePerHour || 0,
-        feedback: feedbacks,
+        // feedback: omitted for list view payload
         totalSeats: entity.totalSeats,
         totalAvailableSeats: entity.totalAvailableSeats,
         available_seats: entity.available_seats,
