@@ -243,7 +243,12 @@ const sendEventJoinConfirmation = async (eventId, userDoc) => {
 
 const notifyUserJoinedEvent = async (eventId, userId, bookedSeats = 1) => {
   const user = await User.findById(userId).select('name email').lean();
-  if (!user?.email) return;
+  if (!user?.email) {
+    logger.warn(
+      `[EVENT_EMAIL] Cannot send join email — user has no email | userId: ${userId} | eventId: ${eventId}`,
+    );
+    return;
+  }
   await sendEventJoinConfirmation(eventId, { ...user, bookedSeats });
 };
 
