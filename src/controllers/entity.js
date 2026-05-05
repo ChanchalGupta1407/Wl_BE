@@ -331,6 +331,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
 
+    // Cache lookup
+    const cacheKey = `entities_search_${JSON.stringify(req.body)}_${JSON.stringify(req.query)}`;
+    const cachedData = entityCache.get(cacheKey);
+
+    if (cachedData) {
+      logger.info(`[CACHE] Serving entities list from cache for key: ${cacheKey}`);
+      return success(res, 200, 'Entities fetched successfully (cached)', cachedData);
+    }
+
     // Get location params from body (preferred) or query (fallback)
     const lat = req.body.lat ?? req.query.lat;
     const lng = req.body.lng ?? req.query.lng;
@@ -682,6 +691,8 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       Object.assign(countQuery, locationCountQuery);
     }
 
+    const currentDateTime = new Date();
+
     const [entities, total] = await Promise.all([
       Entity.find(query)
         .populate({
@@ -712,11 +723,16 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
             path: 'userId',
             select: 'name email profileImage',
           },
-          options: { sort: { createdAt: -1 } },
+          options: { sort: { createdAt: -1 }, limit: 3 },
         })
         .populate({
           path: 'bookings',
           select: 'starts_at ends_at table_no booking_status',
+          match: {
+            starts_at: { $lte: currentDateTime },
+            ends_at: { $gte: currentDateTime },
+            booking_status: { $nin: ['CANCELLED', 'COMPLETED', 'REJECTED'] },
+          },
         })
         .select(
           'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
@@ -741,7 +757,6 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     });
 
     // Calculate dynamic available seats
-    const currentDateTime = new Date();
     const processedEntitiesRaw = await Promise.all(
       entities.map(async (entity) => {
         try {
@@ -789,6 +804,15 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           entityObj.totalSeats = totalSeats;
           entityObj.totalAvailableSeats = dynamicAvailableSeats;
           entityObj.available_seats = dynamicAvailableSeats;
+          
+          // Strip massive AI audit text from the list view payload
+          if (entityObj.amenities) {
+            entityObj.amenities.forEach(a => delete a.verificationResult);
+          }
+          if (entityObj.spacetypes) {
+            entityObj.spacetypes.forEach(s => delete s.verificationResult);
+          }
+          
           // Remove bookings from response to reduce payload size if not needed
           delete entityObj.bookings;
 
@@ -939,7 +963,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
     const totalPages = Math.ceil(total / limit);
 
-    return success(res, 200, 'Entities fetched successfully', {
+    const responseData = {
       data: formattedEntities,
       pagination: {
         total,
@@ -949,7 +973,12 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         hasNextPage: page < totalPages,
         hasPreviousPage: page > 1,
       },
-    });
+    };
+
+    // Store in cache for 60 seconds (default TTL for entities list)
+    entityCache.set(cacheKey, responseData, 60);
+
+    return success(res, 200, 'Entities fetched successfully', responseData);
   } catch (err) {
     logger.error('Error in getEntity: %O', err);
     return error(res, 500, 'Failed to fetch entities. Please try again later.');
