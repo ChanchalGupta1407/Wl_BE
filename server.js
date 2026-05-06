@@ -88,6 +88,7 @@ const startAPI = () => {
 const startBackgroundWorker = () => {
   console.log('[MAIN] Spawning background task worker thread...');
   const backgroundWorker = new Worker(path.join(__dirname, 'backgroundWorker.js'));
+  const { invalidateEntityCache, invalidateDashboardCache, invalidateEventCache, invalidatePromoCache } = require('./src/utils/cache');
 
   // Listen for notification requests from the background thread
   backgroundWorker.on('message', (msg) => {
@@ -97,16 +98,23 @@ const startBackgroundWorker = () => {
         io.to(userId.toString()).emit(event, data);
       }
     } else if (msg.type === 'INVALIDATE_CACHE') {
-      const { cacheType, id } = msg.payload;
-      const {
-        invalidateEntityCache,
-        invalidateDashboardCache,
-        invalidateEventCache,
-      } = require('./src/utils/cache');
-
-      if (cacheType === 'entity') invalidateEntityCache(id);
-      else if (cacheType === 'dashboard') invalidateDashboardCache(id);
-      else if (cacheType === 'event') invalidateEventCache();
+      const { cacheType, id, entityId } = msg.payload;
+      switch (cacheType) {
+        case 'entity':
+          invalidateEntityCache(id);
+          break;
+        case 'dashboard':
+          invalidateDashboardCache(id);
+          break;
+        case 'event':
+          invalidateEventCache();
+          break;
+        case 'promo':
+          invalidatePromoCache(id, entityId);
+          break;
+        default:
+          console.warn(`[MAIN] Received unknown cache invalidation type: ${cacheType}`);
+      }
     }
   });
 

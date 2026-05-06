@@ -157,3 +157,9 @@ exports.getBookingsByTime = asyncErrorHandler(async (req, res) => {
     data: bookingsByTime,
   });
 });
+
+exports.invalidateGlobalCache = asyncErrorHandler(async (req, res) => {
+  const { flushAllCaches } = require('../utils/cache');
+  flushAllCaches();
+  res.status(200).json({ success: true, message: 'All caches successfully invalidated.' });
+});
