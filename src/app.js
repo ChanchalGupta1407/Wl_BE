@@ -103,7 +103,7 @@ app.use(helmet());
 // Global rate limiting to prevent abuse
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000, // Increased from 200 to 1000 for better usability and NAT support
+  max: 10000, // Increased from 200 to 1000 for better usability and NAT support
   standardHeaders: true,
   legacyHeaders: false,
   validate: false,
