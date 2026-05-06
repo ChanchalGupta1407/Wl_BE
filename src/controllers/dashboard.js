@@ -5,6 +5,7 @@ const CreditPoint = require('../models/creditpoint');
 const ActiveSubscription = require('../models/activeSubscription');
 const SupportTicket = require('../models/supportTicket');
 const FoodOrder = require('../models/FoodOrder');
+const EventRegistration = require('../models/eventRegistration');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const mongoose = require('mongoose');
@@ -22,219 +23,225 @@ const WalletTransaction = require('../models/walletTransaction');
 exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const { entity_id } = req.user;
 
-  const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id)
-    ? new mongoose.Types.ObjectId(entity_id)
-    : entity_id;
+  const CACHE_KEY = `entity_dashboard_${entity_id}`;
+  
+  const responseData = await getOrSetCache(dashboardCache, CACHE_KEY, 900, async () => {
+    const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id)
+      ? new mongoose.Types.ObjectId(entity_id)
+      : entity_id;
 
-  const [
-    bookingStatsResult,
-    monthlyRevenueResult,
-    salesOverTimeResult,
-    heatmapResult,
-    customerRetentionResult,
-  ] = await Promise.all([
-    // Combined Stats
-    Booking.aggregate([
-      { $match: { entity_id: entityIdObj } },
-      {
-        $facet: {
-          total: [{ $count: 'count' }],
-          byStatus: [{ $group: { _id: '$booking_status', count: { $sum: 1 } } }],
-        },
-      },
-    ]),
-
-    // Monthly Revenue
-    Booking.aggregate([
-      {
-        $match: {
-          entity_id: entityIdObj,
-          booking_status: 'COMPLETED',
-          starts_at: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$starts_at' },
-            month: { $month: '$starts_at' },
+    const [
+      bookingStatsResult,
+      monthlyRevenueResult,
+      salesOverTimeResult,
+      heatmapResult,
+      customerRetentionResult,
+    ] = await Promise.all([
+      // Combined Stats
+      Booking.aggregate([
+        { $match: { entity_id: entityIdObj } },
+        {
+          $facet: {
+            total: [{ $count: 'count' }],
+            byStatus: [{ $group: { _id: '$booking_status', count: { $sum: 1 } } }],
           },
-          totalRevenue: { $sum: '$total_price' },
         },
-      },
-      {
-        $sort: { '_id.year': 1, '_id.month': 1 },
-      },
-    ]),
+      ]),
 
-    // Sales Over Time
-    Booking.aggregate([
-      {
-        $match: {
-          entity_id: entityIdObj,
-          booking_status: 'COMPLETED',
-          starts_at: { $gte: new Date(new Date().setDate(new Date().getDate() - 29)) },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$starts_at' },
-            month: { $month: '$starts_at' },
-            day: { $dayOfMonth: '$starts_at' },
+      // Monthly Revenue
+      Booking.aggregate([
+        {
+          $match: {
+            entity_id: entityIdObj,
+            booking_status: 'COMPLETED',
+            starts_at: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
           },
-          dailySales: { $sum: '$total_price' },
         },
-      },
-      {
-        $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 },
-      },
-    ]),
-
-    // Peak Heatmap
-    Booking.aggregate([
-      { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
-      {
-        $group: {
-          _id: { dayOfWeek: { $dayOfWeek: '$starts_at' }, hourOfDay: { $hour: '$starts_at' } },
-          count: { $sum: 1 },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$starts_at' },
+              month: { $month: '$starts_at' },
+            },
+            totalRevenue: { $sum: '$total_price' },
+          },
         },
-      },
-    ]),
-
-    // Customer Retention
-    Booking.aggregate([
-      { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
-      { $group: { _id: '$user_id', bookingsCount: { $sum: 1 } } },
-      {
-        $facet: {
-          totalCustomers: [{ $count: 'count' }],
-          repeatCustomers: [{ $match: { bookingsCount: { $gt: 1 } } }, { $count: 'count' }],
+        {
+          $sort: { '_id.year': 1, '_id.month': 1 },
         },
+      ]),
+
+      // Sales Over Time
+      Booking.aggregate([
+        {
+          $match: {
+            entity_id: entityIdObj,
+            booking_status: 'COMPLETED',
+            starts_at: { $gte: new Date(new Date().setDate(new Date().getDate() - 29)) },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$starts_at' },
+              month: { $month: '$starts_at' },
+              day: { $dayOfMonth: '$starts_at' },
+            },
+            dailySales: { $sum: '$total_price' },
+          },
+        },
+        {
+          $sort: { '_id.year': 1, '_id.month': 1, '_id.day': 1 },
+        },
+      ]),
+
+      // Peak Heatmap
+      Booking.aggregate([
+        { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
+        {
+          $group: {
+            _id: { dayOfWeek: { $dayOfWeek: '$starts_at' }, hourOfDay: { $hour: '$starts_at' } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+
+      // Customer Retention
+      Booking.aggregate([
+        { $match: { entity_id: entityIdObj, booking_status: 'COMPLETED' } },
+        { $group: { _id: '$user_id', bookingsCount: { $sum: 1 } } },
+        {
+          $facet: {
+            totalCustomers: [{ $count: 'count' }],
+            repeatCustomers: [{ $match: { bookingsCount: { $gt: 1 } } }, { $count: 'count' }],
+          },
+        },
+      ]),
+    ]);
+
+    // Extract counts
+    let totalBookings = 0;
+    let totalApprovedBookings = 0;
+    let totalRejectedReservations = 0;
+    let cancelledBookings = 0;
+
+    if (bookingStatsResult.length > 0) {
+      totalBookings = bookingStatsResult[0].total?.[0]?.count || 0;
+      const byStatus = bookingStatsResult[0].byStatus || [];
+      byStatus.forEach((s) => {
+        if (s._id === 'ACCEPTED') totalApprovedBookings = s.count;
+        else if (s._id === 'REJECTED') totalRejectedReservations = s.count;
+        else if (s._id === 'CANCELLED') cancelledBookings = s.count;
+      });
+    }
+
+    // Format Heatmap
+    const peakHeatmap = heatmapResult.map((item) => ({
+      dayOfWeek: item._id.dayOfWeek,
+      hourOfDay: item._id.hourOfDay,
+      count: item.count,
+    }));
+
+    // Format Retention
+    const totalCompletedCustomers = customerRetentionResult[0]?.totalCustomers?.[0]?.count || 0;
+    const repeatCustomers = customerRetentionResult[0]?.repeatCustomers?.[0]?.count || 0;
+    const retentionRate =
+      totalCompletedCustomers > 0
+        ? ((repeatCustomers / totalCompletedCustomers) * 100).toFixed(2)
+        : 0;
+
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+    twelveMonthsAgo.setDate(1); // Start from the first day of the month
+
+    const monthlyRevenueLabels = [];
+    const monthlyRevenueData = [];
+    let totalRevenue = 0;
+
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+
+    // Populate all months for the last 12 months, even if no sales
+    for (let i = 0; i < 12; i++) {
+      const date = new Date(twelveMonthsAgo);
+      date.setMonth(twelveMonthsAgo.getMonth() + i);
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1; // Month is 0-indexed
+
+      const foundMonth = monthlyRevenueResult.find(
+        (item) => item._id.year === year && item._id.month === month,
+      );
+
+      monthlyRevenueLabels.push(`${monthNames[month - 1]} ${year}`);
+      monthlyRevenueData.push(foundMonth ? foundMonth.totalRevenue : 0);
+      totalRevenue += foundMonth ? foundMonth.totalRevenue : 0;
+    }
+
+    // Sales Over Time (last 30 days)
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29); // Go back 29 days to include today
+
+    const salesOverTimeLabels = [];
+    const salesOverTimeData = [];
+
+    // Populate all days for the last 30 days, even if no sales
+    for (let i = 0; i < 30; i++) {
+      const date = new Date(thirtyDaysAgo);
+      date.setDate(thirtyDaysAgo.getDate() + i);
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+
+      const foundDay = salesOverTimeResult.find(
+        (item) => item._id.year === year && item._id.month === month && item._id.day === day,
+      );
+
+      salesOverTimeLabels.push(
+        `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`,
+      );
+      salesOverTimeData.push(foundDay ? foundDay.dailySales : 0);
+    }
+
+    return {
+      body: {
+        total_bookings: totalBookings,
+        total_approved_bookings: totalApprovedBookings,
+        total_rejected_reservations: totalRejectedReservations,
+        total_cancelled_bookings: cancelledBookings,
+        sales_over_time: {
+          labels: salesOverTimeLabels,
+          data: salesOverTimeData,
+        },
+        monthly_revenue: {
+          labels: monthlyRevenueLabels,
+          data: monthlyRevenueData,
+          total_revenue: totalRevenue,
+        },
+        sales_by_category: {
+          labels: ['Category A', 'Category B', 'Category C'],
+          data: [100, 200, 150],
+        },
+        peak_heatmap: peakHeatmap,
+        customer_retention_rate: parseFloat(retentionRate),
+        repeat_customers: repeatCustomers,
+        total_completed_customers: totalCompletedCustomers,
       },
-    ]),
-  ]);
-
-  // Extract counts
-  let totalBookings = 0;
-  let totalApprovedBookings = 0;
-  let totalRejectedReservations = 0;
-  let cancelledBookings = 0;
-
-  if (bookingStatsResult.length > 0) {
-    totalBookings = bookingStatsResult[0].total?.[0]?.count || 0;
-    const byStatus = bookingStatsResult[0].byStatus || [];
-    byStatus.forEach((s) => {
-      if (s._id === 'ACCEPTED') totalApprovedBookings = s.count;
-      else if (s._id === 'REJECTED') totalRejectedReservations = s.count;
-      else if (s._id === 'CANCELLED') cancelledBookings = s.count;
-    });
-  }
-
-  // Format Heatmap
-  const peakHeatmap = heatmapResult.map((item) => ({
-    dayOfWeek: item._id.dayOfWeek,
-    hourOfDay: item._id.hourOfDay,
-    count: item.count,
-  }));
-
-  // Format Retention
-  const totalCompletedCustomers = customerRetentionResult[0]?.totalCustomers?.[0]?.count || 0;
-  const repeatCustomers = customerRetentionResult[0]?.repeatCustomers?.[0]?.count || 0;
-  const retentionRate =
-    totalCompletedCustomers > 0
-      ? ((repeatCustomers / totalCompletedCustomers) * 100).toFixed(2)
-      : 0;
-
-  const twelveMonthsAgo = new Date();
-  twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-  twelveMonthsAgo.setDate(1); // Start from the first day of the month
-
-  const monthlyRevenueLabels = [];
-  const monthlyRevenueData = [];
-  let totalRevenue = 0;
-
-  const monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  // Populate all months for the last 12 months, even if no sales
-  for (let i = 0; i < 12; i++) {
-    const date = new Date(twelveMonthsAgo);
-    date.setMonth(twelveMonthsAgo.getMonth() + i);
-    const year = date.getFullYear();
-    const month = date.getMonth() + 1; // Month is 0-indexed
-
-    const foundMonth = monthlyRevenueResult.find(
-      (item) => item._id.year === year && item._id.month === month,
-    );
-
-    monthlyRevenueLabels.push(`${monthNames[month - 1]} ${year}`);
-    monthlyRevenueData.push(foundMonth ? foundMonth.totalRevenue : 0);
-    totalRevenue += foundMonth ? foundMonth.totalRevenue : 0;
-  }
-
-  // Sales Over Time (last 30 days)
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29); // Go back 29 days to include today
-
-  const salesOverTimeLabels = [];
-  const salesOverTimeData = [];
-
-  // Populate all days for the last 30 days, even if no sales
-  for (let i = 0; i < 30; i++) {
-    const date = new Date(thirtyDaysAgo);
-    date.setDate(thirtyDaysAgo.getDate() + i);
-    const year = date.getFullYear();
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-
-    const foundDay = salesOverTimeResult.find(
-      (item) => item._id.year === year && item._id.month === month && item._id.day === day,
-    );
-
-    salesOverTimeLabels.push(
-      `${year}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`,
-    );
-    salesOverTimeData.push(foundDay ? foundDay.dailySales : 0);
-  }
-
-  success(res, 200, 'Fetched Dashboard Data for Entity Manager', {
-    body: {
-      total_bookings: totalBookings,
-      total_approved_bookings: totalApprovedBookings,
-      total_rejected_reservations: totalRejectedReservations,
-      total_cancelled_bookings: cancelledBookings,
-      sales_over_time: {
-        labels: salesOverTimeLabels,
-        data: salesOverTimeData,
-      },
-      monthly_revenue: {
-        labels: monthlyRevenueLabels,
-        data: monthlyRevenueData,
-        total_revenue: totalRevenue,
-      },
-      sales_by_category: {
-        labels: ['Category A', 'Category B', 'Category C'],
-        data: [100, 200, 150],
-      },
-      peak_heatmap: peakHeatmap,
-      customer_retention_rate: parseFloat(retentionRate),
-      repeat_customers: repeatCustomers,
-      total_completed_customers: totalCompletedCustomers,
-    },
+    };
   });
+
+  success(res, 200, 'Fetched Dashboard Data for Entity Manager', responseData);
 });
 
 exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
@@ -265,6 +272,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     bookingRevenueResult,
     subscriptionRevenueResult,
     expiredCreditRevenueResult,
+    eventRevenueResult,
     // Complex aggregations
     recentBookings,
     topWorkspacesResult,
@@ -387,6 +395,12 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
           },
         },
       },
+    ]),
+
+    // Event registration revenue (paid ticket sales)
+    EventRegistration.aggregate([
+      { $match: { paymentStatus: 'Paid', joinedStatus: 'Confirmed' } },
+      { $group: { _id: null, total: { $sum: { $ifNull: ['$paidAmount', 0] } } } },
     ]),
 
     // Recent bookings
@@ -518,10 +532,11 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
   const qrRevenue = qrRevenueResult.length > 0 ? qrRevenueResult[0].totalPaise / 100 : 0;
   const expiredCreditsReleased =
     expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
+  const eventRevenue = eventRevenueResult.length > 0 ? eventRevenueResult[0].total : 0;
   const avgDurationMs = avgDurationResult.length > 0 ? avgDurationResult[0].avgDuration : 0;
   const avgDurationHours = Math.round((avgDurationMs / (1000 * 60 * 60)) * 10) / 10;
-  // Total revenue = actual cash collected (bookings + subscriptions + QR). Expired credits shown separately.
-  const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue;
+  // Total revenue = actual cash collected (bookings + subscriptions + QR + events). Expired credits shown separately.
+  const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue + eventRevenue;
 
   // ── Active subscriptions breakdown ──
   const totalActiveSubscriptions = activeSubscriptionsResult.reduce(
@@ -546,6 +561,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     booking_revenue: bookingRevenue,
     subscription_revenue: subscriptionRevenue,
     qr_revenue: qrRevenue,
+    event_revenue: eventRevenue,
     expired_credits_released: expiredCreditsReleased,
 
     total_bookings: totalBookings,

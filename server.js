@@ -96,6 +96,17 @@ const startBackgroundWorker = () => {
       if (io) {
         io.to(userId.toString()).emit(event, data);
       }
+    } else if (msg.type === 'INVALIDATE_CACHE') {
+      const { cacheType, id } = msg.payload;
+      const {
+        invalidateEntityCache,
+        invalidateDashboardCache,
+        invalidateEventCache,
+      } = require('./src/utils/cache');
+
+      if (cacheType === 'entity') invalidateEntityCache(id);
+      else if (cacheType === 'dashboard') invalidateDashboardCache(id);
+      else if (cacheType === 'event') invalidateEventCache();
     }
   });
 
