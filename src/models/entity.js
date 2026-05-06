@@ -587,62 +587,8 @@ entitySchema.pre('countDocuments', function () {
 
 // --- Virtual: isOpenNow ---
 entitySchema.virtual('isOpenNow').get(function () {
-  const now = new Date();
-  const currentMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const todayStr = now.toISOString().split('T')[0];
-
-  // 1. Check special hours first
-  if (this.specialHours && this.specialHours.length > 0) {
-    const specialDay = this.specialHours.find((sh) => sh.date === todayStr);
-    if (specialDay) {
-      if (specialDay.status === 'Closed') return false;
-      if (!specialDay.shifts || specialDay.shifts.length === 0) return false;
-      return specialDay.shifts.some((shift) => {
-        const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
-        const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
-        const openMin = openH * 60 + openM;
-        const closeMin = closeH * 60 + closeM;
-        if (closeMin < openMin) {
-          // Overnight
-          return currentMinutes >= openMin || currentMinutes <= closeMin;
-        }
-        return currentMinutes >= openMin && currentMinutes <= closeMin;
-      });
-    }
-  }
-
-  // 2. Check weekly availability
-  if (!this.weeklyAvailability) return false;
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const today = days[now.getUTCDay()];
-  const todayAvail =
-    this.weeklyAvailability instanceof Map
-      ? this.weeklyAvailability.get(today)
-      : this.weeklyAvailability?.[today];
-
-  if (!todayAvail || todayAvail.status === 'Closed') return false;
-
-  // Fallback for pre-migration data
-  const shifts =
-    todayAvail.shifts && todayAvail.shifts.length > 0
-      ? todayAvail.shifts
-      : todayAvail.open && todayAvail.close
-      ? [{ open: todayAvail.open, close: todayAvail.close }]
-      : [];
-
-  if (shifts.length === 0) return false;
-
-  return shifts.some((shift) => {
-    const [openH, openM] = (shift.open || '00:00').split(':').map(Number);
-    const [closeH, closeM] = (shift.close || '23:59').split(':').map(Number);
-    const openMin = openH * 60 + openM;
-    const closeMin = closeH * 60 + closeM;
-    if (closeMin < openMin) {
-      // Overnight
-      return currentMinutes >= openMin || currentMinutes <= closeMin;
-    }
-    return currentMinutes >= openMin && currentMinutes <= closeMin;
-  });
+  const { getEntityTimeStatus } = require('../utils/currentStatus');
+  return getEntityTimeStatus(this) === 'Open';
 });
 
 const Entity = mongoose.model('Entity', entitySchema);

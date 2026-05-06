@@ -1,19 +1,11 @@
 const PromoCode = require('../models/promoCodes');
 const User = require('../models/user');
 const ActiveSubscription = require('../models/activeSubscription');
-const { promoCache } = require('../utils/cache');
+const { promoCache, getOrSetCache, invalidatePromoCache } = require('../utils/cache');
 const logger = require('../utils/logger');
 const { parseEndOfDayIST } = require('../utils/eventUtils');
 
-const invalidatePromoCache = (code, entityId = null) => {
-  if (!code) return;
-  const upperCode = String(code).toUpperCase().trim();
-  promoCache.del(`promo_global_${upperCode}`);
-  if (entityId) {
-    promoCache.del(`promo_entity_${entityId}_${upperCode}`);
-  }
-  logger.info(`[CACHE] Invalidated promo cache for code: ${upperCode}`);
-};
+
 
 exports.createPromoCode = async (req, res) => {
   try {
@@ -125,15 +117,22 @@ exports.validatePromoCode = async (req, res) => {
       return res.status(400).json({ success: false, message: 'entity_id and code are required' });
     }
 
-    const query = {
-      code: String(code).toUpperCase().trim(),
-      is_active: true,
-    };
+    const upperCode = String(code).toUpperCase().trim();
+    const cacheKey = `promo_global_${upperCode}`;
 
-    let promo = await PromoCode.findOne({ ...query, is_global: true });
-    if (!promo) {
-      promo = await PromoCode.findOne({ ...query, entity_id, is_global: false });
-    }
+    const promo = await getOrSetCache(promoCache, cacheKey, 3600, async () => {
+      const query = { code: upperCode, is_active: true };
+
+      let foundPromo = await PromoCode.findOne({ ...query, is_global: true }).lean();
+      if (!foundPromo) {
+        foundPromo = await PromoCode.findOne({ ...query, entity_id, is_global: false }).lean();
+      }
+      if (!foundPromo) throw new Error('Promo code not found');
+      return foundPromo;
+    }).catch((err) => {
+      if (err.message === 'Promo code not found') return null;
+      throw err;
+    });
 
     if (!promo) {
       return res.status(404).json({ success: false, message: 'Promo code not found' });
@@ -287,35 +286,27 @@ exports.validatePromoCodeForBooking = async (req, res) => {
 
     // Find promo code (either global or entity-specific)
     const upperCode = String(code).toUpperCase().trim();
-    const globalCacheKey = `promo_global_${upperCode}`;
-    const entityCacheKey = entity_id ? `promo_entity_${entity_id}_${upperCode}` : null;
+    const cacheKey = entity_id ? `promo_${entity_id}_${upperCode}` : `promo_global_${upperCode}`;
 
-    let promo = promoCache.get(globalCacheKey);
-    if (!promo && entityCacheKey) {
-      promo = promoCache.get(entityCacheKey);
-    }
-
-    if (!promo) {
+    const promo = await getOrSetCache(promoCache, cacheKey, 3600, async () => {
       const query = {
         code: upperCode,
         is_active: true,
       };
 
       // Check for global promo first, then entity-specific
-      promo = await PromoCode.findOne({ ...query, is_global: true }).lean();
+      let foundPromo = await PromoCode.findOne({ ...query, is_global: true }).lean();
 
-      if (!promo && entity_id) {
-        promo = await PromoCode.findOne({ ...query, entity_id, is_global: false }).lean();
+      if (!foundPromo && entity_id) {
+        foundPromo = await PromoCode.findOne({ ...query, entity_id, is_global: false }).lean();
       }
 
-      if (promo) {
-        if (promo.is_global) {
-          promoCache.set(globalCacheKey, promo);
-        } else if (entityCacheKey) {
-          promoCache.set(entityCacheKey, promo);
-        }
-      }
-    }
+      if (!foundPromo) throw new Error('Promo code not found');
+      return foundPromo;
+    }).catch((err) => {
+      if (err.message === 'Promo code not found') return null;
+      throw err;
+    });
 
     if (!promo) {
       return res.status(404).json({

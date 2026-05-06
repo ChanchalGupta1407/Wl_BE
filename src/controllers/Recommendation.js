@@ -148,6 +148,7 @@ async function addDistanceAndSort(entities, userLatitude, userLongitude) {
         entityObj.distance = `${km.replace(/\.0$/, '')} km`;
       }
       entityObj.currentStatus = getEntityTimeStatus(entity);
+      entityObj.isOpenNow = entityObj.currentStatus === 'Open';
 
       // Calculate actual totalSeats and totalAvailableSeats
       const allTablesForEntity = await Table.find({ entity: entityObj._id })

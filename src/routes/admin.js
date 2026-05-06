@@ -51,6 +51,7 @@ const {
   getActiveDeactiveEntities,
   getBookingsByTime,
   getEmailHealthData,
+  invalidateGlobalCache,
 } = require('../controllers/adminDashboardController');
 
 const {
@@ -74,6 +75,9 @@ router.use(authorize(['admin']));
  *   name: Admin - Dashboard Statistics
  *   description: Admin-level operations for retrieving dashboard statistics
  */
+
+// Dashboard & Global Actions
+router.post('/cache/invalidate', invalidateGlobalCache);
 
 /*
  * @swagger

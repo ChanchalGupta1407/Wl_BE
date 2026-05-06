@@ -2,6 +2,8 @@
 
 This document details the exact configuration, architecture, and deployment strategy for the AWS services used by the Workleisure backend. The architecture emphasizes **strict environment isolation** for notifications and **global synchronicity** for email reputation management.
 
+> 📊 **Visual Diagrams:** For visual representations of these pipelines, see the **[Architecture Diagrams](./Architecture_Diagrams.md)** document.
+
 ---
 
 ## 1. 🏗️ High-Level AWS Architecture

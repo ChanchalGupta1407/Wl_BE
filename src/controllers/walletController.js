@@ -390,89 +390,101 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
   }
 
-  const entity = await Entity.findById(entityId);
-  if (!entity) {
-    return next(new ErrorHandler('Entity not found', 404));
-  }
+  const session = await mongoose.startSession();
+  
+  try {
+    const walletTransaction = await session.withTransaction(async (session) => {
+      // Pessimistic lock on the Entity to serialize concurrent cashout requests
+      const entity = await Entity.findOneAndUpdate(
+        { _id: entityId },
+        { $set: { updatedAt: new Date() } },
+        { new: true, session }
+      );
 
-  if (entity.walletBalance < amountInPaise) {
-    return next(new ErrorHandler('Insufficient wallet balance for cashout', 400));
-  }
-
-  // Check if entity has bank details
-  if (!entity.bankDetails || !entity.bankDetails.accountNumber || !entity.bankDetails.ifsc) {
-    return next(
-      new ErrorHandler(
-        'Please add bank details to your entity profile before requesting cashout',
-        400,
-      ),
-    );
-  }
-
-  // Frequency Validation
-  if (entity.cashoutFrequency && entity.cashoutFrequency !== 'Manual') {
-    if (entity.lastCashoutDate) {
-      const now = new Date();
-      const lastDate = new Date(entity.lastCashoutDate);
-      const diffTime = Math.abs(now - lastDate);
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-      let requiredDays = 0;
-      if (entity.cashoutFrequency === 'Weekly') requiredDays = 7;
-      else if (entity.cashoutFrequency === 'Biweekly') requiredDays = 14;
-      else if (entity.cashoutFrequency === 'Monthly') requiredDays = 30;
-
-      if (diffDays < requiredDays) {
-        return next(
-          new ErrorHandler(
-            `You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
-            400,
-          ),
-        );
+      if (!entity) {
+        throw new Error('Entity not found');
       }
-    }
-  }
 
-  // Pending Balance Validation
-  const pendingRequests = await WalletTransaction.aggregate([
-    {
-      $match: {
-        entityId: new mongoose.Types.ObjectId(entityId),
-        type: 'cashout-request',
-        status: 'pending',
-      },
-    },
-    { $group: { _id: null, totalPending: { $sum: '$amount' } } },
-  ]);
+      if (entity.walletBalance < amountInPaise) {
+        throw new Error('Insufficient wallet balance for cashout');
+      }
 
-  const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
+      // Check if entity has bank details
+      if (!entity.bankDetails || !entity.bankDetails.accountNumber || !entity.bankDetails.ifsc) {
+        throw new Error('Please add bank details to your entity profile before requesting cashout');
+      }
 
-  if (entity.walletBalance - totalPendingAmount < amountInPaise) {
-    return next(
-      new ErrorHandler(
-        'Insufficient wallet balance considering your pending cashout requests',
-        400,
-      ),
+      // Frequency Validation
+      if (entity.cashoutFrequency && entity.cashoutFrequency !== 'Manual') {
+        if (entity.lastCashoutDate) {
+          const now = new Date();
+          const lastDate = new Date(entity.lastCashoutDate);
+          const diffTime = Math.abs(now - lastDate);
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+          let requiredDays = 0;
+          if (entity.cashoutFrequency === 'Weekly') requiredDays = 7;
+          else if (entity.cashoutFrequency === 'Biweekly') requiredDays = 14;
+          else if (entity.cashoutFrequency === 'Monthly') requiredDays = 30;
+
+          if (diffDays < requiredDays) {
+            throw new Error(`You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`);
+          }
+        }
+      }
+
+      // Pending Balance Validation
+      const pendingRequests = await WalletTransaction.aggregate([
+        {
+          $match: {
+            entityId: new mongoose.Types.ObjectId(entityId),
+            type: 'cashout-request',
+            status: 'pending',
+          },
+        },
+        { $group: { _id: null, totalPending: { $sum: '$amount' } } },
+      ]).session(session);
+
+      const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
+
+      if (entity.walletBalance - totalPendingAmount < amountInPaise) {
+        throw new Error('Insufficient wallet balance considering your pending cashout requests');
+      }
+
+      const newTransaction = await WalletTransaction.create(
+        [{
+          professionalId: null,
+          entityId,
+          amount: amountInPaise, // Store in paise
+          type: 'cashout-request',
+          status: 'pending',
+        }],
+        { session }
+      );
+
+      return newTransaction[0];
+    });
+
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`,
     );
+
+    res.status(201).json({
+      success: true,
+      message: 'Cashout request created successfully',
+      transaction: walletTransaction,
+    });
+  } catch (error) {
+    logger.error(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Error | Details: ${error.message}`,
+    );
+    return res.status(error.message === 'Entity not found' ? 404 : 400).json({
+      success: false,
+      message: error.message,
+    });
+  } finally {
+    await session.endSession();
   }
-
-  const walletTransaction = await WalletTransaction.create({
-    professionalId: null,
-    entityId,
-    amount: amountInPaise, // Store in paise
-    type: 'cashout-request',
-    status: 'pending',
-  });
-
-  logger.info(
-    `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`,
-  );
-
-  res.status(201).json({
-    success: true,
-    message: 'Cashout request created successfully',
-    transaction: walletTransaction,
-  });
 });
 
 const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
