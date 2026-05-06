@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.2.71",
+  "version": "0.2.72",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",
@@ -73,6 +73,7 @@
     "@babel/node": "^7.28.0",
     "@babel/preset-env": "^7.26.0",
     "@faker-js/faker": "^10.1.0",
+    "autocannon": "^8.0.0",
     "babel-plugin-module-resolver": "^5.0.2",
     "cross-env": "^7.0.3",
     "eslint": "^9.36.0",

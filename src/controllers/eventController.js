@@ -28,7 +28,7 @@ const {
   formatEventForClient,
   isEventPast,
 } = require('../utils/eventUtils');
-const { eventCache } = require('../utils/cache');
+const { eventCache, getOrSetCache, invalidateEventCache } = require('../utils/cache');
 const {
   assertEventPricingIntegrity,
   maybeNotifyEventJoin,
@@ -126,7 +126,7 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
   const populated = await Event.findById(newEvent._id).populateForType('admin');
 
   void sendEventCreatedToHost(newEvent._id);
-
+  invalidateEventCache();
   return success(res, 201, 'Event created and pending approval', formatEventForClient(populated));
 });
 
@@ -176,12 +176,16 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
 exports.getEventById = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 
-  const publicEvent = await Event.findOne({
-    _id: id,
-    isDeleted: false,
-    visibility: 'public',
-    status: 'Approved',
-  }).populateForType('public');
+  // Cache the public event lookup (60s TTL). Admin/host views bypass cache below.
+  const publicEvent = await getOrSetCache(eventCache, `event_v2_${id}`, 60, async () => {
+    const evt = await Event.findOne({
+      _id: id,
+      isDeleted: false,
+      visibility: 'public',
+      status: 'Approved',
+    }).populateForType('public');
+    return evt || null; // cache null to prevent repeated misses for non-existent IDs
+  });
 
   if (publicEvent) {
     await syncEventRemainingSeats(publicEvent);
@@ -193,6 +197,7 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
     return sendError(res, 404, 'Event not found');
   }
 
+  // Admin/host/venue-manager path — always hits DB for fresh moderation data
   const managedEvent = await Event.findOne({
     _id: id,
     isDeleted: false,
@@ -313,6 +318,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
       { new: true, runValidators: true }
     ).populateForType('admin');
 
+    invalidateEventCache();
     return success(res, 200, 'Event updated and resubmitted for approval', formatEventForClient(updatedEvent));
   }
 
@@ -366,6 +372,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
       { new: true, runValidators: true }
     ).populateForType('admin');
 
+    invalidateEventCache();
     return success(res, 200, 'Event updated for venue review', formatEventForClient(updatedEvent));
   }
 
@@ -376,6 +383,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     { new: true, runValidators: true }
   ).populateForType('admin');
 
+  invalidateEventCache();
   return success(res, 200, 'Event updated successfully', formatEventForClient(updatedEvent));
 });
 
@@ -668,6 +676,7 @@ exports.approveVenueEvent = asyncErrorHandler(async (req, res) => {
 
   void sendEventModerationToHost(eventId, { decision: 'approved', source: 'venue', pendingAdminReview: true, notes: venueNotes || '' });
 
+  invalidateEventCache();
   return success(res, 200, 'Venue approved event', formatEventForClient(updated));
 });
 
@@ -695,6 +704,7 @@ exports.rejectVenueEvent = asyncErrorHandler(async (req, res) => {
 
   void sendEventModerationToHost(eventId, { decision: 'rejected', source: 'venue', notes: venueNotes || '' });
 
+  invalidateEventCache();
   return success(res, 200, 'Event rejected', formatEventForClient(updated));
 });
 

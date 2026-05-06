@@ -331,8 +331,35 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const limit = parseInt(req.body.limit) || 10;
     const skip = (page - 1) * limit;
 
-    // Cache lookup using stampede-proof helper
-    const cacheKey = `entities_search_${JSON.stringify(req.body)}_${JSON.stringify(req.query)}`;
+    // Build a normalized cache key for stampede-proof caching.
+    // When nearby=true, the DB query uses $near with lat/lng, so different cities
+    // MUST get separate cache entries. We bucket coords to 1 decimal (~11km grid)
+    // so users within ~11km share the same cache while distant cities stay separate.
+    // When nearby=false, lat/lng don't affect the DB query so they're excluded entirely.
+    const {
+      search: _search, amenities: _amenities, spacetypes: _spacetypes, spaceType: _spaceType,
+      openNow: _openNow, priceRange: _priceRange, selectedDate: _selDate, selectedFrom: _selFrom,
+      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng,
+    } = req.body;
+    const amenitiesSorted = Array.isArray(_amenities) ? [..._amenities].sort().join(',')
+      : typeof _amenities === 'string' ? _amenities : '';
+    const spacetypesSorted = Array.isArray(_spacetypes) ? [..._spacetypes].sort().join(',')
+      : typeof _spacetypes === 'string' ? _spacetypes : '';
+
+    // Bucket location to ~11km grid cells (1 decimal place) for nearby searches
+    const isNearby = _nearby === true || _nearby === 'true';
+    const locBucket = isNearby && _lat != null && _lng != null
+      ? `_loc${parseFloat(_lat).toFixed(1)},${parseFloat(_lng).toFixed(1)}`
+      : '';
+
+    const cacheKey = `es_p${page}_l${limit}`
+      + `_s${_search || ''}`
+      + `_a${amenitiesSorted}`
+      + `_st${spacetypesSorted}${_spaceType ? ',' + _spaceType : ''}`
+      + `_on${_openNow ? 1 : 0}`
+      + `_pr${_priceRange || ''}`
+      + `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}`
+      + `_nb${isNearby ? 1 : 0}${locBucket}`;
 
     const responseData = await getOrSetCache(entityCache, cacheKey, 60, async () => {
 
@@ -410,18 +437,21 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const orConditions = [];
 
     if (search) {
-      // Find matching addresses first
-      const matchingAddresses = await Address.find({
-        $or: [
-          { street: { $regex: search, $options: 'i' } },
-          { city: { $regex: search, $options: 'i' } },
-          { state: { $regex: search, $options: 'i' } },
-          { country: { $regex: search, $options: 'i' } },
-          { pincode: { $regex: search, $options: 'i' } },
-          { formattedAddress: { $regex: search, $options: 'i' } },
-        ],
-      }).select('_id');
-      const addressIds = matchingAddresses.map((addr) => addr._id);
+      // Find matching addresses first (cached to prevent repeated heavy regex scans)
+      const addressSearchCacheKey = `addr_search_${search}`;
+      const addressIds = await getOrSetCache(entityCache, addressSearchCacheKey, 3600, async () => {
+        const matchingAddresses = await Address.find({
+          $or: [
+            { street: { $regex: search, $options: 'i' } },
+            { city: { $regex: search, $options: 'i' } },
+            { state: { $regex: search, $options: 'i' } },
+            { country: { $regex: search, $options: 'i' } },
+            { pincode: { $regex: search, $options: 'i' } },
+            { formattedAddress: { $regex: search, $options: 'i' } },
+          ],
+        }).select('_id');
+        return matchingAddresses.map((addr) => addr._id);
+      });
 
       orConditions.push(
         { name: { $regex: search, $options: 'i' } },
@@ -450,23 +480,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     if (activity_status) query.activity_status = activity_status;
     if (audit_status) query.audit_status = audit_status;
 
-    if (amenities && amenities.length > 0) {
-      const amenityObjects = await MasterData.find({
-        type: 'amenity',
-        name: { $in: amenities },
-      }).select('_id');
-      const amenityIds = amenityObjects.map((amenity) => amenity._id);
-      query['amenities.amenity'] = { $in: amenityIds };
-    }
 
-    if (spacetypes && spacetypes.length > 0) {
-      const spacetypeObjects = await MasterData.find({
-        type: 'spacetype',
-        name: { $in: spacetypes },
-      }).select('_id');
-      const spacetypeIds = spacetypeObjects.map((spacetype) => spacetype._id);
-      query['spacetypes.spacetype'] = { $in: spacetypeIds };
-    }
 
     if (selectedDate && selectedFrom && selectedTo) {
       const [yyyy, mm, dd] = selectedDate.split('-').map(Number);
@@ -634,25 +648,30 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       }
     }
 
-    // Fetch amenity and spacetype IDs from MasterData based on their values
+    // Fetch amenity and spacetype IDs from MasterData via Cache
     let amenityObjectIds = [];
     if (amenities.length > 0) {
-      const masterAmenities = await MasterData.find({
-        value: { $in: amenities },
-        type: { $in: ['amenity', 'Amenity'] },
-      }).select('_id');
-      amenityObjectIds = masterAmenities.map((ma) => ma._id);
+      const allMasterAmenities = await getOrSetCache(entityCache, 'masterdata_amenities', 86400, async () => {
+        return MasterData.find({ type: { $in: ['amenity', 'Amenity'] } }).select('_id value').lean();
+      });
+      amenityObjectIds = allMasterAmenities
+        .filter((ma) => amenities.includes(ma.value))
+        .map((ma) => ma._id);
+        
       if (amenityObjectIds.length > 0) {
         query['amenities.amenity'] = { $all: amenityObjectIds };
       }
     }
+    
     let spacetypeObjectIds = [];
     if (spacetypes.length > 0) {
-      const masterSpacetypes = await MasterData.find({
-        value: { $in: spacetypes },
-        type: { $in: ['spacetype', 'SpaceType'] },
-      }).select('_id');
-      spacetypeObjectIds = masterSpacetypes.map((ms) => ms._id);
+      const allMasterSpacetypes = await getOrSetCache(entityCache, 'masterdata_spacetypes', 86400, async () => {
+        return MasterData.find({ type: { $in: ['spacetype', 'SpaceType'] } }).select('_id value').lean();
+      });
+      spacetypeObjectIds = allMasterSpacetypes
+        .filter((ms) => spacetypes.includes(ms.value))
+        .map((ms) => ms._id);
+        
       if (spacetypeObjectIds.length > 0) {
         query['spacetypes.spacetype'] = { $all: spacetypeObjectIds };
       }
