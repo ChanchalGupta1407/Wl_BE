@@ -397,30 +397,39 @@ const sendEventUpdatedNotifications = async (eventId) => {
         ) === index,
     );
 
-    await Promise.all(
-      uniqueRecipients.map((recipient) => {
-        const intro =
-          recipient.audience === 'host'
-            ? `Your approved event "${data.eventTitle}" has been updated by the admin.`
-            : `An event you joined, "${data.eventTitle}", has updated details.`;
+    // --- Batch Sending (Audit Fix: Prevents SES/Server Overload) ---
+    const BATCH_SIZE = 10;
+    for (let i = 0; i < uniqueRecipients.length; i += BATCH_SIZE) {
+      const batch = uniqueRecipients.slice(i, i + BATCH_SIZE);
+      await Promise.all(
+        batch.map((recipient) => {
+          const intro =
+            recipient.audience === 'host'
+              ? `Your approved event "${data.eventTitle}" has been updated by the admin.`
+              : `An event you joined, "${data.eventTitle}", has updated details.`;
 
-        const message =
-          `${intro}\n\n` +
-          `Date: ${data.dateLine}\n` +
-          `Time: ${data.timeLine}\n` +
-          `Venue: ${data.venueName}\n` +
-          `Address: ${data.venueAddress}\n\n` +
-          `View event: ${data.joinUrl}`;
+          const message =
+            `${intro}\n\n` +
+            `Date: ${data.dateLine}\n` +
+            `Time: ${data.timeLine}\n` +
+            `Venue: ${data.venueName}\n` +
+            `Address: ${data.venueAddress}\n\n` +
+            `View event: ${data.joinUrl}`;
 
-        return sendEmail(
-          recipient.email,
-          `Updated event details: ${data.eventTitle}`,
-          'general_notification',
-          { message },
-          { isTransactional: true },
-        );
-      }),
-    );
+          return sendEmail(
+            recipient.email,
+            `Updated event details: ${data.eventTitle}`,
+            'general_notification',
+            { message },
+            { isTransactional: true },
+          );
+        }),
+      );
+      // Optional: brief delay between batches to respect SES rate limits
+      if (i + BATCH_SIZE < uniqueRecipients.length) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
   });
 };
 

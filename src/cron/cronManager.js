@@ -15,6 +15,7 @@ const { runVendorPaymentReminder } = require('./vendorPaymentReminderCron');
 // const { runDataArchival } = require('./dataArchivalCron');
 const { runEventReminder } = require('./eventReminderCron');
 const { runVerificationReminder } = require('./verificationReminderCron');
+const { runEventStatusUpdate } = require('./eventStatusCron');
 
 /**
  * Executes tasks sequentially to prevent database contention.
@@ -75,6 +76,11 @@ const initCrons = () => {
   // 5b. Event reminders + discovery broadcast (hourly, offset from booking reminders)
   cron.schedule('7 * * * *', () => {
     runEventReminder().catch((err) => logger.error('[CronManager] Error in eventReminder:', err));
+  });
+
+  // 5c. Auto-mark events as Completed (hourly, offset)
+  cron.schedule('15 * * * *', () => {
+    runEventStatusUpdate().catch((err) => logger.error('[CronManager] Error in eventStatusUpdate:', err));
   });
 
   // 6. Daily Tasks (9:00 AM)

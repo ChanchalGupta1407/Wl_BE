@@ -244,12 +244,7 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    highlights: [
-      {
-        type: String,
-        trim: true,
-      },
-    ],
+
   },
   { timestamps: true },
 );
@@ -329,6 +324,28 @@ EventSchema.pre('countDocuments', function () {
     this.where({ isDeleted: { $ne: true } });
   }
 });
+
+// --- Query Helpers ---
+EventSchema.query.populateForType = function (type = 'admin') {
+  const venuePopulate = {
+    path: 'venue',
+    select: 'name address location images keyHighlights status activity_status audit_status',
+    populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+  };
+
+  const hostPopulate = {
+    path: 'host',
+    select: 'name email profile_img role'
+  };
+
+  const attendeesPopulate = type === 'public' 
+    ? { path: 'attendees', populate: { path: 'user', select: 'name profile_img' } }
+    : { path: 'attendees', populate: { path: 'user', select: 'name email profile_img' } };
+
+  return this.populate(venuePopulate)
+             .populate(hostPopulate)
+             .populate(attendeesPopulate);
+};
 
 const Event = mongoose.model('Event', EventSchema);
 module.exports = Event;

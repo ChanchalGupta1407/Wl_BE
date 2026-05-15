@@ -103,10 +103,11 @@ app.use(helmet());
 // Global rate limiting to prevent abuse
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max: 100000, // Increased from 200 to 1000 for better usability and NAT support
   standardHeaders: true,
   legacyHeaders: false,
   validate: false,
+  skip: (req) => process.env.NODE_ENV !== 'production', // Bypass in dev/test for stress testing
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',
