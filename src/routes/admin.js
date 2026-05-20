@@ -55,6 +55,12 @@ const {
 } = require('../controllers/adminDashboardController');
 
 const {
+  getWebVitalsSummary,
+  getWorstPerformingPaths,
+  getCriticalPathsPerformance,
+} = require('../controllers/adminPerformanceController');
+
+const {
   getAllActiveSubscriptions,
   getSubscriptionById,
 } = require('../controllers/subscriptionController');
@@ -78,6 +84,11 @@ router.use(authorize(['admin']));
 
 // Dashboard & Global Actions
 router.post('/cache/invalidate', invalidateGlobalCache);
+
+// Performance / Web Vitals
+router.get('/performance/web-vitals/summary', getWebVitalsSummary);
+router.get('/performance/web-vitals/paths', getWorstPerformingPaths);
+router.get('/performance/web-vitals/critical-paths', getCriticalPathsPerformance);
 
 /*
  * @swagger

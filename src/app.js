@@ -50,6 +50,7 @@ const devToolsRoutes = require('./routes/devTools'); // Import dev tools routes
 const communityRoutes = require('./routes/community');
 const eventRoutes = require('./routes/event');
 const shiftTemplateRoutes = require('./routes/shiftTemplate');
+const frontendMetricsRoutes = require('./routes/frontendMetrics');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -214,6 +215,7 @@ if (isDevToolsAllowed) {
 // Apply authentication middleware to routes that require it
 
 app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
+app.use('/api/metrics', frontendMetricsRoutes); // Public metrics routes (uses optionalAuth internally)
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin', adminEventsRoutes);

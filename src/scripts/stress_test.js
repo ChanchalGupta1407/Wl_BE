@@ -26,6 +26,10 @@ const autocannon = require('autocannon');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const mongoose = require('mongoose');
+
+// Load env for DB connection if available
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
 // ─── Configuration ───────────────────────────────────────────────────────────
 
@@ -684,8 +688,71 @@ async function main() {
     } else {
       await runMode(mode, baseUrl);
     }
+    
+    // Fetch Web Vitals correlation
+    await fetchRecentWebVitals();
+    
   } finally {
     cleanup();
+  }
+}
+
+async function fetchRecentWebVitals() {
+  if (!process.env.MONGODB_URI) {
+    console.log('\n  ⏭️  Skipping Web Vitals correlation — MONGODB_URI not found in environment.');
+    return;
+  }
+  
+  try {
+    await mongoose.connect(process.env.MONGODB_URI);
+    const FrontendMetric = require('../models/frontendMetric');
+    
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const metrics = await FrontendMetric.aggregate([
+      { $match: { createdAt: { $gte: oneHourAgo }, name: { $in: ['TTFB', 'LCP', 'FID', 'CLS'] } } },
+      { $sort: { value: 1 } },
+      {
+        $group: {
+          _id: '$name',
+          values: { $push: '$value' },
+          count: { $sum: 1 },
+        },
+      },
+      {
+        $project: {
+          name: '$_id',
+          p75: {
+            $let: {
+              vars: {
+                index: {
+                  $floor: { $multiply: [{ $subtract: ['$count', 1] }, 0.75] },
+                },
+              },
+              in: { $arrayElemAt: ['$values', '$$index'] },
+            },
+          },
+          count: 1,
+        },
+      },
+    ]);
+    
+    if (metrics.length > 0) {
+      console.log('\n');
+      console.log('╔══════════════════════════════════════════════════════════════════════╗');
+      console.log('║               Real User Web Vitals (Last 1 Hour)                     ║');
+      console.log('╚══════════════════════════════════════════════════════════════════════╝');
+      console.log('  Correlate these P75 values with the load test latencies above.');
+      console.log('');
+      metrics.forEach(m => {
+        const val = m.name === 'CLS' ? m.p75?.toFixed(3) : m.p75?.toFixed(0) + 'ms';
+        console.log(`  ${m.name.padEnd(8)} P75: ${val.padEnd(8)} (Samples: ${m.count})`);
+      });
+      console.log('═'.repeat(70));
+    }
+    
+    await mongoose.disconnect();
+  } catch (err) {
+    console.log(`\n  ⚠️  Failed to fetch Web Vitals for correlation: ${err.message}`);
   }
 }
 
