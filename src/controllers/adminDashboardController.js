@@ -14,7 +14,8 @@ exports.getEmailHealthData = asyncErrorHandler(async (req, res) => {
 
   const recentSuppressions = await EmailSuppression.find()
     .sort({ createdAt: -1 })
-    .limit(10);
+    .limit(10)
+    .lean();
 
   res.status(200).json({
     success: true,

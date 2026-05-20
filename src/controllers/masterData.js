@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields } = require('../utils/validationHelpers');
+const { getOrSetCache, masterDataCache, invalidateMasterDataCache } = require('../utils/cache');
 
 /**
  * @description Creates a new master data entry in the system. This can be used to add new amenities, space types, categories, cuisines, etc.
@@ -34,6 +35,11 @@ exports.createMasterData = asyncErrorHandler(async (req, res) => {
   });
 
   await masterData.save();
+
+  // Invalidate cache for this specific type and the 'all' cache
+  invalidateMasterDataCache(type);
+  invalidateMasterDataCache('all');
+
   success(res, 201, 'Master data created successfully', { data: masterData });
 });
 
@@ -49,7 +55,18 @@ exports.getMasterData = asyncErrorHandler(async (req, res) => {
   if (type) {
     query.type = type;
   }
-  const masterData = await MasterData.find(query);
+
+  const cacheKey = `masterdata_${type || 'all'}`;
+  
+  const masterData = await getOrSetCache(
+    masterDataCache,
+    cacheKey,
+    86400, // 24 hours
+    async () => {
+      return await MasterData.find(query).lean();
+    }
+  );
+
   success(res, 200, 'Master data fetched successfully', { masterData });
 });
 
@@ -88,6 +105,11 @@ exports.updateMasterData = asyncErrorHandler(async (req, res) => {
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
   }
+
+  // Invalidate cache for this specific type and the 'all' cache
+  invalidateMasterDataCache(type);
+  invalidateMasterDataCache('all');
+
   success(res, 200, 'Master data entry updated successfully', { masterData });
 });
 
@@ -104,6 +126,13 @@ exports.deleteMasterData = asyncErrorHandler(async (req, res) => {
   if (!masterData) {
     return error(res, 404, 'Master data entry not found');
   }
+
+  // Invalidate cache for this specific type and the 'all' cache
+  if (masterData.type) {
+    invalidateMasterDataCache(masterData.type);
+  }
+  invalidateMasterDataCache('all');
+
   success(res, 200, 'Master data entry deleted successfully');
 });
 
