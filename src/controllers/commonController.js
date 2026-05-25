@@ -1,4 +1,5 @@
 const Enquiry = require('../models/enquirySchema');
+const Lead = require('../models/lead');
 const User = require('../models/user');
 const EmailSuppression = require('../models/emailSuppression');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
@@ -12,6 +13,7 @@ const addEnquiry = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'firstName, email, phoneNumber and message are required');
   }
 
+  // 1. Save to legacy Enquiry collection (backward compat)
   const newEnquiry = new Enquiry({
     firstName,
     lastName,
@@ -19,11 +21,41 @@ const addEnquiry = asyncErrorHandler(async (req, res) => {
     phoneNumber,
     message,
   });
-
   const saved = await newEnquiry.save();
+
+  // 2. Also upsert into the unified Lead collection so CRM dashboard sees it
+  try {
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const existingLead = await Lead.findOne({ email: normalizedEmail });
+
+    if (!existingLead) {
+      await Lead.create({
+        name: [firstName, lastName].filter(Boolean).join(' ').trim() || firstName,
+        email: normalizedEmail,
+        phone: phoneNumber || null,
+        status: 'New',
+        source: 'Contact Us',
+        sourceType: 'contact_us',
+        notes: message || null,
+        lastActivity: new Date(),
+        activities: [
+          {
+            type: 'system',
+            text: 'Lead submitted via the Contact Us form.',
+            actor: 'system',
+            date: new Date(),
+          },
+        ],
+      });
+    }
+  } catch (leadErr) {
+    // Non-fatal — log and continue. The enquiry is already saved.
+    logger.error('[addEnquiry] Failed to create Lead from enquiry:', leadErr);
+  }
 
   return success(res, 201, 'Enquiry created successfully', { enquiry: saved });
 });
+
 
 /**
  * @description One-click unsubscribe for SES compliance

@@ -104,6 +104,11 @@ const promoCodeSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    
+    is_hidden: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
