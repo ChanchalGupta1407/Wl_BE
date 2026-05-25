@@ -402,6 +402,11 @@ const UserSchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    instagram: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     website: {
       type: String,
       trim: true,
@@ -410,7 +415,7 @@ const UserSchema = new mongoose.Schema(
     communitySettings: {
       defaultVisibility: {
         type: Boolean,
-        default: false, // Always off by default — explicit opt-in
+        default: true,
       },
       hideMyRegularStatus: {
         type: Boolean,
@@ -461,6 +466,7 @@ const UserSchema = new mongoose.Schema(
         promotional: { type: Boolean, default: true },
         general: { type: Boolean, default: true },
         invitation: { type: Boolean, default: true },
+        eventBroadcasts: { type: Boolean, default: true },
         // Add other notification types from NOTIFICATION_TYPES as needed
       },
       quietHours: {

@@ -139,7 +139,7 @@ const normalizeRequesterRole = (source = '', hostRole = '') => {
  * @param {Object} eventDoc - Event document (Mongoose doc or plain object)
  * @returns {Object} Formatted event object
  */
-const formatEventForClient = (eventDoc) => {
+const formatEventForClient = (eventDoc, options = {}) => {
   const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
   const venue = event.venue || null;
   const host = event.host || null;
@@ -213,6 +213,12 @@ const formatEventForClient = (eventDoc) => {
     state: event.location?.state || address?.state || '',
     postalCode: event.location?.postalCode || address?.pincode || '',
   };
+
+  if (Array.isArray(event.coupons)) {
+    event.coupons = options.includeHiddenCoupons 
+      ? event.coupons 
+      : event.coupons.filter(c => !c.isHidden);
+  }
 
   return event;
 };

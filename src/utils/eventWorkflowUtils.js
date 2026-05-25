@@ -62,8 +62,9 @@ const maybeNotifyEventJoin = (result, userId) => {
 
   const reg = result.data.registration;
   const eid = reg.eventId?._id ?? reg.eventId;
+  const qrCodeBase64 = result.data.qrCodeBase64;
 
-  notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1).catch((err) => {
+  notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, qrCodeBase64).catch((err) => {
     logger.error(
       `[EVENT_EMAIL] Failed to send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
     );

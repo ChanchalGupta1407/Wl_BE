@@ -34,13 +34,15 @@ const {
   deleteUser,
   restoreUser,
   updateUserDetails,
+} = require('../controllers/user');
+const {
   createAdminLead,
   getAdminLeads,
   getAdminLeadById,
   updateAdminLead,
   addAdminLeadActivity,
   deleteAdminLead,
-} = require('../controllers/user');
+} = require('../controllers/leadController');
 const {
   sendNotificationToUser,
   sendNotificationToAllProfessionals,
@@ -58,6 +60,11 @@ const {
   getWebVitalsSummary,
   getWorstPerformingPaths,
   getCriticalPathsPerformance,
+  getRawWebVitals,
+  getPerformanceConfig,
+  updatePerformanceConfig,
+  deleteRawMetric,
+  clearMetrics,
 } = require('../controllers/adminPerformanceController');
 
 const {
@@ -86,9 +93,223 @@ router.use(authorize(['admin']));
 router.post('/cache/invalidate', invalidateGlobalCache);
 
 // Performance / Web Vitals
+/*
+ * @swagger
+ * tags:
+ *   name: Admin - Performance Metrics
+ *   description: Admin-level operations for retrieving Web Vitals performance metrics
+ */
+
+/*
+ * @swagger
+ * /admin/performance/web-vitals/summary:
+ *   get:
+ *     summary: Get overall Web Vitals summary (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     description: Retrieve P75 values and rating distributions for all tracked Core Web Vitals metrics.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start date for filtering metrics
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End date for filtering metrics
+ *     responses:
+ *       200:
+ *         description: Web Vitals summary data.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     p75:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           name: { type: string, example: LCP }
+ *                           count: { type: number, example: 342 }
+ *                           p75: { type: number, example: 1850 }
+ *                     distribution:
+ *                       type: array
+ *                       items:
+ *                         type: object
+ *                         properties:
+ *                           name: { type: string, example: LCP }
+ *                           total: { type: number, example: 342 }
+ *                           ratings:
+ *                             type: array
+ *                             items:
+ *                               type: object
+ *                               properties:
+ *                                 rating: { type: string, example: good }
+ *                                 count: { type: number, example: 280 }
+ */
 router.get('/performance/web-vitals/summary', getWebVitalsSummary);
+
+/*
+ * @swagger
+ * /admin/performance/web-vitals/paths:
+ *   get:
+ *     summary: Get worst performing paths (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     description: Retrieve pages ranked by highest percentage of poor Web Vitals ratings.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start date for filtering metrics
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End date for filtering metrics
+ *     responses:
+ *       200:
+ *         description: Worst performing paths data.
+ */
 router.get('/performance/web-vitals/paths', getWorstPerformingPaths);
+
+/*
+ * @swagger
+ * /admin/performance/web-vitals/critical-paths:
+ *   get:
+ *     summary: Get critical paths performance (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     description: Retrieve P75 values specifically for predefined critical business paths.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: Start date for filtering metrics
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *         description: End date for filtering metrics
+ *     responses:
+ *       200:
+ *         description: Critical paths performance data.
+ */
 router.get('/performance/web-vitals/critical-paths', getCriticalPathsPerformance);
+
+/*
+ * @swagger
+ * /admin/performance/web-vitals/raw:
+ *   get:
+ *     summary: Get raw web vitals metrics (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     description: Retrieve paginated raw web vitals metrics including device and network stats.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: startDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *       - in: query
+ *         name: endDate
+ *         schema:
+ *           type: string
+ *           format: date-time
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 50
+ *     responses:
+ *       200:
+ *         description: Raw web vitals metrics data.
+ */
+router.get('/performance/web-vitals/raw', getRawWebVitals);
+
+/*
+ * @swagger
+ * /admin/performance/config:
+ *   get:
+ *     summary: Get performance configuration (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Performance configuration data.
+ */
+router.get('/performance/config', getPerformanceConfig);
+
+/*
+ * @swagger
+ * /admin/performance/config:
+ *   put:
+ *     summary: Update performance configuration (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               excludedPaths:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       200:
+ *         description: Performance configuration updated.
+ */
+router.put('/performance/config', updatePerformanceConfig);
+
+/*
+ * @swagger
+ * /admin/performance/web-vitals/raw/{id}:
+ *   delete:
+ *     summary: Delete a raw web vital metric (Admin only)
+ *     tags: [Admin - Performance Metrics]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Metric deleted.
+ */
+router.delete('/performance/web-vitals/raw/:id', deleteRawMetric);
+router.delete('/performance/web-vitals/clear', clearMetrics);
 
 /*
  * @swagger
