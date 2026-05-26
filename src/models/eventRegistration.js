@@ -94,6 +94,15 @@ const EventRegistrationSchema = new mongoose.Schema(
       oneDay: { type: Boolean, default: false },
       fourHours: { type: Boolean, default: false },
     },
+    // QR scan / venue check-in tracking
+    checkedIn: {
+      type: Boolean,
+      default: false,
+    },
+    checkedInAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true },
 );

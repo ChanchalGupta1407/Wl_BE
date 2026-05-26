@@ -230,6 +230,7 @@ const sendEventJoinConfirmation = async (eventId, userDoc) => {
       ...buildTemplateData(populated),
       recipientName: userDoc.name || userDoc.email.split('@')[0],
       bookedSeats: userDoc.bookedSeats || 1,
+      qrCodeBase64: userDoc.qrCodeBase64 || null,
     };
     await sendEmail(
       userDoc.email,
@@ -241,7 +242,7 @@ const sendEventJoinConfirmation = async (eventId, userDoc) => {
   });
 };
 
-const notifyUserJoinedEvent = async (eventId, userId, bookedSeats = 1) => {
+const notifyUserJoinedEvent = async (eventId, userId, bookedSeats = 1, qrCodeBase64 = null) => {
   const user = await User.findById(userId).select('name email').lean();
   if (!user?.email) {
     logger.warn(
@@ -249,7 +250,7 @@ const notifyUserJoinedEvent = async (eventId, userId, bookedSeats = 1) => {
     );
     return;
   }
-  await sendEventJoinConfirmation(eventId, { ...user, bookedSeats });
+  await sendEventJoinConfirmation(eventId, { ...user, bookedSeats, qrCodeBase64 });
 };
 
 const timingSubject = (timingKey, title) => {
@@ -498,6 +499,58 @@ const sendNewEventBroadcastAlert = async (eventId) => {
   });
 };
 
+const sendEventThankYouEmail = async (eventDoc, usersToThank) => {
+  await safeSend('sendEventThankYouEmail', async () => {
+    const data = buildTemplateData(eventDoc);
+    await Promise.all(usersToThank.map(user => {
+      if (!user.email) return Promise.resolve();
+      return sendEmail(user.email, `Thank you for attending: ${data.eventTitle}`, 'general_notification', {
+        message: `Hi ${user.name || 'there'},\n\nThank you for attending ${data.eventTitle}! We hope you had a great time.\n\nBest,\nWorkLeisure Team`
+      }, { isTransactional: true });
+    }));
+  });
+};
+
+const sendEventBroadcastEmail = async (eventDoc, usersToBroadcast) => {
+  await safeSend('sendEventBroadcastEmail', async () => {
+    const data = buildTemplateData(eventDoc);
+    await Promise.all(usersToBroadcast.map(user => {
+      if (!user.email) return Promise.resolve();
+      return sendEmail(user.email, `New Event: ${data.eventTitle}`, 'general_notification', {
+        message: `Hi ${user.name || 'there'},\n\nA host you previously attended an event for has just announced a new event: ${data.eventTitle}.\n\nCheck it out here: ${data.joinUrl}\n\nBest,\nWorkLeisure Team`
+      }, { isTransactional: true });
+    }));
+  });
+};
+
+const TZ_FORMAT = { dateStyle: 'long', timeStyle: 'short', timeZone: TZ };
+
+const sendEventInviteEmail = async (eventId, invite, inviterName) => {
+  await safeSend('sendEventInviteEmail', async () => {
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+    const data = buildTemplateData(populated);
+    const inviteUrl = `${frontendBaseUrl()}/events/${encodeURIComponent(data.eventId)}?invite=${encodeURIComponent(invite.token)}`;
+    const expiresAtFormatted = invite.expiresAt
+      ? new Date(invite.expiresAt).toLocaleString('en-IN', TZ_FORMAT)
+      : null;
+    const recipientName = invite.email.split('@')[0];
+    await sendEmail(
+      invite.email,
+      `You're invited: ${data.eventTitle}`,
+      'event_invite',
+      {
+        ...data,
+        recipientName,
+        inviterName: inviterName || data.hostName,
+        inviteUrl,
+        expiresAtFormatted,
+      },
+      { isTransactional: true },
+    );
+  });
+};
+
 module.exports = {
   frontendBaseUrl,
   publicEventUrl,
@@ -513,4 +566,7 @@ module.exports = {
   sendEventChangeRequestToAdmins,
   sendEventUpdatedNotifications,
   sendNewEventBroadcastAlert,
+  sendEventThankYouEmail,
+  sendEventBroadcastEmail,
+  sendEventInviteEmail,
 };

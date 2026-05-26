@@ -139,7 +139,7 @@ const normalizeRequesterRole = (source = '', hostRole = '') => {
  * @param {Object} eventDoc - Event document (Mongoose doc or plain object)
  * @returns {Object} Formatted event object
  */
-const formatEventForClient = (eventDoc) => {
+const formatEventForClient = (eventDoc, options = {}) => {
   const event = eventDoc?.toObject ? eventDoc.toObject({ virtuals: true }) : eventDoc || {};
   const venue = event.venue || null;
   const host = event.host || null;
@@ -214,6 +214,12 @@ const formatEventForClient = (eventDoc) => {
     postalCode: event.location?.postalCode || address?.pincode || '',
   };
 
+  if (Array.isArray(event.coupons)) {
+    event.coupons = options.includeHiddenCoupons 
+      ? event.coupons 
+      : event.coupons.filter(c => !c.isHidden);
+  }
+
   return event;
 };
 
@@ -223,7 +229,15 @@ const formatEventForClient = (eventDoc) => {
  * @returns {boolean} True if event has ended, false otherwise
  */
 const isEventPast = (event = {}) => {
-  const eventEnd = asValidDate(event.endDateTime);
+  // First try the direct endDateTime field
+  let eventEnd = asValidDate(event.endDateTime);
+
+  // If no endDateTime, normalize from legacy date/time fields
+  if (!eventEnd) {
+    const normalized = buildEventDateFields(event);
+    eventEnd = normalized.endDateTime;
+  }
+
   if (!eventEnd) return false;
 
   return eventEnd.getTime() < Date.now();
