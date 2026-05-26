@@ -229,7 +229,15 @@ const formatEventForClient = (eventDoc, options = {}) => {
  * @returns {boolean} True if event has ended, false otherwise
  */
 const isEventPast = (event = {}) => {
-  const eventEnd = asValidDate(event.endDateTime);
+  // First try the direct endDateTime field
+  let eventEnd = asValidDate(event.endDateTime);
+
+  // If no endDateTime, normalize from legacy date/time fields
+  if (!eventEnd) {
+    const normalized = buildEventDateFields(event);
+    eventEnd = normalized.endDateTime;
+  }
+
   if (!eventEnd) return false;
 
   return eventEnd.getTime() < Date.now();
