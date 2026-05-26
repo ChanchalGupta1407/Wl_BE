@@ -1,3 +1,6 @@
+const mongoose = require('mongoose');
+const Entity = require('../models/entity');
+const User = require('../models/user');
 const { calculateEventPrice } = require('../services/eventPricingService');
 const { notifyUserJoinedEvent } = require('../helper/eventEmailHelper');
 const logger = require('../utils/logger');
