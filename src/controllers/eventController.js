@@ -11,9 +11,14 @@
  * 3. Notification Wrappers: Emails and in-app notifications are dispatched asynchronously via 
  *    `eventEmailHelper.js` which natively interfaces with SES (`sendEmail`) and internal sockets (`createAndQueueNotification`).
  */
+const crypto = require('crypto');
+const { Parser } = require('json2csv');
+const qrcode = require('qrcode');
 const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
+const EventInvite = require('../models/eventInvite');
 const Entity = require('../models/entity');
+const PromoCode = require('../models/promoCodes');
 const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
 const razorpayService = require('../services/razorpayService');
@@ -46,6 +51,7 @@ const {
   sendEventModerationToHost,
   notifyUserJoinedEvent,
   sendEventChangeRequestToAdmins,
+  sendEventInviteEmail,
 } = require('../helper/eventEmailHelper');
 const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -123,6 +129,10 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
 
   await newEvent.save();
 
+  if (Array.isArray(req.body.coupons)) {
+    await syncEventPromoCodes(newEvent._id, req.body.coupons);
+  }
+
   const populated = await Event.findById(newEvent._id).populateForType('admin');
 
   void sendEventCreatedToHost(newEvent._id);
@@ -158,8 +168,10 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
       Event.countDocuments(query),
     ]);
 
+    const eventsWithPromos = await attachPromoCodesToEvents(events, { includeHiddenCoupons: false });
+
     return {
-      data: events.map(formatEventForClient),
+      data: eventsWithPromos.map(formatEventForClient),
       count: events.length,
       pagination: {
         total,
@@ -189,7 +201,8 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
 
   if (publicEvent) {
     await syncEventRemainingSeats(publicEvent);
-    return success(res, 200, 'Event fetched successfully', formatEventForClient(publicEvent));
+    const eventWithPromos = await attachPromoCodesToEvents(publicEvent, { includeHiddenCoupons: false });
+    return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos));
   }
 
   const user = req.user;
@@ -220,7 +233,9 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
 
   await syncEventRemainingSeats(managedEvent);
 
-  return success(res, 200, 'Event fetched successfully', formatEventForClient(managedEvent));
+  const eventWithPromos = await attachPromoCodesToEvents(managedEvent, { includeHiddenCoupons: true });
+
+  return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }));
 });
 
 /**
@@ -319,7 +334,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     ).populateForType('admin');
 
     invalidateEventCache();
-    return success(res, 200, 'Event updated and resubmitted for approval', formatEventForClient(updatedEvent));
+    return success(res, 200, 'Event updated and resubmitted for approval', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
   }
 
   if (isVenueManager && !isAdmin) {
@@ -372,8 +387,12 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
       { new: true, runValidators: true }
     ).populateForType('admin');
 
+    if (Array.isArray(req.body?.coupons)) {
+      await syncEventPromoCodes(id, req.body.coupons);
+    }
+
     invalidateEventCache();
-    return success(res, 200, 'Event updated for venue review', formatEventForClient(updatedEvent));
+    return success(res, 200, 'Event updated for venue review', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
   }
 
   // Admin updates usually happen via adminEventController.js, but handled here just in case.
@@ -383,9 +402,105 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     { new: true, runValidators: true }
   ).populateForType('admin');
 
+  if (Array.isArray(req.body?.coupons)) {
+    await syncEventPromoCodes(id, req.body.coupons);
+  }
+
   invalidateEventCache();
-  return success(res, 200, 'Event updated successfully', formatEventForClient(updatedEvent));
+  return success(res, 200, 'Event updated successfully', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
 });
+
+/**
+ * Synchronize incoming coupon payload with the PromoCode model
+ */
+const syncEventPromoCodes = async (eventId, couponsPayload) => {
+  if (!Array.isArray(couponsPayload)) return;
+  const existingPromos = await PromoCode.find({ event_id: eventId });
+  const incomingCodes = couponsPayload.map(c => c?.code?.toUpperCase()).filter(Boolean);
+
+  // Deactivate promos that were removed
+  for (const p of existingPromos) {
+    if (!incomingCodes.includes(p.code)) {
+      p.is_active = false;
+      await p.save();
+    }
+  }
+
+  // Create or update promos
+  for (const c of couponsPayload) {
+    if (!c.code) continue;
+    let promo = existingPromos.find(p => p.code === c.code.toUpperCase());
+    if (!promo) {
+      promo = new PromoCode({
+        event_id: eventId,
+        code: c.code.toUpperCase(),
+        apply_to_events: true,
+      });
+    }
+    promo.discount_type = c.discountType === 'Flat' ? 'fixed_amount' : 'percentage';
+    promo.discount_value = Number(c.discountValue) || 0;
+    promo.max_uses = Number(c.maxTotalUses) || 0;
+    promo.is_hidden = Boolean(c.isHidden);
+    promo.is_active = c.isActive !== false;
+    
+    if (c.expiryDate) {
+       promo.valid_until = new Date(c.expiryDate);
+    } else {
+       promo.valid_until = null;
+    }
+    
+    // We map maxUsesPerUser to special_promo_config.one_time_per_user (assuming 1 is standard limit)
+    if (c.maxUsesPerUser) {
+      promo.special_promo_config = {
+        ...promo.special_promo_config,
+        one_time_per_user: Number(c.maxUsesPerUser) === 1
+      };
+    }
+    
+    await promo.save();
+  }
+};
+
+/**
+ * Attaches PromoCodes to event objects for client consumption
+ */
+const attachPromoCodesToEvents = async (events, options = {}) => {
+  if (!events) return events;
+  const isArray = Array.isArray(events);
+  const eventList = isArray ? events : [events];
+  if (eventList.length === 0) return events;
+
+  const eventIds = eventList.map(e => e._id);
+  const promos = await PromoCode.find({ event_id: { $in: eventIds }, is_active: true });
+
+  const promosByEvent = promos.reduce((acc, promo) => {
+    if (!options.includeHiddenCoupons && promo.is_hidden) return acc;
+    const eid = promo.event_id.toString();
+    if (!acc[eid]) acc[eid] = [];
+    
+    acc[eid].push({
+      code: promo.code,
+      discountType: promo.discount_type === 'fixed_amount' ? 'Flat' : 'Percentage',
+      discountValue: promo.discount_value,
+      maxTotalUses: promo.max_uses || null,
+      maxUsesPerUser: promo.special_promo_config?.one_time_per_user ? 1 : null,
+      expiryDate: promo.valid_until ? promo.valid_until.toISOString() : null,
+      expiryTime: promo.valid_until ? promo.valid_until.toISOString().substring(11, 16) : null,
+      isActive: promo.is_active,
+      isHidden: promo.is_hidden
+    });
+    return acc;
+  }, {});
+
+  const attachToEvent = (eventDoc) => {
+    const isDoc = typeof eventDoc.toObject === 'function';
+    const obj = isDoc ? eventDoc.toObject({ virtuals: true }) : { ...eventDoc };
+    obj.coupons = promosByEvent[obj._id.toString()] || [];
+    return obj;
+  };
+
+  return isArray ? eventList.map(attachToEvent) : attachToEvent(events);
+};
 
 /**
  * Registers the user for an event, handling transaction seats and price validation.
@@ -427,10 +542,21 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         userId,
       });
 
-      const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+      const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, session, userId });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
-      if (event.status !== 'Approved' || event.visibility !== 'public') {
+      if (event.status !== 'Approved') {
+        throw new Error('Event is not open for registration');
+      }
+
+      // Invite-only gate: require an accepted invite
+      if (event.visibility === 'invite_only') {
+        const userEmail = joinUser.email ? String(joinUser.email).trim().toLowerCase() : '';
+        const hasInvite = await EventInvite.hasAcceptedInvite(eventId, userEmail);
+        if (!hasInvite) {
+          throw new Error('This is an invite-only event. You need an accepted invitation to register.');
+        }
+      } else if (event.visibility !== 'public') {
         throw new Error('Event is not open for registration');
       }
 
@@ -494,13 +620,16 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
 
     const populatedReg = await EventRegistration.findById(result.registration._id).populate('event');
 
+    const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
+    const qrCodeBase64 = await qrcode.toDataURL(qrData);
+
     logger.info(`[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${result.normalizedBookedSeats}`);
 
     const responseResult = {
       success: true,
       message: 'Registered successfully',
       sendJoinEmail: true,
-      data: { registration: populatedReg },
+      data: { registration: populatedReg, qrCodeBase64 },
     };
 
     res.status(201).json(responseResult);
@@ -564,7 +693,7 @@ exports.getMyEvents = asyncErrorHandler(async (req, res) => {
     }));
 
   return success(res, 200, "User's events fetched successfully", {
-    hosted: hostedEvents.map(formatEventForClient),
+    hosted: hostedEvents.map(e => formatEventForClient(e, { includeHiddenCoupons: true })),
     joined: joinedEvents,
   });
 });
@@ -726,7 +855,7 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
 
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
 
-  const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   return success(res, 200, 'Pricing calculated successfully', pricing);
 });
 
@@ -748,7 +877,7 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
 
-  const pricing = calculateEventPrice(event, bookedSeats, { couponCode });
+  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
   const usedSeats = await getConfirmedBookedSeats(eventId);
@@ -886,6 +1015,10 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
       return { success: true, message: 'Event registration completed successfully', sendJoinEmail: true, data: { registration, transaction } };
     });
 
+    const qrData = JSON.stringify({ registrationId: result.data.registration._id, eventId: result.data.registration.eventId });
+    const qrCodeBase64 = await qrcode.toDataURL(qrData);
+    result.data.qrCodeBase64 = qrCodeBase64;
+
     res.status(200).json(result);
     maybeNotifyEventJoin(result, req.user?.user_id);
   } catch (error) {
@@ -911,4 +1044,313 @@ exports.addEventHighlights = asyncErrorHandler(async (req, res) => {
   await event.save();
 
   return success(res, 200, 'Highlights added successfully', { highlights: event.highlights });
+});
+
+exports.exportRegistrations = asyncErrorHandler(async (req, res) => {
+  const { id } = req.params;
+  const { startDate, endDate } = req.query;
+
+  const event = await Event.findById(id);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(req.user.user_id) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Unauthorized');
+  }
+
+  const query = { eventId: id };
+  if (startDate || endDate) {
+    query.createdAt = {};
+    if (startDate) query.createdAt.$gte = new Date(startDate);
+    if (endDate) query.createdAt.$lte = new Date(endDate);
+  }
+
+  const registrations = await EventRegistration.find(query)
+    .populate('user', 'name email contact_no company designation')
+    .sort({ createdAt: -1 });
+
+  const fields = ['Name', 'Email', 'Phone', 'Company', 'Designation', 'Booked Seats', 'Paid Amount', 'Payment Status', 'Registration Date'];
+  const data = registrations.map(reg => ({
+    Name: reg.user?.name || 'N/A',
+    Email: reg.user?.email || 'N/A',
+    Phone: reg.user?.contact_no || 'N/A',
+    Company: reg.user?.company || 'N/A',
+    Designation: reg.user?.designation || 'N/A',
+    'Booked Seats': reg.bookedSeats,
+    'Paid Amount': reg.paidAmount,
+    'Payment Status': reg.paymentStatus,
+    'Registration Date': reg.createdAt.toISOString(),
+  }));
+
+  const parser = new Parser({ fields });
+  const csv = parser.parse(data);
+
+  res.header('Content-Type', 'text/csv');
+  res.attachment(`event_${id}_registrations.csv`);
+  return res.send(csv);
+});
+
+exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
+  const { id } = req.params;
+  
+  const event = await Event.findById(id);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(req.user.user_id) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Unauthorized');
+  }
+
+  if (!event.allowBroadcast) {
+    return sendError(res, 400, 'Broadcasts are disabled for this event');
+  }
+
+  const pastEvents = await Event.find({ hostId: event.hostId, _id: { $ne: id } }).select('_id');
+  const pastEventIds = pastEvents.map(e => e._id);
+
+  const pastRegistrations = await EventRegistration.find({ eventId: { $in: pastEventIds }, joinedStatus: 'Confirmed' }).select('userId');
+  const pastUserIds = [...new Set(pastRegistrations.map(r => r.userId.toString()))];
+
+  const usersToBroadcast = await User.find({
+    _id: { $in: pastUserIds },
+    'notificationPreferences.notificationTypes.eventBroadcasts': true
+  });
+
+  const msg = `New Event: ${event.title} is happening soon!`;
+
+  await Promise.all(
+    usersToBroadcast.map(user => 
+      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString() })
+    )
+  );
+
+  const { sendEventBroadcastEmail } = require('../helper/eventEmailHelper');
+  if (typeof sendEventBroadcastEmail === 'function') {
+    await sendEventBroadcastEmail(event, usersToBroadcast);
+  }
+
+  return success(res, 200, `Broadcast sent to ${usersToBroadcast.length} past attendees.`);
+});
+
+// ═══════════════════════════════════════════════════════════════
+//   INVITE-ONLY EVENT MANAGEMENT
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Send invitations for an invite-only event.
+ * Creates invite records with crypto tokens and fires personalized emails.
+ *
+ * @route POST /api/events/:id/invites
+ * @access Host / Admin
+ */
+exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const { emails = [] } = req.body;
+  const userId = req.user.user_id;
+
+  if (!Array.isArray(emails) || emails.length === 0) {
+    return sendError(res, 400, 'Please provide at least one email address.');
+  }
+
+  const event = await Event.findById(eventId);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
+
+  // Only host or admin can send invites
+  if (String(event.hostId) !== String(userId) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Only the event host or admin can send invitations.');
+  }
+
+  if (event.visibility !== 'invite_only') {
+    return sendError(res, 400, 'Invitations can only be sent for invite-only events.');
+  }
+
+  const inviter = await User.findById(userId).select('name email').lean();
+  const inviterName = inviter?.name || 'Event Host';
+  const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // fallback 30 days
+
+  const results = { sent: [], skipped: [], errors: [] };
+
+  for (const rawEmail of emails) {
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      results.errors.push({ email: rawEmail, reason: 'Invalid email format' });
+      continue;
+    }
+
+    try {
+      // Check for existing invite
+      const existing = await EventInvite.findOne({ eventId, email });
+      if (existing) {
+        if (existing.status === 'revoked' || existing.status === 'expired') {
+          // Re-activate revoked/expired invites
+          existing.status = 'pending';
+          existing.token = crypto.randomBytes(32).toString('hex');
+          existing.expiresAt = expiresAt;
+          existing.acceptedAt = null;
+          existing.declinedAt = null;
+          await existing.save();
+          await sendEventInviteEmail(eventId, existing, inviterName);
+          results.sent.push(email);
+        } else {
+          results.skipped.push({ email, reason: `Already invited (${existing.status})` });
+        }
+        continue;
+      }
+
+      const invite = await EventInvite.create({
+        eventId,
+        email,
+        invitedBy: userId,
+        token: crypto.randomBytes(32).toString('hex'),
+        expiresAt,
+      });
+
+      await sendEventInviteEmail(eventId, invite, inviterName);
+      results.sent.push(email);
+    } catch (err) {
+      logger.error(`[EVENT_INVITE] Failed to create invite for ${email}:`, err);
+      results.errors.push({ email, reason: err.message });
+    }
+  }
+
+  return success(res, 200, `Invitations processed: ${results.sent.length} sent, ${results.skipped.length} skipped.`, {
+    data: results,
+  });
+});
+
+/**
+ * Accept an event invitation via token.
+ *
+ * @route POST /api/events/:id/invites/accept
+ * @body  { token: string }
+ * @access Public (token-based auth)
+ */
+exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const { token } = req.body;
+
+  if (!token) return sendError(res, 400, 'Invitation token is required.');
+
+  const invite = await EventInvite.findValidByToken(token);
+  if (!invite) return sendError(res, 404, 'Invalid or expired invitation.');
+
+  if (String(invite.eventId) !== String(eventId)) {
+    return sendError(res, 400, 'Invitation does not match this event.');
+  }
+
+  invite.status = 'accepted';
+  invite.acceptedAt = new Date();
+  await invite.save();
+
+  return success(res, 200, 'Invitation accepted successfully.', {
+    data: { email: invite.email, eventId: invite.eventId },
+  });
+});
+
+/**
+ * List invitations for an event (host/admin view).
+ *
+ * @route GET /api/events/:id/invites
+ * @access Host / Admin
+ */
+exports.getEventInvites = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId).select('hostId').lean();
+  if (!event) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(userId) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Only the event host or admin can view invitations.');
+  }
+
+  const invites = await EventInvite.find({ eventId })
+    .select('email status token createdAt acceptedAt declinedAt expiresAt')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return success(res, 200, 'Invitations fetched successfully.', { data: invites });
+});
+
+/**
+ * Revoke an invitation.
+ *
+ * @route DELETE /api/events/:id/invites/:inviteId
+ * @access Host / Admin
+ */
+exports.revokeEventInvite = asyncErrorHandler(async (req, res) => {
+  const { id: eventId, inviteId } = req.params;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId).select('hostId').lean();
+  if (!event) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(userId) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Only the event host or admin can revoke invitations.');
+  }
+
+  const invite = await EventInvite.findOne({ _id: inviteId, eventId });
+  if (!invite) return sendError(res, 404, 'Invitation not found.');
+
+  invite.status = 'revoked';
+  await invite.save();
+
+  return success(res, 200, 'Invitation revoked successfully.');
+});
+
+// ═══════════════════════════════════════════════════════════════
+//   QR SCAN / CHECK-IN
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Scan an attendee's QR code at the venue to verify and check them in.
+ *
+ * @route POST /api/events/:id/scan
+ * @body  { registrationId: string }
+ * @access Host / Admin / Entity Manager
+ */
+exports.scanAttendeePass = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const { registrationId } = req.body;
+
+  if (!registrationId) return sendError(res, 400, 'Registration ID is required.');
+
+  const registration = await EventRegistration.findById(registrationId)
+    .populate('userId', 'name email profile_img contact_no')
+    .lean();
+
+  if (!registration) return sendError(res, 404, 'Registration not found.');
+
+  if (String(registration.eventId) !== String(eventId)) {
+    return sendError(res, 400, 'Registration does not belong to this event.');
+  }
+
+  if (registration.joinedStatus !== 'Confirmed') {
+    return sendError(res, 400, 'Registration is not confirmed.');
+  }
+
+  if (registration.checkedIn) {
+    return success(res, 200, 'Attendee has already checked in.', {
+      data: {
+        alreadyCheckedIn: true,
+        checkedInAt: registration.checkedInAt,
+        attendee: registration.userId,
+        bookedSeats: registration.bookedSeats,
+      },
+    });
+  }
+
+  await EventRegistration.findByIdAndUpdate(registrationId, {
+    checkedIn: true,
+    checkedInAt: new Date(),
+  });
+
+  return success(res, 200, 'Attendee checked in successfully.', {
+    data: {
+      alreadyCheckedIn: false,
+      checkedInAt: new Date(),
+      attendee: registration.userId,
+      bookedSeats: registration.bookedSeats,
+      paymentStatus: registration.paymentStatus,
+      totalAmount: registration.totalAmount,
+    },
+  });
 });

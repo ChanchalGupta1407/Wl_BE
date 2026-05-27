@@ -17,7 +17,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const getOtpExpiryMs = (source = '') => {
   const normalizedSource = String(source).trim().toLowerCase();
-  return ['event_auth_modal', 'signin'].includes(normalizedSource) ? 60 * 1000 : OTP_EXPIRY_MS;
+  return ['signin'].includes(normalizedSource) ? 60 * 1000 : OTP_EXPIRY_MS;
 };
 
 const buildOtp = () => Math.floor(100000 + Math.random() * 900000).toString();

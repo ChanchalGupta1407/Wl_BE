@@ -1,4 +1,5 @@
 const { parseEndOfDayIST, parseDateTimeIST } = require('../utils/eventUtils');
+const PromoCode = require('../models/promoCodes');
 
 const normalizeBookedSeats = (bookedSeats) => {
   const parsedSeats = Number(bookedSeats);
@@ -32,35 +33,47 @@ const getGroupSeatPrice = (event, normalizedBookedSeats) => {
   };
 };
 
-const applyEventCoupon = (event, subtotal, couponCode) => {
+const applyEventCoupon = async (event, subtotal, couponCode, options = {}) => {
   const normalizedCouponCode = normalizeCouponCode(couponCode);
   if (!normalizedCouponCode || subtotal <= 0) {
     return { couponCode: '', couponDiscount: 0 };
   }
 
-  const coupons = Array.isArray(event.coupons) ? event.coupons : [];
-  const coupon = coupons.find(
-    (item) =>
-      Boolean(item?.isActive) &&
-      String(item?.code || '')
-        .trim()
-        .toUpperCase() === normalizedCouponCode,
-  );
+  // Find promo code in DB
+  const coupon = await PromoCode.findOne({
+    code: normalizedCouponCode,
+    event_id: event._id,
+    is_active: true
+  }).session(options.session || null);
 
   if (!coupon) {
     throw new Error('Invalid or inactive coupon code');
   }
 
-  const expiryDateTime = parseDateTimeIST(coupon.expiryDateTime);
-  if (expiryDateTime && expiryDateTime.getTime() < Date.now()) {
+  if (coupon.valid_until && coupon.valid_until.getTime() < Date.now()) {
     throw new Error('Coupon has expired');
   }
 
+  // Check max uses
+  if (coupon.max_uses > 0 && coupon.current_uses >= coupon.max_uses) {
+    throw new Error('Coupon has reached its maximum number of uses');
+  }
+
+  // Check per-user usage limit
+  if (options.userId && coupon.special_promo_config?.one_time_per_user) {
+    const hasUsed = coupon.used_by_users?.some(
+      (u) => u.user_id && u.user_id.toString() === options.userId.toString()
+    );
+    if (hasUsed) {
+      throw new Error('You have already used this coupon code');
+    }
+  }
+
   let couponDiscount = 0;
-  if (coupon.discountType === 'Percentage') {
-    couponDiscount = Math.round((subtotal * Number(coupon.discountValue || 0)) / 100);
+  if (coupon.discount_type === 'percentage') {
+    couponDiscount = Math.round((subtotal * Number(coupon.discount_value || 0)) / 100);
   } else {
-    couponDiscount = Number(coupon.discountValue || 0);
+    couponDiscount = Number(coupon.discount_value || 0);
   }
 
   return {
@@ -69,7 +82,7 @@ const applyEventCoupon = (event, subtotal, couponCode) => {
   };
 };
 
-const calculateEventPrice = (event, bookedSeats, options = {}) => {
+const calculateEventPrice = async (event, bookedSeats, options = {}) => {
   if (!event) {
     throw new Error('Event not found');
   }
@@ -89,10 +102,10 @@ const calculateEventPrice = (event, bookedSeats, options = {}) => {
     };
   }
 
-  const { couponCode = '' } = options;
+  const { couponCode = '', session = null, userId = null } = options;
   const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats);
   const subtotal = Math.max(0, groupPricing.seatPrice * normalizedBookedSeats);
-  const coupon = applyEventCoupon(event, subtotal, couponCode);
+  const coupon = await applyEventCoupon(event, subtotal, couponCode, { session, userId });
   const amount = Math.max(0, subtotal - coupon.couponDiscount);
 
   return {

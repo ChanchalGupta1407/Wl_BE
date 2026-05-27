@@ -173,6 +173,7 @@ const EventSchema = new mongoose.Schema(
         maxUsesPerUser: { type: Number, min: 0, default: 0 },
         expiryDateTime: { type: String, default: '' },
         isActive: { type: Boolean, default: true },
+        isHidden: { type: Boolean, default: false },
       },
     ],
     venueId: {
@@ -223,7 +224,7 @@ const EventSchema = new mongoose.Schema(
     },
     visibility: {
       type: String,
-      enum: ['public', 'private'],
+      enum: ['public', 'private', 'invite_only'],
       default: 'public',
     },
     source: {
@@ -243,6 +244,14 @@ const EventSchema = new mongoose.Schema(
     eventBroadcastFourHoursSent: {
       type: Boolean,
       default: false,
+    },
+    thankYouEmailSent: {
+      type: Boolean,
+      default: false,
+    },
+    allowBroadcast: {
+      type: Boolean,
+      default: true,
     },
 
   },

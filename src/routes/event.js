@@ -84,4 +84,34 @@ router.get('/events/:id', optionalAuth, eventController.getEventById);
 
 // Add highlights to a past event (host or admin only)
 router.patch('/events/:id/highlights', auth, eventController.addEventHighlights);
+
+// Export event registrations (host or admin only)
+router.get('/events/:id/registrations/export', auth, eventController.exportRegistrations);
+
+// Broadcast an event to past attendees (host or admin only)
+router.post('/events/:id/broadcast', auth, eventController.broadcastEvent);
+
+// =======================
+//   Invite-Only Event Routes
+// =======================
+
+// Send invitations for an invite-only event (host or admin only)
+router.post('/events/:id/invites', auth, eventController.sendEventInvites);
+
+// Accept an invitation via token (public — token-based)
+router.post('/events/:id/invites/accept', eventController.acceptEventInvite);
+
+// List invitations for an event (host or admin only)
+router.get('/events/:id/invites', auth, eventController.getEventInvites);
+
+// Revoke an invitation (host or admin only)
+router.delete('/events/:id/invites/:inviteId', auth, eventController.revokeEventInvite);
+
+// =======================
+//   QR Scan / Check-In
+// =======================
+
+// Scan attendee QR pass for check-in (host, admin, or entity manager)
+router.post('/events/:id/scan', auth, eventController.scanAttendeePass);
+
 module.exports = router;

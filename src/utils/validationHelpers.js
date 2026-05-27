@@ -14,7 +14,12 @@ exports.isProfessionalProfileComplete = (user) => {
   if (!user || user.role !== 'professional') {
     return true;
   }
-  return Boolean(user.name && user.email && user.contact_no);
+  return Boolean(
+    user.name &&
+    user.email &&
+    user.contact_no &&
+    (user.linkedin || user.instagram)
+  );
 };
 
 exports.validateRequiredFields = (fields = []) => {

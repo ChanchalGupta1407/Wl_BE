@@ -4,12 +4,22 @@ const logger = require('./logger');
 
 // Create cache instances with TTL and maxKeys to prevent unbounded memory growth.
 // maxKeys caps prevent OOM on constrained containers (dev: 512MB, prod: 1536MB).
-const entityCache = new NodeCache({ stdTTL: 3600, maxKeys: 2000 });
-const promoCache = new NodeCache({ stdTTL: 3600, maxKeys: 200 });
-// Dashboard cache with 15 minute TTL (900 seconds)
-const dashboardCache = new NodeCache({ stdTTL: 900, maxKeys: 50 });
-// Event cache with 60 second TTL for public listings
-const eventCache = new NodeCache({ stdTTL: 60, maxKeys: 100 });
+const caches = {
+  entity: new NodeCache({ stdTTL: 3600, maxKeys: 2000 }),
+  promo: new NodeCache({ stdTTL: 3600, maxKeys: 200 }),
+  dashboard: new NodeCache({ stdTTL: 900, maxKeys: 50 }),
+  event: new NodeCache({ stdTTL: 60, maxKeys: 100 }),
+  masterData: new NodeCache({ stdTTL: 86400, maxKeys: 100 }),
+};
+
+// Expose individual cache instances for backward compatibility
+const {
+  entity: entityCache,
+  promo: promoCache,
+  dashboard: dashboardCache,
+  event: eventCache,
+  masterData: masterDataCache,
+} = caches;
 
 const inFlightPromises = new Map();
 
@@ -49,19 +59,25 @@ const getOrSetCache = async (cacheInstance, key, ttl, fetcher) => {
 };
 
 /**
+ * Helper to notify worker threads about cache invalidations
+ */
+const notifyWorker = (cacheType, payloadExtras = {}) => {
+  if (!isMainThread && parentPort) {
+    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType, ...payloadExtras } });
+  }
+};
+
+/**
  * Helper to invalidate entity-related cache
  * @param {string} entityId
  */
 const invalidateEntityCache = (entityId) => {
   if (entityId) {
     const cacheKey = `entity_v2_${entityId}`;
-    entityCache.del(cacheKey);
+    caches.entity.del(cacheKey);
     logger.info(`[CACHE] Invalidated cache for entity: ${entityId}`);
   }
-
-  if (!isMainThread && parentPort) {
-    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType: 'entity', id: entityId } });
-  }
+  notifyWorker('entity', { id: entityId });
 };
 
 /**
@@ -70,28 +86,21 @@ const invalidateEntityCache = (entityId) => {
  */
 const invalidateDashboardCache = (entityId = null) => {
   if (entityId) {
-    dashboardCache.del(`entity_dashboard_${entityId}`);
+    caches.dashboard.del(`entity_dashboard_${entityId}`);
   } else {
-    dashboardCache.del('admin_dashboard');
+    caches.dashboard.del('admin_dashboard');
   }
   logger.info(`[CACHE] Invalidated dashboard cache ${entityId ? `for entity: ${entityId}` : '(Admin)'}`);
-
-  if (!isMainThread && parentPort) {
-    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType: 'dashboard', id: entityId } });
-  }
+  notifyWorker('dashboard', { id: entityId });
 };
 
 /**
  * Helper to invalidate event cache
  */
 const invalidateEventCache = () => {
-  if (!isMainThread && parentPort) {
-    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType: 'event' } });
-    return;
-  }
-
-  eventCache.flushAll();
+  caches.event.flushAll();
   logger.info('[CACHE] Invalidated all event listings cache');
+  notifyWorker('event');
 };
 
 /**
@@ -103,42 +112,47 @@ const invalidatePromoCache = (code, entityId = null) => {
   if (!code) return;
   const upperCode = String(code).toUpperCase().trim();
 
-  if (!isMainThread && parentPort) {
-    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType: 'promo', id: upperCode, entityId } });
-    return;
-  }
-
-  promoCache.del(`promo_global_${upperCode}`);
+  caches.promo.del(`promo_global_${upperCode}`);
   if (entityId) {
-    promoCache.del(`promo_entity_${entityId}_${upperCode}`);
+    caches.promo.del(`promo_entity_${entityId}_${upperCode}`);
   }
   logger.info(`[CACHE] Invalidated promo cache for code: ${upperCode}`);
+  notifyWorker('promo', { id: upperCode, entityId });
+};
+
+/**
+ * Helper to invalidate masterData cache
+ * @param {string} type - Optional, if provided invalidates specific master data type
+ */
+const invalidateMasterDataCache = (type = null) => {
+  if (type) {
+    caches.masterData.del(`masterdata_${type}`);
+  } else {
+    caches.masterData.flushAll();
+  }
+  logger.info(`[CACHE] Invalidated masterData cache ${type ? `for type: ${type}` : '(All)'}`);
+  notifyWorker('masterData', { id: type });
 };
 
 /**
  * Returns hit/miss stats for all cache instances.
  * Useful for monitoring cache efficiency in dev-tools.
  */
-const getCacheStats = () => ({
-  entity: { ...entityCache.getStats(), keys: entityCache.keys().length },
-  event: { ...eventCache.getStats(), keys: eventCache.keys().length },
-  dashboard: { ...dashboardCache.getStats(), keys: dashboardCache.keys().length },
-  promo: { ...promoCache.getStats(), keys: promoCache.keys().length },
-});
+const getCacheStats = () => {
+  const stats = {};
+  for (const [name, cache] of Object.entries(caches)) {
+    stats[name] = { ...cache.getStats(), keys: cache.keys().length };
+  }
+  return stats;
+};
 
 /**
  * Helper to manually invalidate all system caches
  */
 const flushAllCaches = () => {
-  entityCache.flushAll();
-  dashboardCache.flushAll();
-  eventCache.flushAll();
-  promoCache.flushAll();
+  Object.values(caches).forEach(cache => cache.flushAll());
   logger.info('[CACHE] Manually flushed all system caches');
-  
-  if (!isMainThread && parentPort) {
-    parentPort.postMessage({ type: 'INVALIDATE_CACHE', payload: { cacheType: 'all' } });
-  }
+  notifyWorker('all');
 };
 
 module.exports = {
@@ -146,10 +160,12 @@ module.exports = {
   promoCache,
   dashboardCache,
   eventCache,
+  masterDataCache,
   invalidateEntityCache,
   invalidateDashboardCache,
   invalidateEventCache,
   invalidatePromoCache,
+  invalidateMasterDataCache,
   getOrSetCache,
   getCacheStats,
   flushAllCaches,

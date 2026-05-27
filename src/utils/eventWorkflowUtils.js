@@ -1,3 +1,6 @@
+const mongoose = require('mongoose');
+const Entity = require('../models/entity');
+const User = require('../models/user');
 const { calculateEventPrice } = require('../services/eventPricingService');
 const { notifyUserJoinedEvent } = require('../helper/eventEmailHelper');
 const logger = require('../utils/logger');
@@ -62,8 +65,9 @@ const maybeNotifyEventJoin = (result, userId) => {
 
   const reg = result.data.registration;
   const eid = reg.eventId?._id ?? reg.eventId;
+  const qrCodeBase64 = result.data.qrCodeBase64;
 
-  notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1).catch((err) => {
+  notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, qrCodeBase64).catch((err) => {
     logger.error(
       `[EVENT_EMAIL] Failed to send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
     );

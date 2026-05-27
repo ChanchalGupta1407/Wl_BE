@@ -1,4 +1,6 @@
 const Event = require('../models/event');
+const EventRegistration = require('../models/eventRegistration');
+const { sendEventThankYouEmail } = require('../helper/eventEmailHelper');
 const logger = require('../utils/logger');
 
 /**
@@ -10,20 +12,38 @@ const runEventStatusUpdate = async () => {
   try {
     const now = new Date();
 
-    const result = await Event.updateMany(
-      { 
-        status: 'Approved', 
-        endDateTime: { $lt: now },
-        isDeleted: false
-      },
-      { $set: { status: 'Completed' } }
-    );
+    const eventsToProcess = await Event.find({
+      status: { $in: ['Approved', 'Completed'] }, 
+      endDateTime: { $lt: now },
+      isDeleted: false,
+      thankYouEmailSent: false
+    });
 
-    if (result.modifiedCount > 0) {
-      logger.info(`[EventStatusCron] Updated ${result.modifiedCount} events to Completed.`);
+    let modifiedCount = 0;
+
+    for (const event of eventsToProcess) {
+      const registrations = await EventRegistration.find({ eventId: event._id, joinedStatus: 'Confirmed' }).populate('user');
+      const usersToThank = registrations.map(reg => reg.user).filter(Boolean);
+
+      if (usersToThank.length > 0 && typeof sendEventThankYouEmail === 'function') {
+        try {
+          await sendEventThankYouEmail(event, usersToThank);
+        } catch (err) {
+          logger.error(`[EventStatusCron] Failed to send thank you emails for event ${event._id}:`, err);
+        }
+      }
+
+      event.status = 'Completed';
+      event.thankYouEmailSent = true;
+      await event.save();
+      modifiedCount++;
+    }
+
+    if (modifiedCount > 0) {
+      logger.info(`[EventStatusCron] Updated ${modifiedCount} events to Completed and sent thank you emails.`);
     }
     
-    return result;
+    return { modifiedCount };
   } catch (error) {
     logger.error('[EventStatusCron] Error in Event Status Update Cron:', error);
     throw error;
