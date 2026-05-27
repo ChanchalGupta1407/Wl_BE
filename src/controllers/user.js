@@ -80,6 +80,7 @@ exports.getUserDetails = asyncErrorHandler(async (req, res) => {
         workLocation: user.workLocation,
         bio: user.bio,
         company: user.company,
+        designation: user.designation,
         linkedin: user.linkedin,
         instagram: user.instagram,
         website: user.website,
