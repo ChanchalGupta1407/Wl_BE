@@ -5,11 +5,11 @@ const logger = require('./logger');
 // Create cache instances with TTL and maxKeys to prevent unbounded memory growth.
 // maxKeys caps prevent OOM on constrained containers (dev: 512MB, prod: 1536MB).
 const caches = {
-  entity: new NodeCache({ stdTTL: 3600, maxKeys: 2000 }),
-  promo: new NodeCache({ stdTTL: 3600, maxKeys: 200 }),
-  dashboard: new NodeCache({ stdTTL: 900, maxKeys: 50 }),
-  event: new NodeCache({ stdTTL: 60, maxKeys: 100 }),
-  masterData: new NodeCache({ stdTTL: 86400, maxKeys: 100 }),
+  entity: new NodeCache({ stdTTL: 3600, maxKeys: 2000, useClones: false }),
+  promo: new NodeCache({ stdTTL: 3600, maxKeys: 200, useClones: false }),
+  dashboard: new NodeCache({ stdTTL: 900, maxKeys: 50, useClones: false }),
+  event: new NodeCache({ stdTTL: 60, maxKeys: 100, useClones: false }),
+  masterData: new NodeCache({ stdTTL: 86400, maxKeys: 100, useClones: false }),
 };
 
 // Expose individual cache instances for backward compatibility

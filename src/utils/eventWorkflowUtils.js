@@ -199,6 +199,8 @@ const getStringOrDefault = (value, defaultValue = '') =>
  */
 const normalizeEventPayload = (updateData = {}) => {
   const normalizedData = { ...updateData };
+  delete normalizedData._id;
+  delete normalizedData.id;
 
   // 1. Normalize images
   if ('images' in normalizedData || 'image' in normalizedData) {
