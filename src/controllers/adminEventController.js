@@ -29,6 +29,7 @@ const {
 } = require('../utils/eventWorkflowUtils');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error: sendError } = require('../utils/responseHandler');
+const { invalidateEventCache } = require('../utils/cache');
 
 const getOptionalString = (value) => (typeof value === 'string' ? value : null);
 const ADMIN_EVENT_PROTECTED_FIELDS = new Set([
@@ -212,7 +213,7 @@ exports.approveEvent = asyncErrorHandler(async (req, res) => {
   if (isEventPast(event)) return sendError(res, 400, 'Past events cannot be approved');
 
   event.status = 'Approved';
-  event.visibility = visibility || 'public';
+  event.visibility = visibility || event.visibility || 'public';
   const nextAdminNotes = getOptionalString(adminNotes);
   const nextInternalNotes = getOptionalString(internalNotes);
   if (nextAdminNotes !== null) event.adminNotes = nextAdminNotes;
@@ -227,6 +228,7 @@ exports.approveEvent = asyncErrorHandler(async (req, res) => {
     notes: nextAdminNotes || '',
   });
 
+  invalidateEventCache();
   return success(res, 200, 'Event approved', formatEventForClient(updated));
 });
 
@@ -255,6 +257,7 @@ exports.rejectEvent = asyncErrorHandler(async (req, res) => {
     notes: nextAdminNotes || '',
   });
 
+  invalidateEventCache();
   return success(res, 200, 'Event rejected', formatEventForClient(updated));
 });
 
@@ -276,6 +279,7 @@ exports.cancelEvent = asyncErrorHandler(async (req, res) => {
   await event.save();
   const updated = await Event.findById(eventId).populateForType('admin');
 
+  invalidateEventCache();
   return success(res, 200, 'Event cancelled', formatEventForClient(updated));
 });
 
@@ -291,6 +295,7 @@ exports.deleteEvent = asyncErrorHandler(async (req, res) => {
 
   if (!updated) return sendError(res, 404, 'Event not found');
 
+  invalidateEventCache();
   return success(res, 200, 'Event deleted', formatEventForClient(updated));
 });
 
@@ -404,5 +409,6 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  invalidateEventCache();
   return success(res, 200, 'Event updated', formatEventForClient(updated));
 });

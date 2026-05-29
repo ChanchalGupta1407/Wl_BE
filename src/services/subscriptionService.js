@@ -245,13 +245,8 @@ class SubscriptionService {
       }
     }
 
-    // Cancel the old subscription on Razorpay
-    if (
-      subscription.paymentGatewaySubscriptionId &&
-      subscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
-    ) {
-      await razorpayService.cancelSubscription(subscription.paymentGatewaySubscriptionId);
-    }
+    // Do NOT cancel the old subscription on Razorpay here.
+    // It will be cancelled in verifySubscriptionPayment once the new payment is verified.
 
     let newPaymentGatewaySubscriptionId;
     let razorpayOrder = null;
@@ -282,16 +277,25 @@ class SubscriptionService {
       newPaymentGatewaySubscriptionId = razorpaySubscription.id;
     }
 
-    // Update the subscription in the local database
-    subscription.previousPlan = oldPlan._id;
-    subscription.plan = newPlanId;
-    subscription.status = 'pending_payment';
-    subscription.paymentGatewaySubscriptionId = newPaymentGatewaySubscriptionId;
-    subscription.billingType = newPlan.billingType;
+    // Create a NEW subscription in the local database for the upgrade
+    const newActiveSubscription = new ActiveSubscription({
+      plan: newPlanId,
+      subscriber: subscription.subscriber._id,
+      subscriberType: subscription.subscriberType,
+      status: 'pending_payment',
+      billingType: newPlan.billingType,
+      previousPlan: oldPlan._id,
+    });
+    
+    if (newPlan.billingType === 'one_time') {
+      newActiveSubscription.paymentGatewayOrderId = newPaymentGatewaySubscriptionId;
+    } else {
+      newActiveSubscription.paymentGatewaySubscriptionId = newPaymentGatewaySubscriptionId;
+    }
 
     // Store proration credit
     if (proratedCredit > 0) {
-      subscription.proratedCredit = {
+      newActiveSubscription.proratedCredit = {
         amount: proratedCredit,
         fromPlan: oldPlan._id,
         calculatedAt: new Date(),
@@ -300,14 +304,14 @@ class SubscriptionService {
       };
     }
 
-    await subscription.save();
+    await newActiveSubscription.save();
 
     // NOTE: Email notification is NOT sent here because the subscription is still
     // in 'pending_payment' status. The confirmation email is sent from the
     // 'subscription.charged' webhook handler after Razorpay confirms payment.
 
     const returnObj = {
-      subscription: subscription,
+      subscription: newActiveSubscription,
       plan: newPlan,
       proration: {
         credit: proratedCredit,

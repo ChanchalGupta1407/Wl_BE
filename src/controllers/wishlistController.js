@@ -63,7 +63,7 @@ exports.getWishlist = asyncErrorHandler(async (req, res) => {
       select:
         'name images address pricePerHour weeklyAvailability mockReview amenities tables totalSeats totalAvailableSeats',
       populate: [
-        { path: 'address', select: 'formattedAddress street city state country postalCode' },
+        { path: 'address', select: 'formattedAddress street city state country pincode' },
         { path: 'amenities.amenity', select: '_id type value description icon isActive' },
       ],
     });

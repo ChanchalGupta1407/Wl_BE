@@ -228,7 +228,7 @@ function queryEntities(searchQuery, options = {}) {
     })
     .populate({
       path: 'address',
-      select: 'formattedAddress street city state country postalCode',
+      select: 'formattedAddress street city state country pincode',
     })
     .populate({
       path: 'location',

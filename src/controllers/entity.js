@@ -725,7 +725,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         })
         .populate({
           path: 'address',
-          select: 'formattedAddress street city state country postalCode',
+          select: 'formattedAddress street city state country pincode',
         })
         .populate({
           path: 'location',
@@ -1397,9 +1397,24 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
 
   // Address handling
   if (updateData.address && typeof updateData.address === 'object') {
+    // Manually compute formattedAddress since findOneAndUpdate bypasses the
+    // Mongoose pre('save') hook that normally generates it.
+    const addrData = updateData.address;
+    if (!addrData.formattedAddress) {
+      addrData.formattedAddress = [
+        addrData.street,
+        addrData.city,
+        addrData.state,
+        addrData.pincode,
+        addrData.country,
+      ]
+        .filter(Boolean)
+        .join(', ');
+    }
+
     let addressDoc = await Address.findOneAndUpdate(
-      { _id: updateData.address._id || new mongoose.Types.ObjectId() },
-      updateData.address,
+      { _id: addrData._id || new mongoose.Types.ObjectId() },
+      addrData,
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
 
