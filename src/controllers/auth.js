@@ -637,7 +637,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     expiresIn: '1d',
   });
   const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
-    expiresIn: '7d',
+    expiresIn: '60d',
   });
 
   user.refreshToken = refreshToken;
@@ -646,7 +646,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   res.cookie('refreshToken', refreshToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production', // Use secure in production
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
   });
 
   // Prepare response data based on role
@@ -1159,7 +1159,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       expiresIn: '1d',
     });
     const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
-      expiresIn: '7d',
+      expiresIn: '60d',
     });
 
     user.refreshToken = refreshToken;
@@ -1168,7 +1168,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
     });
 
     // Prepare response data (same logic as regular login)

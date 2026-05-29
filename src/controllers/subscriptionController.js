@@ -520,6 +520,28 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       await subscriber.save({ session });
     }
 
+    // If this is an upgrade (has previousPlan), cancel the old active subscription
+    if (subscription.previousPlan) {
+      const oldSubscription = await ActiveSubscription.findOne({
+        subscriber: subscription.subscriber,
+        subscriberType: subscription.subscriberType,
+        status: 'active',
+        _id: { $ne: subscription._id }
+      }).session(session);
+
+      if (oldSubscription) {
+        oldSubscription.status = 'upgraded';
+        await oldSubscription.save({ session });
+        
+        // Cancel on Razorpay asynchronously outside transaction
+        if (oldSubscription.paymentGatewaySubscriptionId && oldSubscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
+          razorpayService.cancelSubscription(oldSubscription.paymentGatewaySubscriptionId).catch(err => {
+            logger.error(`[TRANSACTION] Failed to cancel old Razorpay subscription ${oldSubscription.paymentGatewaySubscriptionId}: ${err.message}`);
+          });
+        }
+      }
+    }
+
     // Award Credit Points for Professional Users
     if (subscription.subscriberType === 'User') {
       let pointsToAdd = 0;
