@@ -164,10 +164,6 @@ const ensureEventJoinEligibility = ({ event, user, userId }) => {
  * Resolves the user object for event joining
  */
 const resolveEventJoinUser = async ({ requestUser, userId, session } = {}) => {
-  if (requestUser?.role) {
-    return requestUser;
-  }
-
   if (!userId) {
     return requestUser;
   }
