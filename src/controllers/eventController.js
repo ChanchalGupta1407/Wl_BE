@@ -651,10 +651,12 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
 // Get User's Events
 exports.getMyEvents = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
+  console.log(`[getMyEvents] Fetching events for userId: ${userId}`);
 
   const hostedEvents = await Event.find({ hostId: userId, isDeleted: false })
     .populateForType('admin')
     .sort({ startDateTime: 1 });
+  console.log(`[getMyEvents] Found ${hostedEvents.length} hosted events for user ${userId}`);
 
   await Promise.all(hostedEvents.map((event) => syncEventRemainingSeats(event)));
 
@@ -900,6 +902,7 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
 });
 
 exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next) => {
+  const { orderId, paymentId, signature, transactionId } = req.body || {};
   const session = await mongoose.startSession();
 
   try {

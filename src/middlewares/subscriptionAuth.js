@@ -1,6 +1,7 @@
 const ActiveSubscription = require('../models/activeSubscription');
 const subscriptionService = require('../services/subscriptionService');
 const { error } = require('../utils/responseHandler');
+const logger = require('../utils/logger');
 
 /**
  * Middleware to check if a subscriber's plan includes a specific feature.
@@ -105,6 +106,13 @@ const gateByTierOrBooking = (minTier = 2) => {
     try {
       const subscription = await subscriptionService.getActiveSubscription(subscriberId, subscriberType);
 
+      logger.info(`[gateByTierOrBooking] subscriberId=${subscriberId}, subscriberType=${subscriberType}, minTier=${minTier}`);
+      if (subscription) {
+        logger.info(`[gateByTierOrBooking] Found subscription: status=${subscription.status}, plan=${subscription.plan?.name}, planTier=${subscription.plan?.tier}, planPeriod=${subscription.plan?.period}, endDate=${subscription.endDate}`);
+      } else {
+        logger.info(`[gateByTierOrBooking] No active subscription found for subscriber ${subscriberId}`);
+      }
+
       if (subscription && subscription.plan && subscription.plan.tier >= minTier) {
         req.subscription = subscription;
         return next();
@@ -120,6 +128,8 @@ const gateByTierOrBooking = (minTier = 2) => {
           starts_at: { $lte: now },
           ends_at: { $gte: now },
         });
+
+        logger.info(`[gateByTierOrBooking] Active booking check: ${activeBooking ? 'found' : 'none'}`);
 
         if (activeBooking) {
           req.activeBooking = activeBooking;

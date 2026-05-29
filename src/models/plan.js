@@ -171,6 +171,19 @@ const planSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+// Auto-derive tier from period when not explicitly set or on creation
+const PERIOD_TIER_MAP = { day: 1, week: 2, month: 3, year: 3 };
+planSchema.pre('validate', function (next) {
+  // Only auto-set when tier is still the default (1) or missing
+  if (this.isNew || this.isModified('period')) {
+    const derivedTier = PERIOD_TIER_MAP[this.period] || 1;
+    if (!this.isModified('tier')) {
+      this.tier = derivedTier;
+    }
+  }
+  next();
+});
+
 // --- Soft-delete query middleware ---
 planSchema.pre(/^find/, function () {
   if (!this.getOptions()._includeDeleted) {
