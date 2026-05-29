@@ -618,12 +618,12 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
       };
     });
 
-    const populatedReg = await EventRegistration.findById(result.registration._id).populate('event');
+    const populatedReg = await EventRegistration.findById(result.data.registration._id).populate('event');
 
     const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
     const qrCodeBase64 = await qrcode.toDataURL(qrData);
 
-    logger.info(`[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${result.normalizedBookedSeats}`);
+    logger.info(`[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${result.data.registration.bookedSeats}`);
 
     const responseResult = {
       success: true,
