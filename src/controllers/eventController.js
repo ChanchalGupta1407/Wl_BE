@@ -149,7 +149,7 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
   const responseData = await getOrSetCache(eventCache, cacheKey, 60, async () => {
     let query = {
       isDeleted: false,
-      visibility: 'public',
+      visibility: { $in: ['public', 'invite_only'] },
       status: 'Approved',
     };
 
@@ -193,7 +193,6 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
     const evt = await Event.findOne({
       _id: id,
       isDeleted: false,
-      visibility: 'public',
       status: 'Approved',
     }).populateForType('public');
     return evt || null; // cache null to prevent repeated misses for non-existent IDs

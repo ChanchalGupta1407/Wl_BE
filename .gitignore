@@ -6,3 +6,22 @@ GEMINI.md
 .gemini/
 .serena/
 .env
+
+# Logs
+logs/
+*.log
+
+
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+
+
+# Scratch files
+scratch/
