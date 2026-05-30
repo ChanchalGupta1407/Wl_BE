@@ -12,6 +12,8 @@
  *    `eventEmailHelper.js` which natively interfaces with SES (`sendEmail`) and internal sockets (`createAndQueueNotification`).
  */
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const { Parser } = require('json2csv');
 const qrcode = require('qrcode');
 const Event = require('../models/event');
@@ -1238,13 +1240,168 @@ exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Invitation does not match this event.');
   }
 
+  const event = await Event.findById(eventId);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found.');
+
+  // ── 1. Find or create user by invite email ──
+  const normalizedEmail = String(invite.email).trim().toLowerCase();
+  let user = await User.findOne({ email: normalizedEmail });
+  let isNewUser = false;
+
+  if (!user) {
+    isNewUser = true;
+    const randomPassword = crypto.randomBytes(16).toString('hex');
+    const hashedPassword = await bcrypt.hash(randomPassword, 10);
+    const derivedName = normalizedEmail.split('@')[0];
+
+    user = await User.create({
+      name: derivedName,
+      email: normalizedEmail,
+      password: hashedPassword,
+      passwordSetByUser: false,
+      role: 'professional',
+      isVerified: true,
+      isNewUser: true,
+      isLead: true,
+      leadSource: 'Event Invite',
+    });
+
+    logger.info(`[EVENT_INVITE_ACCEPT] Auto-created account for ${normalizedEmail}`);
+  }
+
+  // ── 2. Mark invite as accepted ──
   invite.status = 'accepted';
   invite.acceptedAt = new Date();
   await invite.save();
 
-  return success(res, 200, 'Invitation accepted successfully.', {
-    data: { email: invite.email, eventId: invite.eventId },
+  // ── 3. Generate JWT tokens for auto-login ──
+  const jwtPayload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id || null,
+    isOtpAuth: true,
+  };
+
+  const accessToken = jwt.sign(jwtPayload, process.env.JWT_SECRET, {
+    expiresIn: '1d',
+    algorithm: 'HS256',
   });
+  const refreshToken = jwt.sign(jwtPayload, process.env.REFRESH_TOKEN_SECRET, {
+    expiresIn: '60d',
+    algorithm: 'HS256',
+  });
+
+  user.refreshToken = refreshToken;
+  user.lastLogin = new Date();
+  await user.save();
+
+  // ── 4. Auto-register for FREE events ──
+  let autoRegistered = false;
+  let registrationData = null;
+  let qrCodeBase64 = null;
+
+  if (event.pricingType === 'Free' || Number(event.price) === 0) {
+    // Check if already registered
+    const existingRegistration = await EventRegistration.findOne({
+      eventId,
+      userId: user._id,
+    });
+
+    if (existingRegistration) {
+      // Already registered — just return success with login tokens
+      logger.info(`[EVENT_INVITE_ACCEPT] User ${user._id} already registered for event ${eventId}`);
+    } else if (event.remainingSeats < 1) {
+      logger.warn(`[EVENT_INVITE_ACCEPT] No seats available for event ${eventId}, skipping auto-register`);
+    } else {
+      // Auto-register within a transaction for atomic seat reservation
+      const session = await mongoose.startSession();
+      try {
+        await session.withTransaction(async (session) => {
+          const freshEvent = await Event.findById(eventId).session(session);
+          if (!freshEvent || freshEvent.remainingSeats < 1) {
+            throw new Error('No seats available');
+          }
+
+          const registration = new EventRegistration({
+            eventId,
+            userId: user._id,
+            bookedSeats: 1,
+            totalAmount: 0,
+            seatPrice: 0,
+            subtotal: 0,
+            paymentMethod: '',
+            paymentStatus: 'Free',
+            paidAmount: 0,
+            joinedStatus: 'Confirmed',
+          });
+
+          await registration.save({ session });
+          await reserveEventSeats(freshEvent, 1, session);
+
+          registrationData = registration;
+        });
+
+        // Post-transaction: generate QR and send confirmation email
+        if (registrationData) {
+          autoRegistered = true;
+          const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
+
+          const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
+          qrCodeBase64 = await qrcode.toDataURL(qrData);
+
+          logger.info(`[EVENT_INVITE_ACCEPT] Auto-registered user ${user._id} for free event ${eventId}`);
+
+          // Fire confirmation email with QR asynchronously
+          const responseResult = {
+            success: true,
+            sendJoinEmail: true,
+            data: { registration: populatedReg, qrCodeBase64 },
+          };
+          maybeNotifyEventJoin(responseResult, user._id);
+        }
+      } catch (err) {
+        logger.error(`[EVENT_INVITE_ACCEPT] Auto-registration failed for ${normalizedEmail}: ${err.message}`);
+        // Don't fail the whole request — invite is accepted + user is logged in
+      } finally {
+        await session.endSession();
+      }
+    }
+  }
+
+  // ── 5. Build response ──
+  const userResponse = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+    profileComplete: false,
+    hasPasswordSet: user.passwordSetByUser !== false,
+  };
+
+  const responseData = {
+    email: invite.email,
+    eventId: invite.eventId,
+    isNewUser,
+    autoRegistered,
+  };
+
+  if (autoRegistered && registrationData) {
+    responseData.registration = registrationData;
+    responseData.qrCodeBase64 = qrCodeBase64;
+  }
+
+  return success(res, 200, autoRegistered
+    ? 'Invitation accepted and you are registered for the event! Check your email for your confirmation with QR pass.'
+    : 'Invitation accepted successfully. You can now register for this event.',
+    {
+      accessToken,
+      refreshToken,
+      user: userResponse,
+      data: responseData,
+    },
+  );
 });
 
 /**
