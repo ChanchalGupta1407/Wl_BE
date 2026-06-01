@@ -33,9 +33,10 @@ const runEventStatusUpdate = async () => {
         }
       }
 
-      event.status = 'Completed';
-      event.thankYouEmailSent = true;
-      await event.save();
+      await Event.updateOne(
+        { _id: event._id },
+        { $set: { status: 'Completed', thankYouEmailSent: true } }
+      );
       modifiedCount++;
     }
 

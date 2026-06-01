@@ -95,6 +95,12 @@ router.post('/events/:id/broadcast', auth, eventController.broadcastEvent);
 //   Invite-Only Event Routes
 // =======================
 
+// Public user requests an invite for an invite-only event
+router.post('/events/:id/request-invite', auth, eventController.requestEventInvite);
+
+// Reject an invite request (host or admin only)
+router.put('/events/:id/invites/:inviteId/reject', auth, eventController.rejectEventInviteRequest);
+
 // Send invitations for an invite-only event (host or admin only)
 router.post('/events/:id/invites', auth, eventController.sendEventInvites);
 

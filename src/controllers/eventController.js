@@ -54,6 +54,9 @@ const {
   notifyUserJoinedEvent,
   sendEventChangeRequestToAdmins,
   sendEventInviteEmail,
+  sendEventInviteRequestConfirmation,
+  sendEventInviteRequestNotifyHost,
+  sendEventInviteRequestRejected,
 } = require('../helper/eventEmailHelper');
 const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -203,7 +206,17 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
   if (publicEvent) {
     await syncEventRemainingSeats(publicEvent);
     const eventWithPromos = await attachPromoCodesToEvents(publicEvent, { includeHiddenCoupons: false });
-    return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos));
+    const formatted = formatEventForClient(eventWithPromos);
+    
+    // Attach user's invite request status if logged in
+    if (req.user?.user_id) {
+      const userInvite = await EventInvite.findOne({ eventId: id, userId: req.user.user_id }).lean();
+      if (userInvite) {
+        formatted.userInvite = userInvite;
+      }
+    }
+    
+    return success(res, 200, 'Event fetched successfully', formatted);
   }
 
   const user = req.user;
@@ -1183,13 +1196,14 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
       // Check for existing invite
       const existing = await EventInvite.findOne({ eventId, email });
       if (existing) {
-        if (existing.status === 'revoked' || existing.status === 'expired') {
-          // Re-activate revoked/expired invites
+        if (existing.status === 'revoked' || existing.status === 'expired' || existing.status === 'requested') {
+          // Re-activate revoked/expired invites or approve requested invites
           existing.status = 'pending';
           existing.token = crypto.randomBytes(32).toString('hex');
           existing.expiresAt = expiresAt;
           existing.acceptedAt = null;
           existing.declinedAt = null;
+          // Note: if it was a requested invite, we don't overwrite userNote, but we could clear adminNote if any.
           await existing.save();
           await sendEventInviteEmail(eventId, existing, inviterName);
           results.sent.push(email);
@@ -1422,7 +1436,7 @@ exports.getEventInvites = asyncErrorHandler(async (req, res) => {
   }
 
   const invites = await EventInvite.find({ eventId })
-    .select('email status token createdAt acceptedAt declinedAt expiresAt')
+    .select('email status token createdAt acceptedAt declinedAt expiresAt userNote adminNote userId')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1453,6 +1467,85 @@ exports.revokeEventInvite = asyncErrorHandler(async (req, res) => {
   await invite.save();
 
   return success(res, 200, 'Invitation revoked successfully.');
+});
+
+/**
+ * Public user requests an invite for an invite-only event.
+ *
+ * @route POST /api/events/:id/request-invite
+ * @access Public (Auth Required)
+ */
+exports.requestEventInvite = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const { userNote = '' } = req.body;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
+  if (event.visibility !== 'invite_only') {
+    return sendError(res, 400, 'This event is not invite-only.');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) return sendError(res, 404, 'User not found.');
+  const email = user.email;
+
+  const existing = await EventInvite.findOne({ eventId, email });
+  if (existing) {
+    if (existing.status === 'requested') {
+      return sendError(res, 400, 'You have already requested an invite.');
+    }
+    return sendError(res, 400, `You already have an invite with status: ${existing.status}.`);
+  }
+
+  const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const invite = await EventInvite.create({
+    eventId,
+    email,
+    userId,
+    status: 'requested',
+    userNote,
+    token: crypto.randomBytes(32).toString('hex'), // generated but unused until pending
+    expiresAt,
+  });
+
+  // Notifications
+  await sendEventInviteRequestConfirmation(eventId, user);
+  await sendEventInviteRequestNotifyHost(eventId, invite, user);
+
+  return success(res, 200, 'Invite request submitted successfully.', { data: invite });
+});
+
+/**
+ * Reject an invite request.
+ *
+ * @route PUT /api/events/:id/invites/:inviteId/reject
+ * @access Host / Admin
+ */
+exports.rejectEventInviteRequest = asyncErrorHandler(async (req, res) => {
+  const { id: eventId, inviteId } = req.params;
+  const { adminNote = '' } = req.body;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId).select('hostId').lean();
+  if (!event) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(userId) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Only the event host or admin can reject requests.');
+  }
+
+  const invite = await EventInvite.findOne({ _id: inviteId, eventId });
+  if (!invite) return sendError(res, 404, 'Invite request not found.');
+  if (invite.status !== 'requested') return sendError(res, 400, 'Can only reject requested invites.');
+
+  invite.status = 'rejected';
+  invite.adminNote = adminNote;
+  await invite.save();
+
+  await sendEventInviteRequestRejected(eventId, invite);
+
+  return success(res, 200, 'Invite request rejected successfully.');
 });
 
 // ═══════════════════════════════════════════════════════════════

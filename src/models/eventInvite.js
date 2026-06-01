@@ -34,7 +34,13 @@ const EventInviteSchema = new mongoose.Schema(
     invitedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      // Optional now because an invite can be requested by a user (so no inviter)
+      default: null,
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null, // Tracks which user requested the invite
     },
     token: {
       type: String,
@@ -44,8 +50,18 @@ const EventInviteSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'accepted', 'declined', 'expired', 'revoked'],
+      enum: ['requested', 'pending', 'accepted', 'declined', 'expired', 'revoked', 'rejected'],
       default: 'pending',
+    },
+    userNote: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    adminNote: {
+      type: String,
+      trim: true,
+      default: '',
     },
     acceptedAt: {
       type: Date,
