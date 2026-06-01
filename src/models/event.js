@@ -348,8 +348,8 @@ EventSchema.query.populateForType = function (type = 'admin') {
   };
 
   const attendeesPopulate = type === 'public' 
-    ? { path: 'attendees', populate: { path: 'user', select: 'name profile_img' } }
-    : { path: 'attendees', populate: { path: 'user', select: 'name email profile_img' } };
+    ? { path: 'attendees', populate: { path: 'userId', select: 'name profile_img' } }
+    : { path: 'attendees', populate: { path: 'userId', select: 'name email profile_img' } };
 
   return this.populate(venuePopulate)
              .populate(hostPopulate)

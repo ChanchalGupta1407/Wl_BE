@@ -5,7 +5,8 @@ const { calculateEventPrice } = require('../services/eventPricingService');
 const { notifyUserJoinedEvent } = require('../helper/eventEmailHelper');
 const logger = require('../utils/logger');
 const { buildEventDateFields } = require('../utils/eventUtils');
-
+const qrcode = require('qrcode');
+const { uploadStreamToS3 } = require('./s3Uploader');
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 
 const assertEventPricingIntegrity = (event, transaction, bookedSeats) => {
@@ -67,11 +68,27 @@ const maybeNotifyEventJoin = (result, userId) => {
   const eid = reg.eventId?._id ?? reg.eventId;
   const qrCodeBase64 = result.data.qrCodeBase64;
 
-  notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, qrCodeBase64).catch((err) => {
-    logger.error(
-      `[EVENT_EMAIL] Failed to send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
-    );
-  });
+  // Run the S3 upload and email sending asynchronously
+  (async () => {
+    try {
+      let finalQrCodeSrc = qrCodeBase64;
+      
+      if (qrCodeBase64 && qrCodeBase64.startsWith('data:image')) {
+        const qrData = JSON.stringify({ registrationId: reg._id, eventId: eid });
+        const qrBuffer = await qrcode.toBuffer(qrData);
+        const fileName = `qr-codes/qr-${reg._id}-${Date.now()}.png`;
+        
+        const s3Result = await uploadStreamToS3(qrBuffer, fileName, 'image/png', false);
+        finalQrCodeSrc = s3Result.Location;
+      }
+      
+      await notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, finalQrCodeSrc);
+    } catch (err) {
+      logger.error(
+        `[EVENT_EMAIL] Failed to process QR to S3 or send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
+      );
+    }
+  })();
 };
 
 /**
@@ -164,10 +181,6 @@ const ensureEventJoinEligibility = ({ event, user, userId }) => {
  * Resolves the user object for event joining
  */
 const resolveEventJoinUser = async ({ requestUser, userId, session } = {}) => {
-  if (requestUser?.role) {
-    return requestUser;
-  }
-
   if (!userId) {
     return requestUser;
   }
