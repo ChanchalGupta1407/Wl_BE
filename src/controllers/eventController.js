@@ -1152,6 +1152,88 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
 // ═══════════════════════════════════════════════════════════════
 
 /**
+ * Helper to auto-register a user for a free event.
+ * Handles checking existing registrations, capacity, reserving seats,
+ * generating QR codes, and sending confirmation emails.
+ */
+async function autoRegisterForFreeEvent(event, user) {
+  let autoRegistered = false;
+  let registrationData = null;
+  let qrCodeBase64 = null;
+  const eventId = event._id;
+
+  if (event.pricingType !== 'Free' && Number(event.price) !== 0) {
+    return { autoRegistered, registrationData, qrCodeBase64 };
+  }
+
+  // Check if already registered
+  const existingRegistration = await EventRegistration.findOne({
+    eventId,
+    userId: user._id,
+  });
+
+  if (existingRegistration) {
+    logger.info(`[AUTO_REGISTER] User ${user._id} already registered for event ${eventId}`);
+  } else if (event.remainingSeats < 1) {
+    logger.warn(`[AUTO_REGISTER] No seats available for event ${eventId}, skipping auto-register`);
+  } else {
+    // Auto-register within a transaction for atomic seat reservation
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async (session) => {
+        const freshEvent = await Event.findById(eventId).session(session);
+        if (!freshEvent || freshEvent.remainingSeats < 1) {
+          throw new Error('No seats available');
+        }
+
+        const registration = new EventRegistration({
+          eventId,
+          userId: user._id,
+          bookedSeats: 1,
+          totalAmount: 0,
+          seatPrice: 0,
+          subtotal: 0,
+          paymentMethod: '',
+          paymentStatus: 'Free',
+          paidAmount: 0,
+          joinedStatus: 'Confirmed',
+        });
+
+        await registration.save({ session });
+        await reserveEventSeats(freshEvent, 1, session);
+
+        registrationData = registration;
+      });
+
+      // Post-transaction: generate QR and send confirmation email
+      if (registrationData) {
+        autoRegistered = true;
+        const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
+
+        const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
+        qrCodeBase64 = await qrcode.toDataURL(qrData);
+
+        logger.info(`[AUTO_REGISTER] Auto-registered user ${user._id} for free event ${eventId}`);
+
+        // Fire confirmation email with QR asynchronously
+        const responseResult = {
+          success: true,
+          sendJoinEmail: true,
+          data: { registration: populatedReg, qrCodeBase64 },
+        };
+        maybeNotifyEventJoin(responseResult, user._id);
+      }
+    } catch (err) {
+      logger.error(`[AUTO_REGISTER] Auto-registration failed for ${user.email}: ${err.message}`);
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  return { autoRegistered, registrationData, qrCodeBase64 };
+}
+
+/**
  * Send invitations for an invite-only event.
  * Creates invite records with crypto tokens and fires personalized emails.
  *
@@ -1196,8 +1278,29 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
       // Check for existing invite
       const existing = await EventInvite.findOne({ eventId, email });
       if (existing) {
+        if (existing.status === 'requested') {
+          // Special handling for requested invites on free events: auto-register immediately
+          const isFreeEvent = event.pricingType === 'Free' || Number(event.price) === 0;
+          if (isFreeEvent) {
+            let user = await User.findOne({ email });
+            if (user) {
+              existing.status = 'accepted';
+              existing.acceptedAt = new Date();
+              await existing.save();
+
+              const { autoRegistered } = await autoRegisterForFreeEvent(event, user);
+              if (autoRegistered) {
+                results.sent.push(email); // Count as sent/processed successfully
+              } else {
+                results.errors.push({ email, reason: 'Failed to auto-register' });
+              }
+              continue; // Skip the regular pending -> email flow
+            }
+          }
+        }
+
         if (existing.status === 'revoked' || existing.status === 'expired' || existing.status === 'requested') {
-          // Re-activate revoked/expired invites or approve requested invites
+          // Re-activate revoked/expired invites or approve requested invites (paid events)
           existing.status = 'pending';
           existing.token = crypto.randomBytes(32).toString('hex');
           existing.expiresAt = expiresAt;
@@ -1311,77 +1414,7 @@ exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
   await user.save();
 
   // ── 4. Auto-register for FREE events ──
-  let autoRegistered = false;
-  let registrationData = null;
-  let qrCodeBase64 = null;
-
-  if (event.pricingType === 'Free' || Number(event.price) === 0) {
-    // Check if already registered
-    const existingRegistration = await EventRegistration.findOne({
-      eventId,
-      userId: user._id,
-    });
-
-    if (existingRegistration) {
-      // Already registered — just return success with login tokens
-      logger.info(`[EVENT_INVITE_ACCEPT] User ${user._id} already registered for event ${eventId}`);
-    } else if (event.remainingSeats < 1) {
-      logger.warn(`[EVENT_INVITE_ACCEPT] No seats available for event ${eventId}, skipping auto-register`);
-    } else {
-      // Auto-register within a transaction for atomic seat reservation
-      const session = await mongoose.startSession();
-      try {
-        await session.withTransaction(async (session) => {
-          const freshEvent = await Event.findById(eventId).session(session);
-          if (!freshEvent || freshEvent.remainingSeats < 1) {
-            throw new Error('No seats available');
-          }
-
-          const registration = new EventRegistration({
-            eventId,
-            userId: user._id,
-            bookedSeats: 1,
-            totalAmount: 0,
-            seatPrice: 0,
-            subtotal: 0,
-            paymentMethod: '',
-            paymentStatus: 'Free',
-            paidAmount: 0,
-            joinedStatus: 'Confirmed',
-          });
-
-          await registration.save({ session });
-          await reserveEventSeats(freshEvent, 1, session);
-
-          registrationData = registration;
-        });
-
-        // Post-transaction: generate QR and send confirmation email
-        if (registrationData) {
-          autoRegistered = true;
-          const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
-
-          const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
-          qrCodeBase64 = await qrcode.toDataURL(qrData);
-
-          logger.info(`[EVENT_INVITE_ACCEPT] Auto-registered user ${user._id} for free event ${eventId}`);
-
-          // Fire confirmation email with QR asynchronously
-          const responseResult = {
-            success: true,
-            sendJoinEmail: true,
-            data: { registration: populatedReg, qrCodeBase64 },
-          };
-          maybeNotifyEventJoin(responseResult, user._id);
-        }
-      } catch (err) {
-        logger.error(`[EVENT_INVITE_ACCEPT] Auto-registration failed for ${normalizedEmail}: ${err.message}`);
-        // Don't fail the whole request — invite is accepted + user is logged in
-      } finally {
-        await session.endSession();
-      }
-    }
-  }
+  const { autoRegistered, registrationData, qrCodeBase64 } = await autoRegisterForFreeEvent(event, user);
 
   // ── 5. Build response ──
   const userResponse = {
