@@ -551,6 +551,66 @@ const sendEventInviteEmail = async (eventId, invite, inviterName) => {
   });
 };
 
+const sendEventInviteRequestConfirmation = async (eventId, userDoc) => {
+  await safeSend('sendEventInviteRequestConfirmation', async () => {
+    if (!userDoc?.email) return;
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+    const data = buildTemplateData(populated);
+    const recipientName = userDoc.name || userDoc.email.split('@')[0];
+    await sendEmail(
+      userDoc.email,
+      `Invite Request Under Review: ${data.eventTitle}`,
+      'general_notification', // fallback template for now
+      {
+        message: `Hi ${recipientName},\n\nWe have received your request to attend "${data.eventTitle}".\n\nThe host is currently reviewing your request. We will notify you once a decision has been made.\n\nBest,\nWorkLeisure Team`
+      },
+      { isTransactional: true }
+    );
+  });
+};
+
+const sendEventInviteRequestNotifyHost = async (eventId, invite, userDoc) => {
+  await safeSend('sendEventInviteRequestNotifyHost', async () => {
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+    const hostEmail = populated.host?.email;
+    if (!hostEmail) return;
+    const data = buildTemplateData(populated);
+    const requesterName = userDoc.name || userDoc.email.split('@')[0];
+    const userNoteText = invite.userNote ? `\n\nNote from requester:\n"${invite.userNote}"` : '';
+    await sendEmail(
+      hostEmail,
+      `New Invite Request: ${data.eventTitle}`,
+      'general_notification',
+      {
+        message: `Hi ${data.hostName},\n\n${requesterName} (${userDoc.email}) has requested an invite to your event "${data.eventTitle}".${userNoteText}\n\nPlease review this request in your host dashboard.\n\nBest,\nWorkLeisure Team`
+      },
+      { isTransactional: true }
+    );
+  });
+};
+
+const sendEventInviteRequestRejected = async (eventId, invite) => {
+  await safeSend('sendEventInviteRequestRejected', async () => {
+    if (!invite.email) return;
+    const populated = await loadEventForEmail(eventId);
+    if (!populated) return;
+    const data = buildTemplateData(populated);
+    const recipientName = invite.email.split('@')[0];
+    const adminNoteText = invite.adminNote ? `\n\nNote from host:\n"${invite.adminNote}"` : '';
+    await sendEmail(
+      invite.email,
+      `Update on your invite request: ${data.eventTitle}`,
+      'general_notification',
+      {
+        message: `Hi ${recipientName},\n\nThank you for your interest in attending "${data.eventTitle}". Unfortunately, the host is unable to accept your request at this time.${adminNoteText}\n\nBest,\nWorkLeisure Team`
+      },
+      { isTransactional: true }
+    );
+  });
+};
+
 module.exports = {
   frontendBaseUrl,
   publicEventUrl,
@@ -569,4 +629,7 @@ module.exports = {
   sendEventThankYouEmail,
   sendEventBroadcastEmail,
   sendEventInviteEmail,
+  sendEventInviteRequestConfirmation,
+  sendEventInviteRequestNotifyHost,
+  sendEventInviteRequestRejected,
 };
