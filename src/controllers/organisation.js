@@ -58,7 +58,7 @@ const createOrganisation = asyncErrorHandler(async (req, res) => {
       { companyName: newOrganisation.companyName },
       `Your Organisation "${newOrganisation.companyName}" Submitted for Review`,
       `Your organisation "${newOrganisation.companyName}" has been successfully submitted and is awaiting review.`,
-      { organisationId: newOrganisation._id.toString() },
+      { organisationId: newOrganisation._id.toString(), url: '/dashboard' },
     );
   }
 
@@ -72,7 +72,7 @@ const createOrganisation = asyncErrorHandler(async (req, res) => {
       { companyName: newOrganisation.companyName },
       `New Organisation "${newOrganisation.companyName}" Awaiting Approval`,
       `A new organisation "${newOrganisation.companyName}" has been submitted and requires your approval.`,
-      { organisationId: newOrganisation._id.toString() },
+      { organisationId: newOrganisation._id.toString(), url: '/dashboard' },
     );
   }
 
@@ -179,7 +179,7 @@ const updateOrganisationProfile = asyncErrorHandler(async (req, res) => {
       { companyName: organisation.companyName },
       `Organisation Profile Updated for ${organisation.companyName}`,
       `Your organisation profile for "${organisation.companyName}" has been updated. A verification email has been sent to you.`,
-      { organisationId: organisation._id.toString() },
+      { organisationId: organisation._id.toString(), url: '/dashboard' },
     );
   }
 });
@@ -277,7 +277,7 @@ const verifyOrganisation = asyncErrorHandler(async (req, res) => {
         { companyName: organisation.companyName, status: status, remarks: remarks },
         fcmTitle,
         fcmBody,
-        { organisationId: organisation._id.toString(), status: status },
+        { organisationId: organisation._id.toString(), status: status, url: '/dashboard' },
       );
     }
   }
@@ -523,7 +523,7 @@ const inviteEmployee = asyncErrorHandler(async (req, res) => {
       { companyName: organisation.companyName, role: role, invitationLink: invitationLink },
       `You're Invited to Join ${organisation.companyName}!`,
       `You have been invited to join ${organisation.companyName} as a ${role}.`,
-      { organisationId: organisationId, invitationToken: token, role: role },
+      { organisationId: organisationId, invitationToken: token, role: role, url: '/dashboard' },
     );
   }
 
@@ -819,7 +819,7 @@ const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
     { companyName: organisation.companyName },
     `You have been removed from ${organisation.companyName}`,
     `You have been removed from the organisation "${organisation.companyName}".`,
-    { organisationId: organisationId },
+    { organisationId: organisationId, url: '/dashboard' },
   );
 
   // Notify organisation owner
@@ -830,7 +830,7 @@ const removeOrganisationEmployee = asyncErrorHandler(async (req, res) => {
     { employeeName: employee.name, companyName: organisation.companyName },
     `Employee ${employee.name} Removed`,
     `Employee "${employee.name}" has been removed from your organisation "${organisation.companyName}".`,
-    { organisationId: organisationId, employeeId: employeeId },
+    { organisationId: organisationId, employeeId: employeeId, url: '/dashboard' },
   );
 
   success(res, 200, 'Employee removed successfully');
@@ -1028,7 +1028,7 @@ const addEmployeeToOrganisation = asyncErrorHandler(async (req, res) => {
     { companyName: organisation.companyName, role: user.role },
     `You have been added to ${organisation.companyName}!`,
     `You have been added to the organisation "${organisation.companyName}" as a ${user.role}.`,
-    { organisationId: organisationId },
+    { organisationId: organisationId, url: '/dashboard' },
   );
 
   const populatedUser = await User.findById(user._id).populate('address');
@@ -1286,7 +1286,7 @@ const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
     { companyName: organisation.companyName, isBlocked: isBlocked },
     `Your access to ${organisation.companyName} has been ${isBlocked ? 'blocked' : 'unblocked'}`,
     `Your access to the organisation "${organisation.companyName}" has been ${isBlocked ? 'blocked' : 'unblocked'}.`,
-    { organisationId: organisationId, isBlocked: isBlocked },
+    { organisationId: organisationId, isBlocked: isBlocked, url: '/dashboard' },
   );
 
   // Notify organisation owner
@@ -1297,7 +1297,7 @@ const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
     { employeeName: employee.name, companyName: organisation.companyName, isBlocked: isBlocked },
     `Employee ${employee.name}'s access ${isBlocked ? 'blocked' : 'unblocked'}`,
     `Employee "${employee.name}"'s access to your organisation "${organisation.companyName}" has been ${isBlocked ? 'blocked' : 'unblocked'}.`,
-    { organisationId: organisationId, employeeId: employeeId, isBlocked: isBlocked },
+    { organisationId: organisationId, employeeId: employeeId, isBlocked: isBlocked, url: '/dashboard' },
   );
 
   success(res, 200, 'Employee block status updated successfully', { body: employee });

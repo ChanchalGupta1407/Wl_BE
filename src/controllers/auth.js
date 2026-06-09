@@ -751,10 +751,20 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 exports.logout = asyncErrorHandler(async (req, res) => {
+  // Remove FCM token globally from any user, regardless of refresh token state
+  const { fcmToken } = req.body || {};
+  if (fcmToken) {
+    await User.updateMany(
+      { 'devices.fcmToken': fcmToken },
+      { $pull: { devices: { fcmToken } } }
+    );
+  }
+
   const refreshToken = req.cookies.refreshToken; // Assuming refresh token is in a cookie
 
   if (!refreshToken) {
-    return error(res, 400, 'No refresh token found.');
+    // If no refresh token, but we already deregistered the device, consider it a successful logout
+    return success(res, 200, 'Logged out successfully.'); 
   }
 
   let decoded;
@@ -770,12 +780,6 @@ exports.logout = asyncErrorHandler(async (req, res) => {
   if (!user) {
     res.clearCookie('refreshToken');
     return error(res, 400, 'User not found.');
-  }
-
-  // Remove FCM token from devices[] if provided in request body
-  const { fcmToken } = req.body || {};
-  if (fcmToken && user.devices && user.devices.length > 0) {
-    user.devices = user.devices.filter((d) => d.fcmToken !== fcmToken);
   }
 
   user.refreshToken = null;
