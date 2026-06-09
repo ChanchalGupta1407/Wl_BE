@@ -70,6 +70,10 @@ const walletTransactionSchema = new mongoose.Schema(
         message: '{VALUE} is not an integer. amount must be an integer (in paise).',
       },
     },
+    pointsRedeemed: {
+      type: Number,
+      default: 0,
+    },
     type: {
       type: String,
       enum: ['purchase', 'cashout-request', 'cashout-complete', 'cashout-reject'],

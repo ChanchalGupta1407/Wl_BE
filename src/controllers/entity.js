@@ -294,7 +294,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
       { entityName: newEntity.name },
       `Your Entity "${newEntity.name}" Submitted for Review`,
       `Your entity "${newEntity.name}" has been successfully submitted and is awaiting review.`,
-      { entityId: newEntity._id.toString() },
+      { entityId: newEntity._id.toString(), url: '/entity-manager' },
     );
   }
 
@@ -309,7 +309,7 @@ exports.addEntity = asyncErrorHandler(async function (req, res) {
       { entityName: newEntity.name },
       `New Entity "${newEntity.name}" Awaiting Approval`,
       `A new entity "${newEntity.name}" has been submitted and requires your approval.`,
-      { entityId: newEntity._id.toString() },
+      { entityId: newEntity._id.toString(), url: '/entity-manager' },
     );
   }
 
@@ -1550,7 +1550,7 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
       { entityName: updatedProfile.name },
       `Entity Profile Updated`,
       `Your entity "${updatedProfile.name}" profile has been updated.`,
-      { entityId: updatedProfile._id.toString() },
+      { entityId: updatedProfile._id.toString(), url: '/entity-manager' },
     );
   }
   await checkAndMarkOnboardingComplete(updatedProfile);
@@ -1741,7 +1741,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
         { entityName: entity.name, status: status },
         fcmTitle,
         fcmBody,
-        { entityId: entity._id.toString(), status: status },
+        { entityId: entity._id.toString(), status: status, url: '/entity-manager' },
       );
     }
   }
@@ -1790,7 +1790,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
           { entityName: entity.name, referralBonus: referralBonus },
           `Entity ${entity.name} Approved!`,
           `The entity "${entity.name}" you referred has been approved. You earned ${referralBonus} points!`,
-          { entityId: entity._id.toString() },
+          { entityId: entity._id.toString(), url: '/entity-manager' },
         );
       }
     }
@@ -2155,6 +2155,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
             entityId: entity._id.toString(),
             verificationType: result.type,
             status: result.status,
+            url: '/entity-manager'
           },
         );
       }
@@ -2326,7 +2327,7 @@ exports.verifyOnboardingPayment = asyncErrorHandler(async (req, res) => {
       { entityName: entity.name, amount: entity.onboardingPayment.amount },
       'Onboarding Payment Successful!',
       `Your onboarding payment of ₹${entity.onboardingPayment.amount} for "${entity.name}" has been received.`,
-      { entityId: entity._id.toString() },
+      { entityId: entity._id.toString(), url: '/entity-manager' },
     );
   }
 

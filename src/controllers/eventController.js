@@ -768,7 +768,7 @@ exports.requestEventChange = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(
     admins.map((admin) =>
-      createAndQueueNotification(admin._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event change request', msg, { eventId: event._id.toString() }),
+      createAndQueueNotification(admin._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event change request', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` }),
     ),
   );
 
@@ -1135,7 +1135,7 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(
     usersToBroadcast.map(user => 
-      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString() })
+      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` })
     )
   );
 

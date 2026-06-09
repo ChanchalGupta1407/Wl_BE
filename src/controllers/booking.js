@@ -289,6 +289,37 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
       await newBooking.save({ session });
 
+      // Deduct credit points if redeemed
+      if (points_redeemed > 0) {
+        const userCreditBalanceResult = await CreditPoint.aggregate([
+          { $match: { userId: new mongoose.Types.ObjectId(user_id), status: 'ACTIVE' } },
+          { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+        ]).session(session);
+
+        const userCreditBalance =
+          userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
+
+        if (userCreditBalance < points_redeemed) {
+          throw new ErrorHandler('Insufficient credit points for redemption', 400);
+        }
+
+        await CreditPoint.create(
+          [
+            {
+              userId: user_id,
+              points: -points_redeemed,
+              amount: 0,
+              source: 'BOOKING_DISCOUNT',
+              sourceId: newBooking._id,
+              onModel: 'Booking',
+              remarks: `Redeemed ${points_redeemed} points for booking at ${entity.name}`,
+              status: 'ACTIVE',
+            },
+          ],
+          { session },
+        );
+      }
+
       // Debit subscription quota hours atomically
       if (pricingResult.hoursToDebit > 0 && activeSub) {
         await ActiveSubscription.updateOne(
