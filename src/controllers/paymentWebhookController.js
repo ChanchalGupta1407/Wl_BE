@@ -377,7 +377,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
                 if (!existingRegistration) {
                   const event = await Event.findById(eventId).session(session);
                   if (event) {
-                    assertEventPricingIntegrity(event, t, bookedSeats);
+                    await assertEventPricingIntegrity(event, t, bookedSeats);
                     await syncEventRemainingSeats(event, session);
 
                     if (event.remainingSeats >= bookedSeats) {

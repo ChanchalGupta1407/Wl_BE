@@ -9,8 +9,8 @@ const qrcode = require('qrcode');
 const { uploadStreamToS3 } = require('./s3Uploader');
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 
-const assertEventPricingIntegrity = (event, transaction, bookedSeats) => {
-  const expectedPricing = calculateEventPrice(event, bookedSeats, {
+const assertEventPricingIntegrity = async (event, transaction, bookedSeats) => {
+  const expectedPricing = await calculateEventPrice(event, bookedSeats, {
     couponCode: transaction?.metadata?.couponCode || '',
   });
 
