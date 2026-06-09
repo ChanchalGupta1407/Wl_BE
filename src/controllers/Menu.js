@@ -161,10 +161,12 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
     return true;
   });
 
-  // Group by buyingCategory
+  // Group by buyingCategory or category
   const grouped = {};
   filteredItems.forEach((item) => {
-    const cat = item.buyingCategory || 'Other';
+    const cat = (item.buyingCategory && item.buyingCategory !== 'Other')
+      ? item.buyingCategory
+      : (item.category || 'Other');
     if (!grouped[cat]) grouped[cat] = [];
     grouped[cat].push(item);
   });

@@ -397,7 +397,7 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
           { message: adminMessage },
           'Event updated',
           adminMessage,
-          { eventId: updated._id.toString() },
+          { eventId: updated._id.toString(), url: `/events/${updated._id.toString()}` },
           null,
           'Event updated',
           'general_notification',

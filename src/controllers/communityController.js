@@ -374,7 +374,7 @@ const sendConnectionRequest = async (req, res) => {
         { fromUserName: fromUserData?.name || 'Someone' },
         'New Connection Interest',
         `${fromUserData?.name || 'Someone'} wants to connect with you!`,
-        { connectionId: connection._id.toString(), fromUserId: fromUser.toString() },
+        { connectionId: connection._id.toString(), fromUserId: fromUser.toString(), url: '/booking/networking' },
       );
     } catch (notifError) {
       logger.error('Failed to send connection notification:', notifError);
@@ -459,7 +459,7 @@ const respondToConnection = async (req, res) => {
           { toUserName: toUserData?.name || 'Someone' },
           'Connection Accepted!',
           `${toUserData?.name || 'Someone'} accepted your connection request!`,
-          { connectionId: connection._id.toString(), conversationId: conversation._id.toString() },
+          { connectionId: connection._id.toString(), conversationId: conversation._id.toString(), url: '/booking/networking' },
         );
       } catch (notifError) {
         logger.error('Failed to send connection accepted notification:', notifError);

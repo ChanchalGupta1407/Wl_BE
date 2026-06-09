@@ -70,6 +70,7 @@ const runCreditExpiryCheck = async () => {
     const expiredUpdateResult = await CreditPoint.updateMany(
       {
         status: 'ACTIVE',
+        points: { $gt: 0 },
         expiryDate: { $lt: now },
         userId: { $nin: entityManagerIds },
       },
