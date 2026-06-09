@@ -999,7 +999,7 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
         user: joinUser,
         userId,
       });
-      assertEventPricingIntegrity(event, transaction, bookedSeats);
+      await assertEventPricingIntegrity(event, transaction, bookedSeats);
       // Final sync will happen after registration is saved
       const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
       if (currentRemaining < bookedSeats) {
