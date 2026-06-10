@@ -1299,7 +1299,7 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
     expiresAt,
   });
 
-  const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
+  const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/$/, '');
   // Use /events/magic-login pattern as defined in plan
   const magicLink = `${frontendBaseUrl}/events/magic-login/${token}?eventId=${eventId}`;
 
