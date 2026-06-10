@@ -57,6 +57,7 @@ const {
   sendEventInviteRequestConfirmation,
   sendEventInviteRequestNotifyHost,
   sendEventInviteRequestRejected,
+  sendEventInviteApprovedEmail,
 } = require('../helper/eventEmailHelper');
 const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -552,6 +553,10 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         userId,
       });
 
+      if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+        throw new Error('Invite-only events are restricted to 1 seat per invite.');
+      }
+
       const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, session, userId });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
@@ -867,6 +872,10 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
 
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
 
+  if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+    return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
+  }
+
   const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   return success(res, 200, 'Pricing calculated successfully', pricing);
 });
@@ -881,6 +890,11 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   const event = await Event.findById(eventId);
   if (!event) return sendError(res, 404, 'Event not found');
 
+  const existingRegistration = await EventRegistration.findOne({ eventId, userId });
+  if (existingRegistration) {
+    return sendError(res, 400, 'You are already registered for this event.');
+  }
+
   try {
     ensureEventJoinEligibility({ event, user: joinUser, userId });
   } catch (error) {
@@ -888,6 +902,10 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   }
   
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
+
+  if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+    return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
+  }
 
   const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
@@ -957,9 +975,16 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
         throw new Error('Invalid bookedSeats in transaction metadata');
       }
 
-      if (transaction.status === 'completed') {
-        const existing = await EventRegistration.findOne({ eventId: transaction.metadata.eventId, userId }).session(session);
-        if (existing) return { success: true, message: 'Already registered', sendJoinEmail: false, data: { registration: existing } };
+      const existing = await EventRegistration.findOne({ eventId: transaction.metadata.eventId, userId }).session(session);
+      if (existing) {
+        if (transaction.status !== 'completed') {
+          transaction.status = 'completed';
+          transaction.paymentId = paymentId;
+          transaction.completedAt = new Date();
+          await transaction.save({ session });
+          logger.warn(`[EVENT_PAYMENT] User ${userId} is already registered for event ${transaction.metadata.eventId}, but paid again on transaction ${transactionId}. Marked transaction as completed.`);
+        }
+        return { success: true, message: 'Already registered', sendJoinEmail: false, data: { registration: existing } };
       }
 
       // Verify payment with Razorpay
@@ -1259,6 +1284,10 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
 
   const inviter = await User.findById(userId).select('name email').lean();
   const inviterName = inviter?.name || 'Event Host';
+  
+  const hostUser = await User.findById(event.hostId).select('email').lean();
+  const hostEmail = hostUser?.email?.toLowerCase().trim();
+  
   const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // fallback 30 days
 
   const results = { sent: [], skipped: [], errors: [] };
@@ -1267,6 +1296,11 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
     const email = String(rawEmail || '').trim().toLowerCase();
     if (!email || !email.includes('@')) {
       results.errors.push({ email: rawEmail, reason: 'Invalid email format' });
+      continue;
+    }
+    
+    if (email === hostEmail) {
+      results.skipped.push({ email, reason: 'Host cannot invite themselves' });
       continue;
     }
 
@@ -1296,16 +1330,26 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
         }
 
         if (existing.status === 'revoked' || existing.status === 'expired' || existing.status === 'requested') {
-          // Re-activate revoked/expired invites or approve requested invites (paid events)
-          existing.status = 'pending';
-          existing.token = crypto.randomBytes(32).toString('hex');
-          existing.expiresAt = expiresAt;
-          existing.acceptedAt = null;
-          existing.declinedAt = null;
-          // Note: if it was a requested invite, we don't overwrite userNote, but we could clear adminNote if any.
-          await existing.save();
-          await sendEventInviteEmail(eventId, existing, inviterName);
-          results.sent.push(email);
+          // Re-activate revoked/expired invites or approve requested invites
+          
+          if (existing.status === 'requested') {
+            // For paid events: if requested, they intend to join. Move directly to accepted.
+            existing.status = 'accepted';
+            existing.acceptedAt = new Date();
+            await existing.save();
+            await sendEventInviteApprovedEmail(eventId, existing);
+            results.sent.push(email);
+          } else {
+            // For revoked/expired or manual invites: require acceptance
+            existing.status = 'pending';
+            existing.token = crypto.randomBytes(32).toString('hex');
+            existing.expiresAt = expiresAt;
+            existing.acceptedAt = null;
+            existing.declinedAt = null;
+            await existing.save();
+            await sendEventInviteEmail(eventId, existing, inviterName);
+            results.sent.push(email);
+          }
         } else {
           results.skipped.push({ email, reason: `Already invited (${existing.status})` });
         }

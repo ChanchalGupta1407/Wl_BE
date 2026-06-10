@@ -10,8 +10,10 @@ const Address = require('../models/address'); // Moved from inside the register 
 const Referral = require('../models/referral');
 const EventMagicLink = require('../models/eventMagicLink');
 const Event = require('../models/event');
+const EventInvite = require('../models/eventInvite');
 const Lead = require('../models/lead');
 const logger = require('../utils/logger'); // Added logger import
+const { sendEventInviteRequestConfirmation, sendEventInviteRequestNotifyHost } = require('../helper/eventEmailHelper');
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -1260,8 +1262,8 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
 
 exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
   const { email, phone, name, eventId } = req.body;
-  if (!email || !eventId) {
-    return error(res, 400, 'Email and eventId are required');
+  if (!email || !eventId || !name || !name.trim()) {
+    return error(res, 400, 'Display Name, Email, and eventId are required');
   }
 
   const normalizedEmail = email.toLowerCase().trim();
@@ -1317,7 +1319,7 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
     }
   );
 
-  success(res, 200, 'Magic link sent successfully');
+  success(res, 200, 'Login link sent successfully');
 });
 
 exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
@@ -1326,7 +1328,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   const magicLink = await EventMagicLink.findOne({ token, status: 'pending' });
   if (!magicLink || magicLink.expiresAt < new Date()) {
-    return error(res, 400, 'Invalid or expired magic link');
+    return error(res, 400, 'Invalid or expired login link');
   }
 
   magicLink.status = 'used';
@@ -1370,6 +1372,29 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
     maxAge: 60 * 24 * 60 * 60 * 1000,
   });
 
+  let inviteStatus = null;
+  const event = await Event.findById(magicLink.eventId);
+  
+  if (event && event.visibility === 'invite_only') {
+    let invite = await EventInvite.findOne({ eventId: event._id, email: magicLink.email });
+    
+    if (!invite) {
+      invite = await EventInvite.create({
+        eventId: event._id,
+        email: magicLink.email,
+        userId: user._id,
+        status: 'requested',
+        token: crypto.randomBytes(32).toString('hex'), // generated but unused until pending
+        expiresAt: event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      });
+      
+      // Send notifications for the new invite request
+      await sendEventInviteRequestConfirmation(event._id, user);
+      await sendEventInviteRequestNotifyHost(event._id, invite, user);
+    }
+    inviteStatus = invite.status;
+  }
+
   let responseData = {
     id: user._id,
     name: user.name,
@@ -1378,9 +1403,10 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
     isNewUser: user.isNewUser,
     profileComplete: isProfessionalProfileComplete(user),
     hasPasswordSet: user.passwordSetByUser !== false,
+    inviteStatus,
   };
 
-  success(res, 200, 'Magic link verified successfully', {
+  success(res, 200, 'Login link verified successfully', {
     accessToken,
     refreshToken,
     user: responseData,
