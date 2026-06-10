@@ -8,6 +8,9 @@ const {
   verifyEmail,
   resendVerification,
   googleLogin,
+  refresh_token,
+  requestEventMagicLink,
+  verifyEventMagicLink,
 } = require('../controllers/auth');
 const { verifyRecaptcha, recaptchaValidationRules } = require('../middlewares/captcha');
 const {
@@ -1532,5 +1535,9 @@ router.get('/getPromoCodes', getPromoCodes);
 router.get('/promo-codes/entity/:entityId', getPromoCodesByEntity);
 
 router.get('/unsubscribe', unsubscribe);
+
+router.get('/refresh_token', refresh_token);
+router.post('/event-magic-link', requestEventMagicLink);
+router.post('/verify-magic-link', verifyEventMagicLink);
 
 module.exports = router;

@@ -12,6 +12,7 @@ const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
+const emailService = require('../helper/emailService');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -573,6 +574,32 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: verifySubscriptionPayment | Status: Success | Details: Subscription ${subscriptionId} activated`,
     );
+
+    let subscriberEmail;
+    if (subscription.subscriberType === 'User') {
+      subscriberEmail = subscriber?.email;
+    } else if (subscription.subscriberType === 'Entity') {
+      subscriberEmail = subscriber?.contactPersonEmail || subscriber?.email;
+    } else if (subscription.subscriberType === 'Organisation') {
+      subscriberEmail = subscriber?.contactEmail || subscriber?.email;
+    }
+
+    if (subscriberEmail) {
+      emailService.sendEmail(
+        subscriberEmail,
+        'Subscription Activated',
+        'subscription_notification',
+        {
+          title: 'Subscription Activated',
+          name: subscriber?.name || subscriber?.companyName || 'User',
+          message: 'Your payment was successful and your subscription has been activated!',
+          planName: plan ? plan.name : 'Subscription',
+          year: new Date().getFullYear(),
+          logo: process.env.LOGO_URL,
+          roundLogo: process.env.ROUND_LOGO,
+        }
+      ).catch(err => logger.error(`[TRANSACTION] Failed to send activation email: ${err.message}`));
+    }
 
     return success(res, 200, 'Subscription activated successfully!', { data: subscription });
   } catch (err) {

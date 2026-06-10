@@ -85,6 +85,9 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       isOtpAuth: false,
     }));
 
+    const startsAt = new Date('2026-06-15T10:00:00Z'); // Monday 10 AM UTC
+    const endsAt = new Date('2026-06-15T12:00:00Z');   // Monday 12 PM UTC
+
     const response = await request(app)
       .post('/api/bookings')
       .set('Authorization', 'Bearer fake_token')
@@ -94,8 +97,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
         booking_type: 'Day',
         booking_name: 'Individual',
         durationType: 'hourly',
-        starts_at: new Date(Date.now() + 86400000).toISOString(),
-        ends_at: new Date(Date.now() + 90000000).toISOString(),
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
         table_no: [TABLE_ID.toString()],
         no_of_guests: 2,
         payment_id: 'pay_1234567890abcd',
@@ -123,6 +126,9 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       isOtpAuth: false,
     }));
 
+    const startsAt = new Date('2026-06-15T10:00:00Z');
+    const endsAt = new Date('2026-06-15T12:00:00Z');
+
     const response = await request(app)
       .post('/api/bookings')
       .set('Authorization', 'Bearer fake_token')
@@ -132,8 +138,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
         booking_type: 'Day',
         booking_name: 'Individual',
         durationType: 'hourly',
-        starts_at: new Date(Date.now() + 86400000).toISOString(),
-        ends_at: new Date(Date.now() + 90000000).toISOString(),
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
         table_no: [TABLE_ID.toString()],
         no_of_guests: 2,
         payment_id: 'pay_1234567890abcd',

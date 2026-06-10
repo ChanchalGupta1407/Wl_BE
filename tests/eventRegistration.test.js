@@ -173,6 +173,10 @@ test('Event registration controller tests', async (t) => {
         );
       });
 
+      if (result.statusCode !== 200) {
+        console.log('DEBUG: verifyEventPaymentAndRegister failed:', JSON.stringify(result.body, null, 2));
+      }
+
       assert.strictEqual(result.statusCode, 200);
       assert.strictEqual(result.body.success, true);
       assert.strictEqual(result.body.data.registration.paidAmount, 360);
@@ -234,6 +238,10 @@ test('Event registration controller tests', async (t) => {
       eventController.getEventById(req, createMockRes(resolve), (error) => reject(error));
     });
 
+    if (result.statusCode !== 200 || !result.body.data) {
+      console.log('DEBUG: getEventById failed:', JSON.stringify(result.body, null, 2));
+    }
+
     assert.strictEqual(result.statusCode, 200);
     assert.strictEqual(result.body.success, true);
     assert.strictEqual(result.body.data.remainingSeats, 2);
@@ -286,6 +294,10 @@ test('Event registration controller tests', async (t) => {
 
       adminEventController.adminUpdateEvent(req, createMockRes(resolve), (error) => reject(error));
     });
+
+    if (result.statusCode !== 200) {
+      console.log('DEBUG: adminUpdateEvent failed:', JSON.stringify(result.body, null, 2));
+    }
 
     assert.strictEqual(result.statusCode, 200);
     assert.strictEqual(result.body.success, true);

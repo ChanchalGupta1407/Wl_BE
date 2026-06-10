@@ -12,6 +12,7 @@ const LEAD_SOURCES = [
   'Contact Us',
   'Website form',
   'Event',
+  'Event Registration',
   'Referral',
   'Cold outreach',
   'Other',
