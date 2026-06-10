@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { logout, refresh_token, changePassword, setPassword } = require('../controllers/auth');
+const { logout, changePassword, setPassword } = require('../controllers/auth');
 
 /**
  * @swagger
@@ -71,7 +71,6 @@ router.post('/logout', logout);
  *       500:
  *         description: Internal server error
  */
-router.get('/refresh_token', refresh_token);
 
 /**
  * @swagger
