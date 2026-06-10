@@ -111,6 +111,7 @@ const activeSubscriptionSchema = new mongoose.Schema(
         'failed_payment',
         'expired',
         'pending_cancellation',
+        'upgraded',
       ],
       default: 'pending_payment',
       index: true,

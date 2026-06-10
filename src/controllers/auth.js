@@ -8,6 +8,9 @@ const Organisation = require('../models/organisation');
 const Invitation = require('../models/invitation'); // Added for invitation handling
 const Address = require('../models/address'); // Moved from inside the register function
 const Referral = require('../models/referral');
+const EventMagicLink = require('../models/eventMagicLink');
+const Event = require('../models/event');
+const Lead = require('../models/lead');
 const logger = require('../utils/logger'); // Added logger import
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
@@ -1253,4 +1256,133 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
 
     return error(res, 500, 'Google authentication failed. Please try again later.');
   }
+});
+
+exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
+  const { email, phone, name, eventId } = req.body;
+  if (!email || !eventId) {
+    return error(res, 400, 'Email and eventId are required');
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const event = await Event.findById(eventId);
+  if (!event) return error(res, 404, 'Event not found');
+
+  // Find if user already exists
+  let user = await User.findOne({ email: normalizedEmail });
+  
+  // If no user, optionally create a Lead
+  if (!user) {
+    const existingLead = await Lead.findOne({ email: normalizedEmail });
+    if (!existingLead) {
+      await Lead.create({
+        email: normalizedEmail,
+        phone: phone || null,
+        name: name || null,
+        status: 'New',
+        source: 'Event Registration',
+        sourceType: 'other',
+      });
+    }
+  }
+
+  // Create magic link token
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+
+  await EventMagicLink.create({
+    email: normalizedEmail,
+    phone: phone || null,
+    name: name || null,
+    eventId,
+    token,
+    expiresAt,
+  });
+
+  const frontendBaseUrl = process.env.FRONTEND_URL || 'https://workleisure.in';
+  // Use /events/magic-login pattern as defined in plan
+  const magicLink = `${frontendBaseUrl}/events/magic-login/${token}?eventId=${eventId}`;
+
+  await sendEmail(
+    normalizedEmail,
+    `Your Event Login Link for ${event.title}`,
+    'email_event_magic_link',
+    {
+      magicLink,
+      name: name || user?.name || 'Guest',
+      eventName: event.title,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+      currentYear: new Date().getFullYear()
+    }
+  );
+
+  success(res, 200, 'Magic link sent successfully');
+});
+
+exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
+  const { token } = req.body;
+  if (!token) return error(res, 400, 'Token is required');
+
+  const magicLink = await EventMagicLink.findOne({ token, status: 'pending' });
+  if (!magicLink || magicLink.expiresAt < new Date()) {
+    return error(res, 400, 'Invalid or expired magic link');
+  }
+
+  magicLink.status = 'used';
+  await magicLink.save();
+
+  let user = await User.findOne({ email: magicLink.email });
+  if (!user) {
+    user = new User({
+      email: magicLink.email,
+      name: magicLink.name || magicLink.email.split('@')[0],
+      contact_no: magicLink.phone || null,
+      role: 'professional',
+      isVerified: true,
+      password: await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10),
+      isNewUser: true,
+      passwordSetByUser: false,
+    });
+    await user.save();
+  }
+
+  const userOrganisation = await findUserOrganisation(user._id);
+
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: '60d' });
+
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 24 * 60 * 60 * 1000,
+  });
+
+  let responseData = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+    profileComplete: isProfessionalProfileComplete(user),
+    hasPasswordSet: user.passwordSetByUser !== false,
+  };
+
+  success(res, 200, 'Magic link verified successfully', {
+    accessToken,
+    refreshToken,
+    user: responseData,
+  });
 });

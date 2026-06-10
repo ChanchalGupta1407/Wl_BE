@@ -3,26 +3,28 @@ const assert = require('node:assert');
 const { getDaySchedule, calculateValidHours } = require('../src/utils/availabilityUtils');
 
 test('Availability Utils', async (t) => {
-  const mockWeeklyAvailability = {
-    Monday: { open: '09:00', close: '18:00', status: 'Open' },
-    Tuesday: { open: '09:00', close: '18:00', status: 'Open' },
-    Wednesday: { open: '09:00', close: '18:00', status: 'Open' },
-    Thursday: { open: '09:00', close: '18:00', status: 'Open' },
-    Friday: { open: '09:00', close: '18:00', status: 'Open' },
-    Saturday: { open: '09:00', close: '18:00', status: 'Closed' },
-    Sunday: { open: '09:00', close: '18:00', status: 'Closed' },
+  const mockEntity = {
+    weeklyAvailability: {
+      Monday: { open: '09:00', close: '18:00', status: 'Open' },
+      Tuesday: { open: '09:00', close: '18:00', status: 'Open' },
+      Wednesday: { open: '09:00', close: '18:00', status: 'Open' },
+      Thursday: { open: '09:00', close: '18:00', status: 'Open' },
+      Friday: { open: '09:00', close: '18:00', status: 'Open' },
+      Saturday: { open: '09:00', close: '18:00', status: 'Closed' },
+      Sunday: { open: '09:00', close: '18:00', status: 'Closed' },
+    }
   };
 
   await t.test('getDaySchedule returns correct open/close status', () => {
     // 2026-03-02 is a Monday
     const monday = new Date('2026-03-02T10:00:00Z');
-    const monSchedule = getDaySchedule(monday, mockWeeklyAvailability);
+    const monSchedule = getDaySchedule(monday, mockEntity);
     assert.strictEqual(monSchedule.isOpen, true);
-    assert.strictEqual(monSchedule.open, '09:00');
+    assert.strictEqual(monSchedule.shifts[0].open, '09:00');
 
     // 2026-03-07 is a Saturday
     const saturday = new Date('2026-03-07T10:00:00Z');
-    const satSchedule = getDaySchedule(saturday, mockWeeklyAvailability);
+    const satSchedule = getDaySchedule(saturday, mockEntity);
     assert.strictEqual(satSchedule.isOpen, false);
   });
 
@@ -42,7 +44,7 @@ test('Availability Utils', async (t) => {
 
     // Out of 7 days, Saturday and Sunday are closed. So 5 open days.
     // 5 days * 9 hours = 45 valid hours
-    const validHours = calculateValidHours(startsAt, endsAt, mockWeeklyAvailability, dailyHours);
+    const validHours = calculateValidHours(startsAt, endsAt, mockEntity, dailyHours);
 
     assert.strictEqual(validHours, 45, 'Should only count the 5 open days');
   });

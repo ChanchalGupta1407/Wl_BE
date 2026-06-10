@@ -541,11 +541,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         session,
       });
 
-      // Enforce profile completion for professionals
-      if (!isProfessionalProfileComplete(joinUser)) {
-        throw new Error('Please complete your profile before joining an event.');
-      }
-
+      // Profile completion check bypassed for events
       if (!event || event.isDeleted) {
         throw new Error('Event not found');
       }

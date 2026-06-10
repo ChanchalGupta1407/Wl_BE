@@ -288,8 +288,9 @@ const runSubscriptionRecovery = async () => {
                 await emailService.sendEmail(
                   subscriberEmail,
                   'Subscription Activated',
-                  'subscriptionPlanChange', // Using existing template, could be a dedicated success template
+                  'subscription_notification', 
                   {
+                    title: 'Subscription Activated',
                     name: subscriberName,
                     planName: plan?.name || 'Subscription',
                     year: new Date().getFullYear(),
