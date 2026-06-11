@@ -1,0 +1,35 @@
+<div style="text-align: left; font-family: Arial, sans-serif; color: #333333; padding: 10px 0;">
+  <!-- Title / Alert Banner -->
+  <div style="background: #f0fdfa; border-left: 4px solid #0d9488; padding: 16px; margin-bottom: 25px; border-radius: 4px;">
+    <h2 style="margin: 0; font-size: 18px; color: #0d9488; font-weight: 600;">New Invite Request</h2>
+    <p style="margin: 4px 0 0 0; font-size: 14px; color: #0f766e;">Someone wants to attend {{eventTitle}}</p>
+  </div>
+
+  <p style="font-size: 16px; margin-top: 0; color: #1e293b;">
+    Hi <strong style="font-weight: 600;">{{hostName}}</strong>,
+  </p>
+
+  <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+    <strong>{{requesterName}}</strong> ({{requesterEmail}}) has requested an invite to your event <strong>"{{eventTitle}}"</strong>.
+  </p>
+
+  {{#if userNoteText}}
+  <div style="background-color: #f8fafc; padding: 15px; border-left: 4px solid #cbd5e1; margin: 20px 0;">
+    <p style="margin: 0 0 5px 0; font-size: 14px; color: #475569; font-weight: bold;">Note from requester:</p>
+    <p style="margin: 0; font-size: 14px; color: #334155; font-style: italic;">"{{userNoteText}}"</p>
+  </div>
+  {{/if}}
+
+  <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+    Please review this request in your host dashboard. You can approve or decline the request from there.
+  </p>
+
+  <div style="text-align: center; margin: 30px 0;">
+    <a href="{{dashboardUrl}}" style="background-color: #0d9488; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; box-shadow: 0 2px 4px rgba(13, 148, 136, 0.2);">Review Request in Dashboard</a>
+  </div>
+
+  <p style="margin-top: 30px; font-size: 15px; line-height: 1.6; color: #1e293b;">
+    Best,<br />
+    <strong style="color: #0d9488;">WorkLeisure Team</strong>
+  </p>
+</div>

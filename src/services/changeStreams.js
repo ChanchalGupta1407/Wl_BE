@@ -108,6 +108,39 @@ function initializeChangeStreams(io) {
 
     changeStreamInstances.push(subscriptionStream);
     logger.info('[ChangeStreams] ActiveSubscription Change Stream initialized successfully.');
+
+    // --- EventInvite Change Stream ---
+    const EventInvite = require('../models/eventInvite');
+    const eventInviteStream = EventInvite.watch(
+      [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
+      { fullDocument: 'updateLookup' }
+    );
+
+    eventInviteStream.on('change', (change) => {
+      const doc = change.fullDocument;
+      if (!doc) return;
+
+      if (doc.userId) {
+        io.to(`user:${doc.userId}`).emit('notification', {
+          type: 'INVITE_UPDATE',
+          message: 'Your event invite status was updated.',
+          data: { eventId: doc.eventId?.toString(), invite: doc }
+        });
+      }
+      
+      logger.debug(
+        '[ChangeStreams] EventInvite %s event emitted for invite %s',
+        change.operationType,
+        doc._id
+      );
+    });
+
+    eventInviteStream.on('error', (err) => {
+      logger.error('[ChangeStreams] EventInvite stream error: %s', err.message);
+    });
+
+    changeStreamInstances.push(eventInviteStream);
+    logger.info('[ChangeStreams] EventInvite Change Stream initialized successfully.');
   } catch (err) {
     logger.error('[ChangeStreams] Failed to initialize: %s', err.message);
     logger.warn('[ChangeStreams] Change Streams require a MongoDB replica set or Atlas cluster.');

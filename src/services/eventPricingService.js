@@ -18,6 +18,9 @@ const parseDateOnly = (value) => parseEndOfDayIST(value);
 
 const getGroupSeatPrice = (event, normalizedBookedSeats) => {
   const baseSeatPrice = Number(event.price || 0);
+  if (event.visibility === 'invite_only') {
+    return { seatPrice: baseSeatPrice, groupOfferPeople: null };
+  }
   const offers = Array.isArray(event.groupingOffers) ? event.groupingOffers : [];
   const applicableOffer = offers
     .filter((offer) => normalizedBookedSeats >= Number(offer.people || 0))

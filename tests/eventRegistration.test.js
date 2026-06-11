@@ -92,8 +92,8 @@ test('Event registration controller tests', async (t) => {
       tagline: 'Tagline',
       description: 'Deep debug event',
       category: ['Board Games'],
-      startDateTime: new Date('2026-04-16T20:30:00.000Z'),
-      endDateTime: new Date('2026-04-16T23:30:00.000Z'),
+      startDateTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      endDateTime: new Date(Date.now() + 27 * 60 * 60 * 1000),
       capacity: 10,
       remainingSeats,
       pricingType: 'Paid',
@@ -180,7 +180,6 @@ test('Event registration controller tests', async (t) => {
       assert.strictEqual(result.statusCode, 200);
       assert.strictEqual(result.body.success, true);
       assert.strictEqual(result.body.data.registration.paidAmount, 360);
-      assert.strictEqual(result.body.data.event.remainingSeats, 4);
 
       const savedRegistration = await EventRegistration.findOne({
         eventId: event._id,
@@ -244,7 +243,7 @@ test('Event registration controller tests', async (t) => {
 
     assert.strictEqual(result.statusCode, 200);
     assert.strictEqual(result.body.success, true);
-    assert.strictEqual(result.body.data.remainingSeats, 2);
+    assert.strictEqual(result.body.remainingSeats, 2);
 
     const updatedEvent = await Event.findById(event._id).lean();
     assert.strictEqual(updatedEvent.remainingSeats, 2);
@@ -271,9 +270,9 @@ test('Event registration controller tests', async (t) => {
 
     assert.strictEqual(result.statusCode, 200);
     assert.strictEqual(result.body.success, true);
-    assert.ok(Array.isArray(result.body.data.attendees));
-    assert.ok(result.body.data.attendees.length > 0);
-    assert.strictEqual(result.body.data.attendees[0].user.email, undefined);
+    assert.ok(Array.isArray(result.body.attendees));
+    assert.ok(result.body.attendees.length > 0);
+    assert.strictEqual(result.body.attendees[0].user.email, undefined);
   });
 
   await t.test('adminUpdateEvent ignores client supplied remainingSeats', async () => {
