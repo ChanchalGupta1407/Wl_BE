@@ -180,9 +180,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     pointsToEarn = 1250;
   }
 
-  // Validate Razorpay payment ID format
+  // Validate Razorpay payment ID format (Skip if wallet completely covers the cost)
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
-  if (finalAmount > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
+  const amountToPay = Math.max(0, finalAmount - (points_redeemed || 0));
+  if (amountToPay > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
     return error(
       res,
       400,
@@ -291,33 +292,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
       // Deduct credit points if redeemed
       if (points_redeemed > 0) {
-        const userCreditBalanceResult = await CreditPoint.aggregate([
-          { $match: { userId: new mongoose.Types.ObjectId(user_id), status: 'ACTIVE' } },
-          { $group: { _id: null, totalPoints: { $sum: '$points' } } },
-        ]).session(session);
-
-        const userCreditBalance =
-          userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
-
-        if (userCreditBalance < points_redeemed) {
-          throw new ErrorHandler('Insufficient credit points for redemption', 400);
-        }
-
-        await CreditPoint.create(
-          [
-            {
-              userId: user_id,
-              points: -points_redeemed,
-              amount: 0,
-              source: 'BOOKING_DISCOUNT',
-              sourceId: newBooking._id,
-              onModel: 'Booking',
-              remarks: `Redeemed ${points_redeemed} points for booking at ${entity.name}`,
-              status: 'ACTIVE',
-            },
-          ],
-          { session },
-        );
+        const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
+        await deductCreditPointsFIFO(user_id, points_redeemed, newBooking._id, 'Booking', session);
       }
 
       // Debit subscription quota hours atomically
@@ -1081,32 +1057,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     };
 
     if (pointsToDeduct > 0) {
-      const userCreditBalanceResult = await CreditPoint.aggregate([
-        { $match: { userId: new mongoose.Types.ObjectId(req.user.user_id), status: 'ACTIVE' } },
-        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
-      ]).session(session);
-
-      const userCreditBalance =
-        userCreditBalanceResult.length > 0 ? userCreditBalanceResult[0].totalPoints : 0;
-
-      if (userCreditBalance < pointsToDeduct) {
-        throw new ErrorHandler('Insufficient credit points for redemption', 400);
-      }
-
-      await CreditPoint.create(
-        [
-          {
-            userId: booking.user_id,
-            points: -pointsToDeduct,
-            source: 'BOOKING_DISCOUNT',
-            sourceId: booking._id,
-            onModel: 'Booking',
-            remarks: `Redeemed ${pointsToDeduct} points for extension`,
-            status: 'ACTIVE',
-          },
-        ],
-        { session },
-      );
+      const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
+      await deductCreditPointsFIFO(booking.user_id, pointsToDeduct, booking._id, 'Booking', session);
 
       booking.points_redeemed = (booking.points_redeemed || 0) + pointsToDeduct;
     }
@@ -1294,6 +1246,13 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
           if (entry.status === 'REDEEMED') {
             entry.status = 'ACTIVE';
           }
+
+          // 3-day grace period if expired
+          if (entry.expiryDate && entry.expiryDate <= new Date()) {
+            entry.expiryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // 3 days
+            entry.remarks = (entry.remarks ? entry.remarks + ' | ' : '') + 'Expiry extended by 3 days due to refund';
+          }
+
           await entry.save({ session });
         }
       }

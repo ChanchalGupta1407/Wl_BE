@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { logout, changePassword, setPassword } = require('../controllers/auth');
+const { logout, changePassword, setPassword, magicLogin } = require('../controllers/auth');
 
 /**
  * @swagger
@@ -149,5 +149,6 @@ router.post('/logout', logout);
  */
 router.post('/change_password', changePassword);
 router.post('/set_password', setPassword);
+router.post('/magic-login', magicLogin);
 
 module.exports = router;
