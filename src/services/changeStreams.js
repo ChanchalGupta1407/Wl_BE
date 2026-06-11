@@ -56,7 +56,7 @@ function initializeChangeStreams(io) {
 
       // Emit to user-specific room
       if (doc.user_id) {
-        io.to(`user:${doc.user_id}`).emit('booking_update', eventPayload);
+        io.to(doc.user_id.toString()).emit('booking_update', eventPayload);
       }
 
       logger.debug(
@@ -92,7 +92,7 @@ function initializeChangeStreams(io) {
       if (!doc) return;
 
       if (doc.subscriber) {
-        io.to(`subscriber:${doc.subscriber}`).emit('subscription_update', {
+        io.to(doc.subscriber.toString()).emit('subscription_update', {
           action: 'statusChanged',
           subscription: doc,
           newStatus: doc.status,
@@ -121,7 +121,7 @@ function initializeChangeStreams(io) {
       if (!doc) return;
 
       if (doc.userId) {
-        io.to(`user:${doc.userId}`).emit('notification', {
+        io.to(doc.userId.toString()).emit('notification', {
           type: 'INVITE_UPDATE',
           message: 'Your event invite status was updated.',
           data: { eventId: doc.eventId?.toString(), invite: doc }
