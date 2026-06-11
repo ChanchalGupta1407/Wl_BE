@@ -38,7 +38,6 @@ const eventMagicLinkSchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
-eventMagicLinkSchema.index({ token: 1 });
 eventMagicLinkSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // Auto delete when expiresAt is reached
 
 module.exports = mongoose.model('EventMagicLink', eventMagicLinkSchema);

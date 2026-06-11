@@ -8,6 +8,7 @@ const VenuePresence = require('../../src/models/venuePresence');
 const Entity = require('../../src/models/entity');
 const User = require('../../src/models/user');
 const app = require('../../src/app');
+const subscriptionAuth = require('../../src/middlewares/subscriptionAuth');
 const dbSetup = require('../setup');
 
 function getToday() {
@@ -18,6 +19,7 @@ function getToday() {
 test('Community API Integration Tests (Refined)', async (t) => {
   t.before(async () => {
     await dbSetup.connect();
+    t.mock.method(subscriptionAuth, 'gateByTierOrBooking', () => (req, res, next) => next());
   });
 
   t.afterEach(async () => {
