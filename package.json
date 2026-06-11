@@ -1,6 +1,6 @@
 {
-  "name":https://github.com/SolutionsDeotech/workleisure_restaurant_BE/pull/449/conflicts "restaurantbackend",
-  "version": "0.2.94",
+  "name": "restaurantbackend",
+  "version": "0.2.96",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",

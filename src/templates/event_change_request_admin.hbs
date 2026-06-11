@@ -76,7 +76,7 @@
     <p style="margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #0f172a;">Requested Images</p>
     <ul style="margin: 0; padding-left: 18px; color: #334155; line-height: 1.8;">
       {{#each requestedImages}}
-        <li><a href="{{this}}" target="_blank" rel="noopener noreferrer" style="color:#0f766e;">Open requested image</a></li>
+        <li><a ses:no-track href="{{this}}" target="_blank" rel="noopener noreferrer" style="color:#0f766e;">Open requested image</a></li>
       {{/each}}
     </ul>
   </div>
@@ -85,7 +85,7 @@
   <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin:24px auto 12px;">
     <tr>
       <td align="center" bgcolor="#0f766e" style="border-radius:10px;">
-        <a href="{{{adminEventUrl}}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">View Event</a>
+        <a ses:no-track href="{{{adminEventUrl}}}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:10px;">View Event</a>
       </td>
     </tr>
   </table>
