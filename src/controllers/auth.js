@@ -1307,7 +1307,7 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   await sendEmail(
     normalizedEmail,
-    `Your Event Login Link for ${event.title}`,
+    `Your Event Verification Link for ${event.title}`,
     'email_event_magic_link',
     {
       magicLink,
@@ -1319,7 +1319,7 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
     }
   );
 
-  success(res, 200, 'Login link sent successfully');
+  success(res, 200, 'Verification link sent successfully');
 });
 
 exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
@@ -1328,7 +1328,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   const magicLink = await EventMagicLink.findOne({ token, status: 'pending' });
   if (!magicLink || magicLink.expiresAt < new Date()) {
-    return error(res, 400, 'Invalid or expired login link');
+    return error(res, 400, 'Invalid or expired verification link');
   }
 
   magicLink.status = 'used';
@@ -1406,7 +1406,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
     inviteStatus,
   };
 
-  success(res, 200, 'Login link verified successfully', {
+  success(res, 200, 'Verification link verified successfully', {
     accessToken,
     refreshToken,
     user: responseData,
