@@ -1,9 +1,21 @@
 const mongoose = require('mongoose');
 const CreditPoint = require('../models/creditpoint');
+const User = require('../models/user');
 const ErrorHandler = require('../utils/errorHandler'); // For custom errors
 
 const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onModel, session) => {
   if (pointsToDeduct <= 0) return 0;
+
+  // Acquire pessimistic write-lock on the user document to serialize concurrent wallet deductions
+  const userLock = await User.findOneAndUpdate(
+    { _id: userId },
+    { $set: { updatedAt: new Date() } },
+    { session, new: true }
+  );
+
+  if (!userLock) {
+    throw new ErrorHandler('User not found while acquiring wallet lock.', 404);
+  }
 
   // Get user's available credits (FIFO - oldest first, and non-expired)
   const creditEntries = await CreditPoint.find({

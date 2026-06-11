@@ -1412,3 +1412,115 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
     user: responseData,
   });
 });
+
+/**
+ * @description Authenticates an admin as a user using a magic link token.
+ * @route POST /api/auth/magic-login
+ * @param {object} req - The request object containing the token.
+ * @param {object} res - The response object.
+ */
+exports.magicLogin = asyncErrorHandler(async (req, res) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return error(res, 400, 'Token is required');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return error(res, 401, 'Invalid or expired magic link token');
+  }
+
+  if (decoded.purpose !== 'magic_login') {
+    return error(res, 401, 'Invalid token purpose');
+  }
+
+  const user = await User.findById(decoded.userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  if (user.status === 'Block' || user.isBlocked) {
+    return error(res, 403, 'User is blocked.');
+  }
+
+  const userOrganisation = await findUserOrganisation(user._id);
+
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+    expiresIn: '1d',
+  });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+    expiresIn: '60d',
+  });
+
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
+  });
+
+  let responseData = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+    profileComplete: isProfessionalProfileComplete(user),
+    hasPasswordSet: user.passwordSetByUser !== false,
+  };
+
+  if (user.entity_id) {
+    responseData.entity_id = user.entity_id;
+  }
+
+  if (user.role === 'entity_manager') {
+    responseData = {
+      ...responseData,
+      entity_name: user.entity_name,
+      address: user.address,
+      status: user.status,
+    };
+  }
+
+  if (user.role === 'organisation' && userOrganisation) {
+    responseData = {
+      ...responseData,
+      organisation_id: userOrganisation._id,
+      companyName: userOrganisation.companyName,
+      companyType: userOrganisation.companyType,
+      gstNumber: userOrganisation.gstNumber,
+      companyWebsite: userOrganisation.website,
+      companylinkedin: userOrganisation.linkedin,
+      instagram: userOrganisation.instagram,
+      postalAddress: userOrganisation.postalAddress,
+      organisationStatus: userOrganisation.status,
+    };
+  }
+
+  if (user.role === 'referral_partner') {
+    responseData = {
+      ...responseData,
+      referral_code: user.referral_code,
+    };
+  }
+
+  success(res, 200, 'Magic login successful', {
+    accessToken,
+    refreshToken,
+    user: responseData,
+  });
+});

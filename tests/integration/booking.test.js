@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
 const Booking = require('../../src/models/booking');
+const CreditPoint = require('../../src/models/creditpoint');
 const Entity = require('../../src/models/entity');
 const Table = require('../../src/models/tables');
 const User = require('../../src/models/user');
@@ -184,5 +185,167 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
     assert.strictEqual(response.body.success, true);
     assert.ok(Array.isArray(response.body.data));
     assert.strictEqual(response.body.data.length, 1);
+  });
+
+  await t.test('POST /api/bookings - successful booking with wallet money', async (t) => {
+    await seedDatabase('professional');
+
+    t.mock.method(jwt, 'verify', () => ({
+      user_id: USER_ID.toString(),
+      role: 'professional',
+      isOtpAuth: false,
+    }));
+
+    // Seed some wallet money
+    await CreditPoint.create({
+      userId: USER_ID,
+      points: 100,
+      amount: 100,
+      status: 'ACTIVE',
+      expiryDate: new Date(Date.now() + 86400000), // tomorrow
+    });
+
+    const startsAt = new Date('2026-06-15T10:00:00Z');
+    const endsAt = new Date('2026-06-15T12:00:00Z');
+
+    const response = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', 'Bearer fake_token')
+      .send({
+        user_id: USER_ID.toString(),
+        entity_id: ENTITY_ID.toString(),
+        booking_type: 'Day',
+        booking_name: 'Individual',
+        durationType: 'hourly',
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+        table_no: [TABLE_ID.toString()],
+        no_of_guests: 1,
+        payment_id: 'pay_1234567890abcd',
+        total_price: 150,
+        points_redeemed: 100
+      });
+
+    if (response.status !== 201) console.error('POST /api/bookings (wallet) error:', response.body);
+    
+    assert.strictEqual(response.status, 201);
+    
+    // Verify wallet deduction via FIFO helper
+    const negativePoints = await CreditPoint.findOne({ userId: USER_ID, points: -100 });
+    assert.ok(negativePoints, 'Negative credit point log should exist');
+    assert.strictEqual(negativePoints.status, 'REDEEMED', 'Negative log should be marked as REDEEMED immediately');
+    
+    // Verify the original point was properly deducted
+    const positivePoints = await CreditPoint.findOne({ userId: USER_ID, points: 100 });
+    assert.strictEqual(positivePoints.redeemedPoints, 100);
+    assert.strictEqual(positivePoints.status, 'REDEEMED');
+  });
+
+  await t.test('POST /api/bookings - bypasses Razorpay validation when wallet covers 100% cost', async (t) => {
+    await seedDatabase('professional');
+
+    t.mock.method(jwt, 'verify', () => ({
+      user_id: USER_ID.toString(),
+      role: 'professional',
+      isOtpAuth: false,
+    }));
+
+    await CreditPoint.create({
+      userId: USER_ID,
+      points: 298,
+      amount: 298,
+      status: 'ACTIVE',
+      expiryDate: new Date(Date.now() + 86400000),
+    });
+
+    const startsAt = new Date('2026-06-15T10:00:00Z');
+    const endsAt = new Date('2026-06-15T12:00:00Z');
+
+    const response = await request(app)
+      .post('/api/bookings')
+      .set('Authorization', 'Bearer fake_token')
+      .send({
+        user_id: USER_ID.toString(),
+        entity_id: ENTITY_ID.toString(),
+        booking_type: 'Day',
+        booking_name: 'Individual',
+        durationType: 'hourly',
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+        table_no: [TABLE_ID.toString()],
+        no_of_guests: 1,
+        // Since Mongoose requires payment_id, we send a dummy one that bypassed Razorpay validation
+        payment_id: 'WALLET_PAID_100PERCENT',
+        total_price: 298,
+        points_redeemed: 298
+      });
+
+    if (response.status !== 201) console.error('POST /api/bookings (100% wallet) error:', response.body);
+    assert.strictEqual(response.status, 201);
+  });
+
+  await t.test('PUT /api/bookings/:bookingId/cancel - refunds points and extends expiry by 3 days if expired', async (t) => {
+    await seedDatabase('professional');
+
+    t.mock.method(jwt, 'verify', () => ({
+      user_id: USER_ID.toString(),
+      role: 'professional',
+      isOtpAuth: false,
+    }));
+
+    // Seed points that expired 'yesterday' but we pretend were already spent
+    const expiredPoint = await CreditPoint.create({
+      userId: USER_ID,
+      points: 100,
+      amount: 100,
+      status: 'REDEEMED',
+      redeemedPoints: 100,
+      expiryDate: new Date(Date.now() - 86400000), // expired 1 day ago
+      redemptions: [] // will push below
+    });
+
+    // Create a confirmed booking to cancel
+    const booking = await Booking.create({
+      user_id: USER_ID,
+      entity_id: ENTITY_ID,
+      booking_type: 'Day',
+      booking_name: 'Individual',
+      durationType: 'hourly',
+      starts_at: new Date(Date.now() + 86400000), // starts tomorrow
+      ends_at: new Date(Date.now() + 90000000),
+      table_no: [TABLE_ID],
+      no_of_guests: 1,
+      booking_status: 'CONFIRMED',
+      total_price: 150,
+      points_redeemed: 100,
+      payment_id: 'pay_1234567890abcd',
+    });
+
+    // Add redemption reference to the expired point
+    expiredPoint.redemptions.push({
+      bookingId: booking._id,
+      points: 100,
+      amount: 100,
+      redeemedAt: new Date(Date.now() - 172800000) // 2 days ago
+    });
+    await expiredPoint.save();
+
+    const response = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+
+    if (response.status !== 200) console.error('PUT /api/bookings/:id/cancel error:', response.body);
+    assert.strictEqual(response.status, 200);
+
+    const refundedPoint = await CreditPoint.findById(expiredPoint._id);
+    assert.strictEqual(refundedPoint.status, 'ACTIVE');
+    assert.strictEqual(refundedPoint.redeemedPoints, 0);
+    assert.strictEqual(refundedPoint.redemptions.length, 0);
+    
+    // Ensure expiry date was extended (should be > now)
+    assert.ok(refundedPoint.expiryDate > new Date());
+    // Should contain remarks
+    assert.ok(refundedPoint.remarks.includes('Expiry extended by 3 days'));
   });
 });
