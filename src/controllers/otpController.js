@@ -16,8 +16,7 @@ const OTP_EXPIRY_MS = 2 * 60 * 1000;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const getOtpExpiryMs = (source = '') => {
-  const normalizedSource = String(source).trim().toLowerCase();
-  return ['signin'].includes(normalizedSource) ? 60 * 1000 : OTP_EXPIRY_MS;
+  return OTP_EXPIRY_MS;
 };
 
 const buildOtp = () => Math.floor(100000 + Math.random() * 900000).toString();
@@ -129,11 +128,10 @@ exports.sendOtp = asyncErrorHandler(async (req, res) => {
 
   const user = await User.findOne({
     contact_no: contactNoStr,
-    role: 'professional',
   });
 
   if (!user) {
-    return error(res, 404, 'Professional not found with this contact number');
+    return error(res, 404, 'User not found with this contact number');
   }
 
   if (user.isVerified !== true) {
@@ -147,6 +145,9 @@ exports.sendOtp = asyncErrorHandler(async (req, res) => {
 
   const otp = Math.floor(100000 + Math.random() * 900000).toString();
   const otpExpiry = new Date(Date.now() + OTP_EXPIRY_MS);
+
+  // TEMPORARY: Log OTP to console for login assistance
+  console.log(`[DEBUG OTP] SMS OTP for ${contactNoStr}: ${otp}`);
 
   user.otp = otp;
   user.otpExpiry = otpExpiry;
@@ -166,7 +167,6 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
 
   const user = await User.findOne({
     contact_no: contactNoStr,
-    role: 'professional',
     otpExpiry: { $gt: Date.now() },
   });
 
@@ -245,9 +245,6 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
   // Check if user is blocked or if it's a non-professional email
   const existingUser = await User.findOne({ email: normalizedEmail }).select('role isBlocked');
   if (existingUser) {
-    if (existingUser.role !== 'professional') {
-      return error(res, 409, 'This email is already linked to a non-professional account');
-    }
     if (existingUser.isBlocked) {
       return error(res, 403, 'This account is blocked. Please contact support.');
     }
@@ -261,6 +258,9 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
 
   const otp = buildOtp();
   const expiresAt = new Date(Date.now() + otpExpiryMs);
+
+  // TEMPORARY: Log OTP to console for login assistance
+  console.log(`[DEBUG OTP] Email OTP for ${normalizedEmail}: ${otp}`);
 
   if (session) {
     // Update existing session (Pre-save hook handles attempts reset and lastSentAt)

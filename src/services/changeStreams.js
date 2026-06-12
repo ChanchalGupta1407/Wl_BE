@@ -56,7 +56,7 @@ function initializeChangeStreams(io) {
 
       // Emit to user-specific room
       if (doc.user_id) {
-        io.to(`user:${doc.user_id}`).emit('booking_update', eventPayload);
+        io.to(doc.user_id.toString()).emit('booking_update', eventPayload);
       }
 
       logger.debug(
@@ -92,7 +92,7 @@ function initializeChangeStreams(io) {
       if (!doc) return;
 
       if (doc.subscriber) {
-        io.to(`subscriber:${doc.subscriber}`).emit('subscription_update', {
+        io.to(doc.subscriber.toString()).emit('subscription_update', {
           action: 'statusChanged',
           subscription: doc,
           newStatus: doc.status,
@@ -108,6 +108,39 @@ function initializeChangeStreams(io) {
 
     changeStreamInstances.push(subscriptionStream);
     logger.info('[ChangeStreams] ActiveSubscription Change Stream initialized successfully.');
+
+    // --- EventInvite Change Stream ---
+    const EventInvite = require('../models/eventInvite');
+    const eventInviteStream = EventInvite.watch(
+      [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
+      { fullDocument: 'updateLookup' }
+    );
+
+    eventInviteStream.on('change', (change) => {
+      const doc = change.fullDocument;
+      if (!doc) return;
+
+      if (doc.userId) {
+        io.to(doc.userId.toString()).emit('notification', {
+          type: 'INVITE_UPDATE',
+          message: 'Your event invite status was updated.',
+          data: { eventId: doc.eventId?.toString(), invite: doc }
+        });
+      }
+      
+      logger.debug(
+        '[ChangeStreams] EventInvite %s event emitted for invite %s',
+        change.operationType,
+        doc._id
+      );
+    });
+
+    eventInviteStream.on('error', (err) => {
+      logger.error('[ChangeStreams] EventInvite stream error: %s', err.message);
+    });
+
+    changeStreamInstances.push(eventInviteStream);
+    logger.info('[ChangeStreams] EventInvite Change Stream initialized successfully.');
   } catch (err) {
     logger.error('[ChangeStreams] Failed to initialize: %s', err.message);
     logger.warn('[ChangeStreams] Change Streams require a MongoDB replica set or Atlas cluster.');

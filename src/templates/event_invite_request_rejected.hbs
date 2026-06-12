@@ -1,0 +1,34 @@
+<div style="text-align: left; font-family: Arial, sans-serif; color: #333333; padding: 10px 0;">
+  <div style="background: #f8fafc; border-left: 4px solid #94a3b8; padding: 16px; margin-bottom: 25px; border-radius: 4px;">
+    <h2 style="margin: 0; font-size: 18px; color: #475569; font-weight: 600;">Update on your request</h2>
+    <p style="margin: 4px 0 0 0; font-size: 14px; color: #64748b;">Regarding your interest in {{eventTitle}}</p>
+  </div>
+
+  <p style="font-size: 16px; margin-top: 0; color: #1e293b;">
+    Hi <strong style="font-weight: 600;">{{recipientName}}</strong>,
+  </p>
+
+  <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+    Thank you for your interest in attending <strong>"{{eventTitle}}"</strong>. Unfortunately, the host is unable to accept your request at this time.
+  </p>
+
+  {{#if adminNoteText}}
+  <div style="background-color: #f8fafc; padding: 15px; border-left: 4px solid #cbd5e1; margin: 20px 0;">
+    <p style="margin: 0 0 5px 0; font-size: 14px; color: #475569; font-weight: bold;">Note from host:</p>
+    <p style="margin: 0; font-size: 14px; color: #334155; font-style: italic;">"{{adminNoteText}}"</p>
+  </div>
+  {{/if}}
+
+  <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+    There are many other great events happening on WorkLeisure. We encourage you to explore and find something that suits you.
+  </p>
+
+  <div style="text-align: center; margin: 30px 0;">
+    <a ses:no-track href="{{frontendUrl}}" style="background-color: #f1f5f9; color: #334155; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; border: 1px solid #cbd5e1;">Explore Events</a>
+  </div>
+
+  <p style="margin-top: 30px; font-size: 15px; line-height: 1.6; color: #1e293b;">
+    Best,<br />
+    <strong style="color: #0d9488;">WorkLeisure Team</strong>
+  </p>
+</div>

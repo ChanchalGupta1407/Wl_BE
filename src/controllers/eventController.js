@@ -54,6 +54,10 @@ const {
   notifyUserJoinedEvent,
   sendEventChangeRequestToAdmins,
   sendEventInviteEmail,
+  sendEventInviteRequestConfirmation,
+  sendEventInviteRequestNotifyHost,
+  sendEventInviteRequestRejected,
+  sendEventInviteApprovedEmail,
 } = require('../helper/eventEmailHelper');
 const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -203,7 +207,17 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
   if (publicEvent) {
     await syncEventRemainingSeats(publicEvent);
     const eventWithPromos = await attachPromoCodesToEvents(publicEvent, { includeHiddenCoupons: false });
-    return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos));
+    const formatted = formatEventForClient(eventWithPromos);
+    
+    // Attach user's invite request status if logged in
+    if (req.user?.user_id) {
+      const userInvite = await EventInvite.findOne({ eventId: id, userId: req.user.user_id }).lean();
+      if (userInvite) {
+        formatted.userInvite = userInvite;
+      }
+    }
+    
+    return success(res, 200, 'Event fetched successfully', formatted);
   }
 
   const user = req.user;
@@ -528,11 +542,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         session,
       });
 
-      // Enforce profile completion for professionals
-      if (!isProfessionalProfileComplete(joinUser)) {
-        throw new Error('Please complete your profile before joining an event.');
-      }
-
+      // Profile completion check bypassed for events
       if (!event || event.isDeleted) {
         throw new Error('Event not found');
       }
@@ -542,6 +552,10 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         user: joinUser,
         userId,
       });
+
+      if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+        throw new Error('Invite-only events are restricted to 1 seat per invite.');
+      }
 
       const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, session, userId });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
@@ -755,7 +769,7 @@ exports.requestEventChange = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(
     admins.map((admin) =>
-      createAndQueueNotification(admin._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event change request', msg, { eventId: event._id.toString() }),
+      createAndQueueNotification(admin._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event change request', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` }),
     ),
   );
 
@@ -858,6 +872,10 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
 
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
 
+  if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+    return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
+  }
+
   const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   return success(res, 200, 'Pricing calculated successfully', pricing);
 });
@@ -872,6 +890,11 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   const event = await Event.findById(eventId);
   if (!event) return sendError(res, 404, 'Event not found');
 
+  const existingRegistration = await EventRegistration.findOne({ eventId, userId });
+  if (existingRegistration) {
+    return sendError(res, 400, 'You are already registered for this event.');
+  }
+
   try {
     ensureEventJoinEligibility({ event, user: joinUser, userId });
   } catch (error) {
@@ -879,6 +902,10 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   }
   
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
+
+  if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
+    return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
+  }
 
   const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
@@ -948,9 +975,16 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
         throw new Error('Invalid bookedSeats in transaction metadata');
       }
 
-      if (transaction.status === 'completed') {
-        const existing = await EventRegistration.findOne({ eventId: transaction.metadata.eventId, userId }).session(session);
-        if (existing) return { success: true, message: 'Already registered', sendJoinEmail: false, data: { registration: existing } };
+      const existing = await EventRegistration.findOne({ eventId: transaction.metadata.eventId, userId }).session(session);
+      if (existing) {
+        if (transaction.status !== 'completed') {
+          transaction.status = 'completed';
+          transaction.paymentId = paymentId;
+          transaction.completedAt = new Date();
+          await transaction.save({ session });
+          logger.warn(`[EVENT_PAYMENT] User ${userId} is already registered for event ${transaction.metadata.eventId}, but paid again on transaction ${transactionId}. Marked transaction as completed.`);
+        }
+        return { success: true, message: 'Already registered', sendJoinEmail: false, data: { registration: existing } };
       }
 
       // Verify payment with Razorpay
@@ -986,7 +1020,7 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
         user: joinUser,
         userId,
       });
-      assertEventPricingIntegrity(event, transaction, bookedSeats);
+      await assertEventPricingIntegrity(event, transaction, bookedSeats);
       // Final sync will happen after registration is saved
       const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
       if (currentRemaining < bookedSeats) {
@@ -1122,7 +1156,7 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(
     usersToBroadcast.map(user => 
-      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString() })
+      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` })
     )
   );
 
@@ -1137,6 +1171,88 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
 // ═══════════════════════════════════════════════════════════════
 //   INVITE-ONLY EVENT MANAGEMENT
 // ═══════════════════════════════════════════════════════════════
+
+/**
+ * Helper to auto-register a user for a free event.
+ * Handles checking existing registrations, capacity, reserving seats,
+ * generating QR codes, and sending confirmation emails.
+ */
+async function autoRegisterForFreeEvent(event, user) {
+  let autoRegistered = false;
+  let registrationData = null;
+  let qrCodeBase64 = null;
+  const eventId = event._id;
+
+  if (event.pricingType !== 'Free' && Number(event.price) !== 0) {
+    return { autoRegistered, registrationData, qrCodeBase64 };
+  }
+
+  // Check if already registered
+  const existingRegistration = await EventRegistration.findOne({
+    eventId,
+    userId: user._id,
+  });
+
+  if (existingRegistration) {
+    logger.info(`[AUTO_REGISTER] User ${user._id} already registered for event ${eventId}`);
+  } else if (event.remainingSeats < 1) {
+    logger.warn(`[AUTO_REGISTER] No seats available for event ${eventId}, skipping auto-register`);
+  } else {
+    // Auto-register within a transaction for atomic seat reservation
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async (session) => {
+        const freshEvent = await Event.findById(eventId).session(session);
+        if (!freshEvent || freshEvent.remainingSeats < 1) {
+          throw new Error('No seats available');
+        }
+
+        const registration = new EventRegistration({
+          eventId,
+          userId: user._id,
+          bookedSeats: 1,
+          totalAmount: 0,
+          seatPrice: 0,
+          subtotal: 0,
+          paymentMethod: '',
+          paymentStatus: 'Free',
+          paidAmount: 0,
+          joinedStatus: 'Confirmed',
+        });
+
+        await registration.save({ session });
+        await reserveEventSeats(freshEvent, 1, session);
+
+        registrationData = registration;
+      });
+
+      // Post-transaction: generate QR and send confirmation email
+      if (registrationData) {
+        autoRegistered = true;
+        const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
+
+        const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
+        qrCodeBase64 = await qrcode.toDataURL(qrData);
+
+        logger.info(`[AUTO_REGISTER] Auto-registered user ${user._id} for free event ${eventId}`);
+
+        // Fire confirmation email with QR asynchronously
+        const responseResult = {
+          success: true,
+          sendJoinEmail: true,
+          data: { registration: populatedReg, qrCodeBase64 },
+        };
+        maybeNotifyEventJoin(responseResult, user._id);
+      }
+    } catch (err) {
+      logger.error(`[AUTO_REGISTER] Auto-registration failed for ${user.email}: ${err.message}`);
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  return { autoRegistered, registrationData, qrCodeBase64 };
+}
 
 /**
  * Send invitations for an invite-only event.
@@ -1168,6 +1284,10 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
 
   const inviter = await User.findById(userId).select('name email').lean();
   const inviterName = inviter?.name || 'Event Host';
+  
+  const hostUser = await User.findById(event.hostId).select('email').lean();
+  const hostEmail = hostUser?.email?.toLowerCase().trim();
+  
   const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // fallback 30 days
 
   const results = { sent: [], skipped: [], errors: [] };
@@ -1178,21 +1298,58 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
       results.errors.push({ email: rawEmail, reason: 'Invalid email format' });
       continue;
     }
+    
+    if (email === hostEmail) {
+      results.skipped.push({ email, reason: 'Host cannot invite themselves' });
+      continue;
+    }
 
     try {
       // Check for existing invite
       const existing = await EventInvite.findOne({ eventId, email });
       if (existing) {
-        if (existing.status === 'revoked' || existing.status === 'expired') {
-          // Re-activate revoked/expired invites
-          existing.status = 'pending';
-          existing.token = crypto.randomBytes(32).toString('hex');
-          existing.expiresAt = expiresAt;
-          existing.acceptedAt = null;
-          existing.declinedAt = null;
-          await existing.save();
-          await sendEventInviteEmail(eventId, existing, inviterName);
-          results.sent.push(email);
+        if (existing.status === 'requested') {
+          // Special handling for requested invites on free events: auto-register immediately
+          const isFreeEvent = event.pricingType === 'Free' || Number(event.price) === 0;
+          if (isFreeEvent) {
+            let user = await User.findOne({ email });
+            if (user) {
+              existing.status = 'accepted';
+              existing.acceptedAt = new Date();
+              await existing.save();
+
+              const { autoRegistered } = await autoRegisterForFreeEvent(event, user);
+              if (autoRegistered) {
+                results.sent.push(email); // Count as sent/processed successfully
+              } else {
+                results.errors.push({ email, reason: 'Failed to auto-register' });
+              }
+              continue; // Skip the regular pending -> email flow
+            }
+          }
+        }
+
+        if (existing.status === 'revoked' || existing.status === 'expired' || existing.status === 'requested') {
+          // Re-activate revoked/expired invites or approve requested invites
+          
+          if (existing.status === 'requested') {
+            // For paid events: if requested, they intend to join. Move directly to accepted.
+            existing.status = 'accepted';
+            existing.acceptedAt = new Date();
+            await existing.save();
+            await sendEventInviteApprovedEmail(eventId, existing);
+            results.sent.push(email);
+          } else {
+            // For revoked/expired or manual invites: require acceptance
+            existing.status = 'pending';
+            existing.token = crypto.randomBytes(32).toString('hex');
+            existing.expiresAt = expiresAt;
+            existing.acceptedAt = null;
+            existing.declinedAt = null;
+            await existing.save();
+            await sendEventInviteEmail(eventId, existing, inviterName);
+            results.sent.push(email);
+          }
         } else {
           results.skipped.push({ email, reason: `Already invited (${existing.status})` });
         }
@@ -1297,77 +1454,7 @@ exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
   await user.save();
 
   // ── 4. Auto-register for FREE events ──
-  let autoRegistered = false;
-  let registrationData = null;
-  let qrCodeBase64 = null;
-
-  if (event.pricingType === 'Free' || Number(event.price) === 0) {
-    // Check if already registered
-    const existingRegistration = await EventRegistration.findOne({
-      eventId,
-      userId: user._id,
-    });
-
-    if (existingRegistration) {
-      // Already registered — just return success with login tokens
-      logger.info(`[EVENT_INVITE_ACCEPT] User ${user._id} already registered for event ${eventId}`);
-    } else if (event.remainingSeats < 1) {
-      logger.warn(`[EVENT_INVITE_ACCEPT] No seats available for event ${eventId}, skipping auto-register`);
-    } else {
-      // Auto-register within a transaction for atomic seat reservation
-      const session = await mongoose.startSession();
-      try {
-        await session.withTransaction(async (session) => {
-          const freshEvent = await Event.findById(eventId).session(session);
-          if (!freshEvent || freshEvent.remainingSeats < 1) {
-            throw new Error('No seats available');
-          }
-
-          const registration = new EventRegistration({
-            eventId,
-            userId: user._id,
-            bookedSeats: 1,
-            totalAmount: 0,
-            seatPrice: 0,
-            subtotal: 0,
-            paymentMethod: '',
-            paymentStatus: 'Free',
-            paidAmount: 0,
-            joinedStatus: 'Confirmed',
-          });
-
-          await registration.save({ session });
-          await reserveEventSeats(freshEvent, 1, session);
-
-          registrationData = registration;
-        });
-
-        // Post-transaction: generate QR and send confirmation email
-        if (registrationData) {
-          autoRegistered = true;
-          const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
-
-          const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
-          qrCodeBase64 = await qrcode.toDataURL(qrData);
-
-          logger.info(`[EVENT_INVITE_ACCEPT] Auto-registered user ${user._id} for free event ${eventId}`);
-
-          // Fire confirmation email with QR asynchronously
-          const responseResult = {
-            success: true,
-            sendJoinEmail: true,
-            data: { registration: populatedReg, qrCodeBase64 },
-          };
-          maybeNotifyEventJoin(responseResult, user._id);
-        }
-      } catch (err) {
-        logger.error(`[EVENT_INVITE_ACCEPT] Auto-registration failed for ${normalizedEmail}: ${err.message}`);
-        // Don't fail the whole request — invite is accepted + user is logged in
-      } finally {
-        await session.endSession();
-      }
-    }
-  }
+  const { autoRegistered, registrationData, qrCodeBase64 } = await autoRegisterForFreeEvent(event, user);
 
   // ── 5. Build response ──
   const userResponse = {
@@ -1422,7 +1509,7 @@ exports.getEventInvites = asyncErrorHandler(async (req, res) => {
   }
 
   const invites = await EventInvite.find({ eventId })
-    .select('email status token createdAt acceptedAt declinedAt expiresAt')
+    .select('email status token createdAt acceptedAt declinedAt expiresAt userNote adminNote userId')
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1453,6 +1540,85 @@ exports.revokeEventInvite = asyncErrorHandler(async (req, res) => {
   await invite.save();
 
   return success(res, 200, 'Invitation revoked successfully.');
+});
+
+/**
+ * Public user requests an invite for an invite-only event.
+ *
+ * @route POST /api/events/:id/request-invite
+ * @access Public (Auth Required)
+ */
+exports.requestEventInvite = asyncErrorHandler(async (req, res) => {
+  const { id: eventId } = req.params;
+  const { userNote = '' } = req.body;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId);
+  if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
+  if (event.visibility !== 'invite_only') {
+    return sendError(res, 400, 'This event is not invite-only.');
+  }
+
+  const user = await User.findById(userId);
+  if (!user) return sendError(res, 404, 'User not found.');
+  const email = user.email;
+
+  const existing = await EventInvite.findOne({ eventId, email });
+  if (existing) {
+    if (existing.status === 'requested') {
+      return sendError(res, 400, 'You have already requested an invite.');
+    }
+    return sendError(res, 400, `You already have an invite with status: ${existing.status}.`);
+  }
+
+  const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const invite = await EventInvite.create({
+    eventId,
+    email,
+    userId,
+    status: 'requested',
+    userNote,
+    token: crypto.randomBytes(32).toString('hex'), // generated but unused until pending
+    expiresAt,
+  });
+
+  // Notifications
+  await sendEventInviteRequestConfirmation(eventId, user);
+  await sendEventInviteRequestNotifyHost(eventId, invite, user);
+
+  return success(res, 200, 'Invite request submitted successfully.', { data: invite });
+});
+
+/**
+ * Reject an invite request.
+ *
+ * @route PUT /api/events/:id/invites/:inviteId/reject
+ * @access Host / Admin
+ */
+exports.rejectEventInviteRequest = asyncErrorHandler(async (req, res) => {
+  const { id: eventId, inviteId } = req.params;
+  const { adminNote = '' } = req.body;
+  const userId = req.user.user_id;
+
+  const event = await Event.findById(eventId).select('hostId').lean();
+  if (!event) return sendError(res, 404, 'Event not found');
+
+  if (String(event.hostId) !== String(userId) && req.user.role !== 'admin') {
+    return sendError(res, 403, 'Only the event host or admin can reject requests.');
+  }
+
+  const invite = await EventInvite.findOne({ _id: inviteId, eventId });
+  if (!invite) return sendError(res, 404, 'Invite request not found.');
+  if (invite.status !== 'requested') return sendError(res, 400, 'Can only reject requested invites.');
+
+  invite.status = 'rejected';
+  invite.adminNote = adminNote;
+  await invite.save();
+
+  await sendEventInviteRequestRejected(eventId, invite);
+
+  return success(res, 200, 'Invite request rejected successfully.');
 });
 
 // ═══════════════════════════════════════════════════════════════

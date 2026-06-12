@@ -24,12 +24,26 @@
               <table width="100%">
                 <tr>
                   <td align="left">
-                    {{#if logo}}
-                    <img src="{{logo}}" alt="WorkLeisure Logo" width="40" style="display: block" />
-                    {{else}}
-                    <!-- Fallback or empty if no logo provided, though logo is usually passed -->
-                    <span style="color: #fff; font-weight: bold;">WorkLeisure</span>
-                    {{/if}}
+                    <table border="0" cellpadding="0" cellspacing="0">
+                      <tr>
+                        {{#if roundLogo}}
+                        <td align="left" valign="middle">
+                          <img src="{{roundLogo}}" alt="WL" width="40" style="display: block;" />
+                        </td>
+                        <td align="left" valign="middle" style="padding-left: 10px;">
+                          <span style="color: #ffffff; font-weight: bold; font-size: 22px;">WorkLeisure</span>
+                        </td>
+                        {{else if logo}}
+                        <td align="left" valign="middle">
+                          <img src="{{logo}}" alt="WorkLeisure Logo" width="140" style="display: block; background-color: #ffffff; padding: 6px 12px; border-radius: 6px;" />
+                        </td>
+                        {{else}}
+                        <td align="left" valign="middle">
+                          <span style="color: #fff; font-weight: bold; font-size: 22px;">WorkLeisure</span>
+                        </td>
+                        {{/if}}
+                      </tr>
+                    </table>
                   </td>
                   <td align="right" style="color: #fff; font-size: 14px; font-weight: 600">
                     Follow Us
@@ -53,11 +67,7 @@
 
           <!-- Main Content Injection -->
           <!-- Logo -->
-{{!-- <tr>
-  <td align="center" style="padding:30px 0 10px 0;">
-    <img src="{{roundLogo}}" width="100" style="display:block;" />
-  </td>
-</tr> --}}
+
 
 <!-- Main Content Injection -->
 <tr>
@@ -87,12 +97,12 @@
                     <strong>Bhamasha Techno Hub, Jalana, Jaipur</strong><br />
                     <span style="color: #fff">+91 7877531410</span>
                     &nbsp;
-                    <a href="https://www.workleisure.in" target="_blank" style="color: #fff; text-decoration: none">
+                    <a ses:no-track href="https://www.workleisure.in" target="_blank" style="color: #fff; text-decoration: none">
                       www.workleisure.in
                     </a>
                     <br /><br />
                     <span style="font-size: 12px;">
-                      <a href="{{unsubscribeUrl}}" style="color: #e2fff7; text-decoration: underline;">Click here to unsubscribe</a>
+                      <a ses:no-track href="{{unsubscribeUrl}}" style="color: #e2fff7; text-decoration: underline;">Click here to unsubscribe</a>
                     </span>
                   </td>
                 </tr>

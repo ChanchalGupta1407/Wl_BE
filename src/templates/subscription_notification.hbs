@@ -1,0 +1,56 @@
+<div style="margin:0;background:#e8f5f1;font-family:Arial,Helvetica,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      <td align="center" style="padding:20px 20px;">
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:660px;background:#ffffff;border-radius:16px;padding:25px 35px;border:1px solid #ffffff;box-shadow:0 4px 18px rgba(0,0,0,0.12);">
+          
+          <tr>
+            <td style="font-size:22px;color:#20B08E;font-weight:bold;text-align:center;padding-bottom:20px;">
+              {{title}}
+            </td>
+          </tr>
+          
+          <tr>
+            <td style="font-size:16px;color:#0b5846;font-weight:bold;padding-bottom:10px;">
+              Hi {{name}},
+            </td>
+          </tr>
+          
+          <tr>
+            <td style="font-size:15px;line-height:26px;color:#333333;">
+              {{message}}
+              {{#if planName}}
+                <br><br>
+                <strong>Plan:</strong> <span style="color:#20b08e;">{{planName}}</span>
+              {{/if}}
+            </td>
+          </tr>
+          
+          {{#if actionUrl}}
+          <tr>
+            <td align="center" style="padding-top:30px;">
+              <a ses:no-track href="{{actionUrl}}"
+                 style="background:#20B08E;color:#ffffff;padding:12px 25px;border-radius:8px;font-size:16px;font-weight:bold;text-decoration:none;display:inline-block;border:1px solid #fff;">
+                {{actionText}}
+              </a>
+            </td>
+          </tr>
+          {{/if}}
+          
+          <tr>
+            <td style="font-size:15px;padding-top:30px;color:#333333;">
+              Best Regards,
+            </td>
+          </tr>
+          
+          <tr>
+            <td style="font-size:15px;font-weight:bold;padding-top:5px;padding-bottom:10px;color:#0b5846;">
+              WorkLeisure Team
+            </td>
+          </tr>
+          
+        </table>
+      </td>
+    </tr>
+  </table>
+</div>

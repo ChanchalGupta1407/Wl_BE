@@ -112,8 +112,8 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
       basePrice: 150,
     }));
 
-    const startsAt = new Date(Date.now() + 60 * 60 * 1000);
-    const endsAt = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const startsAt = new Date('2026-06-15T10:00:00Z');
+    const endsAt = new Date('2026-06-15T12:00:00Z');
 
     const req = {
       user: { role: 'professional', user_id: USER_ID.toHexString() },

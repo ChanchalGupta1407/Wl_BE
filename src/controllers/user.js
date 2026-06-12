@@ -2,6 +2,7 @@ const User = require('../models/user');
 const Entity = require('../models/entity');
 const Address = require('../models/address'); // Import Address model
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const Booking = require('../models/booking');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
@@ -553,4 +554,31 @@ exports.getUserAttendance = asyncErrorHandler(async (req, res) => {
       totalRecords: total,
     },
   });
+});
+
+/**
+ * @description Generates a magic login token for an admin to login as another user
+ * @route POST /api/admin/users/:userId/magic-link
+ */
+exports.generateMagicLinkToken = asyncErrorHandler(async (req, res) => {
+  const { userId } = req.params;
+
+  // The request should come from an admin, which is handled by the authorize(['admin']) middleware in the route.
+  const targetUser = await User.findById(userId);
+
+  if (!targetUser) {
+    return error(res, 404, 'Target user not found');
+  }
+
+  // Generate a short-lived token (10 minutes) containing the target user's ID
+  const token = jwt.sign(
+    {
+      userId: targetUser._id,
+      purpose: 'magic_login'
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '10m' }
+  );
+
+  success(res, 200, 'Magic link token generated successfully', { token });
 });

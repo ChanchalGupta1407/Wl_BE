@@ -34,6 +34,7 @@ const {
   deleteUser,
   restoreUser,
   updateUserDetails,
+  generateMagicLinkToken,
 } = require('../controllers/user');
 const {
   createAdminLead,
@@ -3745,5 +3746,8 @@ router.get('/email-campaigns', getAllCampaigns);
 router.post('/email-campaigns/:campaignId/send', sendCampaignNow);
 router.post('/email-campaigns/audience-estimate', getAudienceEstimate);
 router.delete('/email-campaigns/:campaignId', deleteCampaign);
+
+// Magic Login Route
+router.post('/users/:userId/magic-link', generateMagicLinkToken);
 
 module.exports = router;

@@ -114,8 +114,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           await emailService.sendEmail(
             subscriberEmail,
             'Subscription Payment Successful',
-            `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
+            'subscription_notification',
             {
+              title: 'Subscription Payment Successful',
+              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+              message: `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
               planName: subscription.plan?.name || 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -158,8 +161,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           await emailService.sendEmail(
             subscriberEmail,
             'Subscription Cancelled',
-            'Your subscription has been cancelled.',
+            'subscription_notification',
             {
+              title: 'Subscription Cancelled',
+              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+              message: 'Your subscription has been cancelled.',
               planName: subscription.plan?.name || 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -199,8 +205,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             await emailService.sendEmail(
               subscriberEmail,
               'Subscription Payment Failed',
-              'Your subscription payment failed. Please update your payment method.',
+              'subscription_notification',
               {
+                title: 'Subscription Payment Failed',
+                name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+                message: 'Your subscription payment failed. Please update your payment method.',
                 planName: subscription.plan?.name || 'Subscription',
                 year: new Date().getFullYear(),
                 logo: process.env.LOGO_URL,
@@ -239,8 +248,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           await emailService.sendEmail(
             subscriberEmail,
             'Subscription Halted',
-            'Your subscription has been halted due to payment failure. Please update your payment method.',
+            'subscription_notification',
             {
+              title: 'Subscription Halted',
+              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+              message: 'Your subscription has been halted due to payment failure. Please update your payment method.',
               planName: subscription.plan?.name || 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -278,8 +290,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           await emailService.sendEmail(
             subscriberEmail,
             'Subscription Resumed',
-            'Your subscription has been resumed.',
+            'subscription_notification',
             {
+              title: 'Subscription Resumed',
+              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+              message: 'Your subscription has been resumed.',
               planName: subscription.plan?.name || 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -342,8 +357,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           await emailService.sendEmail(
             subscriberEmail,
             'Subscription Activated',
-            'Your subscription has been successfully activated!',
+            'subscription_notification',
             {
+              title: 'Subscription Activated',
+              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+              message: 'Your subscription has been successfully activated!',
               planName: subscription.plan ? subscription.plan.name : 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -377,7 +395,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
                 if (!existingRegistration) {
                   const event = await Event.findById(eventId).session(session);
                   if (event) {
-                    assertEventPricingIntegrity(event, t, bookedSeats);
+                    await assertEventPricingIntegrity(event, t, bookedSeats);
                     await syncEventRemainingSeats(event, session);
 
                     if (event.remainingSeats >= bookedSeats) {

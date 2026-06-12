@@ -9,8 +9,8 @@ const qrcode = require('qrcode');
 const { uploadStreamToS3 } = require('./s3Uploader');
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 
-const assertEventPricingIntegrity = (event, transaction, bookedSeats) => {
-  const expectedPricing = calculateEventPrice(event, bookedSeats, {
+const assertEventPricingIntegrity = async (event, transaction, bookedSeats) => {
+  const expectedPricing = await calculateEventPrice(event, bookedSeats, {
     couponCode: transaction?.metadata?.couponCode || '',
   });
 
@@ -74,18 +74,23 @@ const maybeNotifyEventJoin = (result, userId) => {
       let finalQrCodeSrc = qrCodeBase64;
       
       if (qrCodeBase64 && qrCodeBase64.startsWith('data:image')) {
-        const qrData = JSON.stringify({ registrationId: reg._id, eventId: eid });
-        const qrBuffer = await qrcode.toBuffer(qrData);
-        const fileName = `qr-codes/qr-${reg._id}-${Date.now()}.png`;
-        
-        const s3Result = await uploadStreamToS3(qrBuffer, fileName, 'image/png', false);
-        finalQrCodeSrc = s3Result.Location;
+        try {
+          const qrData = JSON.stringify({ registrationId: reg._id, eventId: eid });
+          const qrBuffer = await qrcode.toBuffer(qrData);
+          const fileName = `qr-codes/qr-${reg._id}-${Date.now()}.png`;
+          
+          const s3Result = await uploadStreamToS3(qrBuffer, fileName, 'image/png', false);
+          finalQrCodeSrc = s3Result.Location;
+        } catch (s3Error) {
+          logger.error(`[EVENT_EMAIL] S3 Upload failed for QR code, falling back to base64 | error: ${s3Error.message}`);
+          // Keep finalQrCodeSrc as base64
+        }
       }
       
       await notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, finalQrCodeSrc);
     } catch (err) {
       logger.error(
-        `[EVENT_EMAIL] Failed to process QR to S3 or send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
+        `[EVENT_EMAIL] Failed to send join email | userId: ${userId} | eventId: ${eid} | error: ${err.message}`,
       );
     }
   })();

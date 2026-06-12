@@ -131,6 +131,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       { amount: amountInPoints, entityName: entity.name },
       'Purchase Successful',
       `You have successfully spent ${amountInPoints} credit points at ${entity.name}.`,
+      { url: '/booking/credits' }
     );
 
     if (entity.owner) {
@@ -141,6 +142,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
         { amount: amountInPoints, professionalName: professionalUser.name },
         'Credits Received',
         `You have received ${amountInPoints} credit points from ${professionalUser.name}.`,
+        { url: '/entity-manager/wallet' }
       );
     }
 
@@ -197,6 +199,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     professionalId: professionalId,
     entityId: entityId,
     amount: amountInPaise,
+    pointsRedeemed: redeemPointsValue,
     type: 'purchase',
     status: transactionStatus,
     orderId: order?.id || null,
@@ -216,7 +219,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
 });
 
 const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
-  const { orderId, paymentId, signature, transactionId, pointsToRedeem = 0 } = req.body;
+  const { orderId, paymentId, signature, transactionId } = req.body;
   const professionalId = req.user.user_id;
 
   logger.info(
@@ -259,8 +262,12 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     const amountInPaise = walletTransaction.amount;
     const amountInPoints = amountInPaise / 100;
 
-    const redeemPointsValue = Math.min(pointsToRedeem, amountInPoints);
+    const redeemPointsValue = walletTransaction.pointsRedeemed || 0;
     const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
+
+    if (payment && payment.amount !== finalAmountInPaise) {
+      throw new ErrorHandler(`Payment amount mismatch. Expected: ${finalAmountInPaise}, Actual: ${payment.amount}`, 400);
+    }
 
     if (redeemPointsValue > 0) {
       const professionalCreditResult = await CreditPoint.aggregate([
@@ -339,6 +346,7 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
       { amount: amountInPoints, entityName: entity.name },
       'Payment Successful',
       `You have successfully paid ${amountInPoints} to ${entity.name}.`,
+      { url: '/booking/credits' }
     );
 
     if (entity.owner) {
@@ -349,6 +357,7 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
         { amount: amountInPoints, professionalName: professionalUser.name },
         'Payment Received',
         `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
+        { url: '/entity-manager/wallet' }
       );
     }
 

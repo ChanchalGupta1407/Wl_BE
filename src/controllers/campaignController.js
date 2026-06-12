@@ -145,7 +145,7 @@ exports.sendCampaignNow = asyncErrorHandler(async (req, res) => {
           },
           campaign.subject, // FCM Title (if used, but here used for internal ref)
           campaign.subject, // FCM Body
-          { campaignId: campaign._id.toString() }, // FCM Data
+          { campaignId: campaign._id.toString(), url: '/' }, // FCM Data
           null, // bookingId
           campaign.subject,
           'general_notification',

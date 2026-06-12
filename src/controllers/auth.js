@@ -8,7 +8,12 @@ const Organisation = require('../models/organisation');
 const Invitation = require('../models/invitation'); // Added for invitation handling
 const Address = require('../models/address'); // Moved from inside the register function
 const Referral = require('../models/referral');
+const EventMagicLink = require('../models/eventMagicLink');
+const Event = require('../models/event');
+const EventInvite = require('../models/eventInvite');
+const Lead = require('../models/lead');
 const logger = require('../utils/logger'); // Added logger import
+const { sendEventInviteRequestConfirmation, sendEventInviteRequestNotifyHost } = require('../helper/eventEmailHelper');
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -751,10 +756,20 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
  * @param {object} res - The response object.
  */
 exports.logout = asyncErrorHandler(async (req, res) => {
+  // Remove FCM token globally from any user, regardless of refresh token state
+  const { fcmToken } = req.body || {};
+  if (fcmToken) {
+    await User.updateMany(
+      { 'devices.fcmToken': fcmToken },
+      { $pull: { devices: { fcmToken } } }
+    );
+  }
+
   const refreshToken = req.cookies.refreshToken; // Assuming refresh token is in a cookie
 
   if (!refreshToken) {
-    return error(res, 400, 'No refresh token found.');
+    // If no refresh token, but we already deregistered the device, consider it a successful logout
+    return success(res, 200, 'Logged out successfully.'); 
   }
 
   let decoded;
@@ -770,12 +785,6 @@ exports.logout = asyncErrorHandler(async (req, res) => {
   if (!user) {
     res.clearCookie('refreshToken');
     return error(res, 400, 'User not found.');
-  }
-
-  // Remove FCM token from devices[] if provided in request body
-  const { fcmToken } = req.body || {};
-  if (fcmToken && user.devices && user.devices.length > 0) {
-    user.devices = user.devices.filter((d) => d.fcmToken !== fcmToken);
   }
 
   user.refreshToken = null;
@@ -1249,4 +1258,269 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
 
     return error(res, 500, 'Google authentication failed. Please try again later.');
   }
+});
+
+exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
+  const { email, phone, name, eventId } = req.body;
+  if (!email || !eventId || !name || !name.trim()) {
+    return error(res, 400, 'Display Name, Email, and eventId are required');
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const event = await Event.findById(eventId);
+  if (!event) return error(res, 404, 'Event not found');
+
+  // Find if user already exists
+  let user = await User.findOne({ email: normalizedEmail });
+  
+  // If no user, optionally create a Lead
+  if (!user) {
+    const existingLead = await Lead.findOne({ email: normalizedEmail });
+    if (!existingLead) {
+      await Lead.create({
+        email: normalizedEmail,
+        phone: phone || null,
+        name: name || null,
+        status: 'New',
+        source: 'Event Registration',
+        sourceType: 'other',
+      });
+    }
+  }
+
+  // Create magic link token
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+
+  await EventMagicLink.create({
+    email: normalizedEmail,
+    phone: phone || null,
+    name: name || null,
+    eventId,
+    token,
+    expiresAt,
+  });
+
+  const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/$/, '');
+  // Use /events/magic-login pattern as defined in plan
+  const magicLink = `${frontendBaseUrl}/events/magic-login/${token}?eventId=${eventId}`;
+
+  await sendEmail(
+    normalizedEmail,
+    `Your Event Verification Link for ${event.title}`,
+    'email_event_magic_link',
+    {
+      magicLink,
+      name: name || user?.name || 'Guest',
+      eventName: event.title,
+      logo: process.env.LOGO_URL,
+      roundLogo: process.env.ROUND_LOGO,
+      currentYear: new Date().getFullYear()
+    }
+  );
+
+  success(res, 200, 'Verification link sent successfully');
+});
+
+exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
+  const { token } = req.body;
+  if (!token) return error(res, 400, 'Token is required');
+
+  const magicLink = await EventMagicLink.findOne({ token, status: 'pending' });
+  if (!magicLink || magicLink.expiresAt < new Date()) {
+    return error(res, 400, 'Invalid or expired verification link');
+  }
+
+  magicLink.status = 'used';
+  await magicLink.save();
+
+  let user = await User.findOne({ email: magicLink.email });
+  if (!user) {
+    user = new User({
+      email: magicLink.email,
+      name: magicLink.name || magicLink.email.split('@')[0],
+      contact_no: magicLink.phone || null,
+      role: 'professional',
+      isVerified: true,
+      password: await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10),
+      isNewUser: true,
+      passwordSetByUser: false,
+    });
+    await user.save();
+  }
+
+  const userOrganisation = await findUserOrganisation(user._id);
+
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1d' });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: '60d' });
+
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 24 * 60 * 60 * 1000,
+  });
+
+  let inviteStatus = null;
+  const event = await Event.findById(magicLink.eventId);
+  
+  if (event && event.visibility === 'invite_only') {
+    let invite = await EventInvite.findOne({ eventId: event._id, email: magicLink.email });
+    
+    if (!invite) {
+      invite = await EventInvite.create({
+        eventId: event._id,
+        email: magicLink.email,
+        userId: user._id,
+        status: 'requested',
+        token: crypto.randomBytes(32).toString('hex'), // generated but unused until pending
+        expiresAt: event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      });
+      
+      // Send notifications for the new invite request
+      await sendEventInviteRequestConfirmation(event._id, user);
+      await sendEventInviteRequestNotifyHost(event._id, invite, user);
+    }
+    inviteStatus = invite.status;
+  }
+
+  let responseData = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+    profileComplete: isProfessionalProfileComplete(user),
+    hasPasswordSet: user.passwordSetByUser !== false,
+    inviteStatus,
+  };
+
+  success(res, 200, 'Verification link verified successfully', {
+    accessToken,
+    refreshToken,
+    user: responseData,
+  });
+});
+
+/**
+ * @description Authenticates an admin as a user using a magic link token.
+ * @route POST /api/auth/magic-login
+ * @param {object} req - The request object containing the token.
+ * @param {object} res - The response object.
+ */
+exports.magicLogin = asyncErrorHandler(async (req, res) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return error(res, 400, 'Token is required');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch (err) {
+    return error(res, 401, 'Invalid or expired magic link token');
+  }
+
+  if (decoded.purpose !== 'magic_login') {
+    return error(res, 401, 'Invalid token purpose');
+  }
+
+  const user = await User.findById(decoded.userId);
+  if (!user) {
+    return error(res, 404, 'User not found');
+  }
+
+  if (user.status === 'Block' || user.isBlocked) {
+    return error(res, 403, 'User is blocked.');
+  }
+
+  const userOrganisation = await findUserOrganisation(user._id);
+
+  const payload = {
+    user_id: user._id,
+    email: user.email,
+    role: user.role,
+    entity_id: user.entity_id,
+    organisationId: userOrganisation ? userOrganisation._id : null,
+    isNewUser: user.isNewUser,
+  };
+
+  const accessToken = jwt.sign(payload, process.env.JWT_SECRET, {
+    expiresIn: '1d',
+  });
+  const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, {
+    expiresIn: '60d',
+  });
+
+  user.refreshToken = refreshToken;
+  await user.save();
+
+  res.cookie('refreshToken', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
+  });
+
+  let responseData = {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    isNewUser: user.isNewUser,
+    profileComplete: isProfessionalProfileComplete(user),
+    hasPasswordSet: user.passwordSetByUser !== false,
+  };
+
+  if (user.entity_id) {
+    responseData.entity_id = user.entity_id;
+  }
+
+  if (user.role === 'entity_manager') {
+    responseData = {
+      ...responseData,
+      entity_name: user.entity_name,
+      address: user.address,
+      status: user.status,
+    };
+  }
+
+  if (user.role === 'organisation' && userOrganisation) {
+    responseData = {
+      ...responseData,
+      organisation_id: userOrganisation._id,
+      companyName: userOrganisation.companyName,
+      companyType: userOrganisation.companyType,
+      gstNumber: userOrganisation.gstNumber,
+      companyWebsite: userOrganisation.website,
+      companylinkedin: userOrganisation.linkedin,
+      instagram: userOrganisation.instagram,
+      postalAddress: userOrganisation.postalAddress,
+      organisationStatus: userOrganisation.status,
+    };
+  }
+
+  if (user.role === 'referral_partner') {
+    responseData = {
+      ...responseData,
+      referral_code: user.referral_code,
+    };
+  }
+
+  success(res, 200, 'Magic login successful', {
+    accessToken,
+    refreshToken,
+    user: responseData,
+  });
 });
