@@ -478,6 +478,28 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
       `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Status: Success | Details: Cashout request created`,
     );
 
+    try {
+      const entityDoc = await Entity.findById(entityId).select('name');
+      const admins = await User.find({ role: 'admin' });
+      for (const admin of admins) {
+        await createAndQueueNotification(
+          admin._id,
+          NOTIFICATION_TYPES.GENERAL,
+          'cashout_request_admin',
+          { entityName: entityDoc?.name || 'A workspace', amount: amountInPaise / 100 },
+          'New Cashout Request',
+          `${entityDoc?.name || 'A workspace'} requested a cashout of ₹${amountInPaise / 100}`,
+          { url: '/admin/finance/cashout' },
+          null,
+          'New Cashout Request Received',
+          'cashout_request_admin_email',
+          { entityName: entityDoc?.name || 'A workspace', amount: amountInPaise / 100 }
+        );
+      }
+    } catch (notifErr) {
+      logger.error('Failed to send admin notifications for cashout request: %O', notifErr);
+    }
+
     res.status(201).json({
       success: true,
       message: 'Cashout request created successfully',
@@ -640,20 +662,102 @@ const completeCashout = asyncHandler(async (req, res, next) => {
     // If Razorpay error, refund the previously deducted balance
     logger.error('Cashout Error (Razorpay): %O', error);
 
-    walletTransaction.status = 'failed';
-    walletTransaction.failureReason =
-      typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
-    await walletTransaction.save();
+    const fallbackSession = await mongoose.startSession();
+    try {
+      await fallbackSession.withTransaction(async (session) => {
+        walletTransaction.status = 'failed';
+        walletTransaction.failureReason = typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
+        await walletTransaction.save({ session });
 
-    // Refund the entity
-    await Entity.findByIdAndUpdate(walletTransaction.entityId, {
-      $inc: { walletBalance: walletTransaction.amount },
-    });
-
-    logger.error(
-      `[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message} - Wallet balance refunded`,
-    );
+        // Refund the entity
+        await Entity.findByIdAndUpdate(
+          walletTransaction.entityId,
+          { $inc: { walletBalance: walletTransaction.amount } },
+          { session, new: true }
+        );
+      });
+      
+      logger.error(
+        `[TRANSACTION] [${new Date().toISOString()}] Action: completeCashout | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message} - Wallet balance refunded`,
+      );
+    } catch (fallbackError) {
+      logger.error(
+        `[TRANSACTION] CRITICAL FAIL: Could not rollback cashout for transaction ${walletTransaction._id}: %O`, fallbackError
+      );
+    } finally {
+      await fallbackSession.endSession();
+    }
+    
     return next(new ErrorHandler(error.message || 'Cashout failed at payment gateway', 500));
+  }
+});
+
+const manualSettleCashout = asyncHandler(async (req, res, next) => {
+  const { transactionId } = req.body;
+
+  logger.info(
+    `[TRANSACTION] [${new Date().toISOString()}] Action: manualSettleCashout | User: ${req.user?.user_id || 'unknown'} | Details: Manually settling cashout for transaction ${transactionId}`,
+  );
+
+  if (!transactionId) {
+    return next(new ErrorHandler('Please provide transactionId', 400));
+  }
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
+
+  let entity;
+  let walletTransaction;
+  try {
+    walletTransaction = await WalletTransaction.findById(transactionId).session(session);
+
+    if (!walletTransaction) {
+      throw new ErrorHandler('Wallet transaction not found', 404);
+    }
+    if (walletTransaction.type !== 'cashout-request' || walletTransaction.status !== 'pending') {
+      throw new ErrorHandler('Invalid transaction for manual settlement', 400);
+    }
+
+    entity = await Entity.findById(walletTransaction.entityId).session(session);
+    if (!entity) {
+      throw new ErrorHandler('Entity not found', 404);
+    }
+
+    // Double check balance
+    if (entity.walletBalance < walletTransaction.amount) {
+      throw new ErrorHandler('Insufficient wallet balance', 400);
+    }
+
+    walletTransaction.status = 'completed'; 
+    walletTransaction.payoutId = 'MANUAL_SETTLEMENT'; // Add a flag or ID indicating manual
+    await walletTransaction.save({ session });
+
+    // Decrement entity's walletBalance atomically and update lastCashoutDate
+    await Entity.findByIdAndUpdate(
+      walletTransaction.entityId,
+      {
+        $inc: { walletBalance: -walletTransaction.amount },
+        $set: { lastCashoutDate: new Date() },
+      },
+      { session, new: true },
+    );
+
+    await session.commitTransaction();
+    session.endSession();
+
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: manualSettleCashout | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Cashout manually settled`,
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Cashout manually settled successfully',
+      transaction: walletTransaction,
+    });
+  } catch (error) {
+    await session.abortTransaction();
+    session.endSession();
+    return next(new ErrorHandler(error.message || 'Manual settlement failed', 500));
   }
 });
 
@@ -842,6 +946,7 @@ module.exports = {
   createPurchaseTransaction,
   createCashoutRequest,
   completeCashout,
+  manualSettleCashout,
   rejectCashout,
   getWalletDetails,
   getPaymentMethods,

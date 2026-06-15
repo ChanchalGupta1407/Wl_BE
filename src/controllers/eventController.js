@@ -615,8 +615,6 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
 
       await registration.save({ session });
 
-      await reserveEventSeats(event, normalizedBookedSeats, session);
-
       // Re-fetch registration to populate with event data (must happen within transaction if using its result)
       const populatedReg = await EventRegistration.findById(registration._id)
         .populate('event')
@@ -923,7 +921,7 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     status = 'completed';
   }
 
-  const transaction = new PaymentTransaction({ user: userId, amount, currency, orderId: order.id, status, type: 'event_registration', metadata: { eventId, bookedSeats: normalizedBookedSeats, seatPrice: pricing.seatPrice, subtotal: pricing.subtotal, couponCode: pricing.couponCode, couponDiscount: pricing.couponDiscount, groupOfferPeople: pricing.groupOfferPeople } });
+  const transaction = new PaymentTransaction({ user: userId, amount, finalAmount: amount, currency, orderId: order.id, status, type: 'event_registration', metadata: { eventId, bookedSeats: normalizedBookedSeats, seatPrice: pricing.seatPrice, subtotal: pricing.subtotal, couponCode: pricing.couponCode, couponDiscount: pricing.couponDiscount, groupOfferPeople: pricing.groupOfferPeople } });
   await transaction.save();
 
   res.status(200).json({ success: true, order, transactionId: transaction._id, finalAmount: amount });

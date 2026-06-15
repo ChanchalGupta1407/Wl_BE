@@ -86,9 +86,14 @@ const getUserCreditBalance = asyncErrorHandler(async (req, res) => {
  */
 const getUserCreditHistory = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
+  const { page = 1, limit = 10 } = req.query;
+
   if (!isValidObjectId(userId)) {
     return error(res, 400, 'Invalid User ID.');
   }
+
+  const limitNum = parseInt(limit, 10);
+  const skipNum = (parseInt(page, 10) - 1) * limitNum;
 
   const history = await CreditPoint.find({ userId })
     .populate({
@@ -111,10 +116,16 @@ const getUserCreditHistory = asyncErrorHandler(async (req, res) => {
       },
     })
     .sort({ createdAt: -1 })
+    .skip(skipNum)
+    .limit(limitNum)
     .lean();
+
+  const count = await CreditPoint.countDocuments({ userId });
 
   success(res, 200, 'User credit history fetched successfully', {
     data: history,
+    totalPages: Math.ceil(count / limitNum),
+    currentPage: parseInt(page, 10),
   });
 });
 
