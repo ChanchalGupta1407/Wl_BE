@@ -165,8 +165,8 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['subscription', 'event_registration', 'wallet_topup', 'other'],
-      default: 'subscription',
+      enum: ['subscription', 'event_registration', 'wallet_topup', 'booking', 'other'],
+      default: 'booking',
     },
     timestamp: {
       type: Date,
@@ -222,10 +222,11 @@ const paymentTransactionSchema = new mongoose.Schema(
     razorpaySignature: String,
     refundId: String,
     refundAmount: Number,
+    completedAt: {
+      type: Date,
+    },
     rawRazorpayDetails: {
-      razorpay_order_id: { type: String },
-      razorpay_payment_id: { type: String },
-      razorpay_signature: { type: String },
+      type: mongoose.Schema.Types.Mixed,
     },
   },
   { timestamps: true },

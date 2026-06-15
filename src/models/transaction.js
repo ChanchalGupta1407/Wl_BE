@@ -76,14 +76,14 @@ const transactionSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: ['Pending', 'Completed', 'Failed'],
-      default: 'pending',
+      default: 'Pending',
     },
     reference_id: {
       type: String,
       required: false, // Optional for cases where no payment gateway link is involved
     },
   },
-  { timestamp: true },
+  { timestamps: true },
 );
 
 const Transaction = mongoose.model('Transaction', transactionSchema);
