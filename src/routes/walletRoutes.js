@@ -4,6 +4,7 @@ const {
   createPurchaseTransaction,
   createCashoutRequest,
   completeCashout,
+  manualSettleCashout,
   rejectCashout,
   getWalletDetails,
   getPaymentMethods,
@@ -25,6 +26,7 @@ router.post('/send-money/create-order', createSendMoneyOrder);
 router.post('/send-money/verify', verifySendMoneyPayment);
 router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
 router.post('/cashout-complete', authorize(['admin']), completeCashout);
+router.post('/cashout-manual-settle', authorize(['admin']), manualSettleCashout);
 router.post('/cashout-reject', authorize(['admin']), rejectCashout);
 router.get('/admin/cashout-requests', authorize(['admin']), getAllCashoutRequests);
 

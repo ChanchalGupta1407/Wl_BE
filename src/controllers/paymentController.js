@@ -108,6 +108,7 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       bookingType,
       durationType,
       user: userId,
+      type: 'booking', // Explicitly set type to booking
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
       redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
       bookingData: bookingData, // Store for recovery cron

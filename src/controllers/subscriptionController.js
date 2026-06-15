@@ -13,6 +13,7 @@ const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
 const emailService = require('../helper/emailService');
+const PaymentTransaction = require('../models/paymentTransaction');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -328,6 +329,19 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
 
     await newActiveSubscription.save({ session });
 
+    // Also create a PaymentTransaction so it appears in unified history
+    await PaymentTransaction.create([{
+      orderId: `manual_order_${Date.now()}`,
+      paymentId: `manual_${Date.now()}`,
+      amount: plan.planPrice,
+      finalAmount: plan.planPrice,
+      currency: 'INR',
+      status: 'completed',
+      type: 'subscription',
+      user: subscriberId,
+      timestamp: now,
+    }], { session });
+
     subscriber.activeSubscription = newActiveSubscription._id;
     await subscriber.save({ session });
 
@@ -486,6 +500,19 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       status: 'captured',
       date: new Date(payment.created_at * 1000),
     });
+
+    // Create a generic PaymentTransaction for unified history
+    await PaymentTransaction.create([{
+      orderId: razorpay_order_id || `order_sub_${Date.now()}`,
+      paymentId: razorpay_payment_id,
+      amount: payment.amount / 100,
+      finalAmount: payment.amount / 100,
+      currency: payment.currency,
+      status: 'completed',
+      type: 'subscription',
+      user: subscription.subscriber,
+      timestamp: new Date(payment.created_at * 1000),
+    }], { session });
 
     // Calculate end date based on plan period
     const plan = await Plan.findById(subscription.plan).session(session);
