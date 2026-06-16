@@ -73,6 +73,46 @@ function initializeChangeStreams(io) {
     changeStreamInstances.push(bookingStream);
     logger.info('[ChangeStreams] Booking Change Stream initialized successfully.');
 
+    // --- Event Change Stream ---
+    const Event = require('../models/event');
+    const eventStream = Event.watch(
+      [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
+      { fullDocument: 'updateLookup' }
+    );
+
+    eventStream.on('change', (change) => {
+      const doc = change.fullDocument;
+      if (!doc) return;
+
+      const eventPayload = {
+        action: change.operationType === 'insert' ? 'created' : 'statusChanged',
+        event: doc,
+      };
+
+      // Emit to host
+      if (doc.hostId) {
+        io.to(doc.hostId.toString()).emit('event_update', eventPayload);
+      }
+      
+      // Emit to venue
+      if (doc.venueId) {
+        io.to(`entity:${doc.venueId.toString()}`).emit('event_update', eventPayload);
+      }
+
+      logger.debug(
+        '[ChangeStreams] Event %s event emitted for event %s',
+        change.operationType,
+        doc._id,
+      );
+    });
+
+    eventStream.on('error', (err) => {
+      logger.error('[ChangeStreams] Event stream error: %s', err.message);
+    });
+
+    changeStreamInstances.push(eventStream);
+    logger.info('[ChangeStreams] Event Change Stream initialized successfully.');
+
     // --- ActiveSubscription Change Stream ---
     const ActiveSubscription = require('../models/activeSubscription');
     const subscriptionStream = ActiveSubscription.watch(
