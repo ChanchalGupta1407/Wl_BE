@@ -1,0 +1,151 @@
+const mongoose = require('mongoose');
+const WalletTransaction = require('../models/walletTransaction');
+const Entity = require('../models/entity');
+const User = require('../models/user');
+const CreditPoint = require('../models/creditpoint');
+const razorpayService = require('./razorpayService');
+const logger = require('../utils/logger');
+const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
+const { createAndQueueNotification } = require('../services/notificationService');
+
+/**
+ * Shared service to finalize a wallet/QR purchase transaction.
+ * Can be called by Controllers, Webhooks, or Cron jobs.
+ * 
+ * @param {String} transactionId 
+ * @param {Object} options { session, orderId, paymentId, signature, payment (optional razorpay payment object), isFreeBooking }
+ * @returns {Object} { success, transaction, reason }
+ */
+const finalizeWalletTransaction = async (transactionId, options = {}) => {
+  const { session: passedSession, orderId, paymentId, signature, isFreeBooking } = options;
+  let payment = options.payment;
+
+  // 1. Verify Payment outside transaction if needed
+  if (!isFreeBooking && paymentId && !payment) {
+    try {
+      payment = await razorpayService.fetchPayment(paymentId);
+      if (payment.status !== 'captured') {
+        return { success: false, reason: 'Payment failed - status not captured' };
+      }
+    } catch (err) {
+      logger.error('Error fetching Razorpay payment: %O', err);
+      return { success: false, reason: 'Could not verify payment status with payment gateway' };
+    }
+  }
+
+  const session = passedSession || (await mongoose.startSession());
+
+  try {
+    const result = await session.withTransaction(async (txSession) => {
+      const walletTransaction = await WalletTransaction.findById(transactionId).session(txSession);
+      if (!walletTransaction) throw new Error('Transaction not found');
+
+      if (walletTransaction.status === 'completed') {
+        return { success: true, isDuplicate: true, transaction: walletTransaction };
+      }
+
+      const entityId = walletTransaction.entityId;
+      const professionalId = walletTransaction.professionalId;
+      const amountInPaise = walletTransaction.amount;
+      const amountInPoints = amountInPaise / 100;
+      const redeemPointsValue = walletTransaction.pointsRedeemed || 0;
+      const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
+
+      if (payment && payment.amount !== finalAmountInPaise) {
+        throw new Error(`Payment amount mismatch. Expected: ${finalAmountInPaise}, Actual: ${payment.amount}`);
+      }
+
+      // Check user points balance if redeeming
+      if (redeemPointsValue > 0) {
+        // Balance is checked inside deductCreditPointsFIFO, no need to duplicate logic here
+        // We can optionally check if they have enough balance before trying to deduct, 
+        // but deductCreditPointsFIFO does it anyway.
+      }
+
+      // Finalize the record
+      if (finalAmountInPaise === 0 || isFreeBooking) {
+        walletTransaction.status = 'completed';
+        walletTransaction.paymentId = paymentId || 'CREDIT_ONLY';
+      } else {
+        if (!paymentId) throw new Error('Missing payment ID');
+        walletTransaction.status = 'completed';
+        walletTransaction.paymentId = paymentId;
+      }
+
+      const professionalUser = professionalId ? await User.findById(professionalId).session(txSession) : null;
+      const entity = await Entity.findById(entityId).session(txSession);
+      if (!entity) throw new Error(`Entity ${entityId} not found`);
+
+      // Create spend points record
+      if (redeemPointsValue > 0 && professionalUser) {
+        const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
+        await deductCreditPointsFIFO(professionalId, redeemPointsValue, entityId, 'Entity', txSession);
+      }
+
+      // Create receive points record
+      if (entity.owner) {
+        await CreditPoint.create([{
+          userId: entity.owner,
+          points: amountInPoints,
+          source: 'PURCHASE',
+          sourceId: entityId,
+          onModel: 'Entity',
+          remarks: `Received ${amountInPoints} points from ${professionalUser?.name || 'a user'}`,
+          status: 'ACTIVE',
+        }], { session: txSession });
+      }
+
+      // Credit wallet
+      await Entity.findByIdAndUpdate(
+        entityId,
+        { $inc: { walletBalance: amountInPaise } },
+        { session: txSession, new: true }
+      );
+
+      walletTransaction.recoveryAttempts = (walletTransaction.recoveryAttempts || 0) + 1;
+      await walletTransaction.save({ session: txSession });
+
+      // Notifications
+      try {
+        if (professionalId) {
+            await createAndQueueNotification(
+                professionalId,
+                NOTIFICATION_TYPES.PURCHASE,
+                'purchase_success_professional',
+                { amount: amountInPoints, entityName: entity.name },
+                'Payment Successful',
+                `You have successfully paid ${amountInPoints} to ${entity.name}.`,
+                { url: '/booking/credits' }
+            );
+        }
+
+        if (entity.owner && professionalUser) {
+            await createAndQueueNotification(
+                entity.owner,
+                NOTIFICATION_TYPES.PURCHASE,
+                'purchase_success_entity',
+                { amount: amountInPoints, professionalName: professionalUser.name },
+                'Payment Received',
+                `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
+                { url: '/entity-manager/wallet' }
+            );
+        }
+      } catch (notifErr) {
+        logger.error('Entity owner wallet notification failed: %O', notifErr);
+      }
+
+      return { success: true, isDuplicate: false, transaction: walletTransaction };
+    });
+
+    if (!passedSession) session.endSession();
+    return result;
+  } catch (error) {
+    if (!passedSession) {
+      session.endSession();
+    }
+    logger.error(`[TRANSACTION] Action: finalizeWalletTransaction | Status: Error | Details: ${error.message}`);
+    return { success: false, reason: error.message };
+  }
+};
+
+module.exports = { finalizeWalletTransaction };

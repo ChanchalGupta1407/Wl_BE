@@ -1,0 +1,185 @@
+const mongoose = require('mongoose');
+const ActiveSubscription = require('../models/activeSubscription');
+const Plan = require('../models/plan');
+const CreditPoint = require('../models/creditpoint');
+const User = require('../models/user');
+const Entity = require('../models/entity');
+const Organisation = require('../models/organisation');
+const emailService = require('../helper/emailService');
+const logger = require('../utils/logger');
+const { formatDateIST } = require('../utils/dateFormatters');
+const PaymentTransaction = require('../models/paymentTransaction');
+const razorpayService = require('./razorpayService');
+
+/**
+ * Calculates the end date for a subscription based on the plan's period.
+ */
+const calculateEndDate = (now, period) => {
+  const endDate = new Date(now);
+  if (period === 'month') endDate.setMonth(now.getMonth() + 1);
+  else if (period === 'year') endDate.setFullYear(now.getFullYear() + 1);
+  else if (period === 'week') endDate.setDate(now.getDate() + 7);
+  else if (period === 'day') endDate.setDate(now.getDate() + 1);
+  else endDate.setDate(now.getDate() + 30); // Default 30 days
+  return endDate;
+};
+
+/**
+ * Awards credit points for professional users based on plan period.
+ */
+const awardCreditPoints = async (userId, sourceId, plan, session) => {
+  let pointsToAdd = 0;
+  if (plan.period === 'day') pointsToAdd = 150;
+  else if (plan.period === 'week') pointsToAdd = 450;
+  else if (plan.period === 'month') pointsToAdd = 1250;
+
+  if (pointsToAdd > 0) {
+    await CreditPoint.create(
+      [
+        {
+          userId,
+          source: 'SUBSCRIPTION',
+          sourceId,
+          points: pointsToAdd,
+          amount: 0,
+          status: 'ACTIVE',
+          remarks: `Credits from ${plan.name}`,
+        },
+      ],
+      { session }
+    );
+  }
+};
+
+/**
+ * Finalizes the activation of a subscription.
+ * Handles dates, statuses, subscriber references, payment histories, and notifications.
+ */
+const finalizeSubscription = async ({
+  subscription,
+  plan,
+  paymentDetails = null,
+  isManual = false,
+  session
+}) => {
+  const now = new Date();
+  const endDate = calculateEndDate(now, plan.period);
+
+  subscription.status = 'active';
+  subscription.startDate = now;
+  subscription.endDate = endDate;
+  subscription.nextBillingDate = endDate;
+
+  // Add payment details if provided
+  if (paymentDetails) {
+    subscription.paymentDetails = paymentDetails;
+    subscription.paymentHistory = subscription.paymentHistory || [];
+    subscription.paymentHistory.push({
+      paymentId: paymentDetails.paymentId,
+      amount: paymentDetails.amount,
+      currency: paymentDetails.currency,
+      method: paymentDetails.method,
+      status: 'captured',
+      date: paymentDetails.created_at || now,
+    });
+    
+    // Reset recovery attempts on successful capture
+    subscription.recoveryAttempts = 0;
+
+    // Create PaymentTransaction for unified history
+    await PaymentTransaction.create(
+      [
+        {
+          orderId: paymentDetails.orderId || `order_sub_${Date.now()}`,
+          paymentId: paymentDetails.paymentId,
+          amount: paymentDetails.amount,
+          finalAmount: paymentDetails.amount,
+          currency: paymentDetails.currency,
+          status: 'completed',
+          type: 'subscription',
+          user: subscription.subscriber,
+          timestamp: paymentDetails.created_at || now,
+        },
+      ],
+      { session }
+    );
+  }
+
+  await subscription.save({ session });
+
+  // Update subscriber's activeSubscription reference
+  const subscriberModel = mongoose.model(subscription.subscriberType);
+  const subscriber = await subscriberModel.findById(subscription.subscriber).session(session);
+  if (subscriber) {
+    subscriber.activeSubscription = subscription._id;
+    await subscriber.save({ session });
+  }
+
+  // Handle plan upgrades: cancel old subscription
+  if (subscription.previousPlan && !isManual) {
+    const oldSubscription = await ActiveSubscription.findOne({
+      subscriber: subscription.subscriber,
+      subscriberType: subscription.subscriberType,
+      status: 'active',
+      _id: { $ne: subscription._id },
+    }).session(session);
+
+    if (oldSubscription) {
+      oldSubscription.status = 'upgraded';
+      await oldSubscription.save({ session });
+
+      if (
+        oldSubscription.paymentGatewaySubscriptionId &&
+        oldSubscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
+      ) {
+        razorpayService.cancelSubscription(oldSubscription.paymentGatewaySubscriptionId).catch((err) => {
+          logger.error(
+            `[FinalizationService] Failed to cancel old Razorpay subscription ${oldSubscription.paymentGatewaySubscriptionId}: ${err.message}`
+          );
+        });
+      }
+    }
+  }
+
+  // Award credits for professional users
+  if (subscription.subscriberType === 'User') {
+    await awardCreditPoints(subscription.subscriber, subscription._id, plan, session);
+  }
+
+  // Determine subscriber details for email
+  let subscriberEmail;
+  let subscriberName = 'User';
+  if (subscriber) {
+    if (subscription.subscriberType === 'User') {
+      subscriberEmail = subscriber.email;
+      subscriberName = subscriber.name;
+    } else if (subscription.subscriberType === 'Entity') {
+      subscriberEmail = subscriber.contactPersonEmail || subscriber.email;
+      subscriberName = subscriber.name;
+    } else if (subscription.subscriberType === 'Organisation') {
+      subscriberEmail = subscriber.contactEmail || subscriber.email;
+      subscriberName = subscriber.companyName || subscriber.name;
+    }
+  }
+
+  // Fire-and-forget email dispatch
+  if (subscriberEmail) {
+    emailService
+      .sendEmail(subscriberEmail, 'Subscription Activated', 'subscription_notification', {
+        title: 'Subscription Activated',
+        name: subscriberName || 'User',
+        planName: plan.name || 'Subscription',
+        year: new Date().getFullYear(),
+        logo: process.env.LOGO_URL,
+        roundLogo: process.env.ROUND_LOGO,
+        message: `Your payment was successful and your subscription has been activated. It will renew on ${formatDateIST(endDate)}.`,
+      })
+      .catch((err) =>
+        logger.error(`[FinalizationService] Failed to send activation email: ${err.message}`)
+      );
+  }
+
+  return subscription;
+};
+
+module.exports = { finalizeSubscription, calculateEndDate };

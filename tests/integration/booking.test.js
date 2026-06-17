@@ -55,13 +55,13 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       walletBalance: 0,
       location: { type: 'Point', coordinates: [77.123, 28.456] },
       weeklyAvailability: {
-        Monday: { open: '00:00', close: '23:59', status: 'Open' },
-        Tuesday: { open: '00:00', close: '23:59', status: 'Open' },
-        Wednesday: { open: '00:00', close: '23:59', status: 'Open' },
-        Thursday: { open: '00:00', close: '23:59', status: 'Open' },
-        Friday: { open: '00:00', close: '23:59', status: 'Open' },
-        Saturday: { open: '00:00', close: '23:59', status: 'Open' },
-        Sunday: { open: '00:00', close: '23:59', status: 'Open' },
+        Monday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Tuesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Wednesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Thursday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Friday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Saturday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Sunday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
       },
     });
 
@@ -86,8 +86,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       isOtpAuth: false,
     }));
 
-    const startsAt = new Date('2026-06-15T10:00:00Z'); // Monday 10 AM UTC
-    const endsAt = new Date('2026-06-15T12:00:00Z');   // Monday 12 PM UTC
+    const startsAt = new Date(Date.now() + 86400000); // Tomorrow
+    const endsAt = new Date(Date.now() + 86400000 + 2 * 3600000);   // Tomorrow + 2 hours
 
     const response = await request(app)
       .post('/api/bookings')
@@ -127,8 +127,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       isOtpAuth: false,
     }));
 
-    const startsAt = new Date('2026-06-15T10:00:00Z');
-    const endsAt = new Date('2026-06-15T12:00:00Z');
+    const startsAt = new Date(Date.now() + 86400000);
+    const endsAt = new Date(Date.now() + 86400000 + 2 * 3600000);
 
     const response = await request(app)
       .post('/api/bookings')
@@ -205,8 +205,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       expiryDate: new Date(Date.now() + 86400000), // tomorrow
     });
 
-    const startsAt = new Date('2026-06-15T10:00:00Z');
-    const endsAt = new Date('2026-06-15T12:00:00Z');
+    const startsAt = new Date(Date.now() + 86400000);
+    const endsAt = new Date(Date.now() + 86400000 + 2 * 3600000);
 
     const response = await request(app)
       .post('/api/bookings')
@@ -258,8 +258,8 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
       expiryDate: new Date(Date.now() + 86400000),
     });
 
-    const startsAt = new Date('2026-06-15T10:00:00Z');
-    const endsAt = new Date('2026-06-15T12:00:00Z');
+    const startsAt = new Date(Date.now() + 86400000);
+    const endsAt = new Date(Date.now() + 86400000 + 2 * 3600000);
 
     const response = await request(app)
       .post('/api/bookings')

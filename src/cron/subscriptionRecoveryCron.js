@@ -8,7 +8,7 @@ const mongoose = require('mongoose');
 const razorpayService = require('../services/razorpayService');
 const emailService = require('../helper/emailService');
 const logger = require('../utils/logger');
-const { formatDateIST } = require('../utils/dateFormatters');
+const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
 
 const MAX_RECOVERY_ATTEMPTS = 3;
 
@@ -198,69 +198,20 @@ const runSubscriptionRecovery = async () => {
               throw new Error('Plan not found for subscription');
             }
 
-            const now = new Date();
-            const endDate = new Date(now);
-            if (plan.period === 'month') {
-              endDate.setMonth(now.getMonth() + 1);
-            } else if (plan.period === 'year') {
-              endDate.setFullYear(now.getFullYear() + 1);
-            } else if (plan.period === 'week') {
-              endDate.setDate(now.getDate() + 7);
-            } else if (plan.period === 'day') {
-              endDate.setDate(now.getDate() + 1);
-            } else {
-              endDate.setDate(now.getDate() + 30);
-            }
-
-            subscription.status = 'active';
-            subscription.startDate = now;
-            subscription.endDate = endDate;
-            subscription.nextBillingDate = endDate;
-            subscription.paymentDetails = {
+            const paymentDetailsForFinalization = {
               paymentId: paymentDetails.id,
               amount: paymentDetails.amount / 100,
               currency: paymentDetails.currency || 'INR',
               method: paymentDetails.method,
               created_at: new Date(paymentDetails.created_at * 1000),
             };
-            subscription.recoveryAttempts = 0; // Reset attempts on success
 
-            await subscription.save({ session });
-
-            // Update subscriber's activeSubscription field
-            const subscriberModel = mongoose.model(subscription.subscriberType);
-            const subscriber = await subscriberModel
-              .findById(subscription.subscriber)
-              .session(session);
-            if (subscriber) {
-              subscriber.activeSubscription = subscription._id;
-              await subscriber.save({ session });
-            }
-
-            // Award credit points for professional users
-            if (subscription.subscriberType === 'User') {
-              let pointsToAdd = 0;
-              if (plan.period === 'day') pointsToAdd = 150;
-              else if (plan.period === 'week') pointsToAdd = 450;
-              else if (plan.period === 'month') pointsToAdd = 1250;
-
-              if (pointsToAdd > 0) {
-                await CreditPoint.create(
-                  [
-                    {
-                      userId: subscription.subscriber,
-                      source: 'SUBSCRIPTION',
-                      sourceId: subscription._id,
-                      points: pointsToAdd,
-                      amount: 0,
-                      status: 'ACTIVE',
-                      remarks: `Credits from ${plan.name} (recovered)`,
-                    },
-                  ],
-                  { session },
-                );
-              }
-            }
+            await finalizeSubscription({
+              subscription,
+              plan,
+              paymentDetails: paymentDetailsForFinalization,
+              session
+            });
 
             await session.commitTransaction();
             session.endSession();
@@ -269,43 +220,6 @@ const runSubscriptionRecovery = async () => {
             logger.info(
               `[SubscriptionRecovery] ✅ Subscription ${subscription._id} activated successfully.`,
             );
-
-            // Send activation email
-            try {
-              let subscriberEmail;
-              let subscriberName = 'User';
-              if (subscription.subscriberType === 'User') {
-                const user = await User.findById(subscription.subscriber);
-                subscriberEmail = user?.email;
-                subscriberName = user?.name || 'User';
-              } else if (subscription.subscriberType === 'Entity') {
-                const entity = await Entity.findById(subscription.subscriber);
-                subscriberEmail = entity?.contactPersonEmail || entity?.email;
-                subscriberName = entity?.name || 'Entity';
-              }
-
-              if (subscriberEmail) {
-                await emailService.sendEmail(
-                  subscriberEmail,
-                  'Subscription Activated',
-                  'subscription_notification', 
-                  {
-                    title: 'Subscription Activated',
-                    name: subscriberName,
-                    planName: plan?.name || 'Subscription',
-                    year: new Date().getFullYear(),
-                    logo: process.env.LOGO_URL,
-                    roundLogo: process.env.ROUND_LOGO,
-                    message: `Your payment was successful and your subscription has been activated. It will renew on ${formatDateIST(subscription.endDate)}.`,
-                  },
-                );
-              }
-            } catch (emailErr) {
-              logger.error(
-                '[SubscriptionRecovery] Failed to send activation email:',
-                emailErr.message,
-              );
-            }
           } catch (activateErr) {
             await session.abortTransaction();
             session.endSession();

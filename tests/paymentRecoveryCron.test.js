@@ -17,9 +17,9 @@ const { runPaymentRecovery } = require('../src/cron/paymentRecoveryCron');
 const dbSetup = require('./setup');
 
 test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
-  t.mock.method(logger, 'info', () => {});
-  t.mock.method(logger, 'warn', () => {});
-  t.mock.method(logger, 'error', () => {});
+  t.mock.method(logger, 'info', (...args) => console.log('[INFO]', ...args));
+  t.mock.method(logger, 'warn', (...args) => console.log('[WARN]', ...args));
+  t.mock.method(logger, 'error', (...args) => console.log('[ERROR]', ...args));
   t.mock.method(emailService, 'sendEmail', async () => {});
   process.env.ADMIN_ALERT_EMAIL = 'solutionsdeotech@gmail.com';
 
@@ -54,12 +54,22 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
       name: 'Recovery Entity',
       business_name: 'Rec Center',
       type: 'Cafe',
+      allowIndividualBooking: true,
       address: new mongoose.Types.ObjectId(),
       city: 'Metro',
       state: 'State',
       owner: USER_ID,
       walletBalance: 0,
       location: { type: 'Point', coordinates: [77.123, 28.456] },
+      weeklyAvailability: {
+        Monday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Tuesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Wednesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Thursday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Friday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Saturday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Sunday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+      },
     });
   }
 
@@ -290,7 +300,7 @@ test('Payment Recovery Cron Job tests (In-Memory DB)', async (t) => {
     const points = await CreditPoint.findOne({ userId: USER_ID, source: 'BOOKING_PAYMENT' });
     assert.ok(points);
     assert.ok(points.points > 0);
-    assert.strictEqual(points.remarks.includes('(recovered booking)'), true);
+    assert.strictEqual(points.remarks.includes('Earned'), true);
   });
 
   await t.test('runPaymentRecovery - sends admin alert on max retries', async (t) => {

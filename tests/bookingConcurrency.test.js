@@ -78,13 +78,13 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
       walletBalance: 0,
       location: { type: 'Point', coordinates: [77.123, 28.456] },
       weeklyAvailability: {
-        Monday: { open: '00:00', close: '23:59', status: 'Open' },
-        Tuesday: { open: '00:00', close: '23:59', status: 'Open' },
-        Wednesday: { open: '00:00', close: '23:59', status: 'Open' },
-        Thursday: { open: '00:00', close: '23:59', status: 'Open' },
-        Friday: { open: '00:00', close: '23:59', status: 'Open' },
-        Saturday: { open: '00:00', close: '23:59', status: 'Open' },
-        Sunday: { open: '00:00', close: '23:59', status: 'Open' },
+        Monday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Tuesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Wednesday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Thursday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Friday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Saturday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
+        Sunday: { shifts: [{ open: '00:00', close: '23:59' }], status: 'Open' },
       },
     });
 
@@ -112,8 +112,8 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
       basePrice: 150,
     }));
 
-    const startsAt = new Date('2026-06-15T10:00:00Z');
-    const endsAt = new Date('2026-06-15T12:00:00Z');
+    const startsAt = new Date(Date.now() + 86400000);
+    const endsAt = new Date(Date.now() + 86400000 + 2 * 3600000);
 
     const req = {
       user: { role: 'professional', user_id: USER_ID.toHexString() },
@@ -149,6 +149,7 @@ test('Booking Concurrency and Table Availability Tests (Real DB)', async (t) => 
 
     const success = results.find((r) => r.success === true);
     const conflict = results.find((r) => r.success === false && r.statusCode === 409);
+    console.log('RESULTS:', results);
 
     assert.ok(success, 'One request should succeed');
     assert.ok(conflict, 'One request should fail due to conflict (409)');
