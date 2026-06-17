@@ -25,73 +25,19 @@ const sendAdminAlert = async (subject, details) => {
   }
 };
 
+const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
+
 /**
  * Attempt to complete a wallet transaction by crediting the entity's wallet.
  * Mirrors the logic of verifySendMoneyPayment in walletController.js.
  */
 const attemptWalletCompletion = async (transaction, capturedPayment) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
-    const entityId = transaction.entityId;
-    const professionalId = transaction.professionalId;
-    const amountInPaise = capturedPayment.amount; // Razorpay returns amount in paise
-    const amountInPoints = amountInPaise / 100;
-
-    const entity = await Entity.findById(entityId).session(session);
-    if (!entity) {
-      throw new Error(`Entity ${entityId} not found`);
-    }
-
-    const professionalUser = professionalId
-      ? await User.findById(professionalId).session(session)
-      : null;
-
-    // 1. Credit the entity's wallet balance
-    await Entity.findByIdAndUpdate(
-      entityId,
-      { $inc: { walletBalance: amountInPaise } },
-      { session, new: true },
-    );
-
-    // 2. Create positive CreditPoint for entity owner (receiving)
-    if (entity.owner) {
-      await CreditPoint.create(
-        [
-          {
-            userId: entity.owner,
-            points: amountInPoints,
-            source: 'PURCHASE',
-            sourceId: entityId,
-            onModel: 'Entity',
-            remarks: `Received ${amountInPoints} points from ${professionalUser?.name || 'a user'} (recovered)`,
-            status: 'ACTIVE',
-          },
-        ],
-        { session },
-      );
-    }
-
-    // 3. Create negative CreditPoint for professional (spending) — only if applicable
-    // Note: In the QR payment flow, the professional pays via Razorpay (not credits).
-    // We don't deduct credits here since they paid cash. We just mark the transaction complete.
-
-    // 4. Mark transaction as completed
-    transaction.status = 'completed';
-    transaction.paymentId = capturedPayment.id;
-    transaction.set('recoveryAttempts', (transaction.get('recoveryAttempts') || 0) + 1);
-    await transaction.save({ session });
-
-    await session.commitTransaction();
-    session.endSession();
-
-    return { success: true };
-  } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
-    return { success: false, reason: err.message };
-  }
+  const result = await finalizeWalletTransaction(transaction._id, {
+    paymentId: capturedPayment.id,
+    payment: capturedPayment,
+    isFreeBooking: false
+  });
+  return result;
 };
 
 const runWalletTransactionExpiry = async () => {

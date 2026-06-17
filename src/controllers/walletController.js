@@ -226,154 +226,50 @@ const verifySendMoneyPayment = asyncHandler(async (req, res, next) => {
     `[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Details: Verifying payment for transaction ${transactionId}`,
   );
 
-  // 1. Validate payment signature outside of transaction
   const isFreeTransaction = paymentId === 'CREDIT_ONLY' || paymentId === 'PROMO_FREE';
   if (orderId && paymentId && signature && !isFreeTransaction) {
     const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
     if (!isValid) return next(new ErrorHandler('Invalid payment signature', 400));
   }
 
-  // 2. Fetch payment details from Razorpay outside of transaction
-  let payment = null;
-  if (paymentId && !isFreeTransaction) {
-    try {
-      payment = await razorpayService.fetchPayment(paymentId);
-      if (payment.status !== 'captured') {
-        return next(new ErrorHandler('Payment failed', 400));
-      }
-    } catch (err) {
-      logger.error('Error fetching Razorpay payment: %O', err);
-      return next(new ErrorHandler('Could not verify payment status with payment gateway', 500));
-    }
-  }
+  const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
 
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const result = await finalizeWalletTransaction(transactionId, {
+    orderId,
+    paymentId,
+    signature,
+    isFreeBooking: isFreeTransaction
+  });
 
-  try {
-    const walletTransaction = await WalletTransaction.findById(transactionId).session(session);
-    if (!walletTransaction) throw new ErrorHandler('Transaction not found', 404);
-
-    if (walletTransaction.status === 'completed') {
-      throw new ErrorHandler('Transaction already completed', 400);
-    }
-
-    const entityId = walletTransaction.entityId;
-    const amountInPaise = walletTransaction.amount;
-    const amountInPoints = amountInPaise / 100;
-
-    const redeemPointsValue = walletTransaction.pointsRedeemed || 0;
-    const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
-
-    if (payment && payment.amount !== finalAmountInPaise) {
-      throw new ErrorHandler(`Payment amount mismatch. Expected: ${finalAmountInPaise}, Actual: ${payment.amount}`, 400);
-    }
-
-    if (redeemPointsValue > 0) {
-      const professionalCreditResult = await CreditPoint.aggregate([
-        { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
-        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
-      ]).session(session);
-      const professionalCreditBalance =
-        professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
-
-      if (professionalCreditBalance < redeemPointsValue) {
-        throw new ErrorHandler('Insufficient credit balance', 400);
-      }
-    }
-
-    if (finalAmountInPaise === 0) {
-      walletTransaction.status = 'completed';
-    } else {
-      if (!orderId || !paymentId || !signature) {
-        throw new ErrorHandler('Missing payment verification fields', 400);
-      }
-
-      walletTransaction.status = 'completed';
-    }
-
-    const professionalUser = await User.findById(professionalId).session(session);
-    const entity = await Entity.findById(entityId).session(session);
-
-    if (redeemPointsValue > 0) {
-      await CreditPoint.create(
-        [
-          {
-            userId: professionalId,
-            points: -redeemPointsValue,
-            source: 'PURCHASE',
-            sourceId: entityId,
-            onModel: 'Entity',
-            remarks: `Spent ${redeemPointsValue} points at ${entity.name}`,
-            status: 'ACTIVE',
-          },
-        ],
-        { session },
-      );
-    }
-
-    if (entity.owner) {
-      await CreditPoint.create(
-        [
-          {
-            userId: entity.owner,
-            points: amountInPoints,
-            source: 'PURCHASE',
-            sourceId: entityId,
-            onModel: 'Entity',
-            remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
-            status: 'ACTIVE',
-          },
-        ],
-        { session },
-      );
-    }
-
-    await Entity.findByIdAndUpdate(
-      entityId,
-      { $inc: { walletBalance: amountInPaise } },
-      { session, new: true },
-    );
-
-    await walletTransaction.save({ session });
-    await session.commitTransaction();
-    session.endSession();
-
-    await createAndQueueNotification(
-      professionalId,
-      NOTIFICATION_TYPES.PURCHASE,
-      'purchase_success_professional',
-      { amount: amountInPoints, entityName: entity.name },
-      'Payment Successful',
-      `You have successfully paid ${amountInPoints} to ${entity.name}.`,
-      { url: '/booking/credits' }
-    );
-
-    if (entity.owner) {
-      await createAndQueueNotification(
-        entity.owner,
-        NOTIFICATION_TYPES.PURCHASE,
-        'purchase_success_entity',
-        { amount: amountInPoints, professionalName: professionalUser.name },
-        'Payment Received',
-        `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
-        { url: '/entity-manager/wallet' }
-      );
-    }
-
+  if (result.success) {
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: verifySendMoneyPayment | User: ${professionalId} | Status: Success | Details: Payment verified`,
     );
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: 'Payment completed successfully',
-      transaction: walletTransaction,
+      message: result.isDuplicate ? 'Transaction already completed' : 'Payment completed successfully',
+      transaction: result.transaction,
     });
-  } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
-    return next(error);
+  } else {
+    // Attempt recovery marking
+    try {
+      if (transactionId && paymentId && !isFreeTransaction) {
+        const WalletTransaction = require('../models/walletTransaction');
+        const transaction = await WalletTransaction.findById(transactionId);
+        if (transaction && transaction.status === 'pending') {
+          const payment = await razorpayService.fetchPayment(paymentId).catch(() => null);
+          if (payment && payment.status === 'captured') {
+            transaction.status = 'payment_captured_wallet_failed';
+            transaction.paymentId = paymentId;
+            await transaction.save();
+          }
+        }
+      }
+    } catch (recoveryErr) {
+      logger.error('Failed to mark wallet transaction for recovery: %O', recoveryErr);
+    }
+    return next(new ErrorHandler(result.reason || 'Transaction failed', 400));
   }
 });
 

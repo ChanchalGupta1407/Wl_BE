@@ -145,6 +145,21 @@ test('Community API Integration Tests (Refined)', async (t) => {
       role: 'professional',
     });
 
+    const Booking = require('../../src/models/booking');
+    await Booking.create({
+      user_id: REQUESTER_ID,
+      entity_id: VENUE_ID,
+      booking_status: 'CONFIRMED',
+      starts_at: new Date(Date.now() - 3600000), // started 1 hour ago
+      ends_at: new Date(Date.now() + 3600000),   // ends in 1 hour
+      booking_type: 'Day',
+      booking_name: 'Individual',
+      no_of_guests: 1,
+      durationType: 'hourly',
+      total_price: 150,
+      payment_id: new mongoose.Types.ObjectId(),
+    });
+
     t.mock.method(jwt, 'verify', () => ({
       user_id: REQUESTER_ID.toString(),
       role: 'professional',

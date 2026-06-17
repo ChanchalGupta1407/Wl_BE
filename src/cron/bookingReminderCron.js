@@ -18,6 +18,7 @@ const runBookingReminder = async () => {
         $lte: sixteenMinFromNow,
       },
       isReminderSent: { $ne: true },
+      reminderRetryCount: { $lt: 3 },
     };
 
     const startingSoon = await Booking.find(startingSoonQuery).populate('user_id entity_id');
@@ -54,6 +55,8 @@ const runBookingReminder = async () => {
             `[BookingReminder] Failed to send start reminder for booking ${booking._id}:`,
             err,
           );
+          booking.reminderRetryCount = (booking.reminderRetryCount || 0) + 1;
+          await booking.save();
         }
       }
     }
@@ -69,6 +72,7 @@ const runBookingReminder = async () => {
         $lte: thirtyTwoMinFromNow,
       },
       isEndReminderSent: { $ne: true },
+      reminderRetryCount: { $lt: 3 },
     };
 
     const endingSoon = await Booking.find(endingSoonQuery).populate('user_id entity_id');
@@ -102,6 +106,8 @@ const runBookingReminder = async () => {
             `[BookingReminder] Failed to send end reminder for booking ${booking._id}:`,
             err,
           );
+          booking.reminderRetryCount = (booking.reminderRetryCount || 0) + 1;
+          await booking.save();
         }
       }
     }

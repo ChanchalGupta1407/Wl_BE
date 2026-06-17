@@ -249,6 +249,10 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    thankYouEmailRetryCount: {
+      type: Number,
+      default: 0,
+    },
     allowBroadcast: {
       type: Boolean,
       default: true,

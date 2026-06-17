@@ -289,6 +289,10 @@ const bookingSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    reminderRetryCount: {
+      type: Number,
+      default: 0,
+    },
 
     // Refund tracking
     refund_amount: {
