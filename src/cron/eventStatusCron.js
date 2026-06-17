@@ -16,27 +16,68 @@ const runEventStatusUpdate = async () => {
       status: { $in: ['Approved', 'Completed'] }, 
       endDateTime: { $lt: now },
       isDeleted: false,
-      thankYouEmailSent: false
+      thankYouEmailSent: false,
+      thankYouEmailRetryCount: { $lt: 3 }
     });
 
     let modifiedCount = 0;
 
     for (const event of eventsToProcess) {
-      const registrations = await EventRegistration.find({ eventId: event._id, joinedStatus: 'Confirmed' }).populate('user');
-      const usersToThank = registrations.map(reg => reg.user).filter(Boolean);
+      // Idempotency check: Atomically verify it hasn't been processed
+      const lockedEvent = await Event.findOneAndUpdate(
+        { _id: event._id, processing_cron: { $ne: true } },
+        { $set: { processing_cron: true } },
+        { new: true }
+      );
 
-      if (usersToThank.length > 0 && typeof sendEventThankYouEmail === 'function') {
-        try {
-          await sendEventThankYouEmail(event, usersToThank);
-        } catch (err) {
-          logger.error(`[EventStatusCron] Failed to send thank you emails for event ${event._id}:`, err);
-        }
+      if (!lockedEvent) {
+        continue;
       }
 
-      await Event.updateOne(
-        { _id: event._id },
-        { $set: { status: 'Completed', thankYouEmailSent: true } }
-      );
+      try {
+        const registrations = await EventRegistration.find({ eventId: lockedEvent._id, joinedStatus: 'Confirmed' }).populate('user');
+        const usersToThank = registrations.map(reg => reg.user).filter(Boolean);
+
+        if (usersToThank.length > 0 && typeof sendEventThankYouEmail === 'function') {
+          let success = false;
+          try {
+            await sendEventThankYouEmail(lockedEvent, usersToThank);
+            success = true;
+          } catch (err) {
+            logger.error(`[EventStatusCron] Failed to send thank you emails for event ${lockedEvent._id}:`, err);
+            await Event.updateOne(
+              { _id: lockedEvent._id },
+              { $inc: { thankYouEmailRetryCount: 1 } }
+            );
+          }
+
+          if (success) {
+            await Event.updateOne(
+              { _id: lockedEvent._id },
+              { $set: { status: 'Completed', thankYouEmailSent: true } }
+            );
+          } else {
+            // Still mark as completed but leave thankYouEmailSent false for retries
+            await Event.updateOne(
+              { _id: lockedEvent._id },
+              { $set: { status: 'Completed' } }
+            );
+          }
+        } else {
+          // No attendees, just complete it
+          await Event.updateOne(
+            { _id: lockedEvent._id },
+            { $set: { status: 'Completed', thankYouEmailSent: true } }
+          );
+        }
+        modifiedCount++;
+      } finally {
+        // Unset the processing lock
+        await Event.updateOne(
+          { _id: lockedEvent._id },
+          { $unset: { processing_cron: '' } }
+        ).catch(() => {});
+      }
       modifiedCount++;
     }
 

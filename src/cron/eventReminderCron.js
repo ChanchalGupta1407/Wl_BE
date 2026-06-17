@@ -127,7 +127,7 @@ const runEventReminder = async () => {
               registeredSet.add(event.hostId.toString());
             }
 
-            const audience = await User.find({
+            const audienceCursor = User.find({
               isDeleted: { $ne: true },
               isBlocked: { $ne: true },
               email: { $exists: true, $nin: [null, ''] },
@@ -135,15 +135,29 @@ const runEventReminder = async () => {
               'notificationPreferences.receiveEmailNotifications': { $ne: false },
               'notificationPreferences.notificationTypes.promotional': { $ne: false },
             })
-              .select('email name isVerified address workLocation')
+              .select('_id email name isVerified address workLocation')
               .populate('address', 'city state pincode postalCode')
-              .populate('workLocation', 'city state pincode postalCode');
+              .populate('workLocation', 'city state pincode postalCode')
+              .cursor();
 
-            for (const u of audience) {
+            const batch = [];
+            for await (const u of audienceCursor) {
               if (registeredSet.has(u._id.toString())) continue;
               if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
-              await sendEventDiscoveryBroadcast(u.email, u.name, event._id, u.isVerified === true);
+              
+              batch.push(
+                sendEventDiscoveryBroadcast(u, event._id)
+              );
               sent += 1;
+
+              // Process in chunks to prevent memory bloat and overwhelming the DB/queue
+              if (batch.length >= 50) {
+                await Promise.allSettled(batch);
+                batch.length = 0;
+              }
+            }
+            if (batch.length > 0) {
+              await Promise.allSettled(batch);
             }
           }
         }

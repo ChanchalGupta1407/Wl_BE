@@ -283,24 +283,38 @@ const sendEventReminder = async ({ eventId, toEmail, recipientName, perspective,
   });
 };
 
-const sendEventDiscoveryBroadcast = async (userEmail, userName, eventId, isVerified) => {
-  if (!userEmail) return;
+const sendEventDiscoveryBroadcast = async (userDoc, eventId) => {
+  if (!userDoc || !userDoc.email || !userDoc._id) return;
   await safeSend('sendEventDiscoveryBroadcast', async () => {
     const populated = await loadEventForEmail(eventId);
     if (!populated) return;
     const data = {
       ...buildTemplateData(populated),
-      recipientName: userName || userEmail.split('@')[0],
-      isVerified: Boolean(isVerified),
+      recipientName: userDoc.name || userDoc.email.split('@')[0],
+      isVerified: Boolean(userDoc.isVerified),
       otpFlowHint:
         'Open the event link and sign in with your email. We will send you a one-time code (OTP) that is valid for 1 minute to verify and continue.',
     };
-    await sendEmail(
-      userEmail,
-      `Happening today: ${data.eventTitle}`,
+    
+    const notificationTitle = `Happening today: ${data.eventTitle}`;
+    const notificationMessage = `Event starting soon: ${data.eventTitle}`;
+
+    await createAndQueueNotification(
+      userDoc._id,
+      NOTIFICATION_TYPES.GENERAL || 'GENERAL',
+      'general_notification',
+      { message: notificationMessage },
+      notificationTitle,
+      notificationMessage,
+      {
+        eventId: data.eventId,
+        eventTitle: data.eventTitle,
+        type: 'event_discovery_broadcast',
+      },
+      null,
+      notificationTitle,
       'event_discovery_broadcast',
-      data,
-      { isTransactional: true },
+      data
     );
   });
 };

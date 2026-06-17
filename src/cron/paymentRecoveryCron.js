@@ -12,246 +12,20 @@ const logger = require('../utils/logger');
 
 const MAX_RECOVERY_ATTEMPTS = 3;
 
+const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
+
 /**
  * Attempts to create a booking from stored bookingData on a PaymentTransaction.
  * Returns { success: true, booking } or { success: false, reason }.
  */
-const attemptBookingCreation = async (transaction) => {
-  const bookingData = transaction.bookingData;
-  if (!bookingData) {
-    return { success: false, reason: 'No booking data stored on transaction' };
-  }
-
-  const userId = transaction.user;
-
-  // Validate booking time hasn't passed
-  const startsAt = new Date(bookingData.starts_at);
-  const endsAt = new Date(bookingData.ends_at);
-  const now = new Date();
-
-  if (isNaN(startsAt) || isNaN(endsAt)) {
-    return { success: false, reason: 'Invalid booking time data' };
-  }
-
-  if (startsAt < now) {
-    return { success: false, reason: 'Booking start time has already passed' };
-  }
-
-  // Parse table numbers
-  let tableNos = [];
-  if (bookingData.table_no) {
-    if (Array.isArray(bookingData.table_no)) {
-      tableNos = bookingData.table_no.map((id) => new mongoose.Types.ObjectId(id));
-    } else {
-      tableNos = [new mongoose.Types.ObjectId(bookingData.table_no)];
-    }
-  }
-
-  const session = await mongoose.startSession();
-  session.startTransaction();
-
-  try {
-    const conflictingBooking = await Booking.findOne({
-      entity_id: bookingData.entity_id,
-      booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-      table_no: { $in: tableNos },
-      starts_at: { $lt: endsAt },
-      ends_at: { $gt: startsAt },
-    }).session(session);
-
-    if (conflictingBooking) {
-      await session.abortTransaction();
-      session.endSession();
-      return { success: false, reason: 'Table is already booked for this time slot' };
-    }
-
-    const originalAmount = transaction.amount;
-    const finalAmount = transaction.finalAmount ?? originalAmount;
-    const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
-    const pointsToRedeem = transaction.pointsRedeemed || 0;
-
-    // --- Promo Code Handling ---
-    let appliedPromo = null;
-    if (bookingData.promo_code) {
-      try {
-        const promoQuery = {
-          code: String(bookingData.promo_code).toUpperCase().trim(),
-          is_active: true,
-        };
-
-        // Check global first, then entity-specific, WITH a write lock
-        appliedPromo = await PromoCode.findOneAndUpdate(
-          { ...promoQuery, is_global: true },
-          { $set: { updatedAt: new Date() } },
-          { session, new: true },
-        );
-
-        if (!appliedPromo) {
-          appliedPromo = await PromoCode.findOneAndUpdate(
-            { ...promoQuery, entity_id: bookingData.entity_id, is_global: false },
-            { $set: { updatedAt: new Date() } },
-            { session, new: true },
-          );
-        }
-
-        if (appliedPromo) {
-          // Validate promo is still usable
-          const isExpired = appliedPromo.valid_until && appliedPromo.valid_until < new Date();
-          const isMaxedOut =
-            appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses;
-          const isOneTimeUsed =
-            appliedPromo.special_promo_config?.one_time_per_user &&
-            appliedPromo.used_by_users.some((u) => u.user_id.toString() === userId.toString());
-
-          if (isExpired || isMaxedOut || isOneTimeUsed || !appliedPromo.apply_to_bookings) {
-            logger.warn(
-              `[PaymentRecovery] Promo ${bookingData.promo_code} no longer valid for user ${userId}, creating booking without promo.`,
-            );
-            appliedPromo = null; // Skip promo but still create booking
-          } else {
-            // Increment usage
-            appliedPromo.current_uses += 1;
-            if (appliedPromo.special_promo_config?.one_time_per_user) {
-              appliedPromo.used_by_users.push({
-                user_id: userId,
-                used_at: new Date(),
-              });
-            }
-            await appliedPromo.save({ session });
-          }
-        }
-      } catch (promoErr) {
-        logger.warn(
-          `[PaymentRecovery] Promo code lookup failed for ${bookingData.promo_code}: ${promoErr.message}. Creating booking without promo.`,
-        );
-        appliedPromo = null;
-      }
-    }
-
-    const bookingDoc = {
-      user_id: userId,
-      entity_id: bookingData.entity_id,
-      booking_type: bookingData.booking_type,
-      booking_name: bookingData.booking_name || 'Individual',
-      durationType: bookingData.durationType,
-      starts_at: startsAt,
-      ends_at: endsAt,
-      table_no: tableNos,
-      no_of_guests: bookingData.no_of_guests,
-      booking_purpose: bookingData.booking_purpose,
-      booking_status: 'CONFIRMED',
-      original_amount: originalAmount,
-      total_price: originalAmount,
-      payment_status: bookingData.payment_status || 'PAID',
-      payment_id: transaction._id,
-      transactionId: transaction._id,
-      points_redeemed: 0,
-      redeemPointsValueInINR: redeemPointsValue,
-      promo_code: appliedPromo ? appliedPromo.code : null,
-      promo_code_id: appliedPromo ? appliedPromo._id : null,
-    };
-
-    const newBooking = new Booking(bookingDoc);
-    await newBooking.save({ session });
-
-    // --- Credit Point Deduction (if points were redeemed) ---
-    if (pointsToRedeem > 0) {
-      const userCreditResult = await CreditPoint.aggregate([
-        { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
-        { $group: { _id: null, totalPoints: { $sum: '$points' } } },
-      ]).session(session);
-
-      const userCreditBalance = userCreditResult.length > 0 ? userCreditResult[0].totalPoints : 0;
-
-      if (userCreditBalance >= pointsToRedeem) {
-        await CreditPoint.create(
-          [
-            {
-              userId,
-              points: -pointsToRedeem,
-              source: 'BOOKING_DISCOUNT',
-              sourceId: newBooking._id,
-              onModel: 'Booking',
-              remarks: `Redeemed ${pointsToRedeem} points (recovered booking)`,
-              status: 'ACTIVE',
-            },
-          ],
-          { session },
-        );
-        newBooking.points_redeemed = pointsToRedeem;
-        await newBooking.save({ session });
-      } else {
-        logger.warn(
-          `[PaymentRecovery] User ${userId} has insufficient credit balance (${userCreditBalance}) for ${pointsToRedeem} points. Skipping point deduction.`,
-        );
-      }
-    }
-
-    // Award credit points for the payment
-    const {
-      calculateFinalBookingPrice,
-      calculatePointsEarned,
-    } = require('../services/pricingService');
-    const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
-    const entityForPricing = await Entity.findById(bookingData.entity_id).session(session);
-
-    const pricingResult = await calculateFinalBookingPrice(
-      userId,
-      bookingData.booking_type,
-      startsAt,
-      endsAt,
-      durationHours,
-      bookingData.no_of_guests,
-      entityForPricing ? entityForPricing.weeklyAvailability : null,
-      bookingData.promo_code,
-      bookingData.entity_id,
-    );
-
-    const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
-
-    if (pointsEarned > 0) {
-      await CreditPoint.create(
-        [
-          {
-            userId,
-            points: pointsEarned,
-            source: 'BOOKING_PAYMENT',
-            sourceId: newBooking._id,
-            onModel: 'Booking',
-            remarks: `Earned ${pointsEarned} points (recovered booking)`,
-            status: 'ACTIVE',
-          },
-        ],
-        { session },
-      );
-    }
-
-    // Link booking to transaction
-    transaction.bookingId = newBooking._id;
-    transaction.status = 'completed';
-    transaction.pointsEarned = pointsEarned;
-    transaction.recoveryAttempts = (transaction.recoveryAttempts || 0) + 1;
-    transaction.lastRecoveryAttempt = new Date();
-    await transaction.save({ session });
-
-    // Update promo with booking ID reference
-    if (appliedPromo && appliedPromo.special_promo_config?.one_time_per_user) {
-      const lastEntry = appliedPromo.used_by_users[appliedPromo.used_by_users.length - 1];
-      if (lastEntry) {
-        lastEntry.booking_id = newBooking._id;
-        await appliedPromo.save({ session });
-      }
-    }
-
-    await session.commitTransaction();
-    session.endSession();
-
-    return { success: true, booking: newBooking };
-  } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
-    return { success: false, reason: err.message };
-  }
+const attemptBookingCreation = async (transaction, payment) => {
+  const result = await finalizeBookingTransaction(transaction._id, {
+    paymentId: transaction.paymentId,
+    payment: payment,
+    isFreeBooking: transaction.finalAmount === 0,
+    skipSignatureValidation: true
+  });
+  return result;
 };
 
 /**
@@ -384,7 +158,7 @@ const runPaymentRecovery = async () => {
         logger.info(
           `[PaymentRecovery] Attempting booking creation for transaction ${transaction._id}...`,
         );
-        const result = await attemptBookingCreation(transaction);
+        const result = await attemptBookingCreation(transaction, payment);
 
         if (result.success) {
           logger.info(

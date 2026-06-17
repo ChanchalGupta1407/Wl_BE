@@ -15,9 +15,41 @@ const runBookingCompletion = async () => {
       ends_at: { $lt: now },
     };
 
-    const result = await Booking.updateMany(query, { booking_status: 'COMPLETED' });
-    logger.info(`[BookingCompletion] Updated ${result.modifiedCount} bookings to COMPLETED.`);
-    return result;
+    const bookingsToComplete = await Booking.find(query);
+    let modifiedCount = 0;
+    let skippedCount = 0;
+
+    for (const booking of bookingsToComplete) {
+      // Idempotency check: Atomically verify it hasn't been processed
+      const lockedBooking = await Booking.findOneAndUpdate(
+        { _id: booking._id, processing_cron: { $ne: true } },
+        { $set: { processing_cron: true } },
+        { new: true }
+      );
+
+      if (!lockedBooking) {
+        skippedCount++;
+        continue;
+      }
+
+      try {
+        lockedBooking.booking_status = 'COMPLETED';
+        await lockedBooking.save();
+        modifiedCount++;
+      } catch (err) {
+        logger.error(`[BookingCompletion] Error processing completion for booking ${lockedBooking._id}:`, err);
+      } finally {
+        await Booking.updateOne(
+          { _id: lockedBooking._id },
+          { $unset: { processing_cron: '' } }
+        ).catch(() => {});
+      }
+    }
+
+    if (modifiedCount > 0 || skippedCount > 0) {
+      logger.info(`[BookingCompletion] Updated ${modifiedCount} bookings to COMPLETED. Skipped: ${skippedCount}.`);
+    }
+    return { modifiedCount };
   } catch (error) {
     logger.error('[BookingCompletion] Error in Booking Completion Cron:', error);
     throw error;

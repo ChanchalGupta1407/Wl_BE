@@ -62,27 +62,52 @@ const runCreditExpiryCheck = async () => {
       }
     }
 
-    // Automatically mark past-due credits as EXPIRED, excluding credits belonging to entity_managers
-    // We first get the IDs of all entity_managers to exclude them
     const entityManagers = await User.find({ role: 'entity_manager' }).select('_id');
     const entityManagerIds = entityManagers.map((em) => em._id);
 
-    const expiredUpdateResult = await CreditPoint.updateMany(
-      {
-        status: 'ACTIVE',
-        points: { $gt: 0 },
-        expiryDate: { $lt: now },
-        userId: { $nin: entityManagerIds },
-      },
-      { $set: { status: 'EXPIRED' } },
-    );
+    const expiredCredits = await CreditPoint.find({
+      status: 'ACTIVE',
+      points: { $gt: 0 },
+      expiryDate: { $lt: now },
+      userId: { $nin: entityManagerIds },
+    });
 
-    if (expiredUpdateResult.modifiedCount > 0) {
-      logger.info(`Marked ${expiredUpdateResult.modifiedCount} credit entries as EXPIRED.`);
+    let expiredCount = 0;
+    let skippedExpiredCount = 0;
+
+    for (const credit of expiredCredits) {
+      // Idempotency check: Atomically verify it hasn't been processed
+      const lockedCredit = await CreditPoint.findOneAndUpdate(
+        { _id: credit._id, processing_cron: { $ne: true } },
+        { $set: { processing_cron: true } },
+        { new: true }
+      );
+
+      if (!lockedCredit) {
+        skippedExpiredCount++;
+        continue;
+      }
+
+      try {
+        lockedCredit.status = 'EXPIRED';
+        await lockedCredit.save();
+        expiredCount++;
+      } catch (err) {
+        logger.error(`Error processing expiry for credit ${lockedCredit._id}:`, err);
+      } finally {
+        await CreditPoint.updateOne(
+          { _id: lockedCredit._id },
+          { $unset: { processing_cron: '' } }
+        ).catch(() => {});
+      }
+    }
+
+    if (expiredCount > 0 || skippedExpiredCount > 0) {
+      logger.info(`Marked ${expiredCount} credit entries as EXPIRED. Skipped: ${skippedExpiredCount}.`);
     }
     return {
       expiringCount: filteredExpiringCredits.length,
-      expiredCount: expiredUpdateResult.modifiedCount,
+      expiredCount,
     };
   } catch (err) {
     logger.error('Error in Credit Point Expiry Cron:', err);
