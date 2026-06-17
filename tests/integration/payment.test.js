@@ -115,6 +115,16 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
         amount: 500,
         finalAmount: 500,
         status: 'pending',
+        bookingData: {
+          entity_id: ENTITY_ID.toString(),
+          booking_type: 'Day',
+          booking_name: 'Individual',
+          durationType: 'hourly',
+          starts_at: new Date(Date.now() + 86400000).toISOString(),
+          ends_at: new Date(Date.now() + 90000000).toISOString(),
+          table_no: [TABLE_ID.toString()],
+          no_of_guests: 2,
+        },
       });
 
       t.mock.method(jwt, 'verify', () => ({
@@ -178,6 +188,16 @@ test('Payment API Integration Tests (In-Memory DB)', async (t) => {
         amount: 500,
         finalAmount: 0,
         status: 'pending',
+        bookingData: {
+          entity_id: ENTITY_ID.toString(),
+          booking_type: 'Day',
+          booking_name: 'Individual',
+          durationType: 'hourly',
+          starts_at: new Date(Date.now() + 86400000).toISOString(),
+          ends_at: new Date(Date.now() + 90000000).toISOString(),
+          table_no: [TABLE_ID.toString()],
+          no_of_guests: 2,
+        },
       });
 
       t.mock.method(jwt, 'verify', () => ({

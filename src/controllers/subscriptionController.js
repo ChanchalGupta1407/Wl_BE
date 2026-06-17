@@ -14,6 +14,7 @@ const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
 const emailService = require('../helper/emailService');
 const PaymentTransaction = require('../models/paymentTransaction');
+const { finalizeSubscription, calculateEndDate } = require('../services/subscriptionFinalizationService');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -293,60 +294,28 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
     ).session(session);
 
     const now = new Date();
-    const endDate = new Date(now);
-    if (plan.period === 'month') {
-      endDate.setMonth(now.getMonth() + 1);
-    } else if (plan.period === 'year') {
-      endDate.setFullYear(now.getFullYear() + 1);
-    } else if (plan.period === 'week') {
-      endDate.setDate(now.getDate() + 7);
-    } else if (plan.period === 'day') {
-      endDate.setDate(now.getDate() + 1);
-    } else {
-      endDate.setDate(now.getDate() + 30); // Default to 30 days
-    }
+    const endDate = calculateEndDate(now, plan.period);
 
     const newActiveSubscription = new ActiveSubscription({
       plan: planId,
       subscriber: subscriberId,
       subscriberType: subscriberType,
-      status: 'active',
-      startDate: now,
-      endDate: endDate,
-      nextBillingDate: endDate,
-      paymentGatewaySubscriptionId: `manual_${Date.now()}`,
-      paymentHistory: [
-        {
-          paymentId: `manual_${Date.now()}`,
-          amount: plan.planPrice,
-          currency: 'INR',
-          method: 'manual',
-          status: 'captured',
-          date: now,
-        },
-      ],
+      status: 'pending_payment',
     });
 
-    await newActiveSubscription.save({ session });
-
-    // Also create a PaymentTransaction so it appears in unified history
-    await PaymentTransaction.create([{
-      orderId: `manual_order_${Date.now()}`,
-      paymentId: `manual_${Date.now()}`,
-      amount: plan.planPrice,
-      finalAmount: plan.planPrice,
-      currency: 'INR',
-      status: 'completed',
-      type: 'subscription',
-      user: subscriberId,
-      timestamp: now,
-    }], { session });
-
-    subscriber.activeSubscription = newActiveSubscription._id;
-    await subscriber.save({ session });
-
-    await session.commitTransaction();
-    session.endSession();
+    await finalizeSubscription({
+      subscription: newActiveSubscription,
+      plan,
+      paymentDetails: {
+        paymentId: `manual_${Date.now()}`,
+        amount: plan.planPrice,
+        currency: 'INR',
+        method: 'manual',
+        created_at: now
+      },
+      isManual: true,
+      session
+    });
 
     return success(res, 200, 'Subscription manually activated successfully', {
       data: newActiveSubscription,
@@ -477,123 +446,30 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       return success(res, 200, 'Subscription is already active!', { data: subscription });
     }
 
-    // Update subscription status to active
-    subscription.status = 'active';
-    subscription.paymentDetails = {
-      paymentId: razorpay_payment_id,
-      subscriptionId: razorpay_subscription_id || null,
-      orderId: razorpay_order_id || null,
-      signature: razorpay_signature,
-      amount: payment.amount / 100,
-      currency: payment.currency,
-      method: payment.method,
-      bank: payment.bank,
-      card_id: payment.card_id,
-      created_at: new Date(payment.created_at * 1000),
-    };
-
-    subscription.paymentHistory.push({
-      paymentId: razorpay_payment_id,
-      amount: payment.amount / 100,
-      currency: payment.currency,
-      method: payment.method,
-      status: 'captured',
-      date: new Date(payment.created_at * 1000),
-    });
-
-    // Create a generic PaymentTransaction for unified history
-    await PaymentTransaction.create([{
-      orderId: razorpay_order_id || `order_sub_${Date.now()}`,
-      paymentId: razorpay_payment_id,
-      amount: payment.amount / 100,
-      finalAmount: payment.amount / 100,
-      currency: payment.currency,
-      status: 'completed',
-      type: 'subscription',
-      user: subscription.subscriber,
-      timestamp: new Date(payment.created_at * 1000),
-    }], { session });
-
     // Calculate end date based on plan period
     const plan = await Plan.findById(subscription.plan).session(session);
     if (!plan) {
       throw new ErrorHandler('Associated plan not found.', 404);
     }
 
-    const now = new Date();
-    const endDate = new Date(now);
-    if (plan.period === 'month') {
-      endDate.setMonth(now.getMonth() + 1);
-    } else if (plan.period === 'year') {
-      endDate.setFullYear(now.getFullYear() + 1);
-    } else if (plan.period === 'week') {
-      endDate.setDate(now.getDate() + 7);
-    } else if (plan.period === 'day') {
-      endDate.setDate(now.getDate() + 1);
-    } else {
-      endDate.setDate(now.getDate() + 30);
-    }
+    await finalizeSubscription({
+      subscription,
+      plan,
+      paymentDetails: {
+        paymentId: razorpay_payment_id,
+        orderId: razorpay_order_id,
+        amount: payment.amount / 100,
+        currency: payment.currency,
+        method: payment.method,
+        created_at: new Date(payment.created_at * 1000),
+      },
+      session
+    });
 
-    subscription.startDate = now;
-    subscription.endDate = endDate;
-    subscription.nextBillingDate = endDate;
-
+    // Update signature and subscription ID explicitly as finalizeSubscription does not do it
+    subscription.paymentDetails.signature = razorpay_signature;
+    subscription.paymentDetails.subscriptionId = razorpay_subscription_id || null;
     await subscription.save({ session });
-
-    // Update the subscriber's activeSubscription field
-    const subscriberModel = mongoose.model(subscription.subscriberType);
-    const subscriber = await subscriberModel.findById(subscription.subscriber).session(session);
-    if (subscriber) {
-      subscriber.activeSubscription = subscription._id;
-      await subscriber.save({ session });
-    }
-
-    // If this is an upgrade (has previousPlan), cancel the old active subscription
-    if (subscription.previousPlan) {
-      const oldSubscription = await ActiveSubscription.findOne({
-        subscriber: subscription.subscriber,
-        subscriberType: subscription.subscriberType,
-        status: 'active',
-        _id: { $ne: subscription._id }
-      }).session(session);
-
-      if (oldSubscription) {
-        oldSubscription.status = 'upgraded';
-        await oldSubscription.save({ session });
-        
-        // Cancel on Razorpay asynchronously outside transaction
-        if (oldSubscription.paymentGatewaySubscriptionId && oldSubscription.paymentGatewaySubscriptionId !== 'FREE_PLAN') {
-          razorpayService.cancelSubscription(oldSubscription.paymentGatewaySubscriptionId).catch(err => {
-            logger.error(`[TRANSACTION] Failed to cancel old Razorpay subscription ${oldSubscription.paymentGatewaySubscriptionId}: ${err.message}`);
-          });
-        }
-      }
-    }
-
-    // Award Credit Points for Professional Users
-    if (subscription.subscriberType === 'User') {
-      let pointsToAdd = 0;
-      if (plan.period === 'day') pointsToAdd = 150;
-      else if (plan.period === 'week') pointsToAdd = 450;
-      else if (plan.period === 'month') pointsToAdd = 1250;
-
-      if (pointsToAdd > 0) {
-        await CreditPoint.create(
-          [
-            {
-              userId: subscription.subscriber,
-              source: 'SUBSCRIPTION',
-              sourceId: subscription._id,
-              points: pointsToAdd,
-              amount: 0,
-              status: 'ACTIVE',
-              remarks: `Credits from ${plan.name}`,
-            },
-          ],
-          { session },
-        );
-      }
-    }
 
     await session.commitTransaction();
     session.endSession();
@@ -601,32 +477,6 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: verifySubscriptionPayment | Status: Success | Details: Subscription ${subscriptionId} activated`,
     );
-
-    let subscriberEmail;
-    if (subscription.subscriberType === 'User') {
-      subscriberEmail = subscriber?.email;
-    } else if (subscription.subscriberType === 'Entity') {
-      subscriberEmail = subscriber?.contactPersonEmail || subscriber?.email;
-    } else if (subscription.subscriberType === 'Organisation') {
-      subscriberEmail = subscriber?.contactEmail || subscriber?.email;
-    }
-
-    if (subscriberEmail) {
-      emailService.sendEmail(
-        subscriberEmail,
-        'Subscription Activated',
-        'subscription_notification',
-        {
-          title: 'Subscription Activated',
-          name: subscriber?.name || subscriber?.companyName || 'User',
-          message: 'Your payment was successful and your subscription has been activated!',
-          planName: plan ? plan.name : 'Subscription',
-          year: new Date().getFullYear(),
-          logo: process.env.LOGO_URL,
-          roundLogo: process.env.ROUND_LOGO,
-        }
-      ).catch(err => logger.error(`[TRANSACTION] Failed to send activation email: ${err.message}`));
-    }
 
     return success(res, 200, 'Subscription activated successfully!', { data: subscription });
   } catch (err) {

@@ -370,16 +370,19 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           );
         }
       } else {
-        // Fallback: Check if this is an event registration payment
+        // Fallback: Check if this is an event registration, booking, or wallet purchase payment
         const transactionQuery = orderId ? { orderId } : { paymentId };
         const transaction = await PaymentTransaction.findOne(transactionQuery);
+        
+        // If not found in PaymentTransaction, try WalletTransaction
+        let walletTransaction = null;
+        if (!transaction) {
+          walletTransaction = await WalletTransaction.findOne(transactionQuery);
+        }
 
-        if (transaction && transaction.type === 'event_registration') {
-          logger.info(
-            `[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`,
-          );
-
-          if (transaction.status !== 'completed') {
+        if (transaction && transaction.status !== 'completed') {
+          if (transaction.type === 'event_registration') {
+            logger.info(`[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`);
             const session = await mongoose.startSession();
             try {
               await session.withTransaction(async (session) => {
@@ -459,6 +462,33 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             } finally {
               await session.endSession();
             }
+          } else if (transaction.type === 'booking') {
+            logger.info(`[Webhook] Found booking transaction for payment ${paymentId}. Processing fallback creation.`);
+            const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
+            const result = await finalizeBookingTransaction(transaction._id, {
+              payment: payload.payment.entity,
+              isFreeBooking: transaction.finalAmount === 0,
+              skipSignatureValidation: true
+            });
+
+            if (result.success) {
+              logger.info(`[Webhook] ✅ Booking created successfully via fallback for transaction ${transaction._id}`);
+            } else {
+              logger.error(`[Webhook] Booking creation failed via fallback for transaction ${transaction._id}: ${result.reason}`);
+            }
+          }
+        } else if (walletTransaction && walletTransaction.status !== 'completed') {
+          logger.info(`[Webhook] Found wallet transaction for payment ${paymentId}. Processing fallback completion.`);
+          const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
+          const result = await finalizeWalletTransaction(walletTransaction._id, {
+            payment: payload.payment.entity,
+            isFreeBooking: false
+          });
+
+          if (result.success) {
+            logger.info(`[Webhook] ✅ Wallet transaction completed successfully via fallback for transaction ${walletTransaction._id}`);
+          } else {
+            logger.error(`[Webhook] Wallet transaction failed via fallback for transaction ${walletTransaction._id}: ${result.reason}`);
           }
         } else {
           logger.warn(
