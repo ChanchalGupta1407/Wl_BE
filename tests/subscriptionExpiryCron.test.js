@@ -6,7 +6,7 @@ const ActiveSubscription = require('../src/models/activeSubscription');
 const User = require('../src/models/user');
 const Entity = require('../src/models/entity');
 const logger = require('../src/utils/logger');
-const { runSubscriptionExpiryCheck } = require('../src/cron/subscriptionExpiryCron');
+const { runSubscriptionExpiryCheck } = require('../src/legacy_crons/subscriptionExpiryCron');
 const dbSetup = require('./setup');
 
 test('Subscription Expiry Cron Job tests (In-Memory DB)', async (t) => {

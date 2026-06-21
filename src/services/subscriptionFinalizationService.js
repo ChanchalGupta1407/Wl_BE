@@ -179,6 +179,17 @@ const finalizeSubscription = async ({
       );
   }
 
+  // Schedule point-in-time expiry
+  try {
+    const { agenda } = require('../agenda/agendaManager');
+    if (agenda) {
+      agenda.schedule(endDate, 'expire_subscription', { subscriptionId: subscription._id });
+      logger.info(`[Agenda] Scheduled expire_subscription for ${subscription._id} at ${endDate}`);
+    }
+  } catch (err) {
+    logger.error(`[Agenda] Failed to schedule expiry for subscription ${subscription._id}: ${err.message}`);
+  }
+
   return subscription;
 };
 

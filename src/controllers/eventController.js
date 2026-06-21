@@ -142,6 +142,12 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
   const populated = await Event.findById(newEvent._id).populateForType('admin');
 
   void sendEventCreatedToHost(newEvent._id);
+  
+  if (newEvent.status === 'Approved') {
+    const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+    void scheduleEventLifecycleJobs(newEvent);
+  }
+
   invalidateEventCache();
   return success(res, 201, 'Event created and pending approval', formatEventForClient(populated));
 });

@@ -41,10 +41,10 @@ The system performs a sequence of rigorous validations to ensure data integrity,
 ### 3.2 Booking Lifecycle Management
 Bookings progress through several states (`CONFIRMED` -> `ACTIVE` -> `COMPLETED`, or `CANCELLED`).
 * **Pre-Booking Adjustments:** After booking, a WP can cancel the booking before it starts, or reschedule it to another time or date without changing the original duration.
-* **Reminders:** The `bookingReminderCron` detects bookings starting in the next 15 minutes and sends a reminder to both the WP and the Entity.
+* **Reminders:** Exactly 15 minutes before a booking starts, an injected Agenda job (`booking_reminder`) executes and sends a reminder to both the WP and the Entity.
 * **Active Sessions:** Once a booking has started (is `ACTIVE`), the WP can finish early or extend the booking (and be charged accordingly).
-* **Extension Reminders:** 15 minutes before the booking ends, a notification and reminder are sent to the WP asking if they want to extend.
-* **Auto-Completion & Feedback:** A utility function `updateExpiredBookings` runs automatically to transition `CONFIRMED` or `ACTIVE` bookings to `COMPLETED` if their `ends_at` timestamp is in the past. Once completed, the backend detects pending feedbacks and an automatic feedback popup is initiated for the WP. If skipped, it will be asked later upon refresh.
+* **Extension Reminders:** 15 minutes before the booking ends, an Agenda job sends a notification and reminder to the WP asking if they want to extend.
+* **Auto-Completion & Feedback:** An exact Agenda job (`complete_booking`) executes at the precise `ends_at` timestamp to transition `CONFIRMED` or `ACTIVE` bookings to `COMPLETED`. Once completed, the backend detects pending feedbacks and an automatic feedback popup is initiated for the WP. If skipped, it will be asked later upon refresh.
 * **Entity Manager Override:** Entity Managers can manually update booking statuses.
 
 ---

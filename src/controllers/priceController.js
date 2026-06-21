@@ -7,6 +7,7 @@ const PromoCode = require('../models/promoCodes');
 const {
   calculateFinalBookingPrice,
   getActiveSubscriptionForBooking,
+  calculatePointsEarned,
 } = require('../services/pricingService');
 
 const getPrice = (
@@ -157,12 +158,17 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     };
   }
 
+  // Calculate points earned from real money paid out-of-pocket (if any)
+  const finalPayable = Math.round(Math.max(0, payableAmount));
+  const pointsEarned = calculatePointsEarned(finalPayable, durationHours);
+
   success(res, 200, 'Price calculated successfully', {
-    payableAmount: Math.round(Math.max(0, payableAmount)),
+    payableAmount: finalPayable,
     originalAmount: Math.round(originalAmount),
     promoApplied,
     promoError,
     promoDiscount,
     subscriptionInfo,
+    pointsEarned,
   });
 });

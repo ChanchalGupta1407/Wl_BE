@@ -127,7 +127,7 @@ The backend uses the Node.js `worker_threads` module to prevent heavy tasks from
 - **Main Thread:** Handles HTTP requests, Socket.IO connections, and DB queries.
 - **Background Thread (`backgroundWorker.js`):**
     - Runs the SQS Polling Loop.
-    - Manages the Centralized CRON System.
+    - Manages the Centralized Agenda.js Job System (backed by MongoDB) for precision scheduling and periodic maintenance.
     - Intercepts Socket notifications and asks the Main Thread to emit them via `parentPort.postMessage`.
 
 ---
