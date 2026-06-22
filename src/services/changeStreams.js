@@ -181,6 +181,35 @@ function initializeChangeStreams(io) {
 
     changeStreamInstances.push(eventInviteStream);
     logger.info('[ChangeStreams] EventInvite Change Stream initialized successfully.');
+    // --- User Change Stream ---
+    const User = require('../models/user');
+    const userStream = User.watch(
+      [{ $match: { operationType: 'update', 'updateDescription.updatedFields': { $exists: true } } }],
+      { fullDocument: 'updateLookup' }
+    );
+
+    userStream.on('change', (change) => {
+      const doc = change.fullDocument;
+      if (!doc) return;
+
+      const updatedFields = change.updateDescription?.updatedFields || {};
+      
+      // If user was blocked or deleted, emit a force_logout event
+      if (updatedFields.isBlocked === true || updatedFields.isDeleted === true) {
+        io.to(doc._id.toString()).emit('force_logout', {
+          reason: updatedFields.isDeleted ? 'ACCOUNT_DELETED' : 'ACCOUNT_BLOCKED',
+          message: 'Your account has been deactivated or blocked by an administrator.'
+        });
+        logger.info(`[ChangeStreams] Emitted force_logout to user ${doc._id} due to block/delete.`);
+      }
+    });
+
+    userStream.on('error', (err) => {
+      logger.error('[ChangeStreams] User stream error: %s', err.message);
+    });
+
+    changeStreamInstances.push(userStream);
+    logger.info('[ChangeStreams] User Change Stream initialized successfully.');
   } catch (err) {
     logger.error('[ChangeStreams] Failed to initialize: %s', err.message);
     logger.warn('[ChangeStreams] Change Streams require a MongoDB replica set or Atlas cluster.');

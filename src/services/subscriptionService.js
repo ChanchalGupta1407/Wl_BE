@@ -6,7 +6,7 @@ const Organisation = require('../models/organisation');
 
 const mongoose = require('mongoose');
 const razorpayService = require('./razorpayService');
-
+const { agenda } = require('../agenda/agendaManager');
 
 class SubscriptionService {
   /**
@@ -94,6 +94,10 @@ class SubscriptionService {
 
       await newActiveSubscription.save();
 
+      if (agenda) {
+        agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+      }
+
       return {
         subscription: newActiveSubscription,
         razorpayOrder: razorpayOrder,
@@ -116,6 +120,10 @@ class SubscriptionService {
     });
 
     await newActiveSubscription.save();
+
+    if (agenda) {
+      agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+    }
 
     return {
       subscription: newActiveSubscription,
@@ -305,6 +313,10 @@ class SubscriptionService {
     }
 
     await newActiveSubscription.save();
+
+    if (agenda) {
+      agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+    }
 
     // NOTE: Email notification is NOT sent here because the subscription is still
     // in 'pending_payment' status. The confirmation email is sent from the

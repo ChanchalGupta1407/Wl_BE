@@ -691,7 +691,7 @@ exports.getProfessionalDashboardData = asyncErrorHandler(async (req, res) => {
         },
       ]),
       Booking.aggregate([
-        { $match: { user_id: userIdObj, booking_status: 'COMPLETED' } },
+        { $match: { user_id: userIdObj, booking_status: { $in: ['COMPLETED', 'CONFIRMED'] } } },
         { $group: { _id: null, totalAmount: { $sum: '$total_price' } } },
       ]),
       Booking.aggregate([

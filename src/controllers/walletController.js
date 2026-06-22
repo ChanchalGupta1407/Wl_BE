@@ -40,7 +40,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
     // Calculate professional's current credit balance by aggregating CreditPoint
     const professionalCreditResult = await CreditPoint.aggregate([
       { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
-      { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+      { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
     ]).session(session);
 
     const professionalCreditBalance =
@@ -176,24 +176,85 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     return next(new ErrorHandler('Please provide valid entityId and amount', 400));
   }
 
+  // Double check that the user actually has the points they are trying to redeem
+  const professionalCreditResult = await CreditPoint.aggregate([
+    { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+    { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
+  ]);
+  const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
+
+  if (pointsToRedeem > professionalCreditBalance) {
+    return next(
+      new ErrorHandler(
+        `Insufficient credit balance. You have ${professionalCreditBalance} points available, but tried to redeem ${pointsToRedeem}. Please refresh the page and try again.`,
+        400,
+      ),
+    );
+  }
+
   const amountInPaise = Math.round(amount * 100);
   const redeemPointsValue = Math.min(pointsToRedeem, amount);
   const redeemPointsValueInPaise = Math.round(redeemPointsValue * 100);
   const finalAmountInPaise = Math.max(0, amountInPaise - redeemPointsValueInPaise);
 
-  let order;
-  let transactionStatus = 'pending';
-
-  if (finalAmountInPaise > 0) {
-    order = await razorpayService.createRazorpayOrder(finalAmountInPaise / 100, 'INR');
-  } else {
-    order = {
+  // ── Credit-only path (no Razorpay payment needed) ────────────────────────
+  // When the full amount is covered by credits, we must NOT create a pending
+  // record and rely on a second "verify" call from the frontend that may never
+  // arrive. Instead, finalize the transaction atomically right here.
+  if (finalAmountInPaise === 0) {
+    const order = {
       id: `order_free_${Date.now()}`,
       amount: 0,
       currency: 'INR',
       status: 'captured',
     };
+
+    // Create the record first so finalizeWalletTransaction has an ID to work with
+    const walletTransaction = await WalletTransaction.create({
+      professionalId: professionalId,
+      entityId: entityId,
+      amount: amountInPaise,
+      pointsRedeemed: redeemPointsValue,
+      type: 'purchase',
+      status: 'pending',
+      orderId: order.id,
+    });
+
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Details: Credit-only order — auto-finalizing inline`,
+    );
+
+    const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
+    const result = await finalizeWalletTransaction(walletTransaction._id, {
+      orderId: order.id,
+      paymentId: 'CREDIT_ONLY',
+      isFreeBooking: true,
+    });
+
+    if (!result.success) {
+      logger.error(
+        `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Error | Details: Inline finalization failed — ${result.reason}`,
+      );
+      return next(new ErrorHandler(result.reason || 'Payment failed during credit deduction', 500));
+    }
+
+    logger.info(
+      `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Credit-only transaction completed inline`,
+    );
+
+    return res.status(200).json({
+      success: true,
+      order,
+      transactionId: walletTransaction._id,
+      finalAmount: 0,
+      redeemPointsValue,
+      completed: true, // Signal to frontend: no verify step needed
+      transaction: result.transaction,
+    });
   }
+
+  // ── Razorpay payment path (partial or full cash payment) ─────────────────
+  const order = await razorpayService.createRazorpayOrder(finalAmountInPaise / 100, 'INR');
 
   const walletTransaction = await WalletTransaction.create({
     professionalId: professionalId,
@@ -201,13 +262,23 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     amount: amountInPaise,
     pointsRedeemed: redeemPointsValue,
     type: 'purchase',
-    status: transactionStatus,
+    status: 'pending',
     orderId: order?.id || null,
   });
 
   logger.info(
-    `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Order created`,
+    `[TRANSACTION] [${new Date().toISOString()}] Action: createSendMoneyOrder | User: ${professionalId} | Status: Success | Details: Razorpay order created`,
   );
+
+  try {
+    const { agenda } = require('../agenda/agendaManager');
+    if (agenda) {
+      agenda.schedule('in 15 minutes', 'expire_wallet_transaction', { transactionId: walletTransaction._id });
+      logger.info(`[Agenda] Scheduled expire_wallet_transaction for wallet transaction ${walletTransaction._id}`);
+    }
+  } catch (agendaErr) {
+    logger.error(`[Agenda] Failed to schedule expire_wallet_transaction for ${walletTransaction._id}:`, agendaErr.message);
+  }
 
   res.status(200).json({
     success: true,
@@ -688,7 +759,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 
   const creditPointsResult = await CreditPoint.aggregate([
     { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
-    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+    { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
   ]);
 
   const creditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
@@ -773,7 +844,7 @@ const deletePaymentMethod = asyncHandler(async (req, res) => {
 const getWalletTransactions = asyncHandler(async (req, res) => {
   const userId = req.user.user_id;
 
-  const transactions = await WalletTransaction.find({ professionalId: userId })
+  const transactions = await WalletTransaction.find({ professionalId: userId, status: { $ne: 'failed' } })
     .populate('entityId', 'name')
     .sort({ createdAt: -1 })
     .lean();
@@ -825,7 +896,7 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
   // Re-calculate the new total credit balance by aggregating CreditPoint
   const creditPointsResult = await CreditPoint.aggregate([
     { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
-    { $group: { _id: null, totalPoints: { $sum: '$points' } } },
+    { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
   ]);
   const newCreditBalance = creditPointsResult.length > 0 ? creditPointsResult[0].totalPoints : 0;
 

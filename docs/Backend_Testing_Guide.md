@@ -74,13 +74,13 @@ The backend enforces strict schema types that are easy to violate when writing q
 
 ---
 
-## 4. Testing CRON Jobs (Time Travel)
+## 4. Testing Agenda / Background Jobs (Time Travel)
 
-Workleisure utilizes automated background Cron Jobs (e.g., `subscriptionExpiry`, `subscriptionRecovery`, `paymentRecovery`) to manage application state across time.
+Workleisure utilizes automated Agenda.js Jobs (e.g., `subscriptionExpiry`, `subscriptionRecovery`, `recover_payment`) to manage application state across time.
 
 Testing these requires your mock data to exist "in the past". Because Mongoose intercepts and automatically overwrites `createdAt` and `updatedAt` timestamps on `.save()`, you cannot just specify `createdAt: new Date('2020-01-01')`.
 
-**Solution:** You must use the raw MongoDB Node driver driver (`Model.collection.updateOne`) to forcefully override the timestamps, bypassing Mongoose middleware.
+**Solution:** You must use the raw MongoDB Node driver (`Model.collection.updateOne`) to forcefully override the timestamps, bypassing Mongoose middleware.
 
 ```javascript
 // Correct way to mock an old abandoned payment
@@ -91,5 +91,5 @@ await Booking.collection.updateOne(
   { $set: { createdAt: new Date(Date.now() - (15 * 60 * 1000)) } } // 15 mins ago
 );
 
-// Now trigger your paymentRecovery cron in the test
+// Now trigger your Agenda job in the test
 ```

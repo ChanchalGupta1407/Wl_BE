@@ -6,7 +6,7 @@ const Entity = require('../src/models/entity');
 const User = require('../src/models/user');
 const notificationService = require('../src/services/notificationService');
 const logger = require('../src/utils/logger');
-const { runVendorPaymentReminder } = require('../src/cron/vendorPaymentReminderCron');
+const { runVendorPaymentReminder } = require('../src/legacy_crons/vendorPaymentReminderCron');
 const dbSetup = require('./setup');
 
 test('Vendor Payment Reminder Cron tests (In-Memory DB)', async (t) => {

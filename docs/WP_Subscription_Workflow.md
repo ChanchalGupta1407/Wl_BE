@@ -6,7 +6,8 @@ This section maps the lifecycle of Subscriptions on the platform. Subscriptions 
 
 The `Plan` model serves as the template for all subscriptions on the platform.
 * **Creation (`POST /api/admin/plans`):** When an Admin creates a new plan, they define the `userType` (individual vs. entity), price, and `billingType` (recurring vs. one_time).
-* **Payment Gateway Sync:** If the plan is `recurring`, the backend intercepts the creation request and first creates a master **Razorpay Plan** via the Razorpay API. The resulting `razorpay_plan_id` is then permanently attached to the Workleisure Plan document.
+* **Payment Gateway Sync (`recurring`):** If the plan is `recurring`, the backend creates a master **Razorpay Plan** via the Razorpay API. The resulting `razorpay_plan_id` is permanently attached to the Workleisure Plan document for auto-renewing charges.
+* **Payment Gateway Sync (`one_time`):** `one_time` plans bypass Razorpay Plan creation entirely. They utilize standard Razorpay Orders at checkout for a non-renewing, finite access period.
 
 ## 2. Purchasing a Subscription (Professional/Entity Workflow)
 
@@ -28,18 +29,19 @@ After the user completes the Razorpay frontend checkout, the backend must verify
    * Start and End dates are calculated exactly from the moment of capture, based on the Plan's `period` (e.g., `Date.now() + 30 days`).
    * The `activeSubscription` reference ID is bolted onto the `User` or `Entity` document for rapid lookup during bookings.
 3. **Credit Point Dispensation:** If the subscriber is a Professional (WP), the transaction securely mints `CreditPoint`s instantly. For example, a monthly pass credits 1250 points, which they can immediately spend on Food Orders.
+4. **Dynamic Pricing (Waived Fees):** While the subscription is `active`, dynamic pricing logic in the `bookingService` automatically waives base booking fees for matching duration limits.
 
-## 3. Automated Lifecycle & Recovery (System Crons)
+## 3. Automated Lifecycle & Recovery (Agenda.js)
 
-Workleisure utilizes background Cron jobs to handle the volatile nature of time and network dropouts.
+Workleisure utilizes background Agenda.js jobs to handle the volatile nature of time and network dropouts.
 
 ### 3.1 Expiry Handling (`subscriptionExpiry`)
-Runs exactly every Hour (`0 * * * *`). It scans the `ActiveSubscription` collection for any plan where `status: 'active'` but `endDate < new Date()`. It transitions these to `expired`, automatically revoking the user's free-booking privileges.
+Runs exactly every Hour (`0 * * * *`) as a recurring Agenda job. It scans the `ActiveSubscription` collection for any plan where `status: 'active'` but `endDate < new Date()`. It transitions these to `expired`, automatically revoking the user's free-booking privileges.
 
 ### 3.2 Payment & Subscription Recovery System
-Network failures between Razorpay and Workleisure are inevitable. Two specific crons exist to heal the database:
-* **`subscriptionRecovery` (Every 10 Mins):** Sweeps for subscriptions stuck in `pending_payment`. It asks Razorpay for the true status of that ID. If Razorpay says "Captured/Authenticated" but Workleisure says "Pending" (meaning the webhook/frontend dropped the connection), the cron forces the `verifySubscriptionPayment` logic, activating the pass and dispensing the missed Credit Points behind the scenes.
-* **`paymentRecovery` (Every 5 Mins):** Operates on standard one-off payments (like immediate Food Orders or Bookings) that were charged but orphaned in the DB.
+Network failures between Razorpay and Workleisure are inevitable. Two specific recovery mechanisms exist to heal the database:
+* **`subscriptionRecovery`:** Sweeps for subscriptions stuck in `pending_payment`. It asks Razorpay for the true status of that ID. If Razorpay says "Captured/Authenticated" but Workleisure says "Pending" (meaning the webhook/frontend dropped the connection), it forces the `verifySubscriptionPayment` logic, activating the pass.
+* **`recover_payment` (Precision Hook):** Operates on standard one-off payments. Rather than polling every 5 minutes, an exact Agenda job is injected into the queue the moment a user initiates a checkout, set to execute precisely 15 minutes later as a safety net.
 
 ### 3.3 Plan Cancellation
 If a WP cancels an active recurring plan, the benefits will not be revoked immediately. The benefits will last until the end of the current billing cycle (the next billing date) as they have already paid for this period. Once the `endDate` is reached, it will be marked expired by the handler.

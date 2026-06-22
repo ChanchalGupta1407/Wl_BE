@@ -77,6 +77,8 @@ const {
   getAllWalletTransactions,
   issueManualRefund,
   getTransactionStats,
+  getAdminCreditsSummary,
+  getAdminUserCreditDetail,
 } = require('../controllers/adminTransactionController');
 
 // Apply authorization middleware to all admin routes
@@ -3739,6 +3741,12 @@ router.get('/transactions/payments', getAllPaymentTransactions);
 router.get('/transactions/wallet', getAllWalletTransactions);
 router.post('/transactions/payments/:transactionId/refund', issueManualRefund);
 router.get('/transactions/stats', getTransactionStats);
+// Credits Ledger: aggregate credit balances across all users + per-user drill-down
+// TODO (Option B long-term): When QR/wallet Razorpay charges need to appear in PaymentTransactions tab,
+//   implement dual-write in walletFinalizationService — create a PaymentTransaction(type: 'wallet_topup')
+//   alongside every WalletTransaction that involves a real Razorpay paymentId.
+router.get('/transactions/credits', getAdminCreditsSummary);
+router.get('/transactions/credits/:userId', getAdminUserCreditDetail);
 
 // Email Campaign Management Routes
 router.post('/email-campaigns', createCampaign);
