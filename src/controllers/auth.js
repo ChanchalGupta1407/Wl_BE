@@ -1262,13 +1262,19 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
 
 exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
   const { email, phone, name, eventId } = req.body;
-  if (!email || !eventId || !name || !name.trim()) {
-    return error(res, 400, 'Display Name, Email, and eventId are required');
+  if (!email || !name || !name.trim()) {
+    return error(res, 400, 'Display Name and Email are required');
   }
 
   const normalizedEmail = email.toLowerCase().trim();
-  const event = await Event.findById(eventId);
-  if (!event) return error(res, 404, 'Event not found');
+  let event = null;
+  if (eventId) {
+    if (!mongoose.Types.ObjectId.isValid(eventId)) {
+      return error(res, 400, 'Invalid eventId');
+    }
+    event = await Event.findById(eventId);
+    if (!event) return error(res, 404, 'Event not found');
+  }
 
   // Find if user already exists
   let user = await User.findOne({ email: normalizedEmail });
@@ -1296,23 +1302,25 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
     email: normalizedEmail,
     phone: phone || null,
     name: name || null,
-    eventId,
+    ...(eventId && { eventId }),
     token,
     expiresAt,
   });
 
   const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/$/, '');
   // Use /events/magic-login pattern as defined in plan
-  const magicLink = `${frontendBaseUrl}/events/magic-login/${token}?eventId=${eventId}`;
+  const magicLink = eventId
+    ? `${frontendBaseUrl}/events/magic-login/${token}?eventId=${eventId}`
+    : `${frontendBaseUrl}/events/magic-login/${token}?action=create`;
 
   await sendEmail(
     normalizedEmail,
-    `Your Event Verification Link for ${event.title}`,
+    event ? `Your Event Verification Link for ${event.title}` : `Your Verification Link for Workleisure`,
     'email_event_magic_link',
     {
       magicLink,
       name: name || user?.name || 'Guest',
-      eventName: event.title,
+      eventName: event ? event.title : 'Workleisure Event',
       logo: process.env.LOGO_URL,
       roundLogo: process.env.ROUND_LOGO,
       currentYear: new Date().getFullYear()
@@ -1373,7 +1381,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
   });
 
   let inviteStatus = null;
-  const event = await Event.findById(magicLink.eventId);
+  const event = magicLink.eventId ? await Event.findById(magicLink.eventId) : null;
   
   if (event && event.visibility === 'invite_only') {
     let invite = await EventInvite.findOne({ eventId: event._id, email: magicLink.email });

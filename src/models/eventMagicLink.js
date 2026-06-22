@@ -20,7 +20,6 @@ const eventMagicLinkSchema = new mongoose.Schema({
   eventId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Event',
-    required: true,
   },
   token: {
     type: String,
