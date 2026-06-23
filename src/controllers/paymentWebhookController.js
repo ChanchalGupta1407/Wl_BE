@@ -370,97 +370,34 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           );
         }
       } else {
-        // Fallback: Check if this is an event registration, booking, or wallet purchase payment
         const transactionQuery = orderId ? { orderId } : { paymentId };
         const transaction = await PaymentTransaction.findOne(transactionQuery);
         
-        // If not found in PaymentTransaction, try WalletTransaction
         let walletTransaction = null;
+        let foodOrder = null;
+        let onboardingEntity = null;
+
         if (!transaction) {
           walletTransaction = await WalletTransaction.findOne(transactionQuery);
+          if (!walletTransaction && orderId) {
+            const FoodOrder = require('../models/FoodOrder');
+            foodOrder = await FoodOrder.findOne({ paymentId: orderId });
+            if (!foodOrder) {
+              const Entity = require('../models/entity');
+              onboardingEntity = await Entity.findOne({ 'onboardingPayment.orderId': orderId });
+            }
+          }
         }
 
         if (transaction && transaction.status !== 'completed') {
           if (transaction.type === 'event_registration') {
             logger.info(`[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`);
-            const session = await mongoose.startSession();
-            try {
-              await session.withTransaction(async (session) => {
-                const t = await PaymentTransaction.findById(transaction._id).session(session);
-                const eventId = t.metadata?.eventId;
-                const userId = t.user;
-                const bookedSeats = Number(t.metadata?.bookedSeats || 1);
-
-                const existingRegistration = await EventRegistration.findOne({
-                  eventId,
-                  userId,
-                }).session(session);
-                if (!existingRegistration) {
-                  const event = await Event.findById(eventId).session(session);
-                  if (event) {
-                    await assertEventPricingIntegrity(event, t, bookedSeats);
-                    await syncEventRemainingSeats(event, session);
-
-                    if (event.remainingSeats >= bookedSeats) {
-                      const registration = new EventRegistration({
-                        eventId: event._id,
-                        userId,
-                        bookedSeats,
-                        totalAmount: t.amount,
-                        seatPrice: Number(t.metadata?.seatPrice || 0),
-                        subtotal: Number(t.metadata?.subtotal || 0),
-                        couponCode: t.metadata?.couponCode || '',
-                        couponDiscount: Number(t.metadata?.couponDiscount || 0),
-                        groupOfferPeople: t.metadata?.groupOfferPeople || null,
-                        paymentStatus: 'Paid',
-                        paymentMethod: 'online',
-                        orderId: t.orderId,
-                        paymentId: paymentId,
-                        rawRazorpayDetails: payload.payment.entity,
-                        paidAmount: Number(t.amount || 0),
-                        joinedStatus: 'Confirmed',
-                      });
-
-                      await registration.save({ session });
-                      await reserveEventSeats(event, bookedSeats, session);
-
-                      t.status = 'completed';
-                      t.paymentId = paymentId;
-                      t.completedAt = new Date();
-                      await t.save({ session });
-
-                      logger.info(
-                        `[Webhook] Successfully processed event registration via fallback for user ${userId} and event ${eventId}`,
-                      );
-
-                      const notificationResult = {
-                        success: true,
-                        message: 'Event registration completed successfully',
-                        data: { registration },
-                      };
-                      maybeNotifyEventJoin(notificationResult, userId);
-                    } else {
-                      logger.error(
-                        `[Webhook] Fallback failed: Not enough seats for event ${eventId}`,
-                      );
-                      t.status = 'payment_captured_booking_failed';
-                      await t.save({ session });
-                    }
-                  }
-                } else {
-                  logger.info(
-                    `[Webhook] Registration already exists for user ${userId} and event ${eventId}. Marking transaction as completed.`,
-                  );
-                  t.status = 'completed';
-                  t.paymentId = paymentId;
-                  t.completedAt = new Date();
-                  await t.save({ session });
-                }
-              });
-            } catch (err) {
-              logger.error(`[Webhook] Error in event registration fallback: ${err.message}`);
-            } finally {
-              await session.endSession();
+            const { finalizeEventTransaction } = require('../services/eventFinalizationService');
+            const result = await finalizeEventTransaction(transaction._id, paymentId, payload.payment.entity);
+            if (result.success) {
+              logger.info(`[Webhook] ✅ Event registration completed successfully via fallback for transaction ${transaction._id}`);
+            } else {
+              logger.error(`[Webhook] Event registration failed via fallback for transaction ${transaction._id}: ${result.reason}`);
             }
           } else if (transaction.type === 'booking') {
             logger.info(`[Webhook] Found booking transaction for payment ${paymentId}. Processing fallback creation.`);
@@ -476,6 +413,16 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             } else {
               logger.error(`[Webhook] Booking creation failed via fallback for transaction ${transaction._id}: ${result.reason}`);
             }
+          } else if (transaction.type === 'extension') {
+            logger.info(`[Webhook] Found extension transaction for payment ${paymentId}. Processing fallback extension.`);
+            const { finalizeExtensionTransaction } = require('../services/extensionFinalizationService');
+            const result = await finalizeExtensionTransaction(transaction, paymentId);
+            
+            if (result.success) {
+              logger.info(`[Webhook] ✅ Extension processed successfully via fallback for transaction ${transaction._id}`);
+            } else {
+              logger.error(`[Webhook] Extension failed via fallback for transaction ${transaction._id}: ${result.reason}`);
+            }
           }
         } else if (walletTransaction && walletTransaction.status !== 'completed') {
           logger.info(`[Webhook] Found wallet transaction for payment ${paymentId}. Processing fallback completion.`);
@@ -489,6 +436,30 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             logger.info(`[Webhook] ✅ Wallet transaction completed successfully via fallback for transaction ${walletTransaction._id}`);
           } else {
             logger.error(`[Webhook] Wallet transaction failed via fallback for transaction ${walletTransaction._id}: ${result.reason}`);
+          }
+        } else if (foodOrder && foodOrder.paymentStatus !== 'PAID') {
+          logger.info(`[Webhook] Found food order for payment ${paymentId}. Processing fallback completion.`);
+          const { finalizeFoodOrderTransaction } = require('../services/foodOrderFinalizationService');
+          const result = await finalizeFoodOrderTransaction(orderId, {
+            paymentId: paymentId,
+            skipSignatureValidation: true
+          });
+          if (result.success) {
+            logger.info(`[Webhook] ✅ Food order completed successfully via fallback for order ${orderId}`);
+          } else {
+            logger.error(`[Webhook] Food order failed via fallback for order ${orderId}: ${result.reason}`);
+          }
+        } else if (onboardingEntity && onboardingEntity.onboardingPayment?.status !== 'completed') {
+          logger.info(`[Webhook] Found entity onboarding for payment ${paymentId}. Processing fallback completion.`);
+          const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+          const result = await finalizeOnboardingPayment(orderId, {
+            paymentId: paymentId,
+            skipSignatureValidation: true
+          });
+          if (result.success) {
+            logger.info(`[Webhook] ✅ Entity onboarding completed successfully via fallback for order ${orderId}`);
+          } else {
+            logger.error(`[Webhook] Entity onboarding failed via fallback for order ${orderId}: ${result.reason}`);
           }
         } else {
           logger.warn(

@@ -37,7 +37,7 @@ A quick reference guide to the core business terms and concepts used across the 
 | **Plan** | A pre-defined package (e.g., "Monthly Pro Pass") that offers 100% discount on bookings up to a certain limit. |
 | **Plan Type** | Either `one_time` (uses Razorpay Orders) or `recurring` (uses Razorpay Subscriptions). |
 | **Active Subscription** | A specific instance of a Plan purchased by a user that is currently valid. |
-| **Recovery** | The automated system that attempts to retry failed subscription payments via Cron jobs. |
+| **Recovery** | The automated system that attempts to retry failed subscription payments via Agenda jobs. |
 
 ## 🎪 Events & Community
 | Term | Definition |
@@ -68,6 +68,7 @@ A quick reference guide to the core business terms and concepts used across the 
 ## 🤖 AI & Automation
 | Term | Definition |
 | :--- | :--- |
+| **Agenda.js** | The MongoDB-backed job scheduler handling precise delays (reminders) and periodic background maintenance, running in an isolated worker thread. |
 | **AI Audit** | Automated computer-vision verification of entity amenity claims using YOLOv8n object detection. |
 | **Menu AI Extraction** | AI-powered extraction of menu items from uploaded photos or documents. |
 | **Notification Worker** | A background SQS consumer that processes and dispatches queued notifications across channels. |

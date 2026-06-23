@@ -29,11 +29,21 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
   if (!isFreeBooking && paymentId && !payment) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
+      
+      if (payment.status === 'authorized') {
+        logger.info(`[FinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        try {
+          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+        } catch (captureErr) {
+          logger.error(`[FinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+        }
+      }
+
       if (payment.status !== 'captured') {
-        return { success: false, reason: 'Payment failed - status not captured' };
+        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured` };
       }
     } catch (err) {
-      logger.error('Error fetching Razorpay payment: %O', err);
+      logger.error('Error fetching/capturing Razorpay payment: %O', err);
       return { success: false, reason: 'Could not verify payment status with payment gateway' };
     }
   }
@@ -250,23 +260,8 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         }
       }
 
-      // Earn Points
+      // Points are earned asynchronously via eventBus
       const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
-      if (pointsEarned > 0) {
-        await CreditPoint.create([{
-          userId,
-          points: pointsEarned,
-          source: 'BOOKING_PAYMENT',
-          sourceId: newBooking._id,
-          onModel: 'Booking',
-          remarks: `Earned ${pointsEarned} points`,
-          status: 'ACTIVE',
-        }], { session: txSession });
-        newBooking.points_earned = pointsEarned;
-        await newBooking.save({ session: txSession });
-      }
-
-      // Finish linking
       transaction.bookingId = newBooking._id;
       transaction.pointsEarned = pointsEarned;
       transaction.actualPointsRedeemed = actualPointsRedeemed;
@@ -276,30 +271,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       transaction.lastRecoveryAttempt = new Date();
       await transaction.save({ session: txSession });
 
-      // Notifications
-      try {
-        const entityDoc = await Entity.findById(newBooking.entity_id)
-          .select('owner name business_name')
-          .populate('owner')
-          .session(txSession);
-
-        if (entityDoc?.owner && !newBooking.isConfirmationSent) {
-          const customer = await User.findById(newBooking.user_id).select('name').lean().session(txSession);
-          await createBookingNotification(newBooking.user_id, entityDoc.owner._id, newBooking._id, {
-            customerName: customer?.name || 'Customer',
-            ownerName: entityDoc.owner.name || 'Owner',
-            entityName: entityDoc.business_name || entityDoc.name || 'Workspace',
-            bookingDate: formatDateIST(newBooking.starts_at),
-            bookingTime: `${formatTimeIST(newBooking.starts_at)} - ${formatTimeIST(newBooking.ends_at)}`,
-            guests: newBooking.no_of_guests || 1,
-            bookingType: newBooking.booking_type,
-            amount: finalAmount,
-          });
-          await Booking.findByIdAndUpdate(newBooking._id, { isConfirmationSent: true }).session(txSession);
-        }
-      } catch (notifErr) {
-        logger.error('Entity owner booking notification failed: %O', notifErr);
-      }
+      // Notifications are handled asynchronously via eventBus
 
       return {
         success: true,
@@ -315,6 +287,23 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
     });
 
     if (!passedSession) session.endSession();
+
+    // --- Trigger Post-Transaction Side Effects via Event Bus ---
+    if (result.success && !result.isDuplicate && result.booking) {
+      const eventBus = require('../events/eventBus');
+      const durationHours = (new Date(result.booking.ends_at) - new Date(result.booking.starts_at)) / (1000 * 60 * 60);
+
+      eventBus.emit('booking.completed', {
+        booking: result.booking,
+        transactionId: transactionId,
+        finalAmount: result.transaction.finalAmount,
+        originalAmount: result.transaction.amount,
+        durationHours,
+        userId: result.booking.user_id,
+        pointsEarned: calculatePointsEarned(result.transaction.finalAmount, durationHours),
+      });
+    }
+
     return result;
   } catch (error) {
     if (!passedSession) {
