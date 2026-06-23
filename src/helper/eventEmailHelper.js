@@ -512,7 +512,7 @@ const sendEventThankYouEmail = async (eventDoc, usersToThank) => {
       return sendEmail(user.email, `Thank you for attending: ${data.eventTitle}`, 'event_thank_you', {
         ...data,
         recipientName: user.name || 'there',
-        frontendUrl: frontendBaseUrl()
+        frontendUrl: frontendBaseUrl() + '/events'
       }, { isTransactional: true });
     }));
   });
@@ -598,7 +598,7 @@ const sendEventInviteRequestNotifyHost = async (eventId, invite, userDoc) => {
         requesterName,
         requesterEmail: userDoc.email,
         userNoteText: invite.userNote || '',
-        dashboardUrl: `${frontendBaseUrl()}/profile`
+        dashboardUrl: publicEventUrl(eventId)
       },
       { isTransactional: true }
     );
