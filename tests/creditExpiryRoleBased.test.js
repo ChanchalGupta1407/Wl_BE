@@ -6,7 +6,7 @@ const CreditPoint = require('../src/models/creditpoint');
 const User = require('../src/models/user');
 const notificationService = require('../src/services/notificationService');
 const logger = require('../src/utils/logger');
-const { runCreditExpiryCheck } = require('../src/cron/creditExpiryCron');
+const { runCreditExpiryCheck } = require('../src/legacy_crons/creditExpiryCron');
 const dbSetup = require('./setup');
 
 test('Credit Point Expiry Role-Based tests (In-Memory DB)', async (t) => {

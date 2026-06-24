@@ -108,15 +108,32 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       bookingType,
       durationType,
       user: userId,
-      type: 'booking', // Explicitly set type to booking
+      type: req.body.isExtension ? 'extension' : 'booking', // Set type correctly
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
       redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
-      bookingData: bookingData, // Store for recovery cron
+      bookingData: req.body.isExtension ? { 
+        ...bookingData, 
+        bookingId: req.body.bookingId, 
+        extendedHours: req.body.extendedHours, 
+        newEndTime: req.body.newEndTime, 
+        newEndDate: req.body.newEndDate 
+      } : bookingData, // Store for recovery cron
     });
 
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${userId} | Status: Success | Details: Order created with ID ${order.id}`,
     );
+
+    // --- Schedule Agenda Job for Payment Recovery ---
+    try {
+      const { agenda } = require('../agenda/agendaManager');
+      if (agenda) {
+        agenda.schedule('in 15 minutes', 'recover_payment', { transactionId: transaction._id });
+        logger.info(`[Agenda] Scheduled recover_payment for transaction ${transaction._id}`);
+      }
+    } catch (agendaErr) {
+      logger.error(`[Agenda] Failed to schedule recover_payment for transaction ${transaction._id}:`, agendaErr.message);
+    }
 
     res.json({
       success: true,
@@ -211,12 +228,12 @@ exports.getTransactionHistory = async (req, res) => {
     const mongoose = require('mongoose');
 
     const transactions = await PaymentTransaction.aggregate([
-      { $match: { user: new mongoose.Types.ObjectId(userId) } },
+      { $match: { user: new mongoose.Types.ObjectId(userId), status: { $ne: 'failed' } } },
       {
         $unionWith: {
           coll: 'wallettransactions',
           pipeline: [
-            { $match: { professionalId: new mongoose.Types.ObjectId(userId) } },
+            { $match: { professionalId: new mongoose.Types.ObjectId(userId), status: { $ne: 'failed' } } },
             { 
               $addFields: { 
                 user: '$professionalId', 
@@ -270,8 +287,8 @@ exports.getTransactionHistory = async (req, res) => {
 
     // To get the total count for pagination, we need to count both collections
     const WalletTransaction = require('../models/walletTransaction');
-    const countPayment = await PaymentTransaction.countDocuments({ user: userId });
-    const countWallet = await WalletTransaction.countDocuments({ professionalId: userId });
+    const countPayment = await PaymentTransaction.countDocuments({ user: userId, status: { $ne: 'failed' } });
+    const countWallet = await WalletTransaction.countDocuments({ professionalId: userId, status: { $ne: 'failed' } });
     const count = countPayment + countWallet;
 
     res.json({
@@ -288,3 +305,103 @@ exports.getTransactionHistory = async (req, res) => {
     });
   }
 };
+
+// Handle Razorpay callback redirect for mobile UPI support
+exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
+  const { razorpay_payment_id, razorpay_order_id, razorpay_subscription_id, razorpay_signature } = req.body;
+  const redirect_url = req.query.redirect_url || process.env.FRONTEND_URL || 'https://workleisure.in';
+
+  logger.info(`[Callback] Received Razorpay callback for payment ${razorpay_payment_id}. redirect_url: ${redirect_url}`);
+
+  try {
+    // 1. If it's an Order (Booking, Extension, Event, Food, Wallet, Onboarding)
+    if (razorpay_order_id) {
+      const isValid = razorpayService.verifyPaymentSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature);
+      if (isValid) {
+        // We let the webhook finalize it but also attempt synchronous finalization for instant frontend response
+        const transaction = await PaymentTransaction.findOne({ orderId: razorpay_order_id });
+        
+        if (transaction && transaction.status !== 'completed') {
+          if (transaction.type === 'booking') {
+            const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
+            await finalizeBookingTransaction(transaction._id, {
+              orderId: razorpay_order_id,
+              paymentId: razorpay_payment_id,
+              signature: razorpay_signature,
+              isFreeBooking: false
+            });
+            logger.info(`[Callback] ✅ Synchronously finalized booking for order ${razorpay_order_id}`);
+          } else if (transaction.type === 'extension') {
+            const { finalizeExtensionTransaction } = require('../services/extensionFinalizationService');
+            await finalizeExtensionTransaction(transaction, razorpay_payment_id);
+            logger.info(`[Callback] ✅ Synchronously finalized extension for order ${razorpay_order_id}`);
+          } else if (transaction.type === 'event_registration') {
+            const { finalizeEventTransaction } = require('../services/eventFinalizationService');
+            await finalizeEventTransaction(transaction._id, razorpay_payment_id);
+            logger.info(`[Callback] ✅ Synchronously finalized event registration for order ${razorpay_order_id}`);
+          }
+        } else if (!transaction) {
+          // Check WalletTransaction (Send Money)
+          const WalletTransaction = require('../models/walletTransaction');
+          const walletTx = await WalletTransaction.findOne({ orderId: razorpay_order_id });
+          if (walletTx && walletTx.status !== 'completed') {
+            const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
+            await finalizeWalletTransaction(walletTx._id, {
+              orderId: razorpay_order_id,
+              paymentId: razorpay_payment_id,
+              signature: razorpay_signature,
+              isFreeBooking: false
+            });
+            logger.info(`[Callback] ✅ Synchronously finalized wallet transaction for order ${razorpay_order_id}`);
+          } else if (!walletTx) {
+            // Check FoodOrder
+            const FoodOrder = require('../models/FoodOrder');
+            const foodOrder = await FoodOrder.findOne({ paymentId: razorpay_order_id }); // Razorpay order stored in paymentId initially
+            if (foodOrder && foodOrder.paymentStatus !== 'PAID') {
+              const { finalizeFoodOrderTransaction } = require('../services/foodOrderFinalizationService');
+              await finalizeFoodOrderTransaction(razorpay_order_id, {
+                paymentId: razorpay_payment_id,
+                signature: razorpay_signature,
+                isFreeBooking: false
+              });
+              logger.info(`[Callback] ✅ Synchronously finalized food order for order ${razorpay_order_id}`);
+            } else if (!foodOrder) {
+              // Check Entity Onboarding Payment
+              const entity = await Entity.findOne({ 'onboardingPayment.orderId': razorpay_order_id });
+              if (entity && entity.onboardingPayment?.status !== 'completed') {
+                const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+                await finalizeOnboardingPayment(razorpay_order_id, {
+                  paymentId: razorpay_payment_id,
+                  signature: razorpay_signature
+                });
+                logger.info(`[Callback] ✅ Synchronously finalized entity onboarding for order ${razorpay_order_id}`);
+              }
+            }
+          }
+        }
+      } else {
+        logger.error(`[Callback] Invalid signature for order ${razorpay_order_id}`);
+      }
+    } 
+    // 2. If it's a Recurring Subscription (has subscription_id)
+    else if (razorpay_subscription_id) {
+      const isValid = razorpayService.verifySubscriptionPaymentSignature(razorpay_payment_id, razorpay_subscription_id, razorpay_signature);
+      if (isValid) {
+        const ActiveSubscription = require('../models/activeSubscription');
+        const activeSub = await ActiveSubscription.findOne({ paymentGatewaySubscriptionId: razorpay_subscription_id });
+        if (activeSub && activeSub.status === 'pending_payment') {
+           // We can let the webhook handle complex subscription logic, but we should verify the signature 
+           // and update the status so the user doesn't see "Pending" right after redirect.
+           logger.info(`[Callback] ✅ Verified subscription payment ${razorpay_subscription_id}. Awaiting webhook for finalization.`);
+        }
+      } else {
+        logger.error(`[Callback] Invalid signature for subscription ${razorpay_subscription_id}`);
+      }
+    }
+  } catch (error) {
+    logger.error(`[Callback] Error processing callback: ${error.message}`);
+  }
+
+  // Always redirect the user back to the frontend
+  return res.redirect(redirect_url);
+});

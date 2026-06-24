@@ -6,6 +6,7 @@ const {
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 const { emitBookingEvent } = require('../utils/socketService');
 const { createAndQueueNotification } = require('../services/notificationService');
+const { syncBookingCancellation, syncBookingExtension, syncBookingReschedule } = require('../helper/agendaBookingHelper');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
 const ActiveSubscription = require('../models/activeSubscription');
@@ -1110,6 +1111,9 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       });
     }
 
+    // Sync Agenda Jobs
+    await syncBookingExtension(bookingId, newEndsAt);
+
     return success(res, 200, 'Booking extended successfully', {
       booking,
       extendedHours: hours,
@@ -1419,6 +1423,9 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
     });
   }
 
+  // Sync Agenda Jobs
+  await syncBookingCancellation(bookingId);
+
   success(res, 200, 'Booking canceled successfully', {
     data: bookingToReturn,
     refund: refundDetails,
@@ -1536,6 +1543,10 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
   booking.ends_at = newEndsAt;
 
   await booking.save();
+  
+  // Sync Agenda Jobs
+  await syncBookingReschedule(bookingId, newStartsAt, newEndsAt);
+  
   success(res, 200, 'Booking rescheduled successfully', { data: booking });
 });
 

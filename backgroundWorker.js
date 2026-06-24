@@ -5,7 +5,7 @@
 const { parentPort } = require('worker_threads');
 const connectDB = require('./src/database/db');
 const { startNotificationWorker } = require('./src/workers/notificationWorker');
-const { initCrons } = require('./src/cron/cronManager');
+const { initAgenda } = require('./src/agenda/agendaManager');
 const { setNotificationInterceptor } = require('./src/utils/socketService');
 
 // 1. Connect to Database inside the worker thread
@@ -37,9 +37,11 @@ connectDB()
       console.log(`[THREAD: BACKGROUND] Direct Notifications mode (${process.env.NODE_ENV || 'development'}) — SQS Worker skipped`);
     }
 
-    // 3. Initialize Centralized Cron System
-    console.log('[THREAD: BACKGROUND] Initializing Crons...');
-    initCrons();
+    // 3. Initialize Centralized Agenda Job System
+    console.log('[THREAD: BACKGROUND] Initializing Agenda Jobs...');
+    initAgenda().catch(err => {
+      console.error('[THREAD: BACKGROUND] Failed to initialize Agenda:', err);
+    });
 
     console.log('[THREAD: BACKGROUND] All background tasks initialized.');
   })

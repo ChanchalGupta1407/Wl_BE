@@ -64,11 +64,12 @@ We don't just "emit" a socket event from the controller.
 
 ---
 
-## ⚙️ 4. Background Processing & Crons
+## ⚙️ 4. Background Processing & Agenda.js
 
-### `cronManager.js`
-All background tasks (Reminders, Expiry checks, Payment recovery) are managed here.
--   **Sequential Execution**: To prevent database locking, some heavy crons are scheduled to run sequentially rather than all at once.
+### `src/agenda/agendaManager.js`
+All background tasks (Reminders, Expiry checks, Payment recovery) are managed by Agenda.js, utilizing a MongoDB-backed queue.
+-   **Event-Driven Precision**: Instead of aggressive polling (sweeps every 5 minutes), hooks schedule jobs to run at exact timestamps (e.g., exactly at booking end, exactly 15 mins after checkout).
+-   **Queueing & Concurrency**: Agenda automatically handles locks and concurrency natively. Heavy tasks don't block the database because they're processed sequentially via Agenda's robust job queue mechanisms.
 -   **Communication**: When the Background Worker needs to notify a user via Socket, it sends a `postMessage` to the Main Thread, which handles the actual `socket.emit`.
 
 ---

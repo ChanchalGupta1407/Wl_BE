@@ -14,6 +14,9 @@ const errorHandler = require('./middlewares/errorHandler'); // Global error hand
 // Firebase Admin SDK for authentication and other services
 const admin = require('firebase-admin');
 
+// Bootstrap Event System (Pub/Sub)
+require('./events');
+
 // Route imports
 const subscriptionRoutes = require('./routes/subscription');
 const planRoutes = require('./routes/plan');
@@ -44,7 +47,7 @@ const visitorRoutes = require('./routes/visitor');
 const adminRoutes = require('./routes/admin');
 const adminEventsRoutes = require('./routes/adminEvents');
 const supportTicketRoutes = require('./routes/supportTicket');
-const cronRoutes = require('./routes/cron');
+const agendaRoutes = require('./routes/agenda');
 const docsRoutes = require('./routes/docs');
 const devToolsRoutes = require('./routes/devTools'); // Import dev tools routes
 const communityRoutes = require('./routes/community');
@@ -216,6 +219,7 @@ if (isDevToolsAllowed) {
 
 app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
 app.use('/api/metrics', frontendMetricsRoutes); // Public metrics routes (uses optionalAuth internally)
+app.use('/api/payment', paymentRoutes); // Razorpay callback needs to be public, auth is applied per-route
 app.use(auth);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin', adminEventsRoutes);
@@ -230,9 +234,8 @@ app.use('/api', entityRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api', notificationPreferencesRoutes);
 app.use('/api', dashboardRoutes);
-app.use('/api/payment', paymentRoutes); // Fixed mounting to match tests and expectations
 app.use('/api', uploadDoc);
-app.use('/api', creditRoutes);
+app.use('/api/creditpoint', creditRoutes);
 app.use('/api', triggerTimeRoutes);
 app.use('/api', menuRoutes);
 app.use('/api', masterDataRoutes);
@@ -244,7 +247,7 @@ app.use('/api/conversations', conversationRoutes);
 app.use('/api', bookingRoutes);
 app.use('/api/wallet', walletRoutes);
 app.use('/api', supportTicketRoutes);
-app.use('/api/cron', cronRoutes);
+app.use('/api/agenda', agendaRoutes);
 app.use('/api/community', communityRoutes);
 app.use('/api/shift-templates', shiftTemplateRoutes);
 

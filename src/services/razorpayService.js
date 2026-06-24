@@ -80,6 +80,7 @@ class RazorpayService {
         amount: Math.round(amount * 100), // Convert to paise
         currency: currency,
         receipt: `receipt_${Date.now()}`,
+        payment_capture: 1, // Enable auto-capture for BNPL/EMI methods
       };
       const order = await this.razorpay.orders.create(options);
       return order;
@@ -95,6 +96,36 @@ class RazorpayService {
       return payment;
     } catch (error) {
       logger.error('Error fetching Razorpay payment: %O', error);
+      throw error;
+    }
+  }
+
+  async capturePayment(paymentId, amount, currency = 'INR') {
+    try {
+      const payment = await this.razorpay.payments.capture(paymentId, Math.round(amount * 100), currency);
+      return payment;
+    } catch (error) {
+      logger.error('Error capturing Razorpay payment: %O', error);
+      throw error;
+    }
+  }
+
+  async fetchOrder(orderId) {
+    try {
+      const order = await this.razorpay.orders.fetch(orderId);
+      return order;
+    } catch (error) {
+      logger.error('Error fetching Razorpay order: %O', error);
+      throw error;
+    }
+  }
+
+  async fetchOrderPayments(orderId) {
+    try {
+      const payments = await this.razorpay.orders.fetchPayments(orderId);
+      return payments;
+    } catch (error) {
+      logger.error('Error fetching Razorpay order payments: %O', error);
       throw error;
     }
   }
