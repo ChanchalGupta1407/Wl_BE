@@ -30,6 +30,7 @@ const {
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error: sendError } = require('../utils/responseHandler');
 const { invalidateEventCache } = require('../utils/cache');
+const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/promoCodeUtils');
 
 const getOptionalString = (value) => (typeof value === 'string' ? value : null);
 const ADMIN_EVENT_PROTECTED_FIELDS = new Set([
@@ -99,6 +100,10 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   });
 
   await newEvent.save();
+
+  if (Array.isArray(req.body?.coupons)) {
+    await syncEventPromoCodes(newEvent._id, req.body.coupons);
+  }
 
   const populated = await Event.findById(newEvent._id).populateForType('admin');
 
@@ -178,8 +183,10 @@ exports.getAdminEvents = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(events.map((event) => syncEventRemainingSeats(event)));
 
+  const eventsWithPromos = await attachPromoCodesToEvents(events, { includeHiddenCoupons: true });
+
   return success(res, 200, 'Admin events fetched', {
-    data: events.map(formatEventForClient),
+    data: eventsWithPromos.map(e => formatEventForClient(e, { includeHiddenCoupons: true })),
     count: events.length,
     pagination: {
       total,
@@ -200,7 +207,9 @@ exports.getAdminEventById = asyncErrorHandler(async (req, res) => {
 
   await syncEventRemainingSeats(event);
 
-  return success(res, 200, 'Event fetched successfully', formatEventForClient(event));
+  const eventWithPromos = await attachPromoCodesToEvents(event, { includeHiddenCoupons: true });
+
+  return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }));
 });
 
 // PUT /api/admin/events/:id/approve
@@ -376,6 +385,10 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
     { new: true, runValidators: true },
   ).populateForType('admin');
 
+  if (Array.isArray(req.body?.coupons)) {
+    await syncEventPromoCodes(eventId, req.body.coupons);
+  }
+
   if (wasApproved) {
     const coreFieldsChanged =
       existingEvent.title !== updated.title ||
@@ -409,6 +422,8 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  const updatedWithPromos = await attachPromoCodesToEvents(updated, { includeHiddenCoupons: true });
+
   invalidateEventCache();
-  return success(res, 200, 'Event updated', formatEventForClient(updated));
+  return success(res, 200, 'Event updated', formatEventForClient(updatedWithPromos, { includeHiddenCoupons: true }));
 });
