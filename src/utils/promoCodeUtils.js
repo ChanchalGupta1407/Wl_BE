@@ -1,4 +1,5 @@
 const PromoCode = require('../models/promoCodes');
+const { parseDateTimeIST } = require('./eventUtils');
 
 /**
  * Synchronize incoming coupon payload with the PromoCode model
@@ -33,8 +34,9 @@ const syncEventPromoCodes = async (eventId, couponsPayload) => {
     promo.is_hidden = Boolean(c.isHidden);
     promo.is_active = c.isActive !== false;
     
-    if (c.expiryDate) {
-       promo.valid_until = new Date(c.expiryDate);
+    const expiryStr = c.expiryDateTime || c.expiryDate;
+    if (expiryStr) {
+       promo.valid_until = parseDateTimeIST(expiryStr);
     } else {
        promo.valid_until = null;
     }
