@@ -328,46 +328,41 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         .populate('plan');
 
       if (subscription) {
-        subscription.status = 'active';
-        subscription.paymentDetails.status = 'captured';
-
-        const paymentEntity = payload.payment.entity;
-        subscription.paymentHistory.push({
-          paymentId: paymentEntity.id,
-          amount: paymentEntity.amount / 100,
-          currency: paymentEntity.currency,
-          method: paymentEntity.method,
-          status: 'captured',
-          date: new Date(paymentEntity.created_at * 1000),
-        });
-
-        await subscription.save();
-
-        let subscriberEmail;
-        if (subscription.subscriberType === 'User') {
-          subscriberEmail = subscription.subscriber.email;
-        } else if (subscription.subscriberType === 'Entity') {
-          subscriberEmail =
-            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
-        } else if (subscription.subscriberType === 'Organisation') {
-          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
-        }
-
-        if (subscriberEmail) {
-          await emailService.sendEmail(
-            subscriberEmail,
-            'Subscription Activated',
-            'subscription_notification',
-            {
-              title: 'Subscription Activated',
-              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
-              message: 'Your subscription has been successfully activated!',
-              planName: subscription.plan ? subscription.plan.name : 'Subscription',
-              year: new Date().getFullYear(),
-              logo: process.env.LOGO_URL,
-              roundLogo: process.env.ROUND_LOGO,
+        const session = await mongoose.startSession();
+        session.startTransaction();
+        try {
+          const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
+          const paymentEntity = payload.payment.entity;
+          
+          await finalizeSubscription({
+            subscription,
+            plan: subscription.plan,
+            paymentDetails: {
+              paymentId: paymentEntity.id,
+              orderId: paymentEntity.order_id,
+              amount: paymentEntity.amount / 100,
+              currency: paymentEntity.currency,
+              method: paymentEntity.method,
+              created_at: new Date(paymentEntity.created_at * 1000),
             },
-          );
+            session
+          });
+
+          await session.commitTransaction();
+          
+          // Cancel agenda recovery job since we successfully processed it here
+          const { agenda } = require('../agenda/agendaManager');
+          if (agenda) {
+            await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': subscription._id });
+          }
+          
+          logger.info(`[Webhook] ✅ Subscription ${subscription._id} activated successfully via payment.captured webhook`);
+        } catch (err) {
+          await session.abortTransaction();
+          logger.error(`[Webhook] Error finalizing subscription ${subscription._id}: ${err.message}`);
+          throw err;
+        } finally {
+          session.endSession();
         }
       } else {
         const transactionQuery = orderId ? { orderId } : { paymentId };

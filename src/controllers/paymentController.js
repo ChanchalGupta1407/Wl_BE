@@ -375,6 +375,45 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
                   signature: razorpay_signature
                 });
                 logger.info(`[Callback] ✅ Synchronously finalized entity onboarding for order ${razorpay_order_id}`);
+              } else if (!entity) {
+                // Check ActiveSubscription one_time plan
+                const ActiveSubscription = require('../models/activeSubscription');
+                const activeSub = await ActiveSubscription.findOne({ paymentGatewayOrderId: razorpay_order_id }).populate('plan');
+                if (activeSub && activeSub.status === 'pending_payment') {
+                  const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
+                  const session = await mongoose.startSession();
+                  session.startTransaction();
+                  try {
+                    const payment = await razorpayService.fetchPayment(razorpay_payment_id);
+                    await finalizeSubscription({
+                      subscription: activeSub,
+                      plan: activeSub.plan,
+                      paymentDetails: {
+                        paymentId: razorpay_payment_id,
+                        orderId: razorpay_order_id,
+                        signature: razorpay_signature,
+                        amount: payment.amount / 100,
+                        currency: payment.currency,
+                        method: payment.method,
+                        created_at: new Date(payment.created_at * 1000),
+                      },
+                      session
+                    });
+                    await session.commitTransaction();
+                    
+                    const { agenda } = require('../agenda/agendaManager');
+                    if (agenda) {
+                      await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': activeSub._id });
+                    }
+                    
+                    logger.info(`[Callback] ✅ Synchronously finalized one-time subscription for order ${razorpay_order_id}`);
+                  } catch (err) {
+                    await session.abortTransaction();
+                    logger.error(`[Callback] Error synchronously finalizing one-time subscription ${activeSub._id}: ${err.message}`);
+                  } finally {
+                    session.endSession();
+                  }
+                }
               }
             }
           }
@@ -388,11 +427,41 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
       const isValid = razorpayService.verifySubscriptionPaymentSignature(razorpay_payment_id, razorpay_subscription_id, razorpay_signature);
       if (isValid) {
         const ActiveSubscription = require('../models/activeSubscription');
-        const activeSub = await ActiveSubscription.findOne({ paymentGatewaySubscriptionId: razorpay_subscription_id });
+        const activeSub = await ActiveSubscription.findOne({ paymentGatewaySubscriptionId: razorpay_subscription_id }).populate('plan');
         if (activeSub && activeSub.status === 'pending_payment') {
-           // We can let the webhook handle complex subscription logic, but we should verify the signature 
-           // and update the status so the user doesn't see "Pending" right after redirect.
-           logger.info(`[Callback] ✅ Verified subscription payment ${razorpay_subscription_id}. Awaiting webhook for finalization.`);
+           const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
+           const session = await mongoose.startSession();
+           session.startTransaction();
+           try {
+             const payment = await razorpayService.fetchPayment(razorpay_payment_id);
+             await finalizeSubscription({
+               subscription: activeSub,
+               plan: activeSub.plan,
+               paymentDetails: {
+                 paymentId: razorpay_payment_id,
+                 subscriptionId: razorpay_subscription_id,
+                 signature: razorpay_signature,
+                 amount: payment.amount / 100,
+                 currency: payment.currency,
+                 method: payment.method,
+                 created_at: new Date(payment.created_at * 1000),
+               },
+               session
+             });
+             await session.commitTransaction();
+             
+             const { agenda } = require('../agenda/agendaManager');
+             if (agenda) {
+               await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': activeSub._id });
+             }
+             
+             logger.info(`[Callback] ✅ Synchronously finalized recurring subscription ${razorpay_subscription_id}.`);
+           } catch (err) {
+             await session.abortTransaction();
+             logger.error(`[Callback] Error synchronously finalizing recurring subscription ${activeSub._id}: ${err.message}`);
+           } finally {
+             session.endSession();
+           }
         }
       } else {
         logger.error(`[Callback] Invalid signature for subscription ${razorpay_subscription_id}`);
