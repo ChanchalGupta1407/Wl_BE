@@ -13,7 +13,7 @@ const CreditPoint = require('../src/models/creditpoint');
 const razorpayService = require('../src/services/razorpayService');
 const emailService = require('../src/helper/emailService');
 const logger = require('../src/utils/logger');
-const { runSubscriptionRecovery } = require('../src/cron/subscriptionRecoveryCron');
+const { runSubscriptionRecovery } = require('../src/legacy_crons/subscriptionRecoveryCron');
 const dbSetup = require('./setup');
 
 test('Subscription Recovery Cron Job tests (In-Memory DB)', async (t) => {

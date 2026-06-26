@@ -252,7 +252,12 @@ exports.getPromoCodesByEntity = async (req, res) => {
       });
     }
 
-    const filter = { entity_id: entityId };
+    const filter = {
+      $or: [
+        { entity_id: entityId },
+        { is_global: true }
+      ]
+    };
 
     if (is_active !== undefined) {
       filter.is_active = is_active === 'true';

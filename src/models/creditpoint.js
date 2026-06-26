@@ -143,4 +143,42 @@ const creditPointSchema = new mongoose.Schema(
 
 creditPointSchema.index({ userId: 1, status: 1 });
 
+creditPointSchema.post('save', function (doc) {
+  try {
+    const { agenda } = require('../agenda/agendaManager');
+    if (!agenda) return;
+
+    if (doc.status === 'ACTIVE' && doc.points > 0 && doc.expiryDate) {
+      agenda.cancel({
+        name: { $in: ['send_credit_expiry_warning', 'expire_credit_points'] },
+        'data.creditId': doc._id
+      }).then(() => {
+        const now = new Date();
+        const oneDayBefore = new Date(doc.expiryDate.getTime() - 24 * 60 * 60 * 1000);
+        
+        if (oneDayBefore > now && !doc.expiryWarningSent) {
+          agenda.schedule(oneDayBefore, 'send_credit_expiry_warning', { creditId: doc._id });
+        }
+        if (doc.expiryDate > now) {
+          agenda.schedule(doc.expiryDate, 'expire_credit_points', { creditId: doc._id });
+        }
+      }).catch(err => {
+        console.error('[CreditPoint] Failed to cancel existing expiry jobs:', err);
+      });
+    } else if (doc.status !== 'ACTIVE' || doc.points <= 0) {
+      agenda.cancel({
+        name: { $in: ['send_credit_expiry_warning', 'expire_credit_points'] },
+        'data.creditId': doc._id
+      }).catch(err => {
+        console.error('[CreditPoint] Failed to cancel expiry jobs:', err);
+      });
+    }
+  } catch (err) {
+    console.error('[CreditPoint] Error in post save hook for agenda:', err);
+  }
+});
+
+// For insertMany (CreditPoint.create([...])) which triggers insertMany, not save individually in some older mongoose versions, but actually `create` triggers `save` hooks. However, `insertMany` does not. BookingFinalization uses CreditPoint.create([...]) which actually wraps insertMany or save depending on whether it's an array.
+// In Mongoose, `Model.create()` with an array calls `save()` on each document. So `post('save')` will trigger.
+
 module.exports = mongoose.model('CreditPoint', creditPointSchema);

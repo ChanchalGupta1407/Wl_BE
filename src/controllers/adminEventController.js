@@ -110,6 +110,9 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   void sendEventCreatedToHost(newEvent._id);
   void sendEventCreatedToEntity(newEvent._id);
 
+  const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+  void scheduleEventLifecycleJobs(newEvent);
+
   return success(res, 201, 'Admin event created successfully', formatEventForClient(populated));
 });
 
@@ -237,6 +240,9 @@ exports.approveEvent = asyncErrorHandler(async (req, res) => {
     notes: nextAdminNotes || '',
   });
 
+  const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+  void scheduleEventLifecycleJobs(updated);
+
   invalidateEventCache();
   return success(res, 200, 'Event approved', formatEventForClient(updated));
 });
@@ -266,6 +272,9 @@ exports.rejectEvent = asyncErrorHandler(async (req, res) => {
     notes: nextAdminNotes || '',
   });
 
+  const { cancelEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+  void cancelEventLifecycleJobs(eventId);
+
   invalidateEventCache();
   return success(res, 200, 'Event rejected', formatEventForClient(updated));
 });
@@ -288,6 +297,9 @@ exports.cancelEvent = asyncErrorHandler(async (req, res) => {
   await event.save();
   const updated = await Event.findById(eventId).populateForType('admin');
 
+  const { cancelEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+  void cancelEventLifecycleJobs(eventId);
+
   invalidateEventCache();
   return success(res, 200, 'Event cancelled', formatEventForClient(updated));
 });
@@ -303,6 +315,9 @@ exports.deleteEvent = asyncErrorHandler(async (req, res) => {
   ).populateForType('admin');
 
   if (!updated) return sendError(res, 404, 'Event not found');
+
+  const { cancelEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+  void cancelEventLifecycleJobs(eventId);
 
   invalidateEventCache();
   return success(res, 200, 'Event deleted', formatEventForClient(updated));
@@ -420,6 +435,8 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
       
       void sendEventUpdatedNotifications(eventId);
     }
+    const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
+    void scheduleEventLifecycleJobs(updated);
   }
 
   const updatedWithPromos = await attachPromoCodesToEvents(updated, { includeHiddenCoupons: true });

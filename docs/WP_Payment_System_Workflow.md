@@ -23,3 +23,8 @@ Because physical app closures or network drops can interrupt step 2, the app lis
 * **Subscriptions (`subscription.charged`, `payment.captured`):** Rotates end dates and activates plans.
 * **Failures (`payment.failed`, `subscription.halted`):** Marks subscription instances as `past_due` and suspends benefits.
 * **Cashouts (`payout.processed`, `payout.reversed`):** Marks Entity wallet transfer transactions as cleanly `completed`, or refunds the requested ₹ amount back into the Entity's Workleisure `walletBalance` upon bank bounce/reversal.
+
+## 4. Agenda-Based Safety Net
+While webhooks are the primary source of truth, webhook delivery from Razorpay can occasionally fail or face latency. To ensure rock-solid reliability:
+* **`recover_payment` Job:** The exact moment a checkout is initiated (Step 1), an Agenda job is injected into the background queue to execute precisely 15 minutes in the future.
+* **Execution:** When the 15 minutes elapse, the job checks Razorpay's API directly for the final status of the Order ID. If the payment was captured but Workleisure doesn't reflect it, the safety net forces the `verifyPaymentAndCreateBooking` logic to execute, providing the service automatically.

@@ -15,6 +15,7 @@ const pricingService = require('../services/pricingService');
 const emailService = require('../helper/emailService');
 const PaymentTransaction = require('../models/paymentTransaction');
 const { finalizeSubscription, calculateEndDate } = require('../services/subscriptionFinalizationService');
+const { agenda } = require('../agenda/agendaManager');
 
 /**
  * @description Fetches all available, active subscription plans.
@@ -477,6 +478,11 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: verifySubscriptionPayment | Status: Success | Details: Subscription ${subscriptionId} activated`,
     );
+
+    if (agenda) {
+      await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': subscription._id });
+      logger.info(`[Agenda] Cancelled pending subscription_recovery job for subscription ${subscription._id}`);
+    }
 
     return success(res, 200, 'Subscription activated successfully!', { data: subscription });
   } catch (err) {

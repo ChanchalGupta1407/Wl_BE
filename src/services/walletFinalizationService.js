@@ -24,8 +24,18 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
   if (!isFreeBooking && paymentId && !payment) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
+      
+      if (payment.status === 'authorized') {
+        logger.info(`[WalletFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        try {
+          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+        } catch (captureErr) {
+          logger.error(`[WalletFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+        }
+      }
+
       if (payment.status !== 'captured') {
-        return { success: false, reason: 'Payment failed - status not captured' };
+        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured` };
       }
     } catch (err) {
       logger.error('Error fetching Razorpay payment: %O', err);
@@ -138,6 +148,20 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
     });
 
     if (!passedSession) session.endSession();
+
+    // --- Cancel Agenda Job ---
+    if (result.success && !result.isDuplicate) {
+      try {
+        const { agenda } = require('../agenda/agendaManager');
+        if (agenda) {
+          await agenda.cancel({ name: 'expire_wallet_transaction', 'data.transactionId': new mongoose.Types.ObjectId(transactionId) });
+          logger.info(`[Agenda] Cancelled pending expire_wallet_transaction job for wallet transaction ${transactionId}`);
+        }
+      } catch (cancelErr) {
+        logger.error(`[Agenda] Failed to cancel expire_wallet_transaction: ${cancelErr.message}`);
+      }
+    }
+
     return result;
   } catch (error) {
     if (!passedSession) {

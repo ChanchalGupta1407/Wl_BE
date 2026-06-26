@@ -1,6 +1,8 @@
 const asyncHandler = require('../utils/asyncErrorHandler');
 const PaymentTransaction = require('../models/paymentTransaction');
 const WalletTransaction = require('../models/walletTransaction');
+const CreditPoint = require('../models/creditpoint');
+const User = require('../models/user');
 const razorpayService = require('../services/razorpayService');
 const { success, error } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
@@ -267,9 +269,242 @@ const getTransactionStats = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * Get aggregate credit summary across all users for the Credits Ledger
+ * GET /admin/transactions/credits
+ * Query: page, limit, search (name/email), userId, role, sortBy, sortOrder
+ */
+const getAdminCreditsSummary = asyncHandler(async (req, res) => {
+  const {
+    page = 1,
+    limit = 20,
+    search,
+    userId,
+    role,
+    sortBy = 'totalActiveCredits',
+    sortOrder = 'desc',
+  } = req.query;
+
+  const pageNum = parseInt(page);
+  const limitNum = parseInt(limit);
+  const skip = (pageNum - 1) * limitNum;
+
+  // 1. Build user filter for lookup
+  const userMatch = {};
+  if (userId) userMatch['userInfo._id'] = new (require('mongoose').Types.ObjectId)(userId);
+  if (search) {
+    userMatch.$or = [
+      { 'userInfo.name': { $regex: search, $options: 'i' } },
+      { 'userInfo.email': { $regex: search, $options: 'i' } },
+    ];
+  }
+  if (role) userMatch['userInfo.role'] = role;
+
+  const now = new Date();
+  const thirtyDaysFromNow = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+  // 2. Aggregate CreditPoints grouped by userId
+  const pipeline = [
+    // Group by user, computing all credit summaries
+    {
+      $group: {
+        _id: '$userId',
+        totalActiveCredits: {
+          $sum: {
+            $cond: [
+              { $eq: ['$status', 'ACTIVE'] },
+              { $subtract: ['$points', '$redeemedPoints'] },
+              0,
+            ],
+          },
+        },
+        expiringCredits: {
+          // Active credits expiring within 30 days (not relevant for entity_managers — handled post-lookup)
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ['$status', 'ACTIVE'] },
+                  { $lte: ['$expiryDate', thirtyDaysFromNow] },
+                  { $gte: ['$expiryDate', now] },
+                ],
+              },
+              { $subtract: ['$points', '$redeemedPoints'] },
+              0,
+            ],
+          },
+        },
+        expiredCredits: {
+          $sum: {
+            $cond: [{ $eq: ['$status', 'EXPIRED'] }, '$points', 0],
+          },
+        },
+        totalRedeemedPoints: { $sum: '$redeemedPoints' },
+        lastActivity: { $max: '$createdAt' },
+        creditCount: { $sum: 1 },
+      },
+    },
+    // Lookup user info
+    {
+      $lookup: {
+        from: 'users',
+        localField: '_id',
+        foreignField: '_id',
+        as: 'userInfo',
+      },
+    },
+    { $unwind: { path: '$userInfo', preserveNullAndEmptyArrays: false } },
+    // Apply user-based filters
+    ...(Object.keys(userMatch).length ? [{ $match: userMatch }] : []),
+    // For entity_manager: zero out expiringCredits since their credits never expire
+    {
+      $addFields: {
+        expiringCredits: {
+          $cond: [
+            { $eq: ['$userInfo.role', 'entity_manager'] },
+            0,
+            '$expiringCredits',
+          ],
+        },
+      },
+    },
+    // Shape output
+    {
+      $project: {
+        userId: '$_id',
+        userName: '$userInfo.name',
+        userEmail: '$userInfo.email',
+        userRole: '$userInfo.role',
+        totalActiveCredits: 1,
+        expiringCredits: 1,
+        expiredCredits: 1,
+        totalRedeemedPoints: 1,
+        lastActivity: 1,
+        creditCount: 1,
+      },
+    },
+    // Sort
+    { $sort: { [sortBy]: sortOrder === 'asc' ? 1 : -1 } },
+  ];
+
+  // Run count and data in parallel
+  const [countResult, data] = await Promise.all([
+    CreditPoint.aggregate([...pipeline, { $count: 'total' }]),
+    CreditPoint.aggregate([...pipeline, { $skip: skip }, { $limit: limitNum }]),
+  ]);
+
+  const total = countResult[0]?.total || 0;
+
+  // 3. Platform-wide aggregate stats
+  const platformStats = await CreditPoint.aggregate([
+    { $match: { status: 'ACTIVE' } },
+    {
+      $group: {
+        _id: null,
+        totalCreditsInCirculation: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+        totalUsers: { $addToSet: '$userId' },
+      },
+    },
+    {
+      $project: {
+        totalCreditsInCirculation: 1,
+        uniqueUsersWithCredits: { $size: '$totalUsers' },
+      },
+    },
+  ]);
+
+  res.status(200).json({
+    success: true,
+    data,
+    platformStats: platformStats[0] || { totalCreditsInCirculation: 0, uniqueUsersWithCredits: 0 },
+    pagination: {
+      page: pageNum,
+      limit: limitNum,
+      total,
+      pages: Math.ceil(total / limitNum),
+    },
+  });
+});
+
+/**
+ * Get detailed credit history for a specific user (admin view)
+ * GET /admin/transactions/credits/:userId
+ */
+const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
+  const { userId } = req.params;
+  const { page = 1, limit = 20 } = req.query;
+  const mongoose = require('mongoose');
+
+  if (!mongoose.isValidObjectId(userId)) {
+    return res.status(400).json({ success: false, message: 'Invalid user ID' });
+  }
+
+  const userObjectId = new mongoose.Types.ObjectId(userId);
+  const now = new Date();
+
+  const [user, history, summary] = await Promise.all([
+    User.findById(userId).select('name email role').lean(),
+    CreditPoint.find({ userId: userObjectId })
+      .sort({ createdAt: -1 })
+      .skip((parseInt(page) - 1) * parseInt(limit))
+      .limit(parseInt(limit))
+      .lean(),
+    CreditPoint.aggregate([
+      { $match: { userId: userObjectId } },
+      {
+        $group: {
+          _id: null,
+          // Active credits: for entity_manager, ignore expiry; for others, must not be expired
+          totalActiveCredits: {
+            $sum: {
+              $cond: [
+                { $eq: ['$status', 'ACTIVE'] },
+                { $subtract: ['$points', '$redeemedPoints'] },
+                0,
+              ],
+            },
+          },
+          expiredCredits: {
+            $sum: { $cond: [{ $eq: ['$status', 'EXPIRED'] }, '$points', 0] },
+          },
+          totalRedeemedPoints: { $sum: '$redeemedPoints' },
+          totalEntries: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
+
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  const totalCount = await CreditPoint.countDocuments({ userId: userObjectId });
+
+  // For entity_manager: credits never expire (cron already ensures this)
+  // Note: totalActiveCredits above includes all ACTIVE regardless of date — this is intentional
+  const creditSummary = summary[0] || { totalActiveCredits: 0, expiredCredits: 0, totalRedeemedPoints: 0, totalEntries: 0 };
+
+  res.status(200).json({
+    success: true,
+    data: {
+      user,
+      summary: creditSummary,
+      history,
+    },
+    pagination: {
+      page: parseInt(page),
+      limit: parseInt(limit),
+      total: totalCount,
+      pages: Math.ceil(totalCount / parseInt(limit)),
+    },
+  });
+});
+
 module.exports = {
   getAllPaymentTransactions,
   getAllWalletTransactions,
   issueManualRefund,
   getTransactionStats,
+  getAdminCreditsSummary,
+  getAdminUserCreditDetail,
 };
