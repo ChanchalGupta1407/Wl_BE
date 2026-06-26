@@ -582,3 +582,31 @@ exports.generateMagicLinkToken = asyncErrorHandler(async (req, res) => {
 
   success(res, 200, 'Magic link token generated successfully', { token });
 });
+
+exports.updateTourStatus = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+  const { status } = req.body;
+
+  if (!['completed', 'skipped'].includes(status)) {
+    return error(res, 400, 'Invalid status. Must be "completed" or "skipped".');
+  }
+
+  const updateData = {};
+  if (status === 'completed') {
+    updateData.tourCompleted = true;
+  } else if (status === 'skipped') {
+    updateData.tourLastSkippedAt = new Date();
+  }
+
+  const updatedUser = await User.findByIdAndUpdate(
+    userId,
+    { $set: updateData },
+    { new: true }
+  ).select('-password');
+
+  if (!updatedUser) {
+    return error(res, 404, 'User not found');
+  }
+
+  success(res, 200, 'Tour status updated successfully', { data: updatedUser });
+});

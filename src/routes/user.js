@@ -10,6 +10,7 @@ const {
   getUserDetailsById,
   searchUsers,
   registerDevice,
+  updateTourStatus,
 } = require('../controllers/user');
 const {
   toggleWishlist,
@@ -206,6 +207,35 @@ userRouter.get('/profile', getUserDetails);
  *           curl -X PUT "http://localhost:3000/api/user/profile" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"name": "Jane Doe", "contact_no": "+919876543210"}'
  * */
 userRouter.put('/profile', updateUserDetails);
+
+/**
+ * @swagger
+ * /user/tour-status:
+ *   put:
+ *     summary: Update tour status
+ *     tags: [User Management]
+ *     description: Updates the tour guide status for the authenticated user.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               status: { type: 'string', enum: ['completed', 'skipped'], example: "completed" }
+ *     responses:
+ *       200:
+ *         description: Tour status updated successfully.
+ *       400:
+ *         description: Bad Request
+ *       401:
+ *         description: Unauthorized
+ *       500:
+ *         description: Internal server error
+ * */
+userRouter.put('/tour-status', updateTourStatus);
 /**
  * @swagger
  * /user/search:

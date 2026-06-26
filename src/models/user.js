@@ -262,6 +262,14 @@ const UserSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    tourCompleted: {
+      type: Boolean,
+      default: false,
+    },
+    tourLastSkippedAt: {
+      type: Date,
+      default: null,
+    },
     refreshToken: {
       type: String,
     },
