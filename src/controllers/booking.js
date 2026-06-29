@@ -86,7 +86,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }
 
   // Find entity and enforce Individual booking policy
-  const entity = await Entity.findById(entity_id);
+  const entity = await Entity.findById(entity_id).populate('address');
   if (!entity) return error(res, 404, 'Entity not found');
 
   if (booking_name === 'Individual' && !entity.allowIndividualBooking) {
@@ -137,6 +137,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     durationHours,
     no_of_guests,
     entity.weeklyAvailability,
+    promo_code,
+    entity_id,
+    entity.address?.city // Pass the entity's city for subscription cityLock validation
   );
 
   finalAmount = pricingResult.finalAmount;

@@ -856,7 +856,7 @@ const getAllCashoutRequests = asyncHandler(async (req, res) => {
   const requests = await WalletTransaction.find({ type: 'cashout-request' })
     .populate({
       path: 'entityId',
-      select: 'name email walletBalance owner',
+      select: 'name email walletBalance owner bankDetails',
       populate: { path: 'owner', select: 'name' },
     })
     .sort({ createdAt: -1 })
