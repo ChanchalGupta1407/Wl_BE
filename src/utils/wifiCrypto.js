@@ -24,7 +24,12 @@ exports.decryptWifi = (encryptedText) => {
     if (!encryptedText) return '';
 
     const parts = encryptedText.split(':');
-    if (parts.length !== 2) return '';
+    
+    // If it doesn't have exactly 2 parts, or the IV part isn't 32 hex characters (16 bytes),
+    // it's likely a legacy plain text password.
+    if (parts.length !== 2 || parts[0].length !== 32) {
+      return encryptedText;
+    }
 
     const iv = Buffer.from(parts[0], 'hex');
     const encrypted = parts[1];
@@ -37,6 +42,8 @@ exports.decryptWifi = (encryptedText) => {
     return decrypted;
   } catch (err) {
     console.error('WiFi decrypt failed:', err.message);
-    return '[DECRYPT_ERROR]';
+    // If decryption fails, it might just be a plain text password that coincidentally
+    // had a 32-char string followed by a colon. Return original as fallback.
+    return encryptedText;
   }
 };
