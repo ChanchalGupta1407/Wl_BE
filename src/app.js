@@ -54,6 +54,7 @@ const communityRoutes = require('./routes/community');
 const eventRoutes = require('./routes/event');
 const shiftTemplateRoutes = require('./routes/shiftTemplate');
 const frontendMetricsRoutes = require('./routes/frontendMetrics');
+const serviceLocationRoutes = require('./routes/serviceLocation');
 
 // Utility imports
 const uploadDoc = require('./utils/uploadDocument'); // Utility for document uploads
@@ -218,6 +219,7 @@ if (isDevToolsAllowed) {
 // Apply authentication middleware to routes that require it
 
 app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
+app.use('/api/service-locations', serviceLocationRoutes); // Mount service locations before auth middleware because it has a public route
 app.use('/api/metrics', frontendMetricsRoutes); // Public metrics routes (uses optionalAuth internally)
 app.use('/api/payment', paymentRoutes); // Razorpay callback needs to be public, auth is applied per-route
 app.use(auth);
