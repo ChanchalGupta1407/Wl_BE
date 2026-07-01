@@ -3,7 +3,7 @@ const { decryptWifi } = require('../utils/wifiCrypto');
 
 exports.getWifiCredentials = async (entityId) => {
   try {
-    const entity = await Entity.findById(entityId).select('+wifi.ssid +wifi.password');
+    const entity = await Entity.findById(entityId).select('+wifi');
 
     if (!entity?.wifi?.ssid || !entity.wifi.password) {
       return null;

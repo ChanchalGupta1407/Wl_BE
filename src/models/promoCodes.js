@@ -41,7 +41,22 @@ const promoCodeSchema = new mongoose.Schema(
       type: Number,
       required: true,
       min: 1,
-      max: 100,
+      validate: {
+        validator: function (v) {
+          // Percentage discounts must be between 1 and 100
+          // fixed_amount (Flat) and free_hours are in rupees — only min applies
+          if (this.discount_type === 'percentage') {
+            return v >= 1 && v <= 100;
+          }
+          return v >= 1;
+        },
+        message: function (props) {
+          if (props.instance?.discount_type === 'percentage') {
+            return `Percentage discount must be between 1 and 100, got ${props.value}`;
+          }
+          return `Discount value must be at least 1, got ${props.value}`;
+        },
+      },
     },
 
     max_uses: {

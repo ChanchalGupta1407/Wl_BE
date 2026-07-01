@@ -82,6 +82,7 @@ const applyEventCoupon = async (event, subtotal, couponCode, options = {}) => {
   return {
     couponCode: normalizedCouponCode,
     couponDiscount: Math.min(subtotal, Math.max(0, couponDiscount)),
+    couponDetails: coupon,
   };
 };
 
@@ -100,6 +101,7 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
       subtotal: 0,
       couponCode: '',
       couponDiscount: 0,
+      couponDetails: null,
       amount: 0,
       groupOfferPeople: null,
     };
@@ -117,6 +119,7 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
     subtotal,
     couponCode: coupon.couponCode,
     couponDiscount: coupon.couponDiscount,
+    couponDetails: coupon.couponDetails || null,
     amount,
     groupOfferPeople: groupPricing.groupOfferPeople,
   };
