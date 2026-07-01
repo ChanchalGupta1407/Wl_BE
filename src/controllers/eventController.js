@@ -155,9 +155,9 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
 
 // Get all events with filters
 exports.getEvents = asyncErrorHandler(async (req, res) => {
-  const { venueId, category, hostId, page = 1, limit = 20 } = req.query;
+  const { venueId, category, hostId, city, page = 1, limit = 20 } = req.query;
 
-  const cacheKey = `events_${venueId || 'all'}_${category || 'all'}_${hostId || 'all'}_${page}_${limit}`;
+  const cacheKey = `events_${venueId || 'all'}_${category || 'all'}_${hostId || 'all'}_${city || 'all'}_${page}_${limit}`;
 
   const responseData = await getOrSetCache(eventCache, cacheKey, 60, async () => {
     let query = {
@@ -169,6 +169,7 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
     if (venueId) query.venueId = venueId;
     if (category) query.category = { $in: [category] };
     if (hostId) query.hostId = hostId;
+    if (city) query['location.city'] = { $regex: new RegExp(`^${city}$`, 'i') };
 
     const parsedPage = Number(page) || 1;
     const parsedLimit = Number(limit) || 20;

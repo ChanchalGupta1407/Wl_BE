@@ -339,7 +339,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const {
       search: _search, amenities: _amenities, spacetypes: _spacetypes, spaceType: _spaceType,
       openNow: _openNow, priceRange: _priceRange, selectedDate: _selDate, selectedFrom: _selFrom,
-      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng,
+      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng, city: _city,
     } = req.body;
     const amenitiesSorted = Array.isArray(_amenities) ? [..._amenities].sort().join(',')
       : typeof _amenities === 'string' ? _amenities : '';
@@ -359,6 +359,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       + `_on${_openNow ? 1 : 0}`
       + `_pr${_priceRange || ''}`
       + `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}`
+      + `_cty${_city || ''}`
       + `_nb${isNearby ? 1 : 0}${locBucket}`;
 
     const responseData = await getOrSetCache(entityCache, cacheKey, 60, async () => {
@@ -400,6 +401,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       selectedDate,
       selectedFrom,
       selectedTo,
+      city,
     } = req.body;
 
     const amenities =
@@ -458,6 +460,18 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         { email: { $regex: search, $options: 'i' } },
         { address: { $in: addressIds } },
       );
+    }
+
+    if (city) {
+      const addressCityCacheKey = `addr_city_${city}`;
+      const cityAddressIds = await getOrSetCache(entityCache, addressCityCacheKey, 3600, async () => {
+        const matchingAddresses = await Address.find({ city: { $regex: new RegExp(`^${city}$`, 'i') } }).select('_id');
+        return matchingAddresses.map((addr) => addr._id);
+      });
+      // If query.address is already an $in query (unlikely unless we combine other logic later),
+      // we just overwrite it or use $and. Let's use $and to be safe.
+      query.$and = query.$and || [];
+      query.$and.push({ address: { $in: cityAddressIds } });
     }
 
     if (entity_name) {
@@ -1208,6 +1222,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
         : 'Multiple Shifts',
     currentStatus: getEntityTimeStatus(entity),
     isOpenNow: getEntityTimeStatus(entity) === 'Open',
+    bankDetails: entity.bankDetails,
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };

@@ -33,7 +33,7 @@ const getQuotaForPlan = (period) => {
  * Finds an active subscription that covers the given booking period.
  * Handles Timezone adjustments (IST) and Cancelled/Pending Cancellation status.
  */
-const getActiveSubscriptionForBooking = async (userId, bookingStartFull, bookingEndFull) => {
+const getActiveSubscriptionForBooking = async (userId, bookingStartFull, bookingEndFull, entityCity) => {
   // Check for Active Subscription involving 'active' OR 'pending_cancellation' status
   // Sort by earliest expiration first, then newest creation
   const activeSubs = await ActiveSubscription.find({
@@ -48,6 +48,11 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
 
   for (const sub of activeSubs) {
     if (!sub.plan) continue;
+
+    // Check city lock
+    if (sub.cityLock && entityCity && sub.cityLock.toLowerCase() !== entityCity.toLowerCase()) {
+      continue; // Skip this subscription as it's locked to another city
+    }
 
     const subStart = sub.startDate ? new Date(sub.startDate) : new Date(0);
     // If endDate is missing, treat it as far future (infinity)
@@ -111,6 +116,7 @@ const getActiveSubscriptionForBooking = async (userId, bookingStartFull, booking
  * @param {Map|Object} [options.weeklyAvailability] - Entity's weekly schedule
  * @param {string} [options.promoCode] - Promo code to apply
  * @param {string} [options.entityId] - The entity ID to check local promo codes
+ * @param {string} [options.entityCity] - The city of the entity for cityLock validation
  */
 const calculateFinalBookingPrice = async (
   userId,
@@ -122,6 +128,7 @@ const calculateFinalBookingPrice = async (
   weeklyAvailability,
   promoCode,
   entityId,
+  entityCity
 ) => {
   let finalAmount = 0;
   let paymentStatus = 'PENDING';
@@ -152,7 +159,7 @@ const calculateFinalBookingPrice = async (
   }
 
   // 2. Check Subscription
-  const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull);
+  const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull, entityCity);
 
   // Default return values for quota tracking
   let hoursToDebit = 0;
