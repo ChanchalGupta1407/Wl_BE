@@ -186,6 +186,11 @@ const activeSubscriptionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Plan',
     },
+    // Enforces single-city usage for certain subscriptions like day passes
+    cityLock: {
+      type: String,
+      trim: true,
+    },
     // Subscription usage tracking
     usedHours: {
       type: Number,
