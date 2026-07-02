@@ -6,7 +6,8 @@ const {
   updateServiceLocation,
   deleteServiceLocation,
 } = require('../controllers/serviceLocationController');
-const { protect, adminProtect } = require('../middlewares/auth');
+const { auth } = require('../middlewares/auth');
+const { isAdmin } = require('../middlewares/adminAuth');
 
 const router = express.Router();
 
@@ -14,8 +15,8 @@ const router = express.Router();
 router.get('/active', getActiveServiceLocations);
 
 // Admin routes
-router.use(protect);
-router.use(adminProtect);
+router.use(auth);
+router.use(isAdmin);
 
 router.post('/', createServiceLocation);
 router.get('/all', getAllServiceLocations);
