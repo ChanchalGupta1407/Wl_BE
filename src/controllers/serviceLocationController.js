@@ -1,6 +1,6 @@
 const ServiceLocation = require('../models/serviceLocation');
-const { asyncErrorHandler } = require('../utils/errorHandling');
-const { success, error } = require('../utils/responseAPI');
+const asyncErrorHandler = require('../utils/asyncErrorHandler');
+const { success, error } = require('../utils/responseHandler');
 
 exports.createServiceLocation = asyncErrorHandler(async (req, res) => {
   const { country, state, city, isActive } = req.body;
