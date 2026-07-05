@@ -183,6 +183,49 @@ router.post(
   addTables,
 );
 
+/**
+ * @swagger
+ * /entities/{entityId}/available-tables:
+ *   get:
+ *     summary: Get available tables
+ *     tags: [Table Management]
+ *     description: Get available tables for an entity considering current bookings.
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: date
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: startTime
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: endTime
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: excludeBookingId
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: startDateIso
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: endDateIso
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Available tables fetched successfully.
+ *       400:
+ *         description: Bad Request.
+ */
 router.get(
   '/entities/:entityId/available-tables',
   validateEntityId('entityId', 'Entity'),

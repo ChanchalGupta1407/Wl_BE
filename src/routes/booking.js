@@ -22,6 +22,42 @@ const Booking = require('../models/booking');
 
 const router = express.Router();
 
+/**
+ * @swagger
+ * /bookings/calculate-price:
+ *   post:
+ *     summary: Calculate booking price
+ *     tags: [Booking]
+ *     description: Calculates the final booking price, considering subscriptions, promo codes, and extensions.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - entityId
+ *               - bookingType
+ *               - duration
+ *               - userId
+ *             properties:
+ *               entityId: { type: string }
+ *               bookingType: { type: string }
+ *               duration: { type: number }
+ *               userId: { type: string }
+ *               isExtension: { type: boolean }
+ *               starts_at: { type: string, format: date-time }
+ *               ends_at: { type: string, format: date-time }
+ *               promo_code: { type: string }
+ *               no_of_guests: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Price calculated successfully.
+ *       400:
+ *         description: Bad Request - Missing required fields.
+ *       404:
+ *         description: Entity or User not found.
+ */
 router.post('/bookings/calculate-price', calculateBookingPrice);
 
 //for validating user access
@@ -696,7 +732,92 @@ router.get('/bookings', filterBookings);
  * */
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
 
+/**
+ * @swagger
+ * /bookings/{bookingId}/extend:
+ *   put:
+ *     summary: Extend booking hours
+ *     tags: [Booking]
+ *     description: Allows a professional to extend an active or confirmed booking.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: bookingId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - extendedHours
+ *               - newEndDate
+ *               - newEndTime
+ *             properties:
+ *               extendedHours: { type: number }
+ *               newEndDate: { type: string, format: date }
+ *               newEndTime: { type: string, format: time }
+ *               paid_amount: { type: number }
+ *               payment_method: { type: string }
+ *               paymentId: { type: string }
+ *               points_redeemed: { type: number }
+ *     responses:
+ *       200:
+ *         description: Booking extended successfully.
+ *       400:
+ *         description: Bad Request.
+ *       403:
+ *         description: Forbidden.
+ *       404:
+ *         description: Booking not found.
+ *       409:
+ *         description: Table conflict.
+ */
 router.put('/bookings/:bookingId/extend', extendBookingHours);
+
+/**
+ * @swagger
+ * /bookings/{bookingId}/reschedule:
+ *   put:
+ *     summary: Reschedule a booking
+ *     tags: [Booking]
+ *     description: Reschedules a booking to a new time slot while maintaining the same duration.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: bookingId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - starts_at
+ *               - ends_at
+ *             properties:
+ *               starts_at: { type: string, format: date-time }
+ *               ends_at: { type: string, format: date-time }
+ *     responses:
+ *       200:
+ *         description: Booking rescheduled successfully.
+ *       400:
+ *         description: Bad Request.
+ *       403:
+ *         description: Forbidden.
+ *       404:
+ *         description: Booking not found.
+ *       409:
+ *         description: Table conflict.
+ */
 router.put('/bookings/:bookingId/reschedule', rescheduleBooking);
 /**
  * @swagger
@@ -1329,6 +1450,25 @@ router.get('/bookings/all', getAllBookings);
 router.get('/bookings/filter', filterBookings);
 
 // ─── Confirmed bookings for food ordering ─────────────────────────────────────
+/**
+ * @swagger
+ * /bookings/confirmed-for-entity/{entityId}:
+ *   get:
+ *     summary: Get confirmed bookings for entity
+ *     tags: [Booking]
+ *     description: Retrieves confirmed bookings for the authenticated user at a specific entity, primarily for food order integration.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Confirmed bookings fetched.
+ */
 router.get('/bookings/confirmed-for-entity/:entityId', getConfirmedBookingsForEntity);
 
 module.exports = router;

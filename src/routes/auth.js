@@ -148,7 +148,103 @@ router.post('/logout', logout);
  *         description: Internal server error
  */
 router.post('/change_password', changePassword);
+/**
+ * @swagger
+ * /set_password:
+ *   post:
+ *     summary: Sets a new password for an authenticated user
+ *     tags: [Authentication]
+ *     description: Allows a logged-in user who hasn't set a password yet (e.g., registered via Google or OTP) to set their password.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - newPassword
+ *               - confirmPassword
+ *             properties:
+ *               newPassword:
+ *                 type: string
+ *                 format: password
+ *                 minLength: 8
+ *               confirmPassword:
+ *                 type: string
+ *                 format: password
+ *             example:
+ *               newPassword: "NewSecurePassword123"
+ *               confirmPassword: "NewSecurePassword123"
+ *     responses:
+ *       200:
+ *         description: Password set successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                   example: Password set successfully
+ *       400:
+ *         description: Bad Request - Missing parameters, passwords do not match, or password already set
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: User not found
+ */
 router.post('/set_password', setPassword);
+/**
+ * @swagger
+ * /magic-login:
+ *   post:
+ *     summary: Log in using a magic link token
+ *     tags: [Authentication]
+ *     description: Authenticates a user using a magic link token and returns access and refresh tokens.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *             properties:
+ *               token:
+ *                 type: string
+ *             example:
+ *               token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *     responses:
+ *       200:
+ *         description: Login successful
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 accessToken:
+ *                   type: string
+ *                 refreshToken:
+ *                   type: string
+ *                 user:
+ *                   type: object
+ *       400:
+ *         description: Bad Request - Token is required
+ *       401:
+ *         description: Unauthorized - Invalid or expired token
+ *       403:
+ *         description: Forbidden - User is blocked
+ *       404:
+ *         description: User not found
+ */
 router.post('/magic-login', magicLogin);
 
 module.exports = router;

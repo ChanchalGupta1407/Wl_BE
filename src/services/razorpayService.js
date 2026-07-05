@@ -144,21 +144,42 @@ class RazorpayService {
     const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
     hmac.update(paymentId + '|' + subscriptionId);
     const generatedSignature = hmac.digest('hex');
-    return generatedSignature === signature;
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(generatedSignature, 'hex'),
+        Buffer.from(signature, 'hex')
+      );
+    } catch {
+      return false;
+    }
   }
 
   verifyPaymentSignature(orderId, paymentId, signature) {
     const hmac = crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET);
     hmac.update(`${orderId}|${paymentId}`);
     const generatedSignature = hmac.digest('hex');
-    return generatedSignature === signature;
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(generatedSignature, 'hex'),
+        Buffer.from(signature, 'hex')
+      );
+    } catch {
+      return false;
+    }
   }
 
   verifyWebhookSignature(body, signature, secret) {
     const shasum = crypto.createHmac('sha256', secret);
     shasum.update(JSON.stringify(body));
     const digest = shasum.digest('hex');
-    return digest === signature;
+    try {
+      return crypto.timingSafeEqual(
+        Buffer.from(digest, 'hex'),
+        Buffer.from(signature, 'hex')
+      );
+    } catch {
+      return false;
+    }
   }
 
   /**
