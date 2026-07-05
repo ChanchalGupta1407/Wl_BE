@@ -8,7 +8,7 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 exports.checkTesterStatus = asyncErrorHandler(async (req, res, next) => {
   // Hard gate: strictly for non-production environments
   const isAllowed =
-    process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_TOOLS !== 'false';
+    process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false';
   if (!isAllowed) {
     return res.status(403).json({
       success: false,
@@ -44,7 +44,7 @@ exports.checkTesterStatus = asyncErrorHandler(async (req, res, next) => {
  */
 exports.addToWhitelist = asyncErrorHandler(async (req, res, next) => {
   const isAllowed =
-    process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_TOOLS !== 'false';
+    process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false';
   if (!isAllowed) {
     return res.status(403).json({ success: false, message: 'Not allowed in this environment.' });
   }

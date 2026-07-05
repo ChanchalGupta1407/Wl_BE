@@ -62,7 +62,14 @@ const swaggerUi = require('swagger-ui-express');
 const SwaggerUIBundle = require('swagger-ui-dist').SwaggerUIBundle;
 const SwaggerUIStandalonePreset = require('swagger-ui-dist').SwaggerUIStandalonePreset;
 const RequestSnippets = require('swagger-ui-dist/swagger-ui-bundle').RequestSnippets;
-const swaggerSpec = require('./config/swagger');
+let swaggerSpec;
+try {
+  // Use the combined output if the generate script has run
+  swaggerSpec = require('./config/swagger-output.json');
+} catch (err) {
+  console.warn('[Swagger] swagger-output.json not found. Falling back to base config.');
+  swaggerSpec = require('./config/swagger');
+}
 
 const app = express();
 app.set('trust proxy', 1);
@@ -146,69 +153,61 @@ app.use('/api/webhooks', webhookRoutes);
 const menuPublicRoutes = require('./routes/menuPublic');
 app.use('/api', menuPublicRoutes);
 
-// Secure the Swagger UI with basic authentication
-if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
-  app.use(
-    '/api-docs',
-    basicAuth({
-      users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
-      challenge: true,
-    }),
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerSpec, {
-      swaggerOptions: {
-        authAction: {
-          bearerAuth: {
-            name: 'bearerAuth',
-            schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-            value: 'Bearer <YOUR_JWT_TOKEN>',
-          },
+// SECURITY: Strictly disable docs in production. Enforce auth in all other envs.
+if (process.env.NODE_ENV === 'production') {
+  console.log('[API] Docs & Swagger UI are DISABLED in production');
+} else if (process.env.SWAGGER_USER && process.env.SWAGGER_PASSWORD) {
+  // Auth-protected docs and swagger in non-production
+  const docsAuth = basicAuth({
+    users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
+    challenge: true,
+  });
+  
+  app.use('/api-docs', docsAuth, swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    swaggerOptions: {
+      authAction: {
+        bearerAuth: {
+          name: 'bearerAuth',
+          schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+          value: 'Bearer <YOUR_JWT_TOKEN>',
         },
-        docExpansion: 'list',
-        displayRequestDuration: true,
-        defaultModelsExpandDepth: 1,
-        showExtensions: true,
-        showCommonExtensions: true,
-        defaultModelExpandDepth: 1,
-        requestSnippetsEnabled: true,
-        plugins: [
-          SwaggerUIBundle.plugins.SpecFilter,
-          SwaggerUIBundle.plugins.TryItOut,
-          SwaggerUIBundle.plugins.Topbar,
-          SwaggerUIBundle.plugins.Sidebar,
-          SwaggerUIBundle.plugins.HighlightCode,
-          SwaggerUIBundle.plugins.Presentation,
-          SwaggerUIBundle.plugins.Url,
-          SwaggerUIBundle.plugins.SwaggerJsClient,
-          SwaggerUIBundle.plugins.Yaml2Json,
-          RequestSnippets,
-          SwaggerUIBundle.plugins.Search,
-          SwaggerUIBundle.plugins.A11y,
-        ],
-        layout: 'StandaloneLayout',
-        syntaxHighlight: { activate: true, theme: 'xcode' },
       },
-    }),
-  );
+      docExpansion: 'list',
+      displayRequestDuration: true,
+      defaultModelsExpandDepth: 1,
+      showExtensions: true,
+      showCommonExtensions: true,
+      defaultModelExpandDepth: 1,
+      requestSnippetsEnabled: true,
+      plugins: [
+        SwaggerUIBundle.plugins.SpecFilter,
+        SwaggerUIBundle.plugins.TryItOut,
+        SwaggerUIBundle.plugins.Topbar,
+        SwaggerUIBundle.plugins.Sidebar,
+        SwaggerUIBundle.plugins.HighlightCode,
+        SwaggerUIBundle.plugins.Presentation,
+        SwaggerUIBundle.plugins.Url,
+        SwaggerUIBundle.plugins.SwaggerJsClient,
+        SwaggerUIBundle.plugins.Yaml2Json,
+        RequestSnippets,
+        SwaggerUIBundle.plugins.Search,
+        SwaggerUIBundle.plugins.A11y,
+      ],
+      layout: 'StandaloneLayout',
+      syntaxHighlight: { activate: true, theme: 'xcode' },
+    },
+  }));
 
   // Secure the Documentation Hub with the same basic authentication
-  app.use(
-    '/docs',
-    basicAuth({
-      users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
-      challenge: true,
-    }),
-    docsRoutes,
-  );
+  app.use('/docs', docsAuth, docsRoutes);
 } else {
-  // Fallback without auth if not configured
-  app.use('/docs', docsRoutes);
+  console.warn('[API] ⚠️ SWAGGER_USER/SWAGGER_PASSWORD not set — Docs routes are DISABLED');
 }
 
 // Only mount dev tools routes in non-production environments and if explicitly allowed
 // Must be mounted BEFORE auth middleware so the frontend check can execute without a token
 const isDevToolsAllowed =
-  process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_TOOLS !== 'false';
+  process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false';
 if (isDevToolsAllowed) {
   console.log('[API] Dev Tools are ENABLED (Gated by Whitelist)');
   app.use('/api/dev-tools', devToolsRoutes);

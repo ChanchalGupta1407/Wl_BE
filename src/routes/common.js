@@ -1511,8 +1511,8 @@ router.post('/referral/apply-code', applyReferralCode);
 router.post('/google-login', googleLogin);
 
 /**
- * @src\config\swagger.js
- * /api/getPromoCodes:
+ * @swagger
+ * /getPromoCodes:
  *   get:
  *     summary: Get promo codes (filterable)
  *     tags: [Common - Authentication & Public Access]
@@ -1531,13 +1531,135 @@ router.post('/google-login', googleLogin);
  */
 router.get('/getPromoCodes', getPromoCodes);
 
-// Get promo codes for a specific entity
+/**
+ * @swagger
+ * /promo-codes/entity/{entityId}:
+ *   get:
+ *     summary: Get promo codes for a specific entity
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Retrieves all active promo codes applicable to a specific entity.
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The ID of the entity.
+ *     responses:
+ *       200:
+ *         description: A list of promo codes for the entity.
+ *       500:
+ *         description: Internal server error.
+ */
 router.get('/promo-codes/entity/:entityId', getPromoCodesByEntity);
 
+/**
+ * @swagger
+ * /unsubscribe:
+ *   get:
+ *     summary: Unsubscribe from emails
+ *     tags: [Common - Authentication & Public Access]
+ *     description: One-click unsubscribe from email notifications for SES compliance.
+ *     parameters:
+ *       - in: query
+ *         name: email
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: email
+ *         description: The email address to unsubscribe.
+ *     responses:
+ *       200:
+ *         description: HTML page confirming unsubscription.
+ *         content:
+ *           text/html:
+ *             schema:
+ *               type: string
+ *       400:
+ *         description: Bad Request - Email is required.
+ *       404:
+ *         description: User not found.
+ */
 router.get('/unsubscribe', unsubscribe);
 
+/**
+ * @swagger
+ * /refresh_token:
+ *   get:
+ *     summary: Refresh access token
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Uses a refresh token in headers to get a new access token.
+ *     parameters:
+ *       - in: header
+ *         name: refresh-token
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The refresh token.
+ *     responses:
+ *       200:
+ *         description: New access token generated.
+ *       401:
+ *         description: No refresh token provided.
+ *       403:
+ *         description: Invalid refresh token.
+ */
 router.get('/refresh_token', refresh_token);
+
+/**
+ * @swagger
+ * /event-magic-link:
+ *   post:
+ *     summary: Request an event magic link
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Generates and sends a magic link to the user's email for event access/login.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - name
+ *             properties:
+ *               email: { type: string, format: email }
+ *               name: { type: string }
+ *               phone: { type: string }
+ *               eventId: { type: string }
+ *     responses:
+ *       200:
+ *         description: Verification link sent successfully.
+ *       400:
+ *         description: Bad Request - Missing fields or invalid eventId.
+ *       404:
+ *         description: Event not found.
+ */
 router.post('/event-magic-link', requestEventMagicLink);
+
+/**
+ * @swagger
+ * /verify-magic-link:
+ *   post:
+ *     summary: Verify an event magic link
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Verifies a magic link token and authenticates the user, potentially creating a new user and event invite request.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *             properties:
+ *               token: { type: string }
+ *     responses:
+ *       200:
+ *         description: Verification link verified successfully, returns tokens and user data.
+ *       400:
+ *         description: Bad Request - Token is required or invalid/expired.
+ */
 router.post('/verify-magic-link', verifyEventMagicLink);
 
 module.exports = router;

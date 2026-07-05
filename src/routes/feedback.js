@@ -19,6 +19,18 @@ const validateRestaurantId = validateObjectId('entityId', 'Invalid Venue'); // U
 const validateFeedbackId = validateObjectId('feedbackId', 'Invalid Feedback ID');
 
 // Check for pending feedback (bookings without feedback)
+/**
+ * @swagger
+ * /api/feedback/pending:
+ *   get:
+ *     summary: Get pending feedback
+ *     tags: [Feedback]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Pending feedback retrieved
+ */
 router.get('/feedback/pending', auth, getPendingFeedback);
 
 // Submit feedback for a booking

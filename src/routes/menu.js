@@ -18,10 +18,45 @@ const {
   checkDuplicates,
 } = require('../controllers/Menu');
 
+/**
+ * @swagger
+ * tags:
+ *   name: Menu
+ *   description: API for managing entity menu items
+ */
+
 // NOTE: Public endpoints (getMenuByEntity, getBuyingCategories) are in menuPublic.js (before auth)
 
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
 
+/**
+ * @swagger
+ * /api/menu/menuitems:
+ *   post:
+ *     summary: Create a menu item
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, price, category, entityId]
+ *             properties:
+ *               name:
+ *                 type: string
+ *               price:
+ *                 type: number
+ *               category:
+ *                 type: string
+ *               entityId:
+ *                 type: string
+ *     responses:
+ *       201:
+ *         description: Menu item created
+ */
 router.post(
   '/menuitems',
   [
@@ -31,36 +66,219 @@ router.post(
   createMenuItem,
 );
 
+/**
+ * @swagger
+ * /api/menu/menuitems:
+ *   get:
+ *     summary: Get menu items
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Menu items retrieved
+ */
 router.get('/menuitems', getMenuItems);
 
 // ─── Extended Endpoints ───────────────────────────────────────────────────────
 
-// Bulk create menu items (after AI extraction review)
+/**
+ * @swagger
+ * /api/menu/menuitems/bulk:
+ *   post:
+ *     summary: Bulk create menu items
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [items, entityId]
+ *             properties:
+ *               entityId:
+ *                 type: string
+ *               items:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *     responses:
+ *       201:
+ *         description: Items created
+ */
 router.post('/menuitems/bulk', validateRequiredFields(['items', 'entityId']), bulkCreateMenuItems);
 
-// Bulk update buying categories
+/**
+ * @swagger
+ * /api/menu/menuitems/bulk-update-category:
+ *   put:
+ *     summary: Bulk update category
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Categories updated
+ */
 router.put('/menuitems/bulk-update-category', bulkUpdateCategory);
 
-// Toggle item availability
+/**
+ * @swagger
+ * /api/menu/menuitems/{id}/toggle-availability:
+ *   patch:
+ *     summary: Toggle availability
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Availability toggled
+ */
 router.patch('/menuitems/:id/toggle-availability', toggleAvailability);
 
-// Upload menu file for AI extraction
-router.post('/menu/upload-extract', uploadAndExtractMenu);
+/**
+ * @swagger
+ * /api/menu/upload-extract:
+ *   post:
+ *     summary: Upload menu for extraction
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Extracted data
+ */
+router.post('/upload-extract', uploadAndExtractMenu);
 
 // AI Generation Endpoints
-router.post('/menu/generate-description', generateItemDescription);
-router.post('/menu/generate-image', generateItemImage);
+/**
+ * @swagger
+ * /api/menu/generate-description:
+ *   post:
+ *     summary: Generate description
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Description generated
+ */
+router.post('/generate-description', generateItemDescription);
+
+/**
+ * @swagger
+ * /api/menu/generate-image:
+ *   post:
+ *     summary: Generate image
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Image generated
+ */
+router.post('/generate-image', generateItemImage);
 
 // ─── AI Categorization & Dedup ────────────────────────────────────────────────
 
-// AI-powered WL category suggestions
+/**
+ * @swagger
+ * /api/menu/menuitems/ai-categorize:
+ *   post:
+ *     summary: AI categorize items
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Categorization complete
+ */
 router.post('/menuitems/ai-categorize', aiCategorizeItems);
 
-// Check for duplicate items before bulk create
+/**
+ * @swagger
+ * /api/menu/menuitems/check-duplicates:
+ *   post:
+ *     summary: Check duplicates
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Checked duplicates
+ */
 router.post('/menuitems/check-duplicates', checkDuplicates);
 
 // ─── Parameterized Routes (Must be last) ──────────────────────────────────────
 
+/**
+ * @swagger
+ * /api/menu/menuitems/{id}:
+ *   get:
+ *     summary: Get menu item by ID
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Menu item
+ *   put:
+ *     summary: Update menu item
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [name, price, category]
+ *             properties:
+ *               name:
+ *                 type: string
+ *               price:
+ *                 type: number
+ *               category:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Menu item updated
+ *   delete:
+ *     summary: Delete menu item
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Menu item deleted
+ */
 router
   .route('/menuitems/:id')
   .get(getMenuItemById)
