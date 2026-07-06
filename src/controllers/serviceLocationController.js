@@ -52,6 +52,32 @@ exports.updateServiceLocation = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Service location updated successfully', { location });
 });
 
+exports.updateOnboardingCharge = asyncErrorHandler(async (req, res) => {
+  const { id } = req.params;
+  const { onboardingCharge } = req.body;
+
+  if (onboardingCharge === undefined || onboardingCharge === null) {
+    return error(res, 400, 'onboardingCharge is required.');
+  }
+
+  const charge = Number(onboardingCharge);
+  if (isNaN(charge) || charge < 0) {
+    return error(res, 400, 'onboardingCharge must be a non-negative number.');
+  }
+
+  const location = await ServiceLocation.findByIdAndUpdate(
+    id,
+    { onboardingCharge: charge },
+    { new: true, runValidators: true }
+  );
+
+  if (!location) {
+    return error(res, 404, 'Service location not found.');
+  }
+
+  success(res, 200, 'Onboarding charge updated successfully', { location });
+});
+
 exports.deleteServiceLocation = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
 

@@ -4,6 +4,7 @@ const {
   getAllServiceLocations,
   getActiveServiceLocations,
   updateServiceLocation,
+  updateOnboardingCharge,
   deleteServiceLocation,
 } = require('../controllers/serviceLocationController');
 const { auth } = require('../middlewares/auth');
@@ -125,5 +126,35 @@ router.put('/:id', updateServiceLocation);
  *         description: Location deleted successfully
  */
 router.delete('/:id', deleteServiceLocation);
+
+/**
+ * @swagger
+ * /api/service-locations/{id}/onboarding-charge:
+ *   put:
+ *     summary: Update city-specific onboarding charge (Admin only)
+ *     tags: [Service Locations]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               onboardingCharge:
+ *                 type: number
+ *                 example: 1000
+ *     responses:
+ *       200:
+ *         description: Onboarding charge updated successfully
+ */
+router.put('/:id/onboarding-charge', updateOnboardingCharge);
 
 module.exports = router;

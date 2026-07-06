@@ -23,6 +23,11 @@ const serviceLocationSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    onboardingCharge: {
+      type: Number,
+      default: 1000, // in INR
+      min: 0,
+    },
   },
   {
     timestamps: true,
