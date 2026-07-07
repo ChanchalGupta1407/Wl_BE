@@ -93,6 +93,18 @@ router.use(authorize(['admin']));
  */
 
 // Dashboard & Global Actions
+/**
+ * @swagger
+ * /admin/cache/invalidate:
+ *   post:
+ *     summary: Invalidate global cache
+ *     tags: [Admin - Dashboard Statistics]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Cache invalidated successfully.
+ */
 router.post('/cache/invalidate', invalidateGlobalCache);
 
 // Performance / Web Vitals
@@ -500,6 +512,84 @@ router.get('/dashboard/visitors-by-date', getVisitorsByDate);
  * */
 router.get('/dashboard/entity-growth', getEntityGrowth);
 
+/**
+ * @swagger
+ * /admin/leads:
+ *   post:
+ *     summary: Create admin lead
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: Created successfully.
+ *   get:
+ *     summary: Get admin leads
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Success.
+ * /admin/leads/{leadId}:
+ *   get:
+ *     summary: Get admin lead by ID
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: leadId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ *   put:
+ *     summary: Update admin lead
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: leadId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ *   delete:
+ *     summary: Delete admin lead
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: leadId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ * /admin/leads/{leadId}/activities:
+ *   post:
+ *     summary: Add activity to admin lead
+ *     tags: [Admin - Leads]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: leadId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       201:
+ *         description: Created successfully.
+ */
 router.post('/leads', createAdminLead);
 router.get('/leads', getAdminLeads);
 router.get('/leads/:leadId', getAdminLeadById);
@@ -1165,6 +1255,24 @@ router.get('/organisations/pending', getPendingOrganisations);
   *           curl -X DELETE "http://localhost:3000/api/admin/organisations/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.route('/organisations/:organisationId').get(getOrganisationById).delete(deleteOrganisation);
+/**
+ * @swagger
+ * /admin/organisations/{organisationId}/restore:
+ *   patch:
+ *     summary: Restore an organisation
+ *     tags: [Admin - Organisation Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: organisationId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ */
 router.patch('/organisations/:organisationId/restore', restoreOrganisation);
 
 /*
@@ -1571,6 +1679,24 @@ router.put('/admin/entity/status/:entityId', approveRejectEntity);
  *           curl -X DELETE "http://localhost:3000/api/admin/admin/entity/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/admin/entity/:entityId', deleteEntity);
+/**
+ * @swagger
+ * /admin/admin/entity/{entityId}/restore:
+ *   patch:
+ *     summary: Restore an entity
+ *     tags: [Admin - Entity Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ */
 router.patch('/admin/entity/:entityId/restore', restoreEntity);
 
 // Audit management
@@ -3091,6 +3217,24 @@ router.put('/users/:userId', updateUserDetails);
  *           curl -X DELETE "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.delete('/users/:userId', deleteUser);
+/**
+ * @swagger
+ * /admin/users/{userId}/restore:
+ *   patch:
+ *     summary: Restore a user
+ *     tags: [Admin - User Management]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: userId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Success.
+ */
 router.patch('/users/:userId/restore', restoreUser);
 
 /*
@@ -3318,8 +3462,6 @@ router.put('/users/:userId/block', blockUser);
  *           curl -X PUT "http://localhost:3000/api/admin/users/60d0fe4f5311236168a109c0/role" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN' -d '{"role": "entity_manager"}'
  * */
 router.put('/users/:userId/role', changeUserRole);
-router.delete('/users/:userId', deleteUser);
-router.patch('/users/:userId/restore', restoreUser);
 
 // Notification management
 /*

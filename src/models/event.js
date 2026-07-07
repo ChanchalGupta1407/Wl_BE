@@ -220,6 +220,7 @@ const EventSchema = new mongoose.Schema(
       fullAddress: { type: String, default: '' },
       city: { type: String, default: '' },
       state: { type: String, default: '' },
+      country: { type: String, default: 'India' },
       postalCode: { type: String, default: '' },
     },
     visibility: {

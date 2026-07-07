@@ -39,7 +39,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
 
     // Calculate professional's current credit balance by aggregating CreditPoint
     const professionalCreditResult = await CreditPoint.aggregate([
-      { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+      { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
       { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
     ]).session(session);
 
@@ -56,22 +56,10 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Entity not found', 404);
     }
 
-    // Create negative CreditPoint for the professional (spending)
+    // Deduct CreditPoints using FIFO helper
     const amountInPoints = amountInPaise / 100; // Convert paise back to points for CreditPoint
-    await CreditPoint.create(
-      [
-        {
-          userId: professionalId,
-          points: -amountInPoints,
-          source: 'PURCHASE',
-          sourceId: entityId,
-          onModel: 'Entity',
-          remarks: `Spent ${amountInPoints} points at ${entity.name}`,
-          status: 'ACTIVE',
-        },
-      ],
-      { session },
-    );
+    const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
+    await deductCreditPointsFIFO(professionalId, amountInPoints, entityId, 'Entity', session);
 
     // Create positive CreditPoint for the entity's owner (receiving).
     // Assuming entity.owner is the user ID who manages the entity
@@ -178,7 +166,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
 
   // Double check that the user actually has the points they are trying to redeem
   const professionalCreditResult = await CreditPoint.aggregate([
-    { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE' } },
+    { $match: { userId: new mongoose.Types.ObjectId(professionalId), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
     { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
   ]);
   const professionalCreditBalance = professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
@@ -758,7 +746,7 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
   const userId = req.user.user_id;
 
   const creditPointsResult = await CreditPoint.aggregate([
-    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE' } },
+    { $match: { userId: new mongoose.Types.ObjectId(userId), status: 'ACTIVE', expiryDate: { $gt: new Date() } } },
     { $group: { _id: null, totalPoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } } } },
   ]);
 
@@ -856,7 +844,7 @@ const getAllCashoutRequests = asyncHandler(async (req, res) => {
   const requests = await WalletTransaction.find({ type: 'cashout-request' })
     .populate({
       path: 'entityId',
-      select: 'name email walletBalance owner',
+      select: 'name email walletBalance owner bankDetails',
       populate: { path: 'owner', select: 'name' },
     })
     .sort({ createdAt: -1 })

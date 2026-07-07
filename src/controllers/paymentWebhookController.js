@@ -11,6 +11,7 @@ const { success, error } = require('../utils/responseHandler');
 const emailService = require('../helper/emailService');
 const razorpayService = require('../services/razorpayService');
 const pricingService = require('../services/pricingService');
+const ProcessedWebhookEvent = require('../models/ProcessedWebhookEvent');
 const logger = require('../utils/logger');
 const { syncEventRemainingSeats, reserveEventSeats } = require('../utils/eventSeatUtils');
 const {
@@ -44,8 +45,25 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
     });
   }
 
-  // 2. Process the event
+  // 2. Event Idempotency Check
   const event = req.body.event;
+  // Use event_id from headers (or body depending on webhook structure)
+  const webhookEventId = req.headers['x-razorpay-event-id'] || req.body.event_id || `${req.body.account_id}_${event}_${Date.now()}`;
+  
+  if (webhookEventId && !webhookEventId.includes('undefined')) {
+    try {
+      await ProcessedWebhookEvent.create({ eventId: webhookEventId, eventType: event });
+    } catch (err) {
+      if (err.code === 11000) {
+        // Duplicate key error - event already processed
+        logger.info(`[Webhook] Duplicate event ${webhookEventId} ignored.`);
+        return success(res, 200, 'Webhook already processed', { status: 'duplicate' });
+      }
+      throw err; // Re-throw other database errors
+    }
+  }
+
+  // 3. Process the event
   const payload = req.body.payload;
 
   switch (event) {
@@ -54,83 +72,97 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       const subscriptionId = payload.subscription.entity.id;
       const paymentDetails = payload.payment.entity; // Correctly extract payment details
 
-      const subscription = await ActiveSubscription.findOne({
-        paymentGatewaySubscriptionId: subscriptionId,
-      })
-        .populate('subscriber') // Let refPath resolve the model (User, Entity, or Organisation)
-        .populate('plan'); // Dynamically populate subscriber model
+      const session = await mongoose.startSession();
+      session.startTransaction();
 
-      if (subscription) {
-        // Update the subscription period and last payment details
-        const newEndDate = new Date(subscription.startDate);
-        if (subscription.plan.period === 'day') {
-          newEndDate.setDate(newEndDate.getDate() + 1);
-        } else if (subscription.plan.period === 'week') {
-          newEndDate.setDate(newEndDate.getDate() + 7);
-        } else if (subscription.plan.period === 'month') {
-          newEndDate.setMonth(newEndDate.getMonth() + 1);
-        } else if (subscription.plan.period === 'year') {
-          newEndDate.setFullYear(newEndDate.getFullYear() + 1);
-        }
+      try {
+        const subscription = await ActiveSubscription.findOne({
+          paymentGatewaySubscriptionId: subscriptionId,
+        })
+          .session(session)
+          .populate('subscriber') // Let refPath resolve the model (User, Entity, or Organisation)
+          .populate('plan'); // Dynamically populate subscriber model
 
-        subscription.status = 'active';
-        subscription.endDate = newEndDate;
-        subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
+        if (subscription) {
+          // Update the subscription period and last payment details
+          const newEndDate = new Date(subscription.startDate);
+          if (subscription.plan.period === 'day') {
+            newEndDate.setDate(newEndDate.getDate() + 1);
+          } else if (subscription.plan.period === 'week') {
+            newEndDate.setDate(newEndDate.getDate() + 7);
+          } else if (subscription.plan.period === 'month') {
+            newEndDate.setMonth(newEndDate.getMonth() + 1);
+          } else if (subscription.plan.period === 'year') {
+            newEndDate.setFullYear(newEndDate.getFullYear() + 1);
+          }
 
-        // Reset hour quota for the new billing cycle but carry over any excess un-used hours
-        const quota = pricingService.getQuotaForPlan(subscription.plan.period);
-        const totalHours = quota ? quota.maxHours : 0;
-        subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
+          subscription.status = 'active';
+          subscription.endDate = newEndDate;
+          subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
 
-        subscription.lastPayment = {
-          paymentId: paymentDetails.id,
-          amount: paymentDetails.amount / 100, // Convert from paise to rupees
-          date: new Date(paymentDetails.created_at * 1000),
-        };
+          // Reset hour quota for the new billing cycle but carry over any excess un-used hours
+          const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+          const totalHours = quota ? quota.maxHours : 0;
+          subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
 
-        // Push this payment into payment history
-        subscription.paymentHistory.push({
-          paymentId: paymentDetails.id,
-          amount: paymentDetails.amount / 100,
-          currency: paymentDetails.currency,
-          method: paymentDetails.method,
-          status: 'captured',
-          date: new Date(paymentDetails.created_at * 1000),
-        });
+          subscription.lastPayment = {
+            paymentId: paymentDetails.id,
+            amount: paymentDetails.amount / 100, // Convert from paise to rupees
+            date: new Date(paymentDetails.created_at * 1000),
+          };
 
-        await subscription.save();
+          // Push this payment into payment history
+          subscription.paymentHistory.push({
+            paymentId: paymentDetails.id,
+            amount: paymentDetails.amount / 100,
+            currency: paymentDetails.currency,
+            method: paymentDetails.method,
+            status: 'captured',
+            date: new Date(paymentDetails.created_at * 1000),
+          });
 
-        let subscriberEmail;
-        if (subscription.subscriberType === 'User') {
-          subscriberEmail = subscription.subscriber.email;
-        } else if (subscription.subscriberType === 'Entity') {
-          subscriberEmail =
-            subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
-        } else if (subscription.subscriberType === 'Organisation') {
-          subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
-        }
+          await subscription.save({ session });
+          await session.commitTransaction();
 
-        if (subscriberEmail) {
-          await emailService.sendEmail(
-            subscriberEmail,
-            'Subscription Payment Successful',
-            'subscription_notification',
-            {
-              title: 'Subscription Payment Successful',
-              name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
-              message: `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
-              planName: subscription.plan?.name || 'Subscription',
-              year: new Date().getFullYear(),
-              logo: process.env.LOGO_URL,
-              roundLogo: process.env.ROUND_LOGO,
-            },
+          let subscriberEmail;
+          if (subscription.subscriberType === 'User') {
+            subscriberEmail = subscription.subscriber.email;
+          } else if (subscription.subscriberType === 'Entity') {
+            subscriberEmail =
+              subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
+          } else if (subscription.subscriberType === 'Organisation') {
+            subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
+          }
+
+          if (subscriberEmail) {
+            await emailService.sendEmail(
+              subscriberEmail,
+              'Subscription Payment Successful',
+              'subscription_notification',
+              {
+                title: 'Subscription Payment Successful',
+                name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
+                message: `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
+                planName: subscription.plan?.name || 'Subscription',
+                year: new Date().getFullYear(),
+                logo: process.env.LOGO_URL,
+                roundLogo: process.env.ROUND_LOGO,
+              },
+            );
+          }
+        } else {
+          await session.abortTransaction();
+          logger.warn(
+            "Webhook Warning: Received 'subscription.charged' for unknown subscription ID: %s",
+            subscriptionId,
           );
         }
-      } else {
-        logger.warn(
-          "Webhook Warning: Received 'subscription.charged' for unknown subscription ID: %s",
-          subscriptionId,
-        );
+      } catch (err) {
+        await session.abortTransaction();
+        logger.error(`[Webhook] Error in subscription.charged handler: ${err.message}`);
+        throw err;
+      } finally {
+        session.endSession();
       }
       break;
     }

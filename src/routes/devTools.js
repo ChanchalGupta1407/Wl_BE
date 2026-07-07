@@ -4,7 +4,7 @@ const devToolsController = require('../controllers/devToolsController');
 const { getCacheStats } = require('../utils/cache');
 
 // Extra safety gate at route level
-if (process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEV_TOOLS !== 'false') {
+if (process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false') {
   router.post('/check-tester-status', devToolsController.checkTesterStatus);
   router.post('/add-to-whitelist', devToolsController.addToWhitelist);
 

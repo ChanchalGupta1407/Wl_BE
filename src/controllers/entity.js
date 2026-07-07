@@ -17,6 +17,7 @@ const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const nearbyConfig = require('../config/nearbyConfig');
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
+const ServiceLocation = require('../models/serviceLocation');
 
 const {
   getEntityTimeStatus,
@@ -339,7 +340,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     const {
       search: _search, amenities: _amenities, spacetypes: _spacetypes, spaceType: _spaceType,
       openNow: _openNow, priceRange: _priceRange, selectedDate: _selDate, selectedFrom: _selFrom,
-      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng,
+      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng, city: _city,
     } = req.body;
     const amenitiesSorted = Array.isArray(_amenities) ? [..._amenities].sort().join(',')
       : typeof _amenities === 'string' ? _amenities : '';
@@ -359,6 +360,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       + `_on${_openNow ? 1 : 0}`
       + `_pr${_priceRange || ''}`
       + `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}`
+      + `_cty${_city || ''}`
       + `_nb${isNearby ? 1 : 0}${locBucket}`;
 
     const responseData = await getOrSetCache(entityCache, cacheKey, 60, async () => {
@@ -400,6 +402,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       selectedDate,
       selectedFrom,
       selectedTo,
+      city,
     } = req.body;
 
     const amenities =
@@ -458,6 +461,40 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         { email: { $regex: search, $options: 'i' } },
         { address: { $in: addressIds } },
       );
+    }
+
+    // Fetch active service locations to ensure we only serve data from active cities
+    const activeLocationsCacheKey = 'active_service_locations_cities';
+    const activeCities = await getOrSetCache(entityCache, activeLocationsCacheKey, 3600, async () => {
+      const locations = await ServiceLocation.find({ isActive: true }).select('city');
+      return locations.map((loc) => loc.city.toLowerCase());
+    });
+
+    if (city) {
+      if (activeCities.includes(city.toLowerCase())) {
+        const addressCityCacheKey = `addr_city_${city}`;
+        const cityAddressIds = await getOrSetCache(entityCache, addressCityCacheKey, 3600, async () => {
+          const matchingAddresses = await Address.find({ city: { $regex: new RegExp(`^${city}$`, 'i') } }).select('_id');
+          return matchingAddresses.map((addr) => addr._id);
+        });
+        // If query.address is already an $in query, we just use $and to be safe.
+        query.$and = query.$and || [];
+        query.$and.push({ address: { $in: cityAddressIds } });
+      } else {
+        // Requested city is not active, return no results
+        query.$and = query.$and || [];
+        query.$and.push({ _id: null }); // Impossible condition
+      }
+    } else {
+      // If no specific city is requested, restrict to entities from ALL active cities
+      const activeAddressesCacheKey = 'addr_active_cities_all';
+      const activeAddressIds = await getOrSetCache(entityCache, activeAddressesCacheKey, 3600, async () => {
+        const cityRegexes = activeCities.map(c => new RegExp(`^${c}$`, 'i'));
+        const matchingAddresses = await Address.find({ city: { $in: cityRegexes } }).select('_id');
+        return matchingAddresses.map((addr) => addr._id);
+      });
+      query.$and = query.$and || [];
+      query.$and.push({ address: { $in: activeAddressIds } });
     }
 
     if (entity_name) {
@@ -1208,6 +1245,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
         : 'Multiple Shifts',
     currentStatus: getEntityTimeStatus(entity),
     isOpenNow: getEntityTimeStatus(entity) === 'Open',
+    bankDetails: entity.bankDetails,
     onboardingPayment: entity.onboardingPayment,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
@@ -2237,7 +2275,7 @@ exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
 exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
 
-  const entity = await Entity.findById(entityId).populate('owner');
+  const entity = await Entity.findById(entityId).populate('owner').populate('address');
   if (!entity) {
     return error(res, 400, 'Entity not found');
   }
@@ -2250,8 +2288,19 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Onboarding payment has been waived');
   }
 
-  // Get the onboarding fee from config
-  const onboardingFee = referralConfig.commission.onboardingFee || 1000;
+  // Look up city-specific onboarding charge; fall back to global config
+  const globalFee = referralConfig.commission.onboardingFee || 1000;
+  let onboardingFee = globalFee;
+
+  if (entity.address?.city) {
+    const cityLocation = await ServiceLocation.findOne({
+      city: entity.address.city,
+      isActive: true,
+    });
+    if (cityLocation && cityLocation.onboardingCharge !== undefined) {
+      onboardingFee = cityLocation.onboardingCharge;
+    }
+  }
 
   try {
     // Create Razorpay order
@@ -2350,7 +2399,7 @@ exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'Only admins can waive onboarding payment');
   }
 
-  const entity = await Entity.findById(entityId);
+  const entity = await Entity.findById(entityId).populate('address');
   if (!entity) {
     return error(res, 400, 'Entity not found');
   }
@@ -2359,9 +2408,24 @@ exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Cannot waive: Payment already completed');
   }
 
+  // Determine the canonical amount (city-specific or global)
+  const globalFee = referralConfig.commission.onboardingFee || 1000;
+  let canonicalAmount = globalFee;
+
+  if (entity.address?.city) {
+    const cityLocation = await ServiceLocation.findOne({
+      city: entity.address.city,
+      isActive: true,
+    });
+    if (cityLocation && cityLocation.onboardingCharge !== undefined) {
+      canonicalAmount = cityLocation.onboardingCharge;
+    }
+  }
+
   entity.onboardingPayment = {
     ...entity.onboardingPayment,
     status: 'waived',
+    amount: canonicalAmount,
     paidAt: new Date(),
   };
   await entity.save();
