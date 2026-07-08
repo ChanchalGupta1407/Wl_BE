@@ -1,6 +1,21 @@
 const ServiceLocation = require('../models/serviceLocation');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const { entityCache } = require('../utils/cache');
+
+/**
+ * Bust all entity-listing cache keys that depend on active service locations.
+ * Must be called any time a ServiceLocation is created, updated, or deleted.
+ */
+function invalidateServiceLocationCaches(city) {
+  // The active-cities list and the all-active-address cache are always stale
+  entityCache.del('active_service_locations_cities');
+  entityCache.del('addr_active_cities_all');
+  // Also bust the per-city address cache if we know the city name
+  if (city) {
+    entityCache.del(`addr_city_${city}`);
+  }
+}
 
 exports.createServiceLocation = asyncErrorHandler(async (req, res) => {
   const { country, state, city, isActive } = req.body;
@@ -20,6 +35,7 @@ exports.createServiceLocation = asyncErrorHandler(async (req, res) => {
     isActive: isActive !== undefined ? isActive : true,
   });
 
+  invalidateServiceLocationCaches(city);
   success(res, 201, 'Service location created successfully', { location: newLocation });
 });
 
@@ -49,6 +65,7 @@ exports.updateServiceLocation = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Service location not found.');
   }
 
+  invalidateServiceLocationCaches(location.city);
   success(res, 200, 'Service location updated successfully', { location });
 });
 
@@ -75,6 +92,7 @@ exports.updateOnboardingCharge = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Service location not found.');
   }
 
+  invalidateServiceLocationCaches(location.city);
   success(res, 200, 'Onboarding charge updated successfully', { location });
 });
 
@@ -86,5 +104,6 @@ exports.deleteServiceLocation = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Service location not found.');
   }
 
+  invalidateServiceLocationCaches(location.city);
   success(res, 200, 'Service location deleted successfully', null);
 });
