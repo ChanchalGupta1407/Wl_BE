@@ -1070,6 +1070,42 @@ router.get('/entities/:entityId/profile', validateRestaurantId, getEntityProfile
  *           curl -X PUT "http://localhost:3000/api/entities/60d0fe4f5311236168a109c0/timing" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"opening_time": "08:00", "closing_time": "23:00", "weeklyAvailability": {"Monday": {"open": "09:00", "close": "18:00", "status": "Open"}}}'
  * */
 router.put('/entities/:entityId/timing', validateRestaurantId, updateEntityTiming);
+
+/**
+ * @swagger
+ * /entities/{entityId}/kitchen-status:
+ *   put:
+ *     summary: Update kitchen status
+ *     tags: [Entity Management]
+ *     description: Updates the kitchen status of an entity to either normal or busy.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - status
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 enum: [normal, busy]
+ *     responses:
+ *       200:
+ *         description: Kitchen status updated successfully.
+ *       400:
+ *         description: Invalid kitchen status.
+ *       404:
+ *         description: Entity not found.
+ */
 router.put('/entities/:entityId/kitchen-status', validateRestaurantId, updateKitchenStatus);
 
 /**

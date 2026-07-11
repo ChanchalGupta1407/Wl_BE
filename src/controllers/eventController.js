@@ -163,7 +163,7 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
     let query = {
       isDeleted: false,
       visibility: { $in: ['public', 'invite_only'] },
-      status: 'Approved',
+      status: { $in: ['Approved', 'Completed'] },
     };
 
     if (venueId) query.venueId = venueId;
@@ -207,7 +207,7 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
     const evt = await Event.findOne({
       _id: id,
       isDeleted: false,
-      status: 'Approved',
+      status: { $in: ['Approved', 'Completed'] },
     }).populateForType('public');
     return evt || null; // cache null to prevent repeated misses for non-existent IDs
   });

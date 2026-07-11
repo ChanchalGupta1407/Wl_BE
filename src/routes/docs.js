@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { marked } = require('marked');
 const { gfmHeadingId } = require('marked-gfm-heading-id');
-const { execSync } = require('child_process');
+const { execFileSync } = require('child_process');
 const helmet = require('helmet');
 
 // Configure marked with GitHub Flavored Markdown heading IDs
@@ -38,16 +38,26 @@ const getDocFiles = () => {
   }
 };
 
+// Helper to sanitize filename to prevent path traversal
+const sanitizeFilename = (filename) => {
+  if (!filename || typeof filename !== 'string') return null;
+  // Only allow alphanumeric characters, hyphens, underscores, dots, and spaces, ending with .md
+  if (!/^[a-zA-Z0-9_\-. ]+\.md$/.test(filename)) return null;
+  
+  const resolved = path.resolve(docsDir, filename);
+  // Ensure the resolved path remains inside the docsDir
+  if (!resolved.startsWith(path.resolve(docsDir))) return null;
+  return filename;
+};
+
 // Helper for Git operations
 const commitAndPush = (filename) => {
   try {
     const fullPath = path.join(docsDir, filename);
-    // Stage only the specific doc file
-    execSync(`git add "${fullPath}"`);
-    // Commit with skip ci to avoid deployment loops
-    execSync(`git commit -m "docs: user update of ${filename} via browser [skip ci]"`);
-    // Push to origin
-    execSync('git push origin');
+    // Use execFileSync to avoid shell command injection
+    execFileSync('git', ['add', '--', fullPath]);
+    execFileSync('git', ['commit', '-m', `docs: user update of ${filename} via browser [skip ci]`]);
+    execFileSync('git', ['push', 'origin']);
     return true;
   } catch (error) {
     console.error('Git operation failed:', error.message);
@@ -265,10 +275,12 @@ router.get('/', (req, res) => {
 
 // Guide Render Route
 router.get('/guide/:filename', (req, res) => {
-  const filename = req.params.filename;
+  const filename = sanitizeFilename(req.params.filename);
+  if (!filename) return res.status(400).send('Invalid filename');
+
   const filePath = path.join(docsDir, filename);
 
-  if (!fs.existsSync(filePath) || filename.includes('..')) {
+  if (!fs.existsSync(filePath)) {
     return res.status(404).send('Document not found');
   }
 
@@ -456,11 +468,14 @@ router.get('/guide/:filename', (req, res) => {
 
 // Edit Interface
 router.get('/edit/:filename', (req, res) => {
-  const filename = req.params.filename;
+  const filename = sanitizeFilename(req.params.filename);
+  if (!filename) return res.status(400).send('Invalid filename');
+
   const filePath = path.join(docsDir, filename);
 
-  if (!fs.existsSync(filePath) || filename.includes('..'))
+  if (!fs.existsSync(filePath)) {
     return res.status(404).send('File not found');
+  }
 
   const content = fs.readFileSync(filePath, 'utf8');
   const html = `
@@ -542,11 +557,12 @@ router.get('/edit/:filename', (req, res) => {
 // Save Handler
 router.use(express.urlencoded({ extended: true, limit: '10mb' }));
 router.post('/save/:filename', (req, res) => {
-  const filename = req.params.filename;
+  const filename = sanitizeFilename(req.params.filename);
+  if (!filename) return res.status(400).send('Invalid filename');
   const { content } = req.body;
   const filePath = path.join(docsDir, filename);
 
-  if (filename.includes('..')) return res.status(400).send('Security violation');
+  if (!fs.existsSync(filePath)) return res.status(404).send('File not found');
 
   try {
     fs.writeFileSync(filePath, content);
@@ -565,7 +581,8 @@ router.post('/save/:filename', (req, res) => {
             </script>
         `);
   } catch (e) {
-    res.status(500).send('Save failed: ' + e.message);
+    console.error('Save failed:', e.message);
+    res.status(500).send('Save failed. Please try again.');
   }
 });
 
