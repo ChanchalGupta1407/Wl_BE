@@ -57,14 +57,14 @@ exports.getMasterData = asyncErrorHandler(async (req, res) => {
   }
 
   const cacheKey = `masterdata_${type || 'all'}`;
-  
+
   const masterData = await getOrSetCache(
     masterDataCache,
     cacheKey,
     86400, // 24 hours
     async () => {
       return await MasterData.find(query).lean();
-    }
+    },
   );
 
   success(res, 200, 'Master data fetched successfully', { masterData });

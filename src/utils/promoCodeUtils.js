@@ -7,7 +7,7 @@ const { parseDateTimeIST } = require('./eventUtils');
 const syncEventPromoCodes = async (eventId, couponsPayload) => {
   if (!Array.isArray(couponsPayload)) return;
   const existingPromos = await PromoCode.find({ event_id: eventId });
-  const incomingCodes = couponsPayload.map(c => c?.code?.toUpperCase()).filter(Boolean);
+  const incomingCodes = couponsPayload.map((c) => c?.code?.toUpperCase()).filter(Boolean);
 
   // Deactivate promos that were removed
   for (const p of existingPromos) {
@@ -20,7 +20,7 @@ const syncEventPromoCodes = async (eventId, couponsPayload) => {
   // Create or update promos
   for (const c of couponsPayload) {
     if (!c.code) continue;
-    let promo = existingPromos.find(p => p.code === c.code.toUpperCase());
+    let promo = existingPromos.find((p) => p.code === c.code.toUpperCase());
     if (!promo) {
       promo = new PromoCode({
         event_id: eventId,
@@ -33,22 +33,22 @@ const syncEventPromoCodes = async (eventId, couponsPayload) => {
     promo.max_uses = Number(c.maxTotalUses) || 0;
     promo.is_hidden = Boolean(c.isHidden);
     promo.is_active = c.isActive !== false;
-    
+
     const expiryStr = c.expiryDateTime || c.expiryDate;
     if (expiryStr) {
-       promo.valid_until = parseDateTimeIST(expiryStr);
+      promo.valid_until = parseDateTimeIST(expiryStr);
     } else {
-       promo.valid_until = null;
+      promo.valid_until = null;
     }
-    
+
     // We map maxUsesPerUser to special_promo_config.one_time_per_user (assuming 1 is standard limit)
     if (c.maxUsesPerUser) {
       promo.special_promo_config = {
         ...promo.special_promo_config,
-        one_time_per_user: Number(c.maxUsesPerUser) === 1
+        one_time_per_user: Number(c.maxUsesPerUser) === 1,
       };
     }
-    
+
     await promo.save();
   }
 };
@@ -62,14 +62,14 @@ const attachPromoCodesToEvents = async (events, options = {}) => {
   const eventList = isArray ? events : [events];
   if (eventList.length === 0) return events;
 
-  const eventIds = eventList.map(e => e._id);
+  const eventIds = eventList.map((e) => e._id);
   const promos = await PromoCode.find({ event_id: { $in: eventIds }, is_active: true });
 
   const promosByEvent = promos.reduce((acc, promo) => {
     if (!options.includeHiddenCoupons && promo.is_hidden) return acc;
     const eid = promo.event_id.toString();
     if (!acc[eid]) acc[eid] = [];
-    
+
     acc[eid].push({
       code: promo.code,
       discountType: promo.discount_type === 'fixed_amount' ? 'Flat' : 'Percentage',
@@ -79,7 +79,7 @@ const attachPromoCodesToEvents = async (events, options = {}) => {
       expiryDate: promo.valid_until ? promo.valid_until.toISOString() : null,
       expiryTime: promo.valid_until ? promo.valid_until.toISOString().substring(11, 16) : null,
       isActive: promo.is_active,
-      isHidden: promo.is_hidden
+      isHidden: promo.is_hidden,
     });
     return acc;
   }, {});
@@ -96,5 +96,5 @@ const attachPromoCodesToEvents = async (events, options = {}) => {
 
 module.exports = {
   syncEventPromoCodes,
-  attachPromoCodesToEvents
+  attachPromoCodesToEvents,
 };

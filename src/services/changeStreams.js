@@ -77,7 +77,7 @@ function initializeChangeStreams(io) {
     const Event = require('../models/event');
     const eventStream = Event.watch(
       [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
-      { fullDocument: 'updateLookup' }
+      { fullDocument: 'updateLookup' },
     );
 
     eventStream.on('change', (change) => {
@@ -93,7 +93,7 @@ function initializeChangeStreams(io) {
       if (doc.hostId) {
         io.to(doc.hostId.toString()).emit('event_update', eventPayload);
       }
-      
+
       // Emit to venue
       if (doc.venueId) {
         io.to(`entity:${doc.venueId.toString()}`).emit('event_update', eventPayload);
@@ -153,7 +153,7 @@ function initializeChangeStreams(io) {
     const EventInvite = require('../models/eventInvite');
     const eventInviteStream = EventInvite.watch(
       [{ $match: { operationType: { $in: ['insert', 'update'] } } }],
-      { fullDocument: 'updateLookup' }
+      { fullDocument: 'updateLookup' },
     );
 
     eventInviteStream.on('change', (change) => {
@@ -164,14 +164,14 @@ function initializeChangeStreams(io) {
         io.to(doc.userId.toString()).emit('notification', {
           type: 'INVITE_UPDATE',
           message: 'Your event invite status was updated.',
-          data: { eventId: doc.eventId?.toString(), invite: doc }
+          data: { eventId: doc.eventId?.toString(), invite: doc },
         });
       }
-      
+
       logger.debug(
         '[ChangeStreams] EventInvite %s event emitted for invite %s',
         change.operationType,
-        doc._id
+        doc._id,
       );
     });
 
@@ -184,8 +184,12 @@ function initializeChangeStreams(io) {
     // --- User Change Stream ---
     const User = require('../models/user');
     const userStream = User.watch(
-      [{ $match: { operationType: 'update', 'updateDescription.updatedFields': { $exists: true } } }],
-      { fullDocument: 'updateLookup' }
+      [
+        {
+          $match: { operationType: 'update', 'updateDescription.updatedFields': { $exists: true } },
+        },
+      ],
+      { fullDocument: 'updateLookup' },
     );
 
     userStream.on('change', (change) => {
@@ -193,12 +197,12 @@ function initializeChangeStreams(io) {
       if (!doc) return;
 
       const updatedFields = change.updateDescription?.updatedFields || {};
-      
+
       // If user was blocked or deleted, emit a force_logout event
       if (updatedFields.isBlocked === true || updatedFields.isDeleted === true) {
         io.to(doc._id.toString()).emit('force_logout', {
           reason: updatedFields.isDeleted ? 'ACCOUNT_DELETED' : 'ACCOUNT_BLOCKED',
-          message: 'Your account has been deactivated or blocked by an administrator.'
+          message: 'Your account has been deactivated or blocked by an administrator.',
         });
         logger.info(`[ChangeStreams] Emitted force_logout to user ${doc._id} due to block/delete.`);
       }

@@ -43,7 +43,7 @@ const sanitizeFilename = (filename) => {
   if (!filename || typeof filename !== 'string') return null;
   // Only allow alphanumeric characters, hyphens, underscores, dots, and spaces, ending with .md
   if (!/^[a-zA-Z0-9_\-. ]+\.md$/.test(filename)) return null;
-  
+
   const resolved = path.resolve(docsDir, filename);
   // Ensure the resolved path remains inside the docsDir
   if (!resolved.startsWith(path.resolve(docsDir))) return null;

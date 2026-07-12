@@ -243,7 +243,13 @@ const getTransactionStats = asyncHandler(async (req, res) => {
     WalletTransaction.aggregate([
       {
         $group: {
-          _id: '$status',
+          _id: {
+            $cond: [
+              { $and: [{ $eq: ['$type', 'cashout-request'] }, { $eq: ['$status', 'completed'] }] },
+              'cashout-complete',
+              '$status'
+            ]
+          },
           count: { $sum: 1 },
           totalAmount: { $sum: '$amount' },
         },
@@ -309,11 +315,25 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
     {
       $group: {
         _id: '$userId',
-        totalActiveCredits: {
+        activeAll: {
           $sum: {
             $cond: [
               { $eq: ['$status', 'ACTIVE'] },
-              { $subtract: ['$points', '$redeemedPoints'] },
+              { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+              0,
+            ],
+          },
+        },
+        activeStrict: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ['$status', 'ACTIVE'] },
+                  { $gt: ['$expiryDate', now] }
+                ],
+              },
+              { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
               0,
             ],
           },
@@ -329,17 +349,40 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
                   { $gte: ['$expiryDate', now] },
                 ],
               },
-              { $subtract: ['$points', '$redeemedPoints'] },
+              { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
               0,
             ],
           },
         },
-        expiredCredits: {
+        expiredStatusOnly: {
           $sum: {
-            $cond: [{ $eq: ['$status', 'EXPIRED'] }, '$points', 0],
+            $cond: [
+              { $eq: ['$status', 'EXPIRED'] },
+              { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+              0,
+            ],
           },
         },
-        totalRedeemedPoints: { $sum: '$redeemedPoints' },
+        expiredStrict: {
+          $sum: {
+            $cond: [
+              {
+                $or: [
+                  { $eq: ['$status', 'EXPIRED'] },
+                  {
+                    $and: [
+                      { $eq: ['$status', 'ACTIVE'] },
+                      { $lte: ['$expiryDate', now] }
+                    ]
+                  }
+                ]
+              },
+              { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+              0,
+            ],
+          },
+        },
+        totalRedeemedPoints: { $sum: { $ifNull: ['$redeemedPoints', 0] } },
         lastActivity: { $max: '$createdAt' },
         creditCount: { $sum: 1 },
       },
@@ -357,14 +400,17 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
     // Apply user-based filters
     ...(Object.keys(userMatch).length ? [{ $match: userMatch }] : []),
     // For entity_manager: zero out expiringCredits since their credits never expire
+    // Also use activeAll and expiredStatusOnly for them.
     {
       $addFields: {
+        totalActiveCredits: {
+          $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, '$activeAll', '$activeStrict'],
+        },
+        expiredCredits: {
+          $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, '$expiredStatusOnly', '$expiredStrict'],
+        },
         expiringCredits: {
-          $cond: [
-            { $eq: ['$userInfo.role', 'entity_manager'] },
-            0,
-            '$expiringCredits',
-          ],
+          $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, 0, '$expiringCredits'],
         },
       },
     },
@@ -399,9 +445,28 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
   const platformStats = await CreditPoint.aggregate([
     { $match: { status: 'ACTIVE' } },
     {
+      $lookup: {
+        from: 'users',
+        localField: 'userId',
+        foreignField: '_id',
+        as: 'userInfo',
+      },
+    },
+    { $unwind: { path: '$userInfo', preserveNullAndEmptyArrays: false } },
+    {
+      $match: {
+        $or: [
+          { 'userInfo.role': 'entity_manager' },
+          { expiryDate: { $gt: now } }
+        ]
+      }
+    },
+    {
       $group: {
         _id: null,
-        totalCreditsInCirculation: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+        totalCreditsInCirculation: {
+          $sum: { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+        },
         totalUsers: { $addToSet: '$userId' },
       },
     },
@@ -442,8 +507,12 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
   const userObjectId = new mongoose.Types.ObjectId(userId);
   const now = new Date();
 
-  const [user, history, summary] = await Promise.all([
-    User.findById(userId).select('name email role').lean(),
+  const user = await User.findById(userId).select('name email role').lean();
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'User not found' });
+  }
+
+  const [history, summary] = await Promise.all([
     CreditPoint.find({ userId: userObjectId })
       .sort({ createdAt: -1 })
       .skip((parseInt(page) - 1) * parseInt(limit))
@@ -458,31 +527,47 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
           totalActiveCredits: {
             $sum: {
               $cond: [
-                { $eq: ['$status', 'ACTIVE'] },
-                { $subtract: ['$points', '$redeemedPoints'] },
+                user.role === 'entity_manager'
+                  ? { $eq: ['$status', 'ACTIVE'] }
+                  : { $and: [{ $eq: ['$status', 'ACTIVE'] }, { $gt: ['$expiryDate', now] }] },
+                { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
                 0,
               ],
             },
           },
           expiredCredits: {
-            $sum: { $cond: [{ $eq: ['$status', 'EXPIRED'] }, '$points', 0] },
+            $sum: {
+              $cond: [
+                user.role === 'entity_manager'
+                  ? { $eq: ['$status', 'EXPIRED'] }
+                  : {
+                      $or: [
+                        { $eq: ['$status', 'EXPIRED'] },
+                        { $and: [{ $eq: ['$status', 'ACTIVE'] }, { $lte: ['$expiryDate', now] }] },
+                      ],
+                    },
+                { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
+                0,
+              ],
+            },
           },
-          totalRedeemedPoints: { $sum: '$redeemedPoints' },
+          totalRedeemedPoints: { $sum: { $ifNull: ['$redeemedPoints', 0] } },
           totalEntries: { $sum: 1 },
         },
       },
     ]),
   ]);
 
-  if (!user) {
-    return res.status(404).json({ success: false, message: 'User not found' });
-  }
-
   const totalCount = await CreditPoint.countDocuments({ userId: userObjectId });
 
   // For entity_manager: credits never expire (cron already ensures this)
   // Note: totalActiveCredits above includes all ACTIVE regardless of date — this is intentional
-  const creditSummary = summary[0] || { totalActiveCredits: 0, expiredCredits: 0, totalRedeemedPoints: 0, totalEntries: 0 };
+  const creditSummary = summary[0] || {
+    totalActiveCredits: 0,
+    expiredCredits: 0,
+    totalRedeemedPoints: 0,
+    totalEntries: 0,
+  };
 
   res.status(200).json({
     success: true,

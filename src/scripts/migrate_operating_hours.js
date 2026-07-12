@@ -22,17 +22,19 @@ async function migrateOperatingHours() {
 
       if (weekly && typeof weekly.get === 'function') {
         const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-        
-        days.forEach(day => {
+
+        days.forEach((day) => {
           const dayInfo = weekly.get(day);
           if (dayInfo) {
             // Check if legacy fields exist and shifts is empty/missing
             if (dayInfo.open && dayInfo.close && (!dayInfo.shifts || dayInfo.shifts.length === 0)) {
-              dayInfo.shifts = [{
-                open: dayInfo.open,
-                close: dayInfo.close
-              }];
-              // We don't delete open/close here because Mongoose strict mode might 
+              dayInfo.shifts = [
+                {
+                  open: dayInfo.open,
+                  close: dayInfo.close,
+                },
+              ];
+              // We don't delete open/close here because Mongoose strict mode might
               // automatically handle it, but we can set them to undefined if we want to force unset.
               dayInfo.open = undefined;
               dayInfo.close = undefined;
@@ -62,7 +64,6 @@ async function migrateOperatingHours() {
     }
 
     console.log(`\nMigration complete! Migrated: ${migratedCount}, Skipped: ${skippedCount}`);
-
   } catch (error) {
     console.error('Migration failed:', error);
   } finally {

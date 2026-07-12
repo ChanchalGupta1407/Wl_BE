@@ -41,7 +41,7 @@ const shiftTemplateSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 const ShiftTemplate = mongoose.model('ShiftTemplate', shiftTemplateSchema);

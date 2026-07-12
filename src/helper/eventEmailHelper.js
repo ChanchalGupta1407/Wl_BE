@@ -295,7 +295,7 @@ const sendEventDiscoveryBroadcast = async (userDoc, eventId) => {
       otpFlowHint:
         'Open the event link and sign in with your email. We will send you a one-time code (OTP) that is valid for 1 minute to verify and continue.',
     };
-    
+
     const notificationTitle = `Happening today: ${data.eventTitle}`;
     const notificationMessage = `Event starting soon: ${data.eventTitle}`;
 
@@ -314,7 +314,7 @@ const sendEventDiscoveryBroadcast = async (userDoc, eventId) => {
       null,
       notificationTitle,
       'event_discovery_broadcast',
-      data
+      data,
     );
   });
 };
@@ -422,10 +422,10 @@ const sendEventUpdatedNotifications = async (eventId) => {
             recipient.email,
             `Updated event details: ${data.eventTitle}`,
             'event_updated',
-            { 
+            {
               ...data,
               recipientName: recipient.name,
-              isHost: recipient.audience === 'host'
+              isHost: recipient.audience === 'host',
             },
             { isTransactional: true },
           );
@@ -507,27 +507,43 @@ const sendNewEventBroadcastAlert = async (eventId) => {
 const sendEventThankYouEmail = async (eventDoc, usersToThank) => {
   await safeSend('sendEventThankYouEmail', async () => {
     const data = buildTemplateData(eventDoc);
-    await Promise.all(usersToThank.map(user => {
-      if (!user.email) return Promise.resolve();
-      return sendEmail(user.email, `Thank you for attending: ${data.eventTitle}`, 'event_thank_you', {
-        ...data,
-        recipientName: user.name || 'there',
-        frontendUrl: frontendBaseUrl() + '/events'
-      }, { isTransactional: true });
-    }));
+    await Promise.all(
+      usersToThank.map((user) => {
+        if (!user.email) return Promise.resolve();
+        return sendEmail(
+          user.email,
+          `Thank you for attending: ${data.eventTitle}`,
+          'event_thank_you',
+          {
+            ...data,
+            recipientName: user.name || 'there',
+            frontendUrl: frontendBaseUrl() + '/events',
+          },
+          { isTransactional: true },
+        );
+      }),
+    );
   });
 };
 
 const sendEventBroadcastEmail = async (eventDoc, usersToBroadcast) => {
   await safeSend('sendEventBroadcastEmail', async () => {
     const data = buildTemplateData(eventDoc);
-    await Promise.all(usersToBroadcast.map(user => {
-      if (!user.email) return Promise.resolve();
-      return sendEmail(user.email, `New Event: ${data.eventTitle}`, 'event_broadcast', {
-        ...data,
-        recipientName: user.name || 'there'
-      }, { isTransactional: true });
-    }));
+    await Promise.all(
+      usersToBroadcast.map((user) => {
+        if (!user.email) return Promise.resolve();
+        return sendEmail(
+          user.email,
+          `New Event: ${data.eventTitle}`,
+          'event_broadcast',
+          {
+            ...data,
+            recipientName: user.name || 'there',
+          },
+          { isTransactional: true },
+        );
+      }),
+    );
   });
 };
 
@@ -574,7 +590,7 @@ const sendEventInviteRequestConfirmation = async (eventId, userDoc) => {
         ...data,
         recipientName,
       },
-      { isTransactional: true }
+      { isTransactional: true },
     );
   });
 };
@@ -598,9 +614,9 @@ const sendEventInviteRequestNotifyHost = async (eventId, invite, userDoc) => {
         requesterName,
         requesterEmail: userDoc.email,
         userNoteText: invite.userNote || '',
-        dashboardUrl: publicEventUrl(eventId)
+        dashboardUrl: publicEventUrl(eventId),
       },
-      { isTransactional: true }
+      { isTransactional: true },
     );
   });
 };
@@ -621,9 +637,9 @@ const sendEventInviteRequestRejected = async (eventId, invite) => {
         ...data,
         recipientName,
         adminNoteText: invite.adminNote || '',
-        frontendUrl: frontendBaseUrl() + '/events'
+        frontendUrl: frontendBaseUrl() + '/events',
       },
-      { isTransactional: true }
+      { isTransactional: true },
     );
   });
 };
@@ -641,9 +657,9 @@ const sendEventInviteApprovedEmail = async (eventId, invite) => {
       'event_invite_request_approved',
       {
         ...data,
-        recipientName
+        recipientName,
       },
-      { isTransactional: true }
+      { isTransactional: true },
     );
   });
 };

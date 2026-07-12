@@ -1,5 +1,10 @@
 const mongoose = require('mongoose');
-const { LEAD_STATUSES, LEAD_SOURCES, LEAD_SOURCE_TYPES, LEAD_ACTIVITY_TYPES } = require('../constants/leadConstants');
+const {
+  LEAD_STATUSES,
+  LEAD_SOURCES,
+  LEAD_SOURCE_TYPES,
+  LEAD_ACTIVITY_TYPES,
+} = require('../constants/leadConstants');
 
 /**
  * @description Dedicated Lead model — completely separate from the User collection.

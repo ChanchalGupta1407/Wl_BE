@@ -6,7 +6,11 @@ const {
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 const { emitBookingEvent } = require('../utils/socketService');
 const { createAndQueueNotification } = require('../services/notificationService');
-const { syncBookingCancellation, syncBookingExtension, syncBookingReschedule } = require('../helper/agendaBookingHelper');
+const {
+  syncBookingCancellation,
+  syncBookingExtension,
+  syncBookingReschedule,
+} = require('../helper/agendaBookingHelper');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const Booking = require('../models/booking');
 const ActiveSubscription = require('../models/activeSubscription');
@@ -139,7 +143,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     entity.weeklyAvailability,
     promo_code,
     entity_id,
-    entity.address?.city // Pass the entity's city for subscription cityLock validation
+    entity.address?.city, // Pass the entity's city for subscription cityLock validation
   );
 
   finalAmount = pricingResult.finalAmount;
@@ -149,7 +153,11 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   if (entity.venueTier === 'premium') {
     const canAccessPremium = activeSub?.plan?.config?.canAccessPremiumVenues === true;
     if (!canAccessPremium) {
-      return error(res, 403, 'Your current subscription plan does not grant access to premium venues.');
+      return error(
+        res,
+        403,
+        'Your current subscription plan does not grant access to premium venues.',
+      );
     }
   }
 
@@ -240,10 +248,10 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
       if (pricingResult.promoApplied && pricingResult.promoApplied.promo_obj) {
         const promoId = pricingResult.promoApplied.promo_id;
         const promoObj = pricingResult.promoApplied.promo_obj;
-        
-        const updateQuery = { 
+
+        const updateQuery = {
           _id: promoId,
-          $or: [{ max_uses: 0 }, { $expr: { $lt: ["$current_uses", "$max_uses"] } }]
+          $or: [{ max_uses: 0 }, { $expr: { $lt: ['$current_uses', '$max_uses'] } }],
         };
 
         if (promoObj.special_promo_config?.one_time_per_user) {
@@ -252,17 +260,19 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
         const promoUpdateRes = await PromoCode.updateOne(
           updateQuery,
-          { 
+          {
             $inc: { current_uses: 1 },
-            ...(promoObj.special_promo_config?.one_time_per_user ? { $push: { used_by_users: { user_id, used_at: new Date() } } } : {})
+            ...(promoObj.special_promo_config?.one_time_per_user
+              ? { $push: { used_by_users: { user_id, used_at: new Date() } } }
+              : {}),
           },
-          { session }
+          { session },
         );
 
         if (promoUpdateRes.modifiedCount === 0) {
           throw new ErrorHandler('Promo code limit reached or already used', 400);
         }
-        
+
         appliedPromo = promoObj;
       }
 
@@ -352,17 +362,22 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
           const bookingDateFormatted = formatDateIST(startsAt);
           const bookingTimeStr = `${formatTimeIST(startsAt)} - ${formatTimeIST(endsAt)}`;
 
-          await createBookingNotification(newBooking.user_id, entityOwner.owner._id, newBooking._id, {
-            customerName: customer?.name || 'Customer',
-            ownerName: entityOwner.owner.name || 'Owner',
-            entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
-            bookingDate: bookingDateFormatted,
-            bookingTime: bookingTimeStr,
-            guests: no_of_guests || 1,
-            bookingType: booking_type,
-            amount: finalAmount,
-            entityId: entity_id,
-          });
+          await createBookingNotification(
+            newBooking.user_id,
+            entityOwner.owner._id,
+            newBooking._id,
+            {
+              customerName: customer?.name || 'Customer',
+              ownerName: entityOwner.owner.name || 'Owner',
+              entityName: entityOwner.business_name || entityOwner.name || 'Workspace',
+              bookingDate: bookingDateFormatted,
+              bookingTime: bookingTimeStr,
+              guests: no_of_guests || 1,
+              bookingType: booking_type,
+              amount: finalAmount,
+              entityId: entity_id,
+            },
+          );
 
           // Mark as sent to prevent duplicates across controllers
           await Booking.findByIdAndUpdate(newBooking._id, { isConfirmationSent: true });
@@ -1062,7 +1077,13 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
     if (pointsToDeduct > 0) {
       const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
-      await deductCreditPointsFIFO(booking.user_id, pointsToDeduct, booking._id, 'Booking', session);
+      await deductCreditPointsFIFO(
+        booking.user_id,
+        pointsToDeduct,
+        booking._id,
+        'Booking',
+        session,
+      );
 
       booking.points_redeemed = (booking.points_redeemed || 0) + pointsToDeduct;
     }
@@ -1257,7 +1278,9 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
           // 3-day grace period if expired
           if (entry.expiryDate && entry.expiryDate <= new Date()) {
             entry.expiryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // 3 days
-            entry.remarks = (entry.remarks ? entry.remarks + ' | ' : '') + 'Expiry extended by 3 days due to refund';
+            entry.remarks =
+              (entry.remarks ? entry.remarks + ' | ' : '') +
+              'Expiry extended by 3 days due to refund';
           }
 
           await entry.save({ session });
@@ -1349,7 +1372,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         bookingToReturn.refund_amount = fallbackCredit.creditAmount;
         bookingToReturn.refund_status = 'processed';
         await bookingToReturn.save();
-        
+
         refundDetails.type = 'credits';
         refundDetails.amount = fallbackCredit.creditAmount;
         refundDetails.status = 'processed';
@@ -1370,6 +1393,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         bookingToReturn.entity_id.owner,
         bookingId,
         'CANCELLED',
+        false,
       );
     }
   } catch (notificationError) {
@@ -1401,6 +1425,12 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         refundPercentage: refundDetails.percentage,
         refundType: refundDetails.type,
       },
+      bookingToReturn._id.toString(),
+      `Booking Cancelled - ${bookingToReturn.entity_id.name}`,
+      'general_notification',
+      {
+        message: `Your booking for ${bookingToReturn.entity_id.name} has been successfully cancelled.${refundMsg}`,
+      },
     );
   } catch (notificationError) {
     console.error('Error sending cancellation confirmation to user:', notificationError);
@@ -1418,10 +1448,10 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       userId: bookingToReturn.user_id,
       entityOwnerId: bookingToReturn.entity_id?.owner,
       entityName: bookingToReturn.entity_id?.name,
-      extra: { 
-        refundAmount: refundDetails.amount, 
-        refundPercentage: refundDetails.percentage, 
-        refundType: refundDetails.type 
+      extra: {
+        refundAmount: refundDetails.amount,
+        refundPercentage: refundDetails.percentage,
+        refundType: refundDetails.type,
       },
     });
   }
@@ -1546,10 +1576,10 @@ exports.rescheduleBooking = asyncErrorHandler(async (req, res) => {
   booking.ends_at = newEndsAt;
 
   await booking.save();
-  
+
   // Sync Agenda Jobs
   await syncBookingReschedule(bookingId, newStartsAt, newEndsAt);
-  
+
   success(res, 200, 'Booking rescheduled successfully', { data: booking });
 });
 

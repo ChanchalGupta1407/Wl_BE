@@ -1297,7 +1297,12 @@ const updateEmployeeBlockStatus = asyncErrorHandler(async (req, res) => {
     { employeeName: employee.name, companyName: organisation.companyName, isBlocked: isBlocked },
     `Employee ${employee.name}'s access ${isBlocked ? 'blocked' : 'unblocked'}`,
     `Employee "${employee.name}"'s access to your organisation "${organisation.companyName}" has been ${isBlocked ? 'blocked' : 'unblocked'}.`,
-    { organisationId: organisationId, employeeId: employeeId, isBlocked: isBlocked, url: '/dashboard' },
+    {
+      organisationId: organisationId,
+      employeeId: employeeId,
+      isBlocked: isBlocked,
+      url: '/dashboard',
+    },
   );
 
   success(res, 200, 'Employee block status updated successfully', { body: employee });

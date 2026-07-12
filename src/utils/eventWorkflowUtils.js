@@ -47,7 +47,9 @@ const assertEventPricingIntegrity = async (event, transaction, bookedSeats) => {
 const maybeNotifyEventJoin = (result, userId) => {
   if (!result?.success || !result?.sendJoinEmail) {
     if (result?.success) {
-      logger.info(`[EVENT_EMAIL] Skipping join email for userId: ${userId} - sendJoinEmail is false`);
+      logger.info(
+        `[EVENT_EMAIL] Skipping join email for userId: ${userId} - sendJoinEmail is false`,
+      );
     }
     return;
   }
@@ -72,21 +74,23 @@ const maybeNotifyEventJoin = (result, userId) => {
   (async () => {
     try {
       let finalQrCodeSrc = qrCodeBase64;
-      
+
       if (qrCodeBase64 && qrCodeBase64.startsWith('data:image')) {
         try {
           const qrData = JSON.stringify({ registrationId: reg._id, eventId: eid });
           const qrBuffer = await qrcode.toBuffer(qrData);
           const fileName = `qr-codes/qr-${reg._id}-${Date.now()}.png`;
-          
+
           const s3Result = await uploadStreamToS3(qrBuffer, fileName, 'image/png', false);
           finalQrCodeSrc = s3Result.Location;
         } catch (s3Error) {
-          logger.error(`[EVENT_EMAIL] S3 Upload failed for QR code, falling back to base64 | error: ${s3Error.message}`);
+          logger.error(
+            `[EVENT_EMAIL] S3 Upload failed for QR code, falling back to base64 | error: ${s3Error.message}`,
+          );
           // Keep finalQrCodeSrc as base64
         }
       }
-      
+
       await notifyUserJoinedEvent(eid, userId, reg.bookedSeats || 1, finalQrCodeSrc);
     } catch (err) {
       logger.error(

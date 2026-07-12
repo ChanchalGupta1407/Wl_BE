@@ -80,7 +80,7 @@ const runCreditExpiryCheck = async () => {
       const lockedCredit = await CreditPoint.findOneAndUpdate(
         { _id: credit._id, processing_cron: { $ne: true } },
         { $set: { processing_cron: true } },
-        { new: true }
+        { new: true },
       );
 
       if (!lockedCredit) {
@@ -97,13 +97,15 @@ const runCreditExpiryCheck = async () => {
       } finally {
         await CreditPoint.updateOne(
           { _id: lockedCredit._id },
-          { $unset: { processing_cron: '' } }
+          { $unset: { processing_cron: '' } },
         ).catch(() => {});
       }
     }
 
     if (expiredCount > 0 || skippedExpiredCount > 0) {
-      logger.info(`Marked ${expiredCount} credit entries as EXPIRED. Skipped: ${skippedExpiredCount}.`);
+      logger.info(
+        `Marked ${expiredCount} credit entries as EXPIRED. Skipped: ${skippedExpiredCount}.`,
+      );
     }
     return {
       expiringCount: filteredExpiringCredits.length,

@@ -46,8 +46,8 @@ const getDaySchedule = (date, entity) => {
     schedule.shifts && schedule.shifts.length > 0
       ? schedule.shifts
       : schedule.open && schedule.close
-      ? [{ open: schedule.open, close: schedule.close }]
-      : [];
+        ? [{ open: schedule.open, close: schedule.close }]
+        : [];
 
   return {
     isOpen: schedule.status !== 'Closed',

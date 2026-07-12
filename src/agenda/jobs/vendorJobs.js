@@ -51,7 +51,9 @@ module.exports = function (agenda) {
         }
       }
 
-      logger.info(`[Agenda] Notified ${admins.length} admins about ${entitiesNeedingPayment.length} vendor payments.`);
+      logger.info(
+        `[Agenda] Notified ${admins.length} admins about ${entitiesNeedingPayment.length} vendor payments.`,
+      );
     } catch (err) {
       logger.error('[Agenda] Error in vendor_payment_reminder job:', err);
       throw err;

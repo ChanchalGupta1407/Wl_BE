@@ -84,7 +84,7 @@ exports.validateBookingTimes = ({
       if (startValid && endValid) {
         // Prevent booking from spanning across a gap outside the shift
         // by verifying the booking duration isn't longer than the shift itself
-        const shiftDurationMins = isOvernight ? (1440 - openMin) + closeMin : closeMin - openMin;
+        const shiftDurationMins = isOvernight ? 1440 - openMin + closeMin : closeMin - openMin;
         if (bookingDurationMins <= shiftDurationMins) {
           return true;
         }
@@ -93,9 +93,7 @@ exports.validateBookingTimes = ({
     });
 
     if (!isValidShift) {
-      const shiftsText = schedule.shifts
-        .map((s) => `${s.open} - ${s.close}`)
-        .join(', ');
+      const shiftsText = schedule.shifts.map((s) => `${s.open} - ${s.close}`).join(', ');
       throw new ErrorHandler(
         `Booking times fall outside valid operating shifts (${shiftsText})`,
         400,

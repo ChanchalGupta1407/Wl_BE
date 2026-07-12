@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * WorkLeisure API Stress Test Suite
- * 
+ *
  * Uses autocannon under the hood for production-grade benchmarking.
  * Simulates realistic traffic patterns across multiple endpoints and query shapes.
- * 
+ *
  * Usage:
  *   node src/scripts/stress_test.js                                  # Run all modes against LAN
  *   node src/scripts/stress_test.js --target dev                     # Target dev server
@@ -17,7 +17,7 @@
  *   node src/scripts/stress_test.js --timeout 15                     # Custom request timeout (seconds)
  *   node src/scripts/stress_test.js --cooldown 5000                  # Cooldown between modes (ms)
  *   node src/scripts/stress_test.js --export results.json            # Export results to JSON
- * 
+ *
  * Network simulation requires: sudo privileges (uses Linux tc/netem)
  * Requires: npm install -D autocannon
  */
@@ -55,14 +55,14 @@ const SPACE_TYPES = [[], ['Hot Desk'], ['Meeting Room'], ['Private Cabin'], ['Co
 const PRICE_RANGES = [null, 'under15', '15to25', 'over25'];
 const LOCATIONS = [
   // Major Indian cities — simulates geo-diverse users
-  { lat: 12.9716, lng: 77.5946 },  // Bangalore
-  { lat: 19.0760, lng: 72.8777 },  // Mumbai
-  { lat: 28.6139, lng: 77.2090 },  // Delhi
-  { lat: 13.0827, lng: 80.2707 },  // Chennai
-  { lat: 17.3850, lng: 78.4867 },  // Hyderabad
-  { lat: 22.5726, lng: 88.3639 },  // Kolkata
-  { lat: 23.0225, lng: 72.5714 },  // Ahmedabad
-  { lat: 26.9124, lng: 75.7873 },  // Jaipur
+  { lat: 12.9716, lng: 77.5946 }, // Bangalore
+  { lat: 19.076, lng: 72.8777 }, // Mumbai
+  { lat: 28.6139, lng: 77.209 }, // Delhi
+  { lat: 13.0827, lng: 80.2707 }, // Chennai
+  { lat: 17.385, lng: 78.4867 }, // Hyderabad
+  { lat: 22.5726, lng: 88.3639 }, // Kolkata
+  { lat: 23.0225, lng: 72.5714 }, // Ahmedabad
+  { lat: 26.9124, lng: 75.7873 }, // Jaipur
 ];
 
 // Known entity IDs for entity-detail mode (fetched dynamically in preflight)
@@ -78,7 +78,8 @@ const MODES = {
   // Mode 1: Identical requests — measures pure cache HIT performance
   'cache-hit': {
     title: '🎯 Cache Hit (Identical Requests)',
-    description: 'All 1000 requests send the exact same payload. Measures cache stampede lock efficiency.',
+    description:
+      'All 1000 requests send the exact same payload. Measures cache stampede lock efficiency.',
     connections: 50,
     amount: 1000,
     method: 'POST',
@@ -88,9 +89,10 @@ const MODES = {
   },
 
   // Mode 2: Pagination sweep — same filters, different pages
-  'pagination': {
+  pagination: {
     title: '📄 Pagination Sweep',
-    description: 'Cycles through pages 1-10 with the same base query. Tests per-page cache key isolation.',
+    description:
+      'Cycles through pages 1-10 with the same base query. Tests per-page cache key isolation.',
     connections: 20,
     amount: 500,
     method: 'POST',
@@ -105,7 +107,8 @@ const MODES = {
   // Mode 3: Diverse search queries — simulates real user browsing
   'diverse-search': {
     title: '🔍 Diverse Search Queries',
-    description: 'Randomizes search terms, amenities, spacetypes, and priceRange. Stress-tests cache key cardinality.',
+    description:
+      'Randomizes search terms, amenities, spacetypes, and priceRange. Stress-tests cache key cardinality.',
     connections: 30,
     amount: 600,
     method: 'POST',
@@ -130,7 +133,8 @@ const MODES = {
   // Mode 4: Geo-diverse — different locations (worst case for current cache key design)
   'geo-diverse': {
     title: '🌍 Geo-Diverse Nearby Search',
-    description: 'Each request uses a different lat/lng (8 Indian cities). Exposes cache key explosion from location params.',
+    description:
+      'Each request uses a different lat/lng (8 Indian cities). Exposes cache key explosion from location params.',
     connections: 30,
     amount: 500,
     method: 'POST',
@@ -150,9 +154,10 @@ const MODES = {
   },
 
   // Mode 5: High concurrency burst — tests server under extreme connection count
-  'burst': {
+  burst: {
     title: '💥 High Concurrency Burst',
-    description: '200 simultaneous connections, 2000 total requests. Simulates a traffic spike (e.g., marketing campaign).',
+    description:
+      '200 simultaneous connections, 2000 total requests. Simulates a traffic spike (e.g., marketing campaign).',
     connections: 200,
     amount: 2000,
     method: 'POST',
@@ -162,9 +167,10 @@ const MODES = {
   },
 
   // Mode 6: Sustained load — low rate over longer duration
-  'sustained': {
+  sustained: {
     title: '⏱️  Sustained Load (30s)',
-    description: '10 connections at steady pace for 30 seconds. Tests CPU credit stability on t3a burstable instances.',
+    description:
+      '10 connections at steady pace for 30 seconds. Tests CPU credit stability on t3a burstable instances.',
     connections: 10,
     duration: 30,
     method: 'POST',
@@ -176,7 +182,8 @@ const MODES = {
   // Mode 7: Mixed realistic — combines searches, pagination, and geo
   'realistic-mix': {
     title: '🎭 Realistic Traffic Mix',
-    description: 'Simulates real-world mix: 40% simple browse, 30% search, 20% geo-nearby, 10% filtered. The ultimate test.',
+    description:
+      'Simulates real-world mix: 40% simple browse, 30% search, 20% geo-nearby, 10% filtered. The ultimate test.',
     connections: 50,
     amount: 1000,
     method: 'POST',
@@ -228,7 +235,8 @@ const MODES = {
   // Mode 8: Entity Detail — tests GET /api/entities/:id
   'entity-detail': {
     title: '📋 Entity Detail (GET /:id)',
-    description: 'Cycles through known entity IDs. Tests single-entity fetch, population, and per-entity caching.',
+    description:
+      'Cycles through known entity IDs. Tests single-entity fetch, population, and per-entity caching.',
     connections: 30,
     amount: 500,
     method: 'GET',
@@ -249,14 +257,14 @@ const MODES = {
  * Network profiles use Linux tc (traffic control) + netem to inject real
  * network conditions on the loopback or outgoing interface.
  * This adds ACTUAL kernel-level latency and packet loss — not fake timers.
- * 
+ *
  * Requires: sudo privileges and iproute2 package (pre-installed on Ubuntu)
  */
 const NETWORK_PROFILES = {
   '3g': {
     title: '📱 3G Mobile',
     description: 'RTT ~300ms, 50ms jitter, 1% packet loss — typical rural 3G',
-    delay: '150ms',       // One-way delay (RTT = 2x)
+    delay: '150ms', // One-way delay (RTT = 2x)
     jitter: '50ms',
     loss: '1%',
     rate: '1.5mbit',
@@ -277,7 +285,7 @@ const NETWORK_PROFILES = {
     loss: '0.5%',
     rate: '5mbit',
   },
-  'satellite': {
+  satellite: {
     title: '🛰️  Satellite',
     description: 'RTT ~600ms, 100ms jitter, 2% packet loss — worst case remote',
     delay: '300ms',
@@ -325,7 +333,11 @@ function applyNetworkProfile(profileName, targetUrl) {
 
   try {
     // Clean any existing rules first
-    try { execSync(`sudo tc qdisc del dev ${iface} root 2>/dev/null`); } catch { /* ignore */ }
+    try {
+      execSync(`sudo tc qdisc del dev ${iface} root 2>/dev/null`);
+    } catch {
+      /* ignore */
+    }
 
     // Apply netem delay + loss, then tbf for rate limiting
     const netemCmd = `sudo tc qdisc add dev ${iface} root handle 1: netem delay ${profile.delay} ${profile.jitter} distribution normal loss ${profile.loss}`;
@@ -344,7 +356,9 @@ function applyNetworkProfile(profileName, targetUrl) {
     return iface;
   } catch (err) {
     console.error(`   ⚠️  Failed to apply network simulation: ${err.message}`);
-    console.error(`   Make sure you have sudo privileges: sudo node src/scripts/stress_test.js ...`);
+    console.error(
+      `   Make sure you have sudo privileges: sudo node src/scripts/stress_test.js ...`,
+    );
     return null;
   }
 }
@@ -357,7 +371,9 @@ function cleanupNetworkProfile(iface) {
   try {
     execSync(`sudo tc qdisc del dev ${iface} root 2>/dev/null`, { stdio: 'pipe' });
     console.log(`\n🧹 Network simulation cleaned up (${iface})`);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 // ─── Runner ──────────────────────────────────────────────────────────────────
@@ -365,8 +381,14 @@ function cleanupNetworkProfile(iface) {
 function parseArgs() {
   const args = process.argv.slice(2);
   const parsed = {
-    target: 'lan', mode: 'all', list: false, listNetworks: false,
-    network: null, timeout: 10, cooldown: 2000, exportFile: null,
+    target: 'lan',
+    mode: 'all',
+    list: false,
+    listNetworks: false,
+    network: null,
+    timeout: 10,
+    cooldown: 2000,
+    exportFile: null,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -460,9 +482,11 @@ function printResult(modeName, modeConfig, result) {
   console.log('');
   console.log(`Verdict: ${status2xx ? '✅ PASSED' : '⚠️  ISSUES DETECTED'}`);
   if (!status2xx) {
-    if (result.errors > 0) console.log(`  ⛔ ${result.errors} connection errors (server may be overloaded)`);
+    if (result.errors > 0)
+      console.log(`  ⛔ ${result.errors} connection errors (server may be overloaded)`);
     if (result.timeouts > 0) console.log(`  ⏰ ${result.timeouts} timeouts (requests took > 10s)`);
-    if (result.non2xx > 0) console.log(`  🔴 ${result.non2xx} non-2xx responses (rate limited or auth errors)`);
+    if (result.non2xx > 0)
+      console.log(`  🔴 ${result.non2xx} non-2xx responses (rate limited or auth errors)`);
   }
   console.log('═'.repeat(70));
 }
@@ -487,14 +511,17 @@ async function runMode(modeName, baseUrl, { timeout = 10 } = {}) {
   // ── Warmup (3s, low concurrency, not measured) ──
   console.log(`\n  🔥 Warming up for "${modeName}" (3s)...`);
   await new Promise((resolve) => {
-    const warmup = autocannon({
-      url: mode.isGetById ? url : `${baseUrl}/api/entities`,
-      connections: 2,
-      duration: 3,
-      method: mode.isGetById ? 'GET' : 'POST',
-      headers: mode.isGetById ? {} : { 'Content-Type': 'application/json' },
-      body: mode.isGetById ? undefined : JSON.stringify({ page: 1, limit: 10 }),
-    }, () => resolve());
+    const warmup = autocannon(
+      {
+        url: mode.isGetById ? url : `${baseUrl}/api/entities`,
+        connections: 2,
+        duration: 3,
+        method: mode.isGetById ? 'GET' : 'POST',
+        headers: mode.isGetById ? {} : { 'Content-Type': 'application/json' },
+        body: mode.isGetById ? undefined : JSON.stringify({ page: 1, limit: 10 }),
+      },
+      () => resolve(),
+    );
     // Suppress warmup output
     warmup.on('done', () => {});
   });
@@ -536,8 +563,14 @@ async function runMode(modeName, baseUrl, { timeout = 10 } = {}) {
           if (status === 200) {
             try {
               const parsed = JSON.parse(body);
-              if (parsed.success) { validResponses++; } else { invalidResponses++; }
-            } catch { invalidResponses++; }
+              if (parsed.success) {
+                validResponses++;
+              } else {
+                invalidResponses++;
+              }
+            } catch {
+              invalidResponses++;
+            }
           }
         },
       },
@@ -557,7 +590,9 @@ async function runMode(modeName, baseUrl, { timeout = 10 } = {}) {
 
       // Show response validation stats if we tracked any
       if (validResponses + invalidResponses > 0) {
-        console.log(`  📊 Response Validation: ${validResponses} valid, ${invalidResponses} invalid`);
+        console.log(
+          `  📊 Response Validation: ${validResponses} valid, ${invalidResponses} invalid`,
+        );
       }
 
       resolve(result);
@@ -587,7 +622,9 @@ async function main() {
     for (const [name, config] of Object.entries(NETWORK_PROFILES)) {
       console.log(`  ${name.padEnd(14)} ${config.title}`);
       console.log(`  ${''.padEnd(14)} ${config.description}`);
-      console.log(`  ${''.padEnd(14)} delay=${config.delay} jitter=${config.jitter} loss=${config.loss} rate=${config.rate}\n`);
+      console.log(
+        `  ${''.padEnd(14)} delay=${config.delay} jitter=${config.jitter} loss=${config.loss} rate=${config.rate}\n`,
+      );
     }
     console.log('  Usage: sudo node src/scripts/stress_test.js --network 4g --mode cache-hit\n');
     process.exit(0);
@@ -613,8 +650,14 @@ async function main() {
   const cleanup = () => {
     if (simulatedIface) cleanupNetworkProfile(simulatedIface);
   };
-  process.on('SIGINT', () => { cleanup(); process.exit(130); });
-  process.on('SIGTERM', () => { cleanup(); process.exit(143); });
+  process.on('SIGINT', () => {
+    cleanup();
+    process.exit(130);
+  });
+  process.on('SIGTERM', () => {
+    cleanup();
+    process.exit(143);
+  });
 
   try {
     console.log('');
@@ -623,7 +666,9 @@ async function main() {
     console.log('╚══════════════════════════════════════════════════════════════════════╝');
     console.log(`  Target:   ${target} (${baseUrl})`);
     console.log(`  Mode:     ${mode}`);
-    console.log(`  Network:  ${network ? NETWORK_PROFILES[network].title : '🔗 Direct (no simulation)'}`);
+    console.log(
+      `  Network:  ${network ? NETWORK_PROFILES[network].title : '🔗 Direct (no simulation)'}`,
+    );
     console.log(`  Time:     ${new Date().toLocaleString()}`);
     console.log('');
 
@@ -652,17 +697,19 @@ async function main() {
       console.log('║                        Summary Comparison                           ║');
       console.log('╚══════════════════════════════════════════════════════════════════════╝');
       if (network) {
-        console.log(`  Network: ${NETWORK_PROFILES[network].title} — ${NETWORK_PROFILES[network].description}`);
+        console.log(
+          `  Network: ${NETWORK_PROFILES[network].title} — ${NETWORK_PROFILES[network].description}`,
+        );
       }
       console.log('');
       console.log(
         '  Mode'.padEnd(22) +
-        'P50'.padStart(8) +
-        'P99'.padStart(8) +
-        'Avg'.padStart(8) +
-        'Req/s'.padStart(10) +
-        'Errors'.padStart(8) +
-        'Status'.padStart(10)
+          'P50'.padStart(8) +
+          'P99'.padStart(8) +
+          'Avg'.padStart(8) +
+          'Req/s'.padStart(10) +
+          'Errors'.padStart(8) +
+          'Status'.padStart(10),
       );
       console.log('  ' + '─'.repeat(72));
 
@@ -674,24 +721,25 @@ async function main() {
         const hasErrors = r.errors > 0 || r.timeouts > 0 || r.non2xx > 0;
         console.log(
           `  ${modeName.padEnd(20)}` +
-          `${r.latency.p50}ms`.padStart(8) +
-          `${r.latency.p99}ms`.padStart(8) +
-          `${r.latency.average.toFixed(0)}ms`.padStart(8) +
-          `${rps}`.padStart(10) +
-          `${r.errors + r.timeouts}`.padStart(8) +
-          `${hasErrors ? '⚠️' : '✅'}`.padStart(10)
+            `${r.latency.p50}ms`.padStart(8) +
+            `${r.latency.p99}ms`.padStart(8) +
+            `${r.latency.average.toFixed(0)}ms`.padStart(8) +
+            `${rps}`.padStart(10) +
+            `${r.errors + r.timeouts}`.padStart(8) +
+            `${hasErrors ? '⚠️' : '✅'}`.padStart(10),
         );
       }
       console.log('');
-      console.log('  Note: "sustained" mode excluded from "all" (30s runtime). Run with --mode sustained');
+      console.log(
+        '  Note: "sustained" mode excluded from "all" (30s runtime). Run with --mode sustained',
+      );
       console.log('');
     } else {
       await runMode(mode, baseUrl);
     }
-    
+
     // Fetch Web Vitals correlation
     await fetchRecentWebVitals();
-    
   } finally {
     cleanup();
   }
@@ -702,11 +750,11 @@ async function fetchRecentWebVitals() {
     console.log('\n  ⏭️  Skipping Web Vitals correlation — MONGODB_URI not found in environment.');
     return;
   }
-  
+
   try {
     await mongoose.connect(process.env.MONGODB_URI);
     const FrontendMetric = require('../models/frontendMetric');
-    
+
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
     const metrics = await FrontendMetric.aggregate([
       { $match: { createdAt: { $gte: oneHourAgo }, name: { $in: ['TTFB', 'LCP', 'FID', 'CLS'] } } },
@@ -735,7 +783,7 @@ async function fetchRecentWebVitals() {
         },
       },
     ]);
-    
+
     if (metrics.length > 0) {
       console.log('\n');
       console.log('╔══════════════════════════════════════════════════════════════════════╗');
@@ -743,13 +791,13 @@ async function fetchRecentWebVitals() {
       console.log('╚══════════════════════════════════════════════════════════════════════╝');
       console.log('  Correlate these P75 values with the load test latencies above.');
       console.log('');
-      metrics.forEach(m => {
+      metrics.forEach((m) => {
         const val = m.name === 'CLS' ? m.p75?.toFixed(3) : m.p75?.toFixed(0) + 'ms';
         console.log(`  ${m.name.padEnd(8)} P75: ${val.padEnd(8)} (Samples: ${m.count})`);
       });
       console.log('═'.repeat(70));
     }
-    
+
     await mongoose.disconnect();
   } catch (err) {
     console.log(`\n  ⚠️  Failed to fetch Web Vitals for correlation: ${err.message}`);

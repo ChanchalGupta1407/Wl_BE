@@ -205,16 +205,20 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
   // Handle notificationPreferences with dot notation
   if (notificationPreferences) {
     if (notificationPreferences.receivePushNotifications !== undefined) {
-      updateData['notificationPreferences.receivePushNotifications'] = notificationPreferences.receivePushNotifications;
+      updateData['notificationPreferences.receivePushNotifications'] =
+        notificationPreferences.receivePushNotifications;
     }
     if (notificationPreferences.receiveEmailNotifications !== undefined) {
-      updateData['notificationPreferences.receiveEmailNotifications'] = notificationPreferences.receiveEmailNotifications;
+      updateData['notificationPreferences.receiveEmailNotifications'] =
+        notificationPreferences.receiveEmailNotifications;
     }
     if (notificationPreferences.receiveSmsNotifications !== undefined) {
-      updateData['notificationPreferences.receiveSmsNotifications'] = notificationPreferences.receiveSmsNotifications;
+      updateData['notificationPreferences.receiveSmsNotifications'] =
+        notificationPreferences.receiveSmsNotifications;
     }
     if (notificationPreferences.receiveWhatsappNotifications !== undefined) {
-      updateData['notificationPreferences.receiveWhatsappNotifications'] = notificationPreferences.receiveWhatsappNotifications;
+      updateData['notificationPreferences.receiveWhatsappNotifications'] =
+        notificationPreferences.receiveWhatsappNotifications;
     }
   }
 
@@ -296,13 +300,24 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  const existingUserForCompletion = await User.findById(userId).select('role name email contact_no linkedin instagram');
+  const existingUserForCompletion = await User.findById(userId).select(
+    'role name email contact_no linkedin instagram',
+  );
   if (existingUserForCompletion?.role === 'professional') {
-    const nextName = updateData.name !== undefined ? updateData.name : existingUserForCompletion.name;
-    const nextEmail = updateData.email !== undefined ? updateData.email : existingUserForCompletion.email;
-    const nextContact = updateData.contact_no !== undefined ? updateData.contact_no : existingUserForCompletion.contact_no;
-    const nextLinkedin = updateData.linkedin !== undefined ? updateData.linkedin : existingUserForCompletion.linkedin;
-    const nextInstagram = updateData.instagram !== undefined ? updateData.instagram : existingUserForCompletion.instagram;
+    const nextName =
+      updateData.name !== undefined ? updateData.name : existingUserForCompletion.name;
+    const nextEmail =
+      updateData.email !== undefined ? updateData.email : existingUserForCompletion.email;
+    const nextContact =
+      updateData.contact_no !== undefined
+        ? updateData.contact_no
+        : existingUserForCompletion.contact_no;
+    const nextLinkedin =
+      updateData.linkedin !== undefined ? updateData.linkedin : existingUserForCompletion.linkedin;
+    const nextInstagram =
+      updateData.instagram !== undefined
+        ? updateData.instagram
+        : existingUserForCompletion.instagram;
 
     if (nextName && nextEmail && nextContact && (nextLinkedin || nextInstagram)) {
       updateData.isNewUser = false;
@@ -574,10 +589,10 @@ exports.generateMagicLinkToken = asyncErrorHandler(async (req, res) => {
   const token = jwt.sign(
     {
       userId: targetUser._id,
-      purpose: 'magic_login'
+      purpose: 'magic_login',
     },
     process.env.JWT_SECRET,
-    { expiresIn: '10m' }
+    { expiresIn: '10m' },
   );
 
   success(res, 200, 'Magic link token generated successfully', { token });
@@ -601,7 +616,7 @@ exports.updateTourStatus = asyncErrorHandler(async (req, res) => {
   const updatedUser = await User.findByIdAndUpdate(
     userId,
     { $set: updateData },
-    { new: true }
+    { new: true },
   ).select('-password');
 
   if (!updatedUser) {

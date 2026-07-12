@@ -13,11 +13,11 @@ const runEventStatusUpdate = async () => {
     const now = new Date();
 
     const eventsToProcess = await Event.find({
-      status: { $in: ['Approved', 'Completed'] }, 
+      status: { $in: ['Approved', 'Completed'] },
       endDateTime: { $lt: now },
       isDeleted: false,
       thankYouEmailSent: false,
-      thankYouEmailRetryCount: { $lt: 3 }
+      thankYouEmailRetryCount: { $lt: 3 },
     });
 
     let modifiedCount = 0;
@@ -27,7 +27,7 @@ const runEventStatusUpdate = async () => {
       const lockedEvent = await Event.findOneAndUpdate(
         { _id: event._id, processing_cron: { $ne: true } },
         { $set: { processing_cron: true } },
-        { new: true }
+        { new: true },
       );
 
       if (!lockedEvent) {
@@ -35,8 +35,11 @@ const runEventStatusUpdate = async () => {
       }
 
       try {
-        const registrations = await EventRegistration.find({ eventId: lockedEvent._id, joinedStatus: 'Confirmed' }).populate('user');
-        const usersToThank = registrations.map(reg => reg.user).filter(Boolean);
+        const registrations = await EventRegistration.find({
+          eventId: lockedEvent._id,
+          joinedStatus: 'Confirmed',
+        }).populate('user');
+        const usersToThank = registrations.map((reg) => reg.user).filter(Boolean);
 
         if (usersToThank.length > 0 && typeof sendEventThankYouEmail === 'function') {
           let success = false;
@@ -44,47 +47,48 @@ const runEventStatusUpdate = async () => {
             await sendEventThankYouEmail(lockedEvent, usersToThank);
             success = true;
           } catch (err) {
-            logger.error(`[EventStatusCron] Failed to send thank you emails for event ${lockedEvent._id}:`, err);
+            logger.error(
+              `[EventStatusCron] Failed to send thank you emails for event ${lockedEvent._id}:`,
+              err,
+            );
             await Event.updateOne(
               { _id: lockedEvent._id },
-              { $inc: { thankYouEmailRetryCount: 1 } }
+              { $inc: { thankYouEmailRetryCount: 1 } },
             );
           }
 
           if (success) {
             await Event.updateOne(
               { _id: lockedEvent._id },
-              { $set: { status: 'Completed', thankYouEmailSent: true } }
+              { $set: { status: 'Completed', thankYouEmailSent: true } },
             );
           } else {
             // Still mark as completed but leave thankYouEmailSent false for retries
-            await Event.updateOne(
-              { _id: lockedEvent._id },
-              { $set: { status: 'Completed' } }
-            );
+            await Event.updateOne({ _id: lockedEvent._id }, { $set: { status: 'Completed' } });
           }
         } else {
           // No attendees, just complete it
           await Event.updateOne(
             { _id: lockedEvent._id },
-            { $set: { status: 'Completed', thankYouEmailSent: true } }
+            { $set: { status: 'Completed', thankYouEmailSent: true } },
           );
         }
         modifiedCount++;
       } finally {
         // Unset the processing lock
-        await Event.updateOne(
-          { _id: lockedEvent._id },
-          { $unset: { processing_cron: '' } }
-        ).catch(() => {});
+        await Event.updateOne({ _id: lockedEvent._id }, { $unset: { processing_cron: '' } }).catch(
+          () => {},
+        );
       }
       modifiedCount++;
     }
 
     if (modifiedCount > 0) {
-      logger.info(`[EventStatusCron] Updated ${modifiedCount} events to Completed and sent thank you emails.`);
+      logger.info(
+        `[EventStatusCron] Updated ${modifiedCount} events to Completed and sent thank you emails.`,
+      );
     }
-    
+
     return { modifiedCount };
   } catch (error) {
     logger.error('[EventStatusCron] Error in Event Status Update Cron:', error);

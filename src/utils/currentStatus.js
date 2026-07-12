@@ -7,10 +7,16 @@ const getEntityTimeStatus = (entity) => {
   if (!entity) return 'Closed';
 
   const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const todayStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-    .toISOString()
-    .split('T')[0];
+  // Convert to IST (UTC+5:30)
+  const istOffset = 5.5 * 60 * 60 * 1000;
+  const istTime = new Date(now.getTime() + istOffset);
+
+  const currentMinutes = istTime.getUTCHours() * 60 + istTime.getUTCMinutes();
+
+  const yyyy = istTime.getUTCFullYear();
+  const mm = String(istTime.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(istTime.getUTCDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
 
   // 1. Check special hours
   if (entity.specialHours && entity.specialHours.length > 0) {
@@ -34,10 +40,10 @@ const getEntityTimeStatus = (entity) => {
 
   // 2. Check weekly availability
   if (!entity.weeklyAvailability) return 'Closed';
-  
+
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const currentDay = days[now.getDay()];
-  
+  const currentDay = days[istTime.getUTCDay()];
+
   let dayInfo = null;
   if (typeof entity.weeklyAvailability.get === 'function') {
     dayInfo = entity.weeklyAvailability.get(currentDay);
@@ -52,8 +58,8 @@ const getEntityTimeStatus = (entity) => {
     schedule.shifts && schedule.shifts.length > 0
       ? schedule.shifts
       : schedule.open && schedule.close
-      ? [{ open: schedule.open, close: schedule.close }]
-      : [];
+        ? [{ open: schedule.open, close: schedule.close }]
+        : [];
 
   if (shifts.length === 0) return 'Closed';
 

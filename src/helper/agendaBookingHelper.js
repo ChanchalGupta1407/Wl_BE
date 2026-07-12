@@ -10,7 +10,7 @@ const getAgenda = () => agenda;
 
 /**
  * Cancels all pending agenda jobs (completion and reminders) for a specific booking.
- * @param {ObjectId|string} bookingId 
+ * @param {ObjectId|string} bookingId
  */
 const cancelAllBookingJobs = async (bookingId) => {
   const ag = getAgenda();
@@ -19,7 +19,7 @@ const cancelAllBookingJobs = async (bookingId) => {
   try {
     const numRemoved = await ag.cancel({
       name: { $in: ['complete_booking', 'booking_reminder'] },
-      'data.bookingId': bookingId
+      'data.bookingId': bookingId,
     });
     logger.info(`[Agenda] Cancelled ${numRemoved} existing jobs for booking ${bookingId}`);
   } catch (err) {
@@ -29,17 +29,17 @@ const cancelAllBookingJobs = async (bookingId) => {
 
 /**
  * Syncs jobs when a booking is cancelled. (Just cancels them all)
- * @param {ObjectId|string} bookingId 
+ * @param {ObjectId|string} bookingId
  */
 const syncBookingCancellation = async (bookingId) => {
   await cancelAllBookingJobs(bookingId);
 };
 
 /**
- * Syncs jobs when a booking is extended. 
+ * Syncs jobs when a booking is extended.
  * Cancels the old ending jobs and schedules new ones.
- * @param {ObjectId|string} bookingId 
- * @param {Date} newEndsAt 
+ * @param {ObjectId|string} bookingId
+ * @param {Date} newEndsAt
  */
 const syncBookingExtension = async (bookingId, newEndsAt) => {
   const ag = getAgenda();
@@ -49,7 +49,11 @@ const syncBookingExtension = async (bookingId, newEndsAt) => {
     // 1. Cancel the old `complete_booking` and the `endingSoon` reminder.
     // (We leave the `startingSoon` reminder intact if it hasn't run, though usually it has by the time they extend)
     await ag.cancel({ name: 'complete_booking', 'data.bookingId': bookingId });
-    await ag.cancel({ name: 'booking_reminder', 'data.bookingId': bookingId, 'data.reminderType': 'endingSoon' });
+    await ag.cancel({
+      name: 'booking_reminder',
+      'data.bookingId': bookingId,
+      'data.reminderType': 'endingSoon',
+    });
 
     // 2. Schedule the new complete_booking
     ag.schedule(newEndsAt, 'complete_booking', { bookingId });
@@ -68,9 +72,9 @@ const syncBookingExtension = async (bookingId, newEndsAt) => {
 
 /**
  * Syncs jobs when a booking is completely rescheduled.
- * @param {ObjectId|string} bookingId 
- * @param {Date} newStartsAt 
- * @param {Date} newEndsAt 
+ * @param {ObjectId|string} bookingId
+ * @param {Date} newStartsAt
+ * @param {Date} newEndsAt
  */
 const syncBookingReschedule = async (bookingId, newStartsAt, newEndsAt) => {
   const ag = getAgenda();
@@ -86,7 +90,10 @@ const syncBookingReschedule = async (bookingId, newStartsAt, newEndsAt) => {
     // 3. Schedule new startingSoon reminder (15 mins before start)
     const startReminderTime = new Date(newStartsAt.getTime() - 15 * 60 * 1000);
     if (startReminderTime > new Date()) {
-      ag.schedule(startReminderTime, 'booking_reminder', { bookingId, reminderType: 'startingSoon' });
+      ag.schedule(startReminderTime, 'booking_reminder', {
+        bookingId,
+        reminderType: 'startingSoon',
+      });
     }
 
     // 4. Schedule new endingSoon reminder (15 mins before end)

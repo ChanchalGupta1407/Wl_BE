@@ -88,7 +88,12 @@ const startAPI = () => {
 const startBackgroundWorker = () => {
   console.log('[MAIN] Spawning background task worker thread...');
   const backgroundWorker = new Worker(path.join(__dirname, 'backgroundWorker.js'));
-  const { invalidateEntityCache, invalidateDashboardCache, invalidateEventCache, invalidatePromoCache } = require('./src/utils/cache');
+  const {
+    invalidateEntityCache,
+    invalidateDashboardCache,
+    invalidateEventCache,
+    invalidatePromoCache,
+  } = require('./src/utils/cache');
 
   // Listen for notification requests from the background thread
   backgroundWorker.on('message', (msg) => {

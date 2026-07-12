@@ -31,7 +31,7 @@ const serviceLocationSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // Compound index for quick lookups

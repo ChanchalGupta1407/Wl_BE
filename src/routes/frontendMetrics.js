@@ -110,7 +110,12 @@ const optionalAuth = (req, res, next) => {
  *         description: Too many metrics requests, rate limit exceeded.
  */
 // Use optionalAuth so that we can capture user_id if they are logged in, but still allow anonymous visitors
-router.post('/web-vitals', metricsRateLimiter, optionalAuth, frontendMetricsController.logWebVitals);
+router.post(
+  '/web-vitals',
+  metricsRateLimiter,
+  optionalAuth,
+  frontendMetricsController.logWebVitals,
+);
 
 // GET /api/metrics/web-vitals/config
 router.get('/web-vitals/config', frontendMetricsController.getPublicConfig);
