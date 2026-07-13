@@ -11,7 +11,7 @@ module.exports = function (agenda) {
       const lockedBooking = await Booking.findOneAndUpdate(
         { _id: bookingId, booking_status: 'CONFIRMED' },
         { $set: { booking_status: 'COMPLETED' } },
-        { new: true }
+        { new: true },
       );
 
       if (lockedBooking) {
@@ -31,11 +31,14 @@ module.exports = function (agenda) {
     try {
       const booking = await Booking.findById(bookingId).populate('user_id entity_id');
       if (!booking || booking.booking_status !== 'CONFIRMED') {
-        logger.info(`[Agenda] Booking reminder skipped for ${bookingId} (not confirmed or not found).`);
+        logger.info(
+          `[Agenda] Booking reminder skipped for ${bookingId} (not confirmed or not found).`,
+        );
         return;
       }
 
-      const diffMs = (reminderType === 'endingSoon' ? booking.ends_at : booking.starts_at) - new Date();
+      const diffMs =
+        (reminderType === 'endingSoon' ? booking.ends_at : booking.starts_at) - new Date();
       let minutesLeft = Math.round(diffMs / (1000 * 60));
       if (minutesLeft < 0) minutesLeft = 0;
 
@@ -51,7 +54,9 @@ module.exports = function (agenda) {
         });
         booking.isReminderSent = true;
         await booking.save();
-        logger.info(`[Agenda] Start reminder sent for booking ${bookingId} (${minutesLeft} mins left)`);
+        logger.info(
+          `[Agenda] Start reminder sent for booking ${bookingId} (${minutesLeft} mins left)`,
+        );
       } else if (reminderType === 'endingSoon' && !booking.isEndReminderSent) {
         emitBookingEvent({
           action: 'reminder',
@@ -63,9 +68,10 @@ module.exports = function (agenda) {
         });
         booking.isEndReminderSent = true;
         await booking.save();
-        logger.info(`[Agenda] End reminder sent for booking ${bookingId} (${minutesLeft} mins left)`);
+        logger.info(
+          `[Agenda] End reminder sent for booking ${bookingId} (${minutesLeft} mins left)`,
+        );
       }
-
     } catch (error) {
       logger.error(`[Agenda] Error sending reminder for booking ${bookingId}:`, error);
       throw error;

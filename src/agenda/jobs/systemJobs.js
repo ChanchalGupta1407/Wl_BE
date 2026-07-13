@@ -106,7 +106,10 @@ module.exports = function (agenda) {
         .select('name email');
 
       let sent = 0;
-      const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/$/, '');
+      const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(
+        /\/$/,
+        '',
+      );
 
       for (const user of users) {
         try {
@@ -150,15 +153,17 @@ module.exports = function (agenda) {
     try {
       let settings = await AgendaSettings.findOne();
       let retentionDays = settings ? settings.retentionDays : 7;
-      
+
       const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
-      
+
       const numRemoved = await agenda.cancel({
         lastFinishedAt: { $lt: cutoffDate },
-        nextRunAt: null // ensures we don't delete recurring jobs
+        nextRunAt: null, // ensures we don't delete recurring jobs
       });
-      
-      logger.info(`[Agenda] Cleanup complete. Removed ${numRemoved} jobs older than ${retentionDays} days.`);
+
+      logger.info(
+        `[Agenda] Cleanup complete. Removed ${numRemoved} jobs older than ${retentionDays} days.`,
+      );
     } catch (err) {
       logger.error('[Agenda] Error in cleanup_old_jobs job:', err);
       throw err;

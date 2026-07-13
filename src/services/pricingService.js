@@ -33,7 +33,12 @@ const getQuotaForPlan = (period) => {
  * Finds an active subscription that covers the given booking period.
  * Handles Timezone adjustments (IST) and Cancelled/Pending Cancellation status.
  */
-const getActiveSubscriptionForBooking = async (userId, bookingStartFull, bookingEndFull, entityCity) => {
+const getActiveSubscriptionForBooking = async (
+  userId,
+  bookingStartFull,
+  bookingEndFull,
+  entityCity,
+) => {
   // Check for Active Subscription involving 'active' OR 'pending_cancellation' status
   // Sort by earliest expiration first, then newest creation
   const activeSubs = await ActiveSubscription.find({
@@ -128,7 +133,7 @@ const calculateFinalBookingPrice = async (
   weeklyAvailability,
   promoCode,
   entityId,
-  entityCity
+  entityCity,
 ) => {
   let finalAmount = 0;
   let paymentStatus = 'PENDING';
@@ -159,7 +164,12 @@ const calculateFinalBookingPrice = async (
   }
 
   // 2. Check Subscription
-  const activeSub = await getActiveSubscriptionForBooking(userId, bookingStartFull, bookingEndFull, entityCity);
+  const activeSub = await getActiveSubscriptionForBooking(
+    userId,
+    bookingStartFull,
+    bookingEndFull,
+    entityCity,
+  );
 
   // Default return values for quota tracking
   let hoursToDebit = 0;
@@ -226,7 +236,11 @@ const calculateFinalBookingPrice = async (
 
     let promo = await PromoCode.findOne({ ...promoQuery, is_global: true });
     if (!promo && entityId) {
-      promo = await PromoCode.findOne({ ...promoQuery, entity_id: entityId, is_global: false });
+      promo = await PromoCode.findOne({
+        ...promoQuery,
+        entity_id: entityId,
+        is_global: { $ne: true },
+      });
     }
 
     if (!promo) {

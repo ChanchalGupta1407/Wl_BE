@@ -21,13 +21,20 @@ const convertMongooseTypeToOpenApi = (mongooseType) => {
   if (!mongooseType) return { type: 'string' };
 
   switch (mongooseType.name) {
-    case 'String': return { type: 'string' };
-    case 'Number': return { type: 'number' };
-    case 'Boolean': return { type: 'boolean' };
-    case 'Date': return { type: 'string', format: 'date-time' };
-    case 'ObjectId': return { type: 'string', format: 'uuid' };
-    case 'Array': return { type: 'array', items: { type: 'object' } };
-    default: return { type: 'object' };
+    case 'String':
+      return { type: 'string' };
+    case 'Number':
+      return { type: 'number' };
+    case 'Boolean':
+      return { type: 'boolean' };
+    case 'Date':
+      return { type: 'string', format: 'date-time' };
+    case 'ObjectId':
+      return { type: 'string', format: 'uuid' };
+    case 'Array':
+      return { type: 'array', items: { type: 'object' } };
+    default:
+      return { type: 'object' };
   }
 };
 

@@ -210,7 +210,7 @@ const runSubscriptionRecovery = async () => {
               subscription,
               plan,
               paymentDetails: paymentDetailsForFinalization,
-              session
+              session,
             });
 
             await session.commitTransaction();

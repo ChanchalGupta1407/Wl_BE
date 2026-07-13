@@ -47,10 +47,7 @@ exports.getWebVitalsSummary = asyncErrorHandler(async (req, res) => {
   if (endDate) matchQuery.createdAt = { ...matchQuery.createdAt, $lte: new Date(endDate) };
 
   // Calculate P75 for each metric type
-  const p75Summary = await FrontendMetric.aggregate([
-    { $match: matchQuery },
-    ...getP75Pipeline(),
-  ]);
+  const p75Summary = await FrontendMetric.aggregate([{ $match: matchQuery }, ...getP75Pipeline()]);
 
   // Calculate distribution of ratings
   const ratingDistribution = await FrontendMetric.aggregate([
@@ -142,16 +139,18 @@ exports.getWorstPerformingPaths = asyncErrorHandler(async (req, res) => {
   }, {});
 
   // Convert to array and sort by worst overall
-  const result = Object.keys(groupedByPath).map(path => {
-    const metrics = groupedByPath[path];
-    const totalPoor = Object.values(metrics).reduce((sum, m) => sum + m.poorPercentage, 0);
-    const avgPoor = totalPoor / Object.keys(metrics).length;
-    return {
-      path,
-      metrics,
-      overallPoorPercentage: avgPoor,
-    };
-  }).sort((a, b) => b.overallPoorPercentage - a.overallPoorPercentage);
+  const result = Object.keys(groupedByPath)
+    .map((path) => {
+      const metrics = groupedByPath[path];
+      const totalPoor = Object.values(metrics).reduce((sum, m) => sum + m.poorPercentage, 0);
+      const avgPoor = totalPoor / Object.keys(metrics).length;
+      return {
+        path,
+        metrics,
+        overallPoorPercentage: avgPoor,
+      };
+    })
+    .sort((a, b) => b.overallPoorPercentage - a.overallPoorPercentage);
 
   res.status(200).json({
     success: true,
@@ -175,28 +174,30 @@ exports.getCriticalPathsPerformance = asyncErrorHandler(async (req, res) => {
     { label: 'Landing Page', regex: '^/$' },
     { label: 'Workspace Listing', regex: '^/workspace$' },
     { label: 'Workspace Details', regex: '^/workspace/.+' },
-    { label: 'Booking Action', regex: '.*booking.*' } // Catch-all for booking flows if reflected in URL
+    { label: 'Booking Action', regex: '.*booking.*' }, // Catch-all for booking flows if reflected in URL
   ];
 
-  const results = await Promise.all(criticalPaths.map(async (cp) => {
-    const cpMatchQuery = {
-      ...matchQuery,
-      path: { $regex: cp.regex, $options: 'i' }
-    };
+  const results = await Promise.all(
+    criticalPaths.map(async (cp) => {
+      const cpMatchQuery = {
+        ...matchQuery,
+        path: { $regex: cp.regex, $options: 'i' },
+      };
 
-    const p75Stats = await FrontendMetric.aggregate([
-      { $match: cpMatchQuery },
-      ...getP75Pipeline()
-    ]);
+      const p75Stats = await FrontendMetric.aggregate([
+        { $match: cpMatchQuery },
+        ...getP75Pipeline(),
+      ]);
 
-    return {
-      label: cp.label,
-      regex: cp.regex,
-      metrics: p75Stats
-    };
-  }));
+      return {
+        label: cp.label,
+        regex: cp.regex,
+        metrics: p75Stats,
+      };
+    }),
+  );
 
-    res.status(200).json({
+  res.status(200).json({
     success: true,
     data: results,
   });
@@ -253,12 +254,14 @@ exports.getPerformanceConfig = asyncErrorHandler(async (req, res) => {
  */
 exports.updatePerformanceConfig = asyncErrorHandler(async (req, res) => {
   const { rules } = req.body;
-  
+
   // Validate rules format
   if (Array.isArray(rules)) {
     for (const rule of rules) {
       if (!['starts_with', 'exact', 'contains', 'regex'].includes(rule.matchType)) {
-        return res.status(400).json({ success: false, message: `Invalid match type: ${rule.matchType}` });
+        return res
+          .status(400)
+          .json({ success: false, message: `Invalid match type: ${rule.matchType}` });
       }
       if (!rule.value || typeof rule.value !== 'string') {
         return res.status(400).json({ success: false, message: `Invalid value for rule` });
@@ -267,9 +270,9 @@ exports.updatePerformanceConfig = asyncErrorHandler(async (req, res) => {
         try {
           new RegExp(rule.value);
         } catch (err) {
-          return res.status(400).json({ 
-            success: false, 
-            message: `Invalid regex pattern provided: ${rule.value}` 
+          return res.status(400).json({
+            success: false,
+            message: `Invalid regex pattern provided: ${rule.value}`,
           });
         }
       }
@@ -305,7 +308,7 @@ exports.deleteRawMetric = asyncErrorHandler(async (req, res) => {
  */
 exports.clearMetrics = asyncErrorHandler(async (req, res) => {
   const { startDate, endDate, clearAll } = req.body;
-  
+
   if (clearAll) {
     await FrontendMetric.deleteMany({});
     return res.status(200).json({ success: true, message: 'All metrics cleared successfully' });
@@ -316,9 +319,13 @@ exports.clearMetrics = asyncErrorHandler(async (req, res) => {
   if (endDate) matchQuery.createdAt = { ...matchQuery.createdAt, $lte: new Date(endDate) };
 
   if (Object.keys(matchQuery).length === 0) {
-    return res.status(400).json({ success: false, message: 'Please specify a date range or clearAll' });
+    return res
+      .status(400)
+      .json({ success: false, message: 'Please specify a date range or clearAll' });
   }
 
   const result = await FrontendMetric.deleteMany(matchQuery);
-  res.status(200).json({ success: true, message: `Cleared ${result.deletedCount} metrics successfully` });
+  res
+    .status(200)
+    .json({ success: true, message: `Cleared ${result.deletedCount} metrics successfully` });
 });

@@ -46,7 +46,7 @@ const applyEventCoupon = async (event, subtotal, couponCode, options = {}) => {
   const coupon = await PromoCode.findOne({
     code: normalizedCouponCode,
     event_id: event._id,
-    is_active: true
+    is_active: true,
   }).session(options.session || null);
 
   if (!coupon) {
@@ -65,7 +65,7 @@ const applyEventCoupon = async (event, subtotal, couponCode, options = {}) => {
   // Check per-user usage limit
   if (options.userId && coupon.special_promo_config?.one_time_per_user) {
     const hasUsed = coupon.used_by_users?.some(
-      (u) => u.user_id && u.user_id.toString() === options.userId.toString()
+      (u) => u.user_id && u.user_id.toString() === options.userId.toString(),
     );
     if (hasUsed) {
       throw new Error('You have already used this coupon code');

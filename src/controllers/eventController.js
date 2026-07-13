@@ -2,13 +2,13 @@
  * @module EventController
  * @description
  * Handles public and host-facing event operations (creation, fetching, updates, registration).
- * 
+ *
  * ARCHITECTURAL DESIGN:
  * 1. Unified Normalization: All incoming payloads go through `normalizeEventPayload` (from eventWorkflowUtils.js)
  *    to guarantee that date, time, capacity, and location structures are strictly enforced before saving.
- * 2. Shared Utilities: Logic for calculating prices, verifying venue linkages, and reserving seats is 
+ * 2. Shared Utilities: Logic for calculating prices, verifying venue linkages, and reserving seats is
  *    abstracted into standalone services rather than bloating this controller.
- * 3. Notification Wrappers: Emails and in-app notifications are dispatched asynchronously via 
+ * 3. Notification Wrappers: Emails and in-app notifications are dispatched asynchronously via
  *    `eventEmailHelper.js` which natively interfaces with SES (`sendEmail`) and internal sockets (`createAndQueueNotification`).
  */
 const crypto = require('crypto');
@@ -31,10 +31,7 @@ const {
   syncEventRemainingSeats,
   reserveEventSeats,
 } = require('../utils/eventSeatUtils');
-const {
-  formatEventForClient,
-  isEventPast,
-} = require('../utils/eventUtils');
+const { formatEventForClient, isEventPast } = require('../utils/eventUtils');
 const { eventCache, getOrSetCache, invalidateEventCache } = require('../utils/cache');
 const {
   assertEventPricingIntegrity,
@@ -68,7 +65,7 @@ const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/prom
 
 /**
  * Creates a new event request.
- * 
+ *
  * @route POST /api/events
  * @access Private (Professionals & Entities)
  * @description
@@ -81,12 +78,31 @@ const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/prom
 exports.createEvent = asyncErrorHandler(async (req, res) => {
   const hostId = req.user?.user_id;
   const userObject = await User.findById(hostId);
-  
+
   if (!isProfessionalProfileComplete(userObject)) {
     return sendError(res, 403, 'Please complete your profile before creating an event.');
   }
 
-  const { venueId, venueName, location, internalNotes, adminNotes, venueNotes, pricingType, price, rules, category, description, tagline, title, groupingOffers, questionnaire, coupons, highlights, visibility } = req.body || {};
+  const {
+    venueId,
+    venueName,
+    location,
+    internalNotes,
+    adminNotes,
+    venueNotes,
+    pricingType,
+    price,
+    rules,
+    category,
+    description,
+    tagline,
+    title,
+    groupingOffers,
+    questionnaire,
+    coupons,
+    highlights,
+    visibility,
+  } = req.body || {};
 
   const normalizedData = normalizeEventPayload(req.body || {});
 
@@ -143,7 +159,7 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
   const populated = await Event.findById(newEvent._id).populateForType('admin');
 
   void sendEventCreatedToHost(newEvent._id);
-  
+
   if (newEvent.status === 'Approved') {
     const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
     void scheduleEventLifecycleJobs(newEvent);
@@ -182,7 +198,9 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
       Event.countDocuments(query),
     ]);
 
-    const eventsWithPromos = await attachPromoCodesToEvents(events, { includeHiddenCoupons: false });
+    const eventsWithPromos = await attachPromoCodesToEvents(events, {
+      includeHiddenCoupons: false,
+    });
 
     return {
       data: eventsWithPromos.map(formatEventForClient),
@@ -214,17 +232,22 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
 
   if (publicEvent) {
     await syncEventRemainingSeats(publicEvent);
-    const eventWithPromos = await attachPromoCodesToEvents(publicEvent, { includeHiddenCoupons: false });
+    const eventWithPromos = await attachPromoCodesToEvents(publicEvent, {
+      includeHiddenCoupons: false,
+    });
     const formatted = formatEventForClient(eventWithPromos);
-    
+
     // Attach user's invite request status if logged in
     if (req.user?.user_id) {
-      const userInvite = await EventInvite.findOne({ eventId: id, userId: req.user.user_id }).lean();
+      const userInvite = await EventInvite.findOne({
+        eventId: id,
+        userId: req.user.user_id,
+      }).lean();
       if (userInvite) {
         formatted.userInvite = userInvite;
       }
     }
-    
+
     return success(res, 200, 'Event fetched successfully', formatted);
   }
 
@@ -256,14 +279,21 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
 
   await syncEventRemainingSeats(managedEvent);
 
-  const eventWithPromos = await attachPromoCodesToEvents(managedEvent, { includeHiddenCoupons: true });
+  const eventWithPromos = await attachPromoCodesToEvents(managedEvent, {
+    includeHiddenCoupons: true,
+  });
 
-  return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }));
+  return success(
+    res,
+    200,
+    'Event fetched successfully',
+    formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }),
+  );
 });
 
 /**
  * Updates an event based on role permissions (Host vs Venue Manager).
- * 
+ *
  * @route PUT /api/events/:id
  * @description
  * - Hosts: Can edit full details if the event is still Pending or Rejected. Editing reverts it to Pending Approval.
@@ -284,7 +314,10 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
   const isHost = event.hostId?.toString() === userId;
   const userEntityId = req.user?.entity_id?.toString();
-  const isVenueManager = req.user?.role === 'entity_manager' && userEntityId && event.venueId?.toString() === userEntityId;
+  const isVenueManager =
+    req.user?.role === 'entity_manager' &&
+    userEntityId &&
+    event.venueId?.toString() === userEntityId;
 
   if (!isAdmin && !isHost && !isVenueManager) {
     return sendError(res, 403, 'Not authorized to update this event');
@@ -353,7 +386,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     const updatedEvent = await Event.findByIdAndUpdate(
       id,
       { $set: nextEventPatch },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     ).populateForType('admin');
 
     if (Array.isArray(req.body?.coupons)) {
@@ -361,7 +394,12 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     }
 
     invalidateEventCache();
-    return success(res, 200, 'Event updated and resubmitted for approval', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
+    return success(
+      res,
+      200,
+      'Event updated and resubmitted for approval',
+      formatEventForClient(updatedEvent, { includeHiddenCoupons: true }),
+    );
   }
 
   if (isVenueManager && !isAdmin) {
@@ -411,7 +449,7 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     const updatedEvent = await Event.findByIdAndUpdate(
       id,
       { $set: nextEventPatch },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     ).populateForType('admin');
 
     if (Array.isArray(req.body?.coupons)) {
@@ -419,14 +457,19 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     }
 
     invalidateEventCache();
-    return success(res, 200, 'Event updated for venue review', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
+    return success(
+      res,
+      200,
+      'Event updated for venue review',
+      formatEventForClient(updatedEvent, { includeHiddenCoupons: true }),
+    );
   }
 
   // Admin updates usually happen via adminEventController.js, but handled here just in case.
   const updatedEvent = await Event.findByIdAndUpdate(
     id,
     { $set: updateData },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   ).populateForType('admin');
 
   if (Array.isArray(req.body?.coupons)) {
@@ -434,13 +477,18 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
   }
 
   invalidateEventCache();
-  return success(res, 200, 'Event updated successfully', formatEventForClient(updatedEvent, { includeHiddenCoupons: true }));
+  return success(
+    res,
+    200,
+    'Event updated successfully',
+    formatEventForClient(updatedEvent, { includeHiddenCoupons: true }),
+  );
 });
 
 // Removed local syncEventPromoCodes and attachPromoCodesToEvents
 /**
  * Registers the user for an event, handling transaction seats and price validation.
- * 
+ *
  * @route POST /api/events/:id/register
  * @description
  * Wraps the seat reservation and registration persistence inside a MongoDB Session Transaction.
@@ -478,7 +526,11 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         throw new Error('Invite-only events are restricted to 1 seat per invite.');
       }
 
-      const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, session, userId });
+      const pricing = await calculateEventPrice(event, bookedSeats, {
+        couponCode,
+        session,
+        userId,
+      });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
       if (event.status !== 'Approved') {
@@ -490,7 +542,9 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         const userEmail = joinUser.email ? String(joinUser.email).trim().toLowerCase() : '';
         const hasInvite = await EventInvite.hasAcceptedInvite(eventId, userEmail);
         if (!hasInvite) {
-          throw new Error('This is an invite-only event. You need an accepted invitation to register.');
+          throw new Error(
+            'This is an invite-only event. You need an accepted invitation to register.',
+          );
         }
       } else if (event.visibility !== 'public') {
         throw new Error('Event is not open for registration');
@@ -552,12 +606,16 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
       };
     });
 
-    const populatedReg = await EventRegistration.findById(result.data.registration._id).populate('event');
+    const populatedReg = await EventRegistration.findById(result.data.registration._id).populate(
+      'event',
+    );
 
     const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
     const qrCodeBase64 = await qrcode.toDataURL(qrData);
 
-    logger.info(`[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${result.data.registration.bookedSeats}`);
+    logger.info(
+      `[EVENT_REGISTER] User: ${userId} | Event: ${eventId} | SeatsBooked: ${result.data.registration.bookedSeats}`,
+    );
 
     const responseResult = {
       success: true,
@@ -568,12 +626,22 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
 
     res.status(201).json(responseResult);
     maybeNotifyEventJoin(responseResult, req.user?.user_id);
+    invalidateEventCache();
   } catch (error) {
     const message = String(error?.message || '').toLowerCase();
-    if (message.includes('only working professionals') || message.includes('cannot join your own event')) {
+    if (
+      message.includes('only working professionals') ||
+      message.includes('cannot join your own event')
+    ) {
       return sendError(res, 403, error.message);
     }
-    if (error?.code === 11000 || message.includes('duplicate') || message.includes('seats') || message.includes('not open') || message.includes('already')) {
+    if (
+      error?.code === 11000 ||
+      message.includes('duplicate') ||
+      message.includes('seats') ||
+      message.includes('not open') ||
+      message.includes('already')
+    ) {
       return sendError(res, 400, error.message);
     }
     next(error);
@@ -602,7 +670,10 @@ exports.getMyEvents = asyncErrorHandler(async (req, res) => {
         {
           path: 'venue',
           select: 'name address location images keyHighlights status activity_status audit_status',
-          populate: { path: 'address', select: 'formattedAddress street city state pincode country' },
+          populate: {
+            path: 'address',
+            select: 'formattedAddress street city state pincode country',
+          },
         },
         { path: 'host', select: 'name email profile_img' },
       ],
@@ -629,7 +700,7 @@ exports.getMyEvents = asyncErrorHandler(async (req, res) => {
     }));
 
   return success(res, 200, "User's events fetched successfully", {
-    hosted: hostedEvents.map(e => formatEventForClient(e, { includeHiddenCoupons: true })),
+    hosted: hostedEvents.map((e) => formatEventForClient(e, { includeHiddenCoupons: true })),
     joined: joinedEvents,
   });
 });
@@ -673,7 +744,10 @@ exports.requestEventChange = asyncErrorHandler(async (req, res) => {
     requestedBy: userId,
     requestedAt: new Date(),
     sections: Array.isArray(sections)
-      ? sections.map((s) => String(s || '').trim()).filter(Boolean).join(', ')
+      ? sections
+          .map((s) => String(s || '').trim())
+          .filter(Boolean)
+          .join(', ')
       : String(sections || '').trim(),
     details: normalizedRequestedFields.map((f) => `${f.label}: ${f.value}`).join('\n'),
     requestedFields: normalizedRequestedFields,
@@ -688,7 +762,15 @@ exports.requestEventChange = asyncErrorHandler(async (req, res) => {
 
   await Promise.all(
     admins.map((admin) =>
-      createAndQueueNotification(admin._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event change request', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` }),
+      createAndQueueNotification(
+        admin._id,
+        NOTIFICATION_TYPES.GENERAL,
+        'general_notification',
+        { message: msg },
+        'Event change request',
+        msg,
+        { eventId: event._id.toString(), url: `/events/${event._id.toString()}` },
+      ),
     ),
   );
 
@@ -708,14 +790,27 @@ exports.getVenuePendingEvents = asyncErrorHandler(async (req, res) => {
   const { page = 1, limit = 50 } = req.query;
   const skip = (Number(page) - 1) * Number(limit);
 
-  const query = { venueId: userEntityId, isDeleted: false, status: { $in: ['Pending Approval', 'Approved'] }, venueApprovalStatus: { $ne: 'Rejected' } };
+  const query = {
+    venueId: userEntityId,
+    isDeleted: false,
+    status: { $in: ['Pending Approval', 'Approved'] },
+    venueApprovalStatus: { $ne: 'Rejected' },
+  };
 
   const [events, total] = await Promise.all([
-    Event.find(query).populateForType('admin').sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+    Event.find(query)
+      .populateForType('admin')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit)),
     Event.countDocuments(query),
   ]);
 
-  return success(res, 200, 'Venue pending events fetched', { data: events.map(formatEventForClient), count: events.length, pagination: { total, page: Number(page), pages: Math.ceil(total / Number(limit)) } });
+  return success(res, 200, 'Venue pending events fetched', {
+    data: events.map(formatEventForClient),
+    count: events.length,
+    pagination: { total, page: Number(page), pages: Math.ceil(total / Number(limit)) },
+  });
 });
 
 exports.approveVenueEvent = asyncErrorHandler(async (req, res) => {
@@ -726,7 +821,8 @@ exports.approveVenueEvent = asyncErrorHandler(async (req, res) => {
   if (userRole !== 'entity_manager') return sendError(res, 403, 'Unauthorized');
 
   const event = await Event.findOne({ _id: eventId, isDeleted: false });
-  if (!event || String(event.venueId) !== String(userEntityId)) return sendError(res, 404, 'Event not found');
+  if (!event || String(event.venueId) !== String(userEntityId))
+    return sendError(res, 404, 'Event not found');
 
   if (isEventPast(event)) return sendError(res, 400, 'Past events cannot be approved');
   if (event.status !== 'Pending Approval') return sendError(res, 400, 'Event not pending');
@@ -739,7 +835,12 @@ exports.approveVenueEvent = asyncErrorHandler(async (req, res) => {
 
   const updated = await Event.findById(eventId).populateForType('admin');
 
-  void sendEventModerationToHost(eventId, { decision: 'approved', source: 'venue', pendingAdminReview: true, notes: venueNotes || '' });
+  void sendEventModerationToHost(eventId, {
+    decision: 'approved',
+    source: 'venue',
+    pendingAdminReview: true,
+    notes: venueNotes || '',
+  });
 
   invalidateEventCache();
   return success(res, 200, 'Venue approved event', formatEventForClient(updated));
@@ -753,7 +854,8 @@ exports.rejectVenueEvent = asyncErrorHandler(async (req, res) => {
   if (userRole !== 'entity_manager') return sendError(res, 403, 'Unauthorized');
 
   const event = await Event.findOne({ _id: eventId, isDeleted: false });
-  if (!event || String(event.venueId) !== String(userEntityId)) return sendError(res, 404, 'Event not found');
+  if (!event || String(event.venueId) !== String(userEntityId))
+    return sendError(res, 404, 'Event not found');
 
   if (isEventPast(event)) return sendError(res, 400, 'Past events cannot be rejected');
   if (event.status !== 'Pending Approval') return sendError(res, 400, 'Event not pending');
@@ -767,7 +869,11 @@ exports.rejectVenueEvent = asyncErrorHandler(async (req, res) => {
 
   const updated = await Event.findById(eventId).populateForType('admin');
 
-  void sendEventModerationToHost(eventId, { decision: 'rejected', source: 'venue', notes: venueNotes || '' });
+  void sendEventModerationToHost(eventId, {
+    decision: 'rejected',
+    source: 'venue',
+    notes: venueNotes || '',
+  });
 
   invalidateEventCache();
   return success(res, 200, 'Event rejected', formatEventForClient(updated));
@@ -785,7 +891,8 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
     ensureEventJoinEligibility({ event, user: joinUser, userId });
   } catch (error) {
     const msg = String(error?.message || '').toLowerCase();
-    if (msg.includes('only working professionals') || msg.includes('cannot join your own event')) return sendError(res, 403, error.message);
+    if (msg.includes('only working professionals') || msg.includes('cannot join your own event'))
+      return sendError(res, 403, error.message);
     return sendError(res, 400, error.message);
   }
 
@@ -804,7 +911,8 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   const userId = req.user?.user_id;
   const joinUser = await resolveEventJoinUser({ requestUser: req.user, userId });
 
-  if (String(joinUser?.role || '').toLowerCase() !== 'professional') return sendError(res, 403, 'Only professionals can join');
+  if (String(joinUser?.role || '').toLowerCase() !== 'professional')
+    return sendError(res, 403, 'Only professionals can join');
 
   const event = await Event.findById(eventId);
   if (!event) return sendError(res, 404, 'Event not found');
@@ -819,7 +927,7 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   } catch (error) {
     return sendError(res, 400, error.message);
   }
-  
+
   if (event.status !== 'Approved') return sendError(res, 400, 'Event not available');
 
   if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
@@ -830,7 +938,8 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
   const usedSeats = await getConfirmedBookedSeats(eventId);
-  if (Math.max(Number(event.capacity || 0) - usedSeats, 0) < normalizedBookedSeats) return sendError(res, 400, 'Not enough seats');
+  if (Math.max(Number(event.capacity || 0) - usedSeats, 0) < normalizedBookedSeats)
+    return sendError(res, 400, 'Not enough seats');
 
   let order;
   let status = 'pending';
@@ -842,10 +951,29 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     status = 'completed';
   }
 
-  const transaction = new PaymentTransaction({ user: userId, amount, finalAmount: amount, currency, orderId: order.id, status, type: 'event_registration', metadata: { eventId, bookedSeats: normalizedBookedSeats, seatPrice: pricing.seatPrice, subtotal: pricing.subtotal, couponCode: pricing.couponCode, couponDiscount: pricing.couponDiscount, groupOfferPeople: pricing.groupOfferPeople } });
+  const transaction = new PaymentTransaction({
+    user: userId,
+    amount,
+    finalAmount: amount,
+    currency,
+    orderId: order.id,
+    status,
+    type: 'event_registration',
+    metadata: {
+      eventId,
+      bookedSeats: normalizedBookedSeats,
+      seatPrice: pricing.seatPrice,
+      subtotal: pricing.subtotal,
+      couponCode: pricing.couponCode,
+      couponDiscount: pricing.couponDiscount,
+      groupOfferPeople: pricing.groupOfferPeople,
+    },
+  });
   await transaction.save();
 
-  res.status(200).json({ success: true, order, transactionId: transaction._id, finalAmount: amount });
+  res
+    .status(200)
+    .json({ success: true, order, transactionId: transaction._id, finalAmount: amount });
 });
 
 exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next) => {
@@ -894,16 +1022,26 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
         throw new Error('Invalid bookedSeats in transaction metadata');
       }
 
-      const existing = await EventRegistration.findOne({ eventId: transaction.metadata.eventId, userId }).session(session);
+      const existing = await EventRegistration.findOne({
+        eventId: transaction.metadata.eventId,
+        userId,
+      }).session(session);
       if (existing) {
         if (transaction.status !== 'completed') {
           transaction.status = 'completed';
           transaction.paymentId = paymentId;
           transaction.completedAt = new Date();
           await transaction.save({ session });
-          logger.warn(`[EVENT_PAYMENT] User ${userId} is already registered for event ${transaction.metadata.eventId}, but paid again on transaction ${transactionId}. Marked transaction as completed.`);
+          logger.warn(
+            `[EVENT_PAYMENT] User ${userId} is already registered for event ${transaction.metadata.eventId}, but paid again on transaction ${transactionId}. Marked transaction as completed.`,
+          );
         }
-        return { success: true, message: 'Already registered', sendJoinEmail: false, data: { registration: existing } };
+        return {
+          success: true,
+          message: 'Already registered',
+          sendJoinEmail: false,
+          data: { registration: existing },
+        };
       }
 
       // Verify payment with Razorpay
@@ -969,15 +1107,24 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
 
       await registration.save({ session });
 
-      return { success: true, message: 'Event registration completed successfully', sendJoinEmail: true, data: { registration, transaction } };
+      return {
+        success: true,
+        message: 'Event registration completed successfully',
+        sendJoinEmail: true,
+        data: { registration, transaction },
+      };
     });
 
-    const qrData = JSON.stringify({ registrationId: result.data.registration._id, eventId: result.data.registration.eventId });
+    const qrData = JSON.stringify({
+      registrationId: result.data.registration._id,
+      eventId: result.data.registration.eventId,
+    });
     const qrCodeBase64 = await qrcode.toDataURL(qrData);
     result.data.qrCodeBase64 = qrCodeBase64;
 
     res.status(200).json(result);
     maybeNotifyEventJoin(result, req.user?.user_id);
+    invalidateEventCache();
   } catch (error) {
     return sendError(res, 400, error.message);
   } finally {
@@ -993,7 +1140,8 @@ exports.addEventHighlights = asyncErrorHandler(async (req, res) => {
   const event = await Event.findOne({ _id: id, isDeleted: false });
   if (!event) return sendError(res, 404, 'Event not found');
 
-  if (String(event.hostId) !== String(req.user.user_id) && req.user.role !== 'admin') return sendError(res, 403, 'Unauthorized');
+  if (String(event.hostId) !== String(req.user.user_id) && req.user.role !== 'admin')
+    return sendError(res, 403, 'Unauthorized');
 
   if (!isEventPast(event)) return sendError(res, 400, 'Event not finished');
 
@@ -1025,8 +1173,18 @@ exports.exportRegistrations = asyncErrorHandler(async (req, res) => {
     .populate('user', 'name email contact_no company designation')
     .sort({ createdAt: -1 });
 
-  const fields = ['Name', 'Email', 'Phone', 'Company', 'Designation', 'Booked Seats', 'Paid Amount', 'Payment Status', 'Registration Date'];
-  const data = registrations.map(reg => ({
+  const fields = [
+    'Name',
+    'Email',
+    'Phone',
+    'Company',
+    'Designation',
+    'Booked Seats',
+    'Paid Amount',
+    'Payment Status',
+    'Registration Date',
+  ];
+  const data = registrations.map((reg) => ({
     Name: reg.user?.name || 'N/A',
     Email: reg.user?.email || 'N/A',
     Phone: reg.user?.contact_no || 'N/A',
@@ -1048,7 +1206,7 @@ exports.exportRegistrations = asyncErrorHandler(async (req, res) => {
 
 exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
-  
+
   const event = await Event.findById(id);
   if (!event || event.isDeleted) return sendError(res, 404, 'Event not found');
 
@@ -1061,22 +1219,33 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
   }
 
   const pastEvents = await Event.find({ hostId: event.hostId, _id: { $ne: id } }).select('_id');
-  const pastEventIds = pastEvents.map(e => e._id);
+  const pastEventIds = pastEvents.map((e) => e._id);
 
-  const pastRegistrations = await EventRegistration.find({ eventId: { $in: pastEventIds }, joinedStatus: 'Confirmed' }).select('userId');
-  const pastUserIds = [...new Set(pastRegistrations.map(r => r.userId.toString()))];
+  const pastRegistrations = await EventRegistration.find({
+    eventId: { $in: pastEventIds },
+    joinedStatus: 'Confirmed',
+  }).select('userId');
+  const pastUserIds = [...new Set(pastRegistrations.map((r) => r.userId.toString()))];
 
   const usersToBroadcast = await User.find({
     _id: { $in: pastUserIds },
-    'notificationPreferences.notificationTypes.eventBroadcasts': true
+    'notificationPreferences.notificationTypes.eventBroadcasts': true,
   });
 
   const msg = `New Event: ${event.title} is happening soon!`;
 
   await Promise.all(
-    usersToBroadcast.map(user => 
-      createAndQueueNotification(user._id, NOTIFICATION_TYPES.GENERAL, 'general_notification', { message: msg }, 'Event Broadcast', msg, { eventId: event._id.toString(), url: `/events/${event._id.toString()}` })
-    )
+    usersToBroadcast.map((user) =>
+      createAndQueueNotification(
+        user._id,
+        NOTIFICATION_TYPES.GENERAL,
+        'general_notification',
+        { message: msg },
+        'Event Broadcast',
+        msg,
+        { eventId: event._id.toString(), url: `/events/${event._id.toString()}` },
+      ),
+    ),
   );
 
   const { sendEventBroadcastEmail } = require('../helper/eventEmailHelper');
@@ -1148,7 +1317,9 @@ async function autoRegisterForFreeEvent(event, user) {
       // Post-transaction: generate QR and send confirmation email
       if (registrationData) {
         autoRegistered = true;
-        const populatedReg = await EventRegistration.findById(registrationData._id).populate('event');
+        const populatedReg = await EventRegistration.findById(registrationData._id).populate(
+          'event',
+        );
 
         const qrData = JSON.stringify({ registrationId: populatedReg._id, eventId });
         qrCodeBase64 = await qrcode.toDataURL(qrData);
@@ -1162,6 +1333,7 @@ async function autoRegisterForFreeEvent(event, user) {
           data: { registration: populatedReg, qrCodeBase64 },
         };
         maybeNotifyEventJoin(responseResult, user._id);
+        invalidateEventCache();
       }
     } catch (err) {
       logger.error(`[AUTO_REGISTER] Auto-registration failed for ${user.email}: ${err.message}`);
@@ -1203,21 +1375,23 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
 
   const inviter = await User.findById(userId).select('name email').lean();
   const inviterName = inviter?.name || 'Event Host';
-  
+
   const hostUser = await User.findById(event.hostId).select('email').lean();
   const hostEmail = hostUser?.email?.toLowerCase().trim();
-  
+
   const expiresAt = event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // fallback 30 days
 
   const results = { sent: [], skipped: [], errors: [] };
 
   for (const rawEmail of emails) {
-    const email = String(rawEmail || '').trim().toLowerCase();
+    const email = String(rawEmail || '')
+      .trim()
+      .toLowerCase();
     if (!email || !email.includes('@')) {
       results.errors.push({ email: rawEmail, reason: 'Invalid email format' });
       continue;
     }
-    
+
     if (email === hostEmail) {
       results.skipped.push({ email, reason: 'Host cannot invite themselves' });
       continue;
@@ -1248,9 +1422,13 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
           }
         }
 
-        if (existing.status === 'revoked' || existing.status === 'expired' || existing.status === 'requested') {
+        if (
+          existing.status === 'revoked' ||
+          existing.status === 'expired' ||
+          existing.status === 'requested'
+        ) {
           // Re-activate revoked/expired invites or approve requested invites
-          
+
           if (existing.status === 'requested') {
             // For paid events: if requested, they intend to join. Move directly to accepted.
             existing.status = 'accepted';
@@ -1291,9 +1469,14 @@ exports.sendEventInvites = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  return success(res, 200, `Invitations processed: ${results.sent.length} sent, ${results.skipped.length} skipped.`, {
-    data: results,
-  });
+  return success(
+    res,
+    200,
+    `Invitations processed: ${results.sent.length} sent, ${results.skipped.length} skipped.`,
+    {
+      data: results,
+    },
+  );
 });
 
 /**
@@ -1373,7 +1556,10 @@ exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
   await user.save();
 
   // ── 4. Auto-register for FREE events ──
-  const { autoRegistered, registrationData, qrCodeBase64 } = await autoRegisterForFreeEvent(event, user);
+  const { autoRegistered, registrationData, qrCodeBase64 } = await autoRegisterForFreeEvent(
+    event,
+    user,
+  );
 
   // ── 5. Build response ──
   const userResponse = {
@@ -1398,9 +1584,12 @@ exports.acceptEventInvite = asyncErrorHandler(async (req, res) => {
     responseData.qrCodeBase64 = qrCodeBase64;
   }
 
-  return success(res, 200, autoRegistered
-    ? 'Invitation accepted and you are registered for the event! Check your email for your confirmation with QR pass.'
-    : 'Invitation accepted successfully. You can now register for this event.',
+  return success(
+    res,
+    200,
+    autoRegistered
+      ? 'Invitation accepted and you are registered for the event! Check your email for your confirmation with QR pass.'
+      : 'Invitation accepted successfully. You can now register for this event.',
     {
       accessToken,
       refreshToken,
@@ -1428,7 +1617,9 @@ exports.getEventInvites = asyncErrorHandler(async (req, res) => {
   }
 
   const invites = await EventInvite.find({ eventId })
-    .select('email status token createdAt acceptedAt declinedAt expiresAt userNote adminNote userId')
+    .select(
+      'email status token createdAt acceptedAt declinedAt expiresAt userNote adminNote userId',
+    )
     .sort({ createdAt: -1 })
     .lean();
 
@@ -1529,7 +1720,8 @@ exports.rejectEventInviteRequest = asyncErrorHandler(async (req, res) => {
 
   const invite = await EventInvite.findOne({ _id: inviteId, eventId });
   if (!invite) return sendError(res, 404, 'Invite request not found.');
-  if (invite.status !== 'requested') return sendError(res, 400, 'Can only reject requested invites.');
+  if (invite.status !== 'requested')
+    return sendError(res, 400, 'Can only reject requested invites.');
 
   invite.status = 'rejected';
   invite.adminNote = adminNote;

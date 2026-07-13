@@ -12,10 +12,7 @@ exports.getEmailHealthData = asyncErrorHandler(async (req, res) => {
   const complaints = await EmailSuppression.countDocuments({ reason: 'complaint' });
   const unsubscribes = await EmailSuppression.countDocuments({ reason: 'unsubscribe' });
 
-  const recentSuppressions = await EmailSuppression.find()
-    .sort({ createdAt: -1 })
-    .limit(10)
-    .lean();
+  const recentSuppressions = await EmailSuppression.find().sort({ createdAt: -1 }).limit(10).lean();
 
   res.status(200).json({
     success: true,

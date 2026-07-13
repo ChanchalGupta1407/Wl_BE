@@ -34,12 +34,14 @@ async function processPhoneNumbers() {
     for (const user of users) {
       const oldNo = user.contact_no;
       const newNo = `+91${oldNo}`;
-      
+
       try {
         // Check if the new number already exists to avoid unique constraint error
         const existing = await User.findOne({ contact_no: newNo });
         if (existing) {
-          console.warn(`[SKIP] User ${user.name} (${user._id}): ${newNo} already exists in another record.`);
+          console.warn(
+            `[SKIP] User ${user.name} (${user._id}): ${newNo} already exists in another record.`,
+          );
           userErrors++;
           continue;
         }
@@ -75,7 +77,9 @@ async function processPhoneNumbers() {
         // Check if the new number already exists
         const existing = await Entity.findOne({ contact_no: newNo });
         if (existing) {
-          console.warn(`[SKIP] Entity ${entity.name} (${entity._id}): ${newNo} already exists in another record.`);
+          console.warn(
+            `[SKIP] Entity ${entity.name} (${entity._id}): ${newNo} already exists in another record.`,
+          );
           entityErrors++;
           continue;
         }
@@ -98,13 +102,14 @@ async function processPhoneNumbers() {
     console.log('\n--- Final Summary ---');
     if (DRY_RUN) {
       console.log(`[DRY RUN] Users:    Would update ${userUpdates}, ${userErrors} skipped/errors.`);
-      console.log(`[DRY RUN] Entities: Would update ${entityUpdates}, ${entityErrors} skipped/errors.`);
+      console.log(
+        `[DRY RUN] Entities: Would update ${entityUpdates}, ${entityErrors} skipped/errors.`,
+      );
       console.log('\nNo changes were committed.');
     } else {
       console.log(`Users:    ${userUpdates} updated, ${userErrors} skipped/errors.`);
       console.log(`Entities: ${entityUpdates} updated, ${entityErrors} skipped/errors.`);
     }
-
   } catch (error) {
     console.error('FATAL ERROR:', error);
   } finally {

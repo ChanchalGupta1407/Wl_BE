@@ -24,7 +24,7 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
   const { entity_id } = req.user;
 
   const CACHE_KEY = `entity_dashboard_${entity_id}`;
-  
+
   const responseData = await getOrSetCache(dashboardCache, CACHE_KEY, 900, async () => {
     const entityIdObj = mongoose.Types.ObjectId.isValid(entity_id)
       ? new mongoose.Types.ObjectId(entity_id)
@@ -365,7 +365,10 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
                   { $eq: ['$booking_status', 'COMPLETED'] },
                   { $ifNull: ['$total_price', 0] },
                   {
-                    $subtract: [{ $ifNull: ['$total_price', 0] }, { $ifNull: ['$refund_amount', 0] }],
+                    $subtract: [
+                      { $ifNull: ['$total_price', 0] },
+                      { $ifNull: ['$refund_amount', 0] },
+                    ],
                   },
                 ],
               },

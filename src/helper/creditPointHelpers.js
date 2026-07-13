@@ -10,7 +10,7 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
   const userLock = await User.findOneAndUpdate(
     { _id: userId },
     { $set: { updatedAt: new Date() } },
-    { session, new: true }
+    { session, new: true },
   );
 
   if (!userLock) {

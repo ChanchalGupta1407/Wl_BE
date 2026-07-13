@@ -144,10 +144,8 @@ const runEventReminder = async () => {
             for await (const u of audienceCursor) {
               if (registeredSet.has(u._id.toString())) continue;
               if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
-              
-              batch.push(
-                sendEventDiscoveryBroadcast(u, event._id)
-              );
+
+              batch.push(sendEventDiscoveryBroadcast(u, event._id));
               sent += 1;
 
               // Process in chunks to prevent memory bloat and overwhelming the DB/queue

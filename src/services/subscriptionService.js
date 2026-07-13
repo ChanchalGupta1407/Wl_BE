@@ -95,7 +95,9 @@ class SubscriptionService {
       await newActiveSubscription.save();
 
       if (agenda) {
-        agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+        agenda.schedule('in 15 minutes', 'subscription_recovery', {
+          subscriptionId: newActiveSubscription._id,
+        });
       }
 
       return {
@@ -122,7 +124,9 @@ class SubscriptionService {
     await newActiveSubscription.save();
 
     if (agenda) {
-      agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+      agenda.schedule('in 15 minutes', 'subscription_recovery', {
+        subscriptionId: newActiveSubscription._id,
+      });
     }
 
     return {
@@ -294,7 +298,7 @@ class SubscriptionService {
       billingType: newPlan.billingType,
       previousPlan: oldPlan._id,
     });
-    
+
     if (newPlan.billingType === 'one_time') {
       newActiveSubscription.paymentGatewayOrderId = newPaymentGatewaySubscriptionId;
     } else {
@@ -315,7 +319,9 @@ class SubscriptionService {
     await newActiveSubscription.save();
 
     if (agenda) {
-      agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: newActiveSubscription._id });
+      agenda.schedule('in 15 minutes', 'subscription_recovery', {
+        subscriptionId: newActiveSubscription._id,
+      });
     }
 
     // NOTE: Email notification is NOT sent here because the subscription is still

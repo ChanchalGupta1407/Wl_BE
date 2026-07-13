@@ -3,8 +3,13 @@ const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
 const PaymentTransaction = require('../models/paymentTransaction');
 const logger = require('../utils/logger');
-const { assertEventPricingIntegrity, syncEventRemainingSeats, reserveEventSeats } = require('../helper/eventPricingHelpers');
+const {
+  assertEventPricingIntegrity,
+  syncEventRemainingSeats,
+  reserveEventSeats,
+} = require('../helper/eventPricingHelpers');
 const { maybeNotifyEventJoin } = require('../helper/eventNotificationHelpers');
+const { invalidateEventCache } = require('../utils/cache');
 
 /**
  * Finalizes an event registration transaction.
@@ -65,7 +70,9 @@ const finalizeEventTransaction = async (transactionId, paymentId, paymentEntity 
             t.completedAt = new Date();
             await t.save({ session: txSession });
 
-            logger.info(`[EventFinalization] Successfully processed event registration for user ${userId} and event ${eventId}`);
+            logger.info(
+              `[EventFinalization] Successfully processed event registration for user ${userId} and event ${eventId}`,
+            );
 
             const notificationResult = {
               success: true,
@@ -73,10 +80,13 @@ const finalizeEventTransaction = async (transactionId, paymentId, paymentEntity 
               data: { registration },
             };
             maybeNotifyEventJoin(notificationResult, userId);
+            invalidateEventCache();
 
             result = { success: true, registration };
           } else {
-            logger.error(`[EventFinalization] Fallback failed: Not enough seats for event ${eventId}`);
+            logger.error(
+              `[EventFinalization] Fallback failed: Not enough seats for event ${eventId}`,
+            );
             t.status = 'payment_captured_booking_failed';
             await t.save({ session: txSession });
             result = { success: false, reason: 'Not enough seats' };
@@ -85,7 +95,9 @@ const finalizeEventTransaction = async (transactionId, paymentId, paymentEntity 
           result = { success: false, reason: 'Event not found' };
         }
       } else {
-        logger.info(`[EventFinalization] Registration already exists for user ${userId} and event ${eventId}. Marking transaction as completed.`);
+        logger.info(
+          `[EventFinalization] Registration already exists for user ${userId} and event ${eventId}. Marking transaction as completed.`,
+        );
         t.status = 'completed';
         t.paymentId = paymentId;
         t.completedAt = new Date();

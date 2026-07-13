@@ -46,7 +46,7 @@ const awardCreditPoints = async (userId, sourceId, plan, session) => {
           remarks: `Credits from ${plan.name}`,
         },
       ],
-      { session }
+      { session },
     );
   }
 };
@@ -60,7 +60,7 @@ const finalizeSubscription = async ({
   plan,
   paymentDetails = null,
   isManual = false,
-  session
+  session,
 }) => {
   const now = new Date();
   const endDate = calculateEndDate(now, plan.period);
@@ -82,7 +82,7 @@ const finalizeSubscription = async ({
       status: 'captured',
       date: paymentDetails.created_at || now,
     });
-    
+
     // Reset recovery attempts on successful capture
     subscription.recoveryAttempts = 0;
 
@@ -101,7 +101,7 @@ const finalizeSubscription = async ({
           timestamp: paymentDetails.created_at || now,
         },
       ],
-      { session }
+      { session },
     );
   }
 
@@ -132,11 +132,13 @@ const finalizeSubscription = async ({
         oldSubscription.paymentGatewaySubscriptionId &&
         oldSubscription.paymentGatewaySubscriptionId !== 'FREE_PLAN'
       ) {
-        razorpayService.cancelSubscription(oldSubscription.paymentGatewaySubscriptionId).catch((err) => {
-          logger.error(
-            `[FinalizationService] Failed to cancel old Razorpay subscription ${oldSubscription.paymentGatewaySubscriptionId}: ${err.message}`
-          );
-        });
+        razorpayService
+          .cancelSubscription(oldSubscription.paymentGatewaySubscriptionId)
+          .catch((err) => {
+            logger.error(
+              `[FinalizationService] Failed to cancel old Razorpay subscription ${oldSubscription.paymentGatewaySubscriptionId}: ${err.message}`,
+            );
+          });
       }
     }
   }
@@ -175,7 +177,7 @@ const finalizeSubscription = async ({
         message: `Your payment was successful and your subscription has been activated. It will renew on ${formatDateIST(endDate)}.`,
       })
       .catch((err) =>
-        logger.error(`[FinalizationService] Failed to send activation email: ${err.message}`)
+        logger.error(`[FinalizationService] Failed to send activation email: ${err.message}`),
       );
   }
 
@@ -187,7 +189,9 @@ const finalizeSubscription = async ({
       logger.info(`[Agenda] Scheduled expire_subscription for ${subscription._id} at ${endDate}`);
     }
   } catch (err) {
-    logger.error(`[Agenda] Failed to schedule expiry for subscription ${subscription._id}: ${err.message}`);
+    logger.error(
+      `[Agenda] Failed to schedule expiry for subscription ${subscription._id}: ${err.message}`,
+    );
   }
 
   return subscription;

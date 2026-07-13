@@ -69,7 +69,8 @@ const parseDateTimeIST = (dateOrDateTime, maybeTime) => {
     // If no timezone offset is present, assume +05:30
     const hasOffset =
       dateOrDateTime.includes('+') || (dateOrDateTime.split('T')[1] || '').includes('-');
-    const val = hasOffset || dateOrDateTime.endsWith('Z') ? dateOrDateTime : `${dateOrDateTime}+05:30`;
+    const val =
+      hasOffset || dateOrDateTime.endsWith('Z') ? dateOrDateTime : `${dateOrDateTime}+05:30`;
     const dt = new Date(val);
     return Number.isNaN(dt.getTime()) ? null : dt;
   }
@@ -160,7 +161,10 @@ const formatEventForClient = (eventDoc, options = {}) => {
     event.location?.fullAddress ||
     event.location?.search ||
     '';
-  if (host?.role === 'admin' || String(host?.name || event.hostName || '').toLowerCase() === 'admin user') {
+  if (
+    host?.role === 'admin' ||
+    String(host?.name || event.hostName || '').toLowerCase() === 'admin user'
+  ) {
     event.hostName = 'Flagship Event';
   } else {
     event.hostName = host?.name || event.hostName || '';
@@ -215,9 +219,9 @@ const formatEventForClient = (eventDoc, options = {}) => {
   };
 
   if (Array.isArray(event.coupons)) {
-    event.coupons = options.includeHiddenCoupons 
-      ? event.coupons 
-      : event.coupons.filter(c => !c.isHidden);
+    event.coupons = options.includeHiddenCoupons
+      ? event.coupons
+      : event.coupons.filter((c) => !c.isHidden);
   }
 
   return event;

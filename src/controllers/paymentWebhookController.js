@@ -48,8 +48,11 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
   // 2. Event Idempotency Check
   const event = req.body.event;
   // Use event_id from headers (or body depending on webhook structure)
-  const webhookEventId = req.headers['x-razorpay-event-id'] || req.body.event_id || `${req.body.account_id}_${event}_${Date.now()}`;
-  
+  const webhookEventId =
+    req.headers['x-razorpay-event-id'] ||
+    req.body.event_id ||
+    `${req.body.account_id}_${event}_${Date.now()}`;
+
   if (webhookEventId && !webhookEventId.includes('undefined')) {
     try {
       await ProcessedWebhookEvent.create({ eventId: webhookEventId, eventType: event });
@@ -284,7 +287,8 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             {
               title: 'Subscription Halted',
               name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
-              message: 'Your subscription has been halted due to payment failure. Please update your payment method.',
+              message:
+                'Your subscription has been halted due to payment failure. Please update your payment method.',
               planName: subscription.plan?.name || 'Subscription',
               year: new Date().getFullYear(),
               logo: process.env.LOGO_URL,
@@ -365,7 +369,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
         try {
           const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
           const paymentEntity = payload.payment.entity;
-          
+
           await finalizeSubscription({
             subscription,
             plan: subscription.plan,
@@ -377,21 +381,28 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
               method: paymentEntity.method,
               created_at: new Date(paymentEntity.created_at * 1000),
             },
-            session
+            session,
           });
 
           await session.commitTransaction();
-          
+
           // Cancel agenda recovery job since we successfully processed it here
           const { agenda } = require('../agenda/agendaManager');
           if (agenda) {
-            await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': subscription._id });
+            await agenda.cancel({
+              name: 'subscription_recovery',
+              'data.subscriptionId': subscription._id,
+            });
           }
-          
-          logger.info(`[Webhook] ✅ Subscription ${subscription._id} activated successfully via payment.captured webhook`);
+
+          logger.info(
+            `[Webhook] ✅ Subscription ${subscription._id} activated successfully via payment.captured webhook`,
+          );
         } catch (err) {
           await session.abortTransaction();
-          logger.error(`[Webhook] Error finalizing subscription ${subscription._id}: ${err.message}`);
+          logger.error(
+            `[Webhook] Error finalizing subscription ${subscription._id}: ${err.message}`,
+          );
           throw err;
         } finally {
           session.endSession();
@@ -399,7 +410,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
       } else {
         const transactionQuery = orderId ? { orderId } : { paymentId };
         const transaction = await PaymentTransaction.findOne(transactionQuery);
-        
+
         let walletTransaction = null;
         let foodOrder = null;
         let onboardingEntity = null;
@@ -418,75 +429,123 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
 
         if (transaction && transaction.status !== 'completed') {
           if (transaction.type === 'event_registration') {
-            logger.info(`[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`);
+            logger.info(
+              `[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`,
+            );
             const { finalizeEventTransaction } = require('../services/eventFinalizationService');
-            const result = await finalizeEventTransaction(transaction._id, paymentId, payload.payment.entity);
+            const result = await finalizeEventTransaction(
+              transaction._id,
+              paymentId,
+              payload.payment.entity,
+            );
             if (result.success) {
-              logger.info(`[Webhook] ✅ Event registration completed successfully via fallback for transaction ${transaction._id}`);
+              logger.info(
+                `[Webhook] ✅ Event registration completed successfully via fallback for transaction ${transaction._id}`,
+              );
             } else {
-              logger.error(`[Webhook] Event registration failed via fallback for transaction ${transaction._id}: ${result.reason}`);
+              logger.error(
+                `[Webhook] Event registration failed via fallback for transaction ${transaction._id}: ${result.reason}`,
+              );
             }
           } else if (transaction.type === 'booking') {
-            logger.info(`[Webhook] Found booking transaction for payment ${paymentId}. Processing fallback creation.`);
-            const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
+            logger.info(
+              `[Webhook] Found booking transaction for payment ${paymentId}. Processing fallback creation.`,
+            );
+            const {
+              finalizeBookingTransaction,
+            } = require('../services/bookingFinalizationService');
             const result = await finalizeBookingTransaction(transaction._id, {
               payment: payload.payment.entity,
               isFreeBooking: transaction.finalAmount === 0,
-              skipSignatureValidation: true
+              skipSignatureValidation: true,
             });
 
             if (result.success) {
-              logger.info(`[Webhook] ✅ Booking created successfully via fallback for transaction ${transaction._id}`);
+              logger.info(
+                `[Webhook] ✅ Booking created successfully via fallback for transaction ${transaction._id}`,
+              );
             } else {
-              logger.error(`[Webhook] Booking creation failed via fallback for transaction ${transaction._id}: ${result.reason}`);
+              logger.error(
+                `[Webhook] Booking creation failed via fallback for transaction ${transaction._id}: ${result.reason}`,
+              );
             }
           } else if (transaction.type === 'extension') {
-            logger.info(`[Webhook] Found extension transaction for payment ${paymentId}. Processing fallback extension.`);
-            const { finalizeExtensionTransaction } = require('../services/extensionFinalizationService');
+            logger.info(
+              `[Webhook] Found extension transaction for payment ${paymentId}. Processing fallback extension.`,
+            );
+            const {
+              finalizeExtensionTransaction,
+            } = require('../services/extensionFinalizationService');
             const result = await finalizeExtensionTransaction(transaction, paymentId);
-            
+
             if (result.success) {
-              logger.info(`[Webhook] ✅ Extension processed successfully via fallback for transaction ${transaction._id}`);
+              logger.info(
+                `[Webhook] ✅ Extension processed successfully via fallback for transaction ${transaction._id}`,
+              );
             } else {
-              logger.error(`[Webhook] Extension failed via fallback for transaction ${transaction._id}: ${result.reason}`);
+              logger.error(
+                `[Webhook] Extension failed via fallback for transaction ${transaction._id}: ${result.reason}`,
+              );
             }
           }
         } else if (walletTransaction && walletTransaction.status !== 'completed') {
-          logger.info(`[Webhook] Found wallet transaction for payment ${paymentId}. Processing fallback completion.`);
+          logger.info(
+            `[Webhook] Found wallet transaction for payment ${paymentId}. Processing fallback completion.`,
+          );
           const { finalizeWalletTransaction } = require('../services/walletFinalizationService');
           const result = await finalizeWalletTransaction(walletTransaction._id, {
             payment: payload.payment.entity,
-            isFreeBooking: false
+            isFreeBooking: false,
           });
 
           if (result.success) {
-            logger.info(`[Webhook] ✅ Wallet transaction completed successfully via fallback for transaction ${walletTransaction._id}`);
+            logger.info(
+              `[Webhook] ✅ Wallet transaction completed successfully via fallback for transaction ${walletTransaction._id}`,
+            );
           } else {
-            logger.error(`[Webhook] Wallet transaction failed via fallback for transaction ${walletTransaction._id}: ${result.reason}`);
+            logger.error(
+              `[Webhook] Wallet transaction failed via fallback for transaction ${walletTransaction._id}: ${result.reason}`,
+            );
           }
         } else if (foodOrder && foodOrder.paymentStatus !== 'PAID') {
-          logger.info(`[Webhook] Found food order for payment ${paymentId}. Processing fallback completion.`);
-          const { finalizeFoodOrderTransaction } = require('../services/foodOrderFinalizationService');
+          logger.info(
+            `[Webhook] Found food order for payment ${paymentId}. Processing fallback completion.`,
+          );
+          const {
+            finalizeFoodOrderTransaction,
+          } = require('../services/foodOrderFinalizationService');
           const result = await finalizeFoodOrderTransaction(orderId, {
             paymentId: paymentId,
-            skipSignatureValidation: true
+            skipSignatureValidation: true,
           });
           if (result.success) {
-            logger.info(`[Webhook] ✅ Food order completed successfully via fallback for order ${orderId}`);
+            logger.info(
+              `[Webhook] ✅ Food order completed successfully via fallback for order ${orderId}`,
+            );
           } else {
-            logger.error(`[Webhook] Food order failed via fallback for order ${orderId}: ${result.reason}`);
+            logger.error(
+              `[Webhook] Food order failed via fallback for order ${orderId}: ${result.reason}`,
+            );
           }
         } else if (onboardingEntity && onboardingEntity.onboardingPayment?.status !== 'completed') {
-          logger.info(`[Webhook] Found entity onboarding for payment ${paymentId}. Processing fallback completion.`);
-          const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+          logger.info(
+            `[Webhook] Found entity onboarding for payment ${paymentId}. Processing fallback completion.`,
+          );
+          const {
+            finalizeOnboardingPayment,
+          } = require('../services/onboardingFinalizationService');
           const result = await finalizeOnboardingPayment(orderId, {
             paymentId: paymentId,
-            skipSignatureValidation: true
+            skipSignatureValidation: true,
           });
           if (result.success) {
-            logger.info(`[Webhook] ✅ Entity onboarding completed successfully via fallback for order ${orderId}`);
+            logger.info(
+              `[Webhook] ✅ Entity onboarding completed successfully via fallback for order ${orderId}`,
+            );
           } else {
-            logger.error(`[Webhook] Entity onboarding failed via fallback for order ${orderId}: ${result.reason}`);
+            logger.error(
+              `[Webhook] Entity onboarding failed via fallback for order ${orderId}: ${result.reason}`,
+            );
           }
         } else {
           logger.warn(

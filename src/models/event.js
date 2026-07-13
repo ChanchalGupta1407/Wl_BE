@@ -258,7 +258,6 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
-
   },
   { timestamps: true },
 );
@@ -349,16 +348,15 @@ EventSchema.query.populateForType = function (type = 'admin') {
 
   const hostPopulate = {
     path: 'host',
-    select: 'name email profile_img role'
+    select: 'name email profile_img role',
   };
 
-  const attendeesPopulate = type === 'public' 
-    ? { path: 'attendees', populate: { path: 'userId', select: 'name profile_img' } }
-    : { path: 'attendees', populate: { path: 'userId', select: 'name email profile_img' } };
+  const attendeesPopulate =
+    type === 'public'
+      ? { path: 'attendees', populate: { path: 'userId', select: 'name profile_img' } }
+      : { path: 'attendees', populate: { path: 'userId', select: 'name email profile_img' } };
 
-  return this.populate(venuePopulate)
-             .populate(hostPopulate)
-             .populate(attendeesPopulate);
+  return this.populate(venuePopulate).populate(hostPopulate).populate(attendeesPopulate);
 };
 
 const Event = mongoose.model('Event', EventSchema);

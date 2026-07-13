@@ -162,41 +162,46 @@ if (process.env.NODE_ENV === 'production') {
     users: { [process.env.SWAGGER_USER]: process.env.SWAGGER_PASSWORD },
     challenge: true,
   });
-  
-  app.use('/api-docs', docsAuth, swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-    swaggerOptions: {
-      authAction: {
-        bearerAuth: {
-          name: 'bearerAuth',
-          schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-          value: 'Bearer <YOUR_JWT_TOKEN>',
+
+  app.use(
+    '/api-docs',
+    docsAuth,
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, {
+      swaggerOptions: {
+        authAction: {
+          bearerAuth: {
+            name: 'bearerAuth',
+            schema: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+            value: 'Bearer <YOUR_JWT_TOKEN>',
+          },
         },
+        docExpansion: 'list',
+        displayRequestDuration: true,
+        defaultModelsExpandDepth: 1,
+        showExtensions: true,
+        showCommonExtensions: true,
+        defaultModelExpandDepth: 1,
+        requestSnippetsEnabled: true,
+        plugins: [
+          SwaggerUIBundle.plugins.SpecFilter,
+          SwaggerUIBundle.plugins.TryItOut,
+          SwaggerUIBundle.plugins.Topbar,
+          SwaggerUIBundle.plugins.Sidebar,
+          SwaggerUIBundle.plugins.HighlightCode,
+          SwaggerUIBundle.plugins.Presentation,
+          SwaggerUIBundle.plugins.Url,
+          SwaggerUIBundle.plugins.SwaggerJsClient,
+          SwaggerUIBundle.plugins.Yaml2Json,
+          RequestSnippets,
+          SwaggerUIBundle.plugins.Search,
+          SwaggerUIBundle.plugins.A11y,
+        ],
+        layout: 'StandaloneLayout',
+        syntaxHighlight: { activate: true, theme: 'xcode' },
       },
-      docExpansion: 'list',
-      displayRequestDuration: true,
-      defaultModelsExpandDepth: 1,
-      showExtensions: true,
-      showCommonExtensions: true,
-      defaultModelExpandDepth: 1,
-      requestSnippetsEnabled: true,
-      plugins: [
-        SwaggerUIBundle.plugins.SpecFilter,
-        SwaggerUIBundle.plugins.TryItOut,
-        SwaggerUIBundle.plugins.Topbar,
-        SwaggerUIBundle.plugins.Sidebar,
-        SwaggerUIBundle.plugins.HighlightCode,
-        SwaggerUIBundle.plugins.Presentation,
-        SwaggerUIBundle.plugins.Url,
-        SwaggerUIBundle.plugins.SwaggerJsClient,
-        SwaggerUIBundle.plugins.Yaml2Json,
-        RequestSnippets,
-        SwaggerUIBundle.plugins.Search,
-        SwaggerUIBundle.plugins.A11y,
-      ],
-      layout: 'StandaloneLayout',
-      syntaxHighlight: { activate: true, theme: 'xcode' },
-    },
-  }));
+    }),
+  );
 
   // Secure the Documentation Hub with the same basic authentication
   app.use('/docs', docsAuth, docsRoutes);

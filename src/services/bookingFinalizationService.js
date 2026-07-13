@@ -16,31 +16,49 @@ const razorpayService = require('./razorpayService');
 /**
  * Shared service to finalize a booking transaction.
  * Can be called by Controllers, Webhooks, or Cron jobs.
- * 
- * @param {String} transactionId 
+ *
+ * @param {String} transactionId
  * @param {Object} options { session, orderId, paymentId, signature, payment (optional razorpay payment object), isFreeBooking }
  * @returns {Object} { success, booking, transaction, isDuplicate, reason }
  */
 const finalizeBookingTransaction = async (transactionId, options = {}) => {
-  const { session: passedSession, orderId, paymentId, signature, isFreeBooking, skipSignatureValidation } = options;
+  const {
+    session: passedSession,
+    orderId,
+    paymentId,
+    signature,
+    isFreeBooking,
+    skipSignatureValidation,
+  } = options;
   let payment = options.payment;
 
   // 1. Verify Payment outside transaction if needed
   if (!isFreeBooking && paymentId && !payment) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
-      
+
       if (payment.status === 'authorized') {
-        logger.info(`[FinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        logger.info(
+          `[FinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`,
+        );
         try {
-          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+          payment = await razorpayService.capturePayment(
+            paymentId,
+            payment.amount / 100,
+            payment.currency,
+          );
         } catch (captureErr) {
-          logger.error(`[FinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+          logger.error(
+            `[FinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`,
+          );
         }
       }
 
       if (payment.status !== 'captured') {
-        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured` };
+        return {
+          success: false,
+          reason: `Payment failed - status is ${payment.status}, expected captured`,
+        };
       }
     } catch (err) {
       logger.error('Error fetching/capturing Razorpay payment: %O', err);
@@ -56,7 +74,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       if (!transaction) throw new Error('Transaction not found');
 
       logger.info(
-        `[TRANSACTION] Action: finalizeBookingTransaction | User: ${transaction.user} | Details: Finalizing transaction ${transactionId}`
+        `[TRANSACTION] Action: finalizeBookingTransaction | User: ${transaction.user} | Details: Finalizing transaction ${transactionId}`,
       );
 
       // Idempotency check
@@ -79,7 +97,8 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
       const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
       const originalAmount = transaction.amount;
-      const finalAmount = transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
+      const finalAmount =
+        transaction.finalAmount ?? Math.max(0, originalAmount - redeemPointsValue);
 
       let tableNos = [];
       if (bookingData.table_no) {
@@ -98,21 +117,21 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         transaction.finalAmount = 0;
       } else {
         if (!paymentId) throw new Error('Missing payment ID for non-free booking');
-        
+
         transaction.paymentId = paymentId;
         transaction.status = payment?.status === 'captured' ? 'completed' : 'failed';
         transaction.razorpaySignature = signature || 'N/A';
         transaction.finalAmount = finalAmount;
         if (payment) {
-            transaction.rawRazorpayDetails = {
-                razorpay_order_id: orderId || transaction.orderId,
-                razorpay_payment_id: paymentId,
-                razorpay_signature: signature,
-                payment_method: payment.method,
-                bank: payment.bank,
-                card_id: payment.card_id,
-                bank_transaction_id: payment.bank_transaction_id,
-            };
+          transaction.rawRazorpayDetails = {
+            razorpay_order_id: orderId || transaction.orderId,
+            razorpay_payment_id: paymentId,
+            razorpay_signature: signature,
+            payment_method: payment.method,
+            bank: payment.bank,
+            card_id: payment.card_id,
+            bank_transaction_id: payment.bank_transaction_id,
+          };
         }
       }
       await transaction.save({ session: txSession });
@@ -130,7 +149,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         await Table.updateMany(
           { _id: { $in: tableNos } },
           { $set: { updatedAt: new Date() } },
-          { session: txSession }
+          { session: txSession },
         );
       }
 
@@ -150,29 +169,42 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       // Handle Promos
       let appliedPromo = null;
       if (bookingData.promo_code) {
-        const promoQuery = { code: String(bookingData.promo_code).toUpperCase().trim(), is_active: true };
-        
-        appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true }).session(txSession);
+        const promoQuery = {
+          code: String(bookingData.promo_code).toUpperCase().trim(),
+          is_active: true,
+        };
+
+        appliedPromo = await PromoCode.findOne({ ...promoQuery, is_global: true }).session(
+          txSession,
+        );
         if (!appliedPromo) {
-          appliedPromo = await PromoCode.findOne({ ...promoQuery, entity_id: bookingData.entity_id, is_global: false }).session(txSession);
+          appliedPromo = await PromoCode.findOne({
+            ...promoQuery,
+            entity_id: bookingData.entity_id,
+            is_global: false,
+          }).session(txSession);
         }
 
         if (appliedPromo) {
-            const isExpired = appliedPromo.valid_until && appliedPromo.valid_until < new Date();
-            const isMaxedOut = appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses;
-            const isOneTimeUsed = appliedPromo.special_promo_config?.one_time_per_user &&
-                appliedPromo.used_by_users.some((u) => u.user_id.toString() === userId.toString());
+          const isExpired = appliedPromo.valid_until && appliedPromo.valid_until < new Date();
+          const isMaxedOut =
+            appliedPromo.max_uses > 0 && appliedPromo.current_uses >= appliedPromo.max_uses;
+          const isOneTimeUsed =
+            appliedPromo.special_promo_config?.one_time_per_user &&
+            appliedPromo.used_by_users.some((u) => u.user_id.toString() === userId.toString());
 
-            if (isExpired || isMaxedOut || isOneTimeUsed || !appliedPromo.apply_to_bookings) {
-                logger.warn(`[PaymentRecovery] Promo ${bookingData.promo_code} no longer valid for user ${userId}.`);
-                appliedPromo = null; // Skip promo but still create booking in recovery/webhook fallback
-            } else {
-                appliedPromo.current_uses += 1;
-                if (appliedPromo.special_promo_config?.one_time_per_user) {
-                    appliedPromo.used_by_users.push({ user_id: userId, used_at: new Date() });
-                }
-                await appliedPromo.save({ session: txSession });
+          if (isExpired || isMaxedOut || isOneTimeUsed || !appliedPromo.apply_to_bookings) {
+            logger.warn(
+              `[PaymentRecovery] Promo ${bookingData.promo_code} no longer valid for user ${userId}.`,
+            );
+            appliedPromo = null; // Skip promo but still create booking in recovery/webhook fallback
+          } else {
+            appliedPromo.current_uses += 1;
+            if (appliedPromo.special_promo_config?.one_time_per_user) {
+              appliedPromo.used_by_users.push({ user_id: userId, used_at: new Date() });
             }
+            await appliedPromo.save({ session: txSession });
+          }
         }
       }
 
@@ -190,7 +222,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         bookingData.no_of_guests,
         entity.weeklyAvailability,
         bookingData.promo_code,
-        bookingData.entity_id
+        bookingData.entity_id,
       );
 
       // Create Booking
@@ -235,7 +267,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         await ActiveSubscription.updateOne(
           { _id: pricingResult.activeSubscription._id },
           { $inc: { usedHours: pricingResult.hoursToDebit } },
-          { session: txSession }
+          { session: txSession },
         );
       }
 
@@ -244,7 +276,13 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       if (pointsToRedeem > 0) {
         try {
           const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
-          const deducted = await deductCreditPointsFIFO(userId, pointsToRedeem, newBooking._id, 'Booking', txSession);
+          const deducted = await deductCreditPointsFIFO(
+            userId,
+            pointsToRedeem,
+            newBooking._id,
+            'Booking',
+            txSession,
+          );
           if (deducted > 0) {
             actualPointsRedeemed = deducted;
             newBooking.points_redeemed = actualPointsRedeemed;
@@ -253,7 +291,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         } catch (err) {
           logger.warn(`Failed to deduct points for booking ${newBooking._id}: ${err.message}`);
           // If points deduction fails, we can either abort or continue without points deduction.
-          // Since the user paid a certain amount assuming points were redeemed, if we fail to deduct points, 
+          // Since the user paid a certain amount assuming points were redeemed, if we fail to deduct points,
           // we should probably abort to avoid giving them a free discount, BUT deductCreditPointsFIFO
           // will throw if they don't have enough balance, so it will abort the transaction, which is correct.
           throw err;
@@ -291,7 +329,8 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
     // --- Trigger Post-Transaction Side Effects via Event Bus ---
     if (result.success && !result.isDuplicate && result.booking) {
       const eventBus = require('../events/eventBus');
-      const durationHours = (new Date(result.booking.ends_at) - new Date(result.booking.starts_at)) / (1000 * 60 * 60);
+      const durationHours =
+        (new Date(result.booking.ends_at) - new Date(result.booking.starts_at)) / (1000 * 60 * 60);
 
       eventBus.emit('booking.completed', {
         booking: result.booking,
@@ -309,7 +348,9 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
     if (!passedSession) {
       session.endSession();
     }
-    logger.error(`[TRANSACTION] Action: finalizeBookingTransaction | Status: Error | Details: ${error.message}`);
+    logger.error(
+      `[TRANSACTION] Action: finalizeBookingTransaction | Status: Error | Details: ${error.message}`,
+    );
     return { success: false, reason: error.message };
   }
 };

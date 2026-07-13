@@ -34,7 +34,11 @@ module.exports = function (agenda) {
       if (!transaction) return;
 
       // Check if already processed
-      if (transaction.bookingId || transaction.status === 'completed' || transaction.status === 'refunded') {
+      if (
+        transaction.bookingId ||
+        transaction.status === 'completed' ||
+        transaction.status === 'refunded'
+      ) {
         logger.info(`[Agenda] Transaction ${transactionId} already processed. Skipping.`);
         return;
       }
@@ -43,7 +47,7 @@ module.exports = function (agenda) {
       if (attempts >= MAX_RECOVERY_ATTEMPTS) {
         await sendAdminAlert(
           'Payment Recovery Max Retries Reached',
-          `Transaction ${transaction._id} has exhausted all ${MAX_RECOVERY_ATTEMPTS} recovery attempts. Manual intervention required.`
+          `Transaction ${transaction._id} has exhausted all ${MAX_RECOVERY_ATTEMPTS} recovery attempts. Manual intervention required.`,
         );
         return;
       }
@@ -56,13 +60,21 @@ module.exports = function (agenda) {
         const order = await razorpayService.fetchOrder(transaction.orderId);
         if (order && (order.status === 'paid' || order.status === 'attempted')) {
           const paymentsData = await razorpayService.fetchOrderPayments(transaction.orderId);
-          payment = paymentsData?.items?.find((p) => p.status === 'captured' || p.status === 'authorized');
-          
+          payment = paymentsData?.items?.find(
+            (p) => p.status === 'captured' || p.status === 'authorized',
+          );
+
           if (payment && payment.status === 'authorized') {
             try {
-              payment = await razorpayService.capturePayment(payment.id, payment.amount / 100, payment.currency);
+              payment = await razorpayService.capturePayment(
+                payment.id,
+                payment.amount / 100,
+                payment.currency,
+              );
             } catch (err) {
-              logger.error(`[Agenda] Failed to capture authorized payment ${payment.id}: ${err.message}`);
+              logger.error(
+                `[Agenda] Failed to capture authorized payment ${payment.id}: ${err.message}`,
+              );
             }
           }
           if (payment) {
@@ -73,23 +85,25 @@ module.exports = function (agenda) {
       }
 
       if (!payment || payment.status !== 'captured') {
-        logger.info(`[Agenda] Payment for ${transactionId} is not captured. Re-scheduling if attempts < MAX`);
+        logger.info(
+          `[Agenda] Payment for ${transactionId} is not captured. Re-scheduling if attempts < MAX`,
+        );
         transaction.recoveryAttempts = attempts + 1;
         transaction.lastRecoveryAttempt = new Date();
         if (['failed', 'refunded'].includes(payment?.status)) {
-           transaction.status = payment.status === 'refunded' ? 'refunded' : 'failed';
+          transaction.status = payment.status === 'refunded' ? 'refunded' : 'failed';
         }
         await transaction.save();
-        
+
         if (transaction.recoveryAttempts < MAX_RECOVERY_ATTEMPTS) {
-           // Reschedule in 15 mins
-           agenda.schedule('in 15 minutes', 'recover_payment', { transactionId });
+          // Reschedule in 15 mins
+          agenda.schedule('in 15 minutes', 'recover_payment', { transactionId });
         } else {
-           if (transaction.status === 'pending') {
-               transaction.status = 'failed';
-               transaction.failureReason = 'Payment abandoned/failed after max attempts';
-               await transaction.save();
-           }
+          if (transaction.status === 'pending') {
+            transaction.status = 'failed';
+            transaction.failureReason = 'Payment abandoned/failed after max attempts';
+            await transaction.save();
+          }
         }
         return;
       }
@@ -99,7 +113,7 @@ module.exports = function (agenda) {
         paymentId: transaction.paymentId,
         payment: payment,
         isFreeBooking: transaction.finalAmount === 0,
-        skipSignatureValidation: true
+        skipSignatureValidation: true,
       });
 
       if (result.success) {
@@ -118,7 +132,7 @@ module.exports = function (agenda) {
                 entityName: entity?.business_name || entity?.name || 'WorkLeisure',
                 bookingTime: formatTimeIST(result.booking.starts_at),
                 bookingDate: formatDateIST(result.booking.starts_at),
-              }
+              },
             );
           }
         } catch (emailErr) {}
@@ -126,11 +140,15 @@ module.exports = function (agenda) {
       }
 
       // Step 3: Refund if creation failed
-      logger.info(`[Agenda] Booking creation failed for ${transactionId}: ${result.reason}. Issuing refund...`);
+      logger.info(
+        `[Agenda] Booking creation failed for ${transactionId}: ${result.reason}. Issuing refund...`,
+      );
       try {
         const refundAmount = transaction.finalAmount || transaction.amount;
-        const refund = await razorpayService.createRefund(transaction.paymentId, refundAmount, { reason: `Auto-refund: booking creation failed - ${result.reason}` });
-        
+        const refund = await razorpayService.createRefund(transaction.paymentId, refundAmount, {
+          reason: `Auto-refund: booking creation failed - ${result.reason}`,
+        });
+
         transaction.status = 'refunded';
         transaction.refundId = refund.id;
         transaction.refundAmount = refundAmount;
@@ -141,9 +159,17 @@ module.exports = function (agenda) {
         try {
           const user = await User.findById(transaction.user);
           if (user?.email) {
-            await emailService.sendEmail(user.email, 'Booking Failed - Refund Initiated', 'refundNotification', {
-              name: user.name, refundAmount: refundAmount, reason: result.reason, timeline: '5-7 business days',
-            });
+            await emailService.sendEmail(
+              user.email,
+              'Booking Failed - Refund Initiated',
+              'refundNotification',
+              {
+                name: user.name,
+                refundAmount: refundAmount,
+                reason: result.reason,
+                timeline: '5-7 business days',
+              },
+            );
           }
         } catch (emailErr) {}
       } catch (refundErr) {
@@ -152,13 +178,13 @@ module.exports = function (agenda) {
         transaction.lastRecoveryAttempt = new Date();
         await transaction.save();
         if (transaction.recoveryAttempts < MAX_RECOVERY_ATTEMPTS) {
-           agenda.schedule('in 15 minutes', 'recover_payment', { transactionId });
+          agenda.schedule('in 15 minutes', 'recover_payment', { transactionId });
         } else {
-           if (transaction.status === 'pending') {
-               transaction.status = 'failed';
-               transaction.failureReason = 'Refund failed after max attempts';
-               await transaction.save();
-           }
+          if (transaction.status === 'pending') {
+            transaction.status = 'failed';
+            transaction.failureReason = 'Refund failed after max attempts';
+            await transaction.save();
+          }
         }
       }
     } catch (err) {
@@ -170,14 +196,17 @@ module.exports = function (agenda) {
   agenda.define('expire_wallet_transaction', async (job) => {
     const { transactionId } = job.attrs.data;
     try {
-      const transaction = await WalletTransaction.findById(transactionId).populate('professionalId', 'name email');
+      const transaction = await WalletTransaction.findById(transactionId).populate(
+        'professionalId',
+        'name email',
+      );
       if (!transaction || transaction.status !== 'pending') return;
 
       const attempts = transaction.recoveryAttempts || 0;
       if (attempts >= MAX_RECOVERY_ATTEMPTS) {
         await sendAdminAlert(
           'Wallet Recovery Max Retries Reached',
-          `Wallet Transaction ${transaction._id} has exhausted all ${MAX_RECOVERY_ATTEMPTS} attempts.`
+          `Wallet Transaction ${transaction._id} has exhausted all ${MAX_RECOVERY_ATTEMPTS} attempts.`,
         );
         return;
       }
@@ -188,7 +217,9 @@ module.exports = function (agenda) {
 
       if (capturedPayment) {
         const completionResult = await finalizeWalletTransaction(transaction._id, {
-          paymentId: capturedPayment.id, payment: capturedPayment, isFreeBooking: false
+          paymentId: capturedPayment.id,
+          payment: capturedPayment,
+          isFreeBooking: false,
         });
 
         if (completionResult.success) {
@@ -196,9 +227,17 @@ module.exports = function (agenda) {
           const user = transaction.professionalId;
           if (user?.email) {
             const entity = await Entity.findById(transaction.entityId).select('name');
-            await emailService.sendEmail(user.email, 'Payment Processed Successfully', 'purchase_success_professional', {
-              amount: capturedPayment.amount / 100, entityName: entity?.name || 'the workspace',
-            }).catch(()=>{});
+            await emailService
+              .sendEmail(
+                user.email,
+                'Payment Processed Successfully',
+                'purchase_success_professional',
+                {
+                  amount: capturedPayment.amount / 100,
+                  entityName: entity?.name || 'the workspace',
+                },
+              )
+              .catch(() => {});
           }
           return;
         }
@@ -207,7 +246,10 @@ module.exports = function (agenda) {
         try {
           const refund = await razorpayService.razorpay.payments.refund(capturedPayment.id, {
             amount: capturedPayment.amount,
-            notes: { reason: 'Auto-refund: wallet completion failed', transaction_id: transaction._id.toString() },
+            notes: {
+              reason: 'Auto-refund: wallet completion failed',
+              transaction_id: transaction._id.toString(),
+            },
           });
           transaction.status = 'reversed';
           transaction.refundId = refund.id;
@@ -217,27 +259,34 @@ module.exports = function (agenda) {
 
           const user = transaction.professionalId;
           if (user?.email) {
-            await emailService.sendEmail(user.email, 'QR Payment Failed - Refund Initiated', 'refundNotification', {
-              name: user.name || 'User', refundAmount: capturedPayment.amount / 100, reason: 'QR Code payment failed', timeline: '5-7 days',
-            }).catch(()=>{});
+            await emailService
+              .sendEmail(user.email, 'QR Payment Failed - Refund Initiated', 'refundNotification', {
+                name: user.name || 'User',
+                refundAmount: capturedPayment.amount / 100,
+                reason: 'QR Code payment failed',
+                timeline: '5-7 days',
+              })
+              .catch(() => {});
           }
         } catch (refundErr) {
           transaction.recoveryAttempts = attempts + 1;
           await transaction.save();
           if (transaction.recoveryAttempts < MAX_RECOVERY_ATTEMPTS) {
-             agenda.schedule('in 15 minutes', 'expire_wallet_transaction', { transactionId });
+            agenda.schedule('in 15 minutes', 'expire_wallet_transaction', { transactionId });
           } else {
-             if (transaction.status === 'pending') {
-                 transaction.status = 'failed';
-                 transaction.failureReason = 'Refund failed after max attempts';
-                 await transaction.save();
-             }
+            if (transaction.status === 'pending') {
+              transaction.status = 'failed';
+              transaction.failureReason = 'Refund failed after max attempts';
+              await transaction.save();
+            }
           }
         }
       } else {
         // Abandoned
         transaction.status = 'failed';
-        transaction.failureReason = payments.find((p) => p.status === 'failed') ? 'Payment abandoned/failed' : 'Order expired';
+        transaction.failureReason = payments.find((p) => p.status === 'failed')
+          ? 'Payment abandoned/failed'
+          : 'Order expired';
         transaction.recoveryAttempts = attempts + 1;
         await transaction.save();
       }

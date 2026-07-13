@@ -25,9 +25,13 @@ eventBus.on('booking.completed', async ({ booking, finalAmount, userId }) => {
         amount: finalAmount,
       });
       await Booking.findByIdAndUpdate(booking._id, { isConfirmationSent: true });
-      logger.info(`[NotificationListener] Sent confirmation notification for booking ${booking._id}`);
+      logger.info(
+        `[NotificationListener] Sent confirmation notification for booking ${booking._id}`,
+      );
     }
   } catch (error) {
-    logger.error(`[NotificationListener] Entity owner booking notification failed for booking ${booking._id}: ${error.message}`);
+    logger.error(
+      `[NotificationListener] Entity owner booking notification failed for booking ${booking._id}: ${error.message}`,
+    );
   }
 });

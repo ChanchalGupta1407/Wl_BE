@@ -18,12 +18,12 @@ exports.logWebVitals = asyncErrorHandler(async (req, res) => {
   const metrics = req.body.slice(0, 50);
 
   const userAgent = req.headers['user-agent'] || null;
-  
+
   // Optional: Capture authenticated user if they pass a token
   const userId = req.user ? req.user.user_id : null;
 
   const validMetrics = [];
-  
+
   for (const metric of metrics) {
     const {
       name,
@@ -40,7 +40,7 @@ exports.logWebVitals = asyncErrorHandler(async (req, res) => {
       targetElement,
       pageLoadId,
     } = metric;
-    
+
     // Basic validation
     if (name && value !== undefined && rating && path) {
       validMetrics.push({
@@ -65,7 +65,7 @@ exports.logWebVitals = asyncErrorHandler(async (req, res) => {
 
   if (validMetrics.length > 0) {
     // Fire and forget insert to minimize latency impact
-    FrontendMetric.insertMany(validMetrics).catch(err => {
+    FrontendMetric.insertMany(validMetrics).catch((err) => {
       logger.error('Failed to insert frontend metrics: %O', err);
     });
   }
@@ -84,11 +84,11 @@ exports.getPublicConfig = asyncErrorHandler(async (req, res) => {
   if (!config) {
     config = await PerformanceConfig.create({});
   }
-  
+
   // Convert rules to regex strings for the frontend logger
   let regexStrings = [];
   if (config.rules && config.rules.length > 0) {
-    regexStrings = config.rules.map(rule => {
+    regexStrings = config.rules.map((rule) => {
       if (rule.matchType === 'starts_with') return `^${rule.value}(/|$)`;
       if (rule.matchType === 'exact') return `^${rule.value}$`;
       if (rule.matchType === 'contains') return rule.value;

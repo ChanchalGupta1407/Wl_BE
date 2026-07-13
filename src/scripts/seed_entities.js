@@ -33,29 +33,100 @@ const SEED_EMAIL_REGEX = /^manyusaxena16\+seed\d+@gmail\.com$/;
 // ─── Data Pools ──────────────────────────────────────────────────────────────
 
 const ENTITY_NAME_PARTS = {
-  prefixes: ['The', 'Pink', 'Urban', 'Royal', 'Golden', 'Little', 'Blue', 'Nomad', 'Pixel', 'Global', 'Native', 'Hidden', 'Rustic', 'Modern', 'Social', 'Cosmic', 'Aura', 'Zen', 'Prime', 'Metro'],
-  descriptors: ['Daily', 'Coffee', 'Brew', 'Work', 'Desk', 'Sip', 'Byte', 'Bean', 'Grind', 'Hive', 'Corner', 'Terminal', 'Study', 'Craft', 'Bridge', 'Flow', 'Pulse', 'Sync', 'Link', 'Focus'],
-  suffixes: ['Cafe', 'Lounge', 'Hub', 'Station', 'Lab', 'Cup', 'House', 'Nest', 'Table', 'Circuit', 'Garden', 'Studio', 'Library', 'Loft', 'Commons', 'Depot', 'Spot', 'Point', 'Zone', 'Nook'],
+  prefixes: [
+    'The',
+    'Pink',
+    'Urban',
+    'Royal',
+    'Golden',
+    'Little',
+    'Blue',
+    'Nomad',
+    'Pixel',
+    'Global',
+    'Native',
+    'Hidden',
+    'Rustic',
+    'Modern',
+    'Social',
+    'Cosmic',
+    'Aura',
+    'Zen',
+    'Prime',
+    'Metro',
+  ],
+  descriptors: [
+    'Daily',
+    'Coffee',
+    'Brew',
+    'Work',
+    'Desk',
+    'Sip',
+    'Byte',
+    'Bean',
+    'Grind',
+    'Hive',
+    'Corner',
+    'Terminal',
+    'Study',
+    'Craft',
+    'Bridge',
+    'Flow',
+    'Pulse',
+    'Sync',
+    'Link',
+    'Focus',
+  ],
+  suffixes: [
+    'Cafe',
+    'Lounge',
+    'Hub',
+    'Station',
+    'Lab',
+    'Cup',
+    'House',
+    'Nest',
+    'Table',
+    'Circuit',
+    'Garden',
+    'Studio',
+    'Library',
+    'Loft',
+    'Commons',
+    'Depot',
+    'Spot',
+    'Point',
+    'Zone',
+    'Nook',
+  ],
 };
 
 const STREETS = [
-  'C-72, Sarojini Marg, C-Scheme', 'Plot 15, Tonk Road, Lalkothi',
-  'F-12, Mahesh Nagar, Gopalpura Bypass', '28, MI Road, near GPO',
-  'Giridhar Marg, Malviya Nagar', 'Nursery Circle, Vaishali Nagar',
-  'Ridhi Sidhi Circle, Gopalpura', 'Near World Trade Park, JLN Marg',
-  'D-145, Bapu Nagar', 'Sansthan Path, Jhalana Gram',
-  'Near Ganpati Plaza, MI Road', 'Ajmer Road, Sodala',
-  'Sirsi Road, Near Durgapura Station', 'JLN Marg, Near Birla Mandir',
-  'Central Park, Pratap Nagar', 'Jagatpura Road, Near Akshay Patra',
-  'Mansarovar, Near Fun Republic', 'Shipra Path, Mansarovar',
-  'Bhawani Singh Road, Rambagh', 'Tilak Nagar, Near Railway Station',
+  'C-72, Sarojini Marg, C-Scheme',
+  'Plot 15, Tonk Road, Lalkothi',
+  'F-12, Mahesh Nagar, Gopalpura Bypass',
+  '28, MI Road, near GPO',
+  'Giridhar Marg, Malviya Nagar',
+  'Nursery Circle, Vaishali Nagar',
+  'Ridhi Sidhi Circle, Gopalpura',
+  'Near World Trade Park, JLN Marg',
+  'D-145, Bapu Nagar',
+  'Sansthan Path, Jhalana Gram',
+  'Near Ganpati Plaza, MI Road',
+  'Ajmer Road, Sodala',
+  'Sirsi Road, Near Durgapura Station',
+  'JLN Marg, Near Birla Mandir',
+  'Central Park, Pratap Nagar',
+  'Jagatpura Road, Near Akshay Patra',
+  'Mansarovar, Near Fun Republic',
+  'Shipra Path, Mansarovar',
+  'Bhawani Singh Road, Rambagh',
+  'Tilak Nagar, Near Railway Station',
 ];
 
 // Real S3 image URLs from production (these already work)
 const IMAGE_POOLS = [
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1777031999363-1avc8',
-  ],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1777031999363-1avc8'],
   [
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1776942774674-qwt36m',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1776942784802-01z8t9',
@@ -66,32 +137,22 @@ const IMAGE_POOLS = [
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1773071467423-avc24',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1773071474463-2ck7ma',
   ],
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1766059570530-xbopla',
-  ],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1766059570530-xbopla'],
   [
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765957146228-au5v8',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765957158677-o2xbw',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765957167090-rhqu2',
   ],
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765887643215-9ylxf9s',
-  ],
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765809092371-aae7kt',
-  ],
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765615430750-n9pta9',
-  ],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765887643215-9ylxf9s'],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765809092371-aae7kt'],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765615430750-n9pta9'],
   [
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765606954696-z99xxj',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765606969381-vbhogj',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765606988599-anplrh',
     'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765607010480-dhmlpm',
   ],
-  [
-    'https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765979395341-uwchie',
-  ],
+  ['https://workleisure-restaurant-fe.s3.ap-south-1.amazonaws.com/uploads/1765979395341-uwchie'],
   // [
   //   'https://images.pexels.com/photos/312418/pexels-photo-312418.jpeg?auto=compress&cs=tinysrgb&w=800',
   //   'https://images.pexels.com/photos/683039/pexels-photo-683039.jpeg?auto=compress&cs=tinysrgb&w=800',
@@ -141,22 +202,108 @@ const JAIPUR_BOUNDS = { latMin: 26.82, latMax: 26.95, lngMin: 75.72, lngMax: 75.
 
 const SCHEDULE_VARIANTS = [
   // Cafe hours
-  { weekday: { open: '09:00', close: '21:00' }, weekend: { open: '10:00', close: '18:00' }, weekendOpen: true },
+  {
+    weekday: { open: '09:00', close: '21:00' },
+    weekend: { open: '10:00', close: '18:00' },
+    weekendOpen: true,
+  },
   // Late night
-  { weekday: { open: '12:00', close: '23:59' }, weekend: { open: '12:00', close: '23:59' }, weekendOpen: true },
+  {
+    weekday: { open: '12:00', close: '23:59' },
+    weekend: { open: '12:00', close: '23:59' },
+    weekendOpen: true,
+  },
   // Standard office
-  { weekday: { open: '09:00', close: '18:00' }, weekend: { open: '09:00', close: '18:00' }, weekendOpen: false },
+  {
+    weekday: { open: '09:00', close: '18:00' },
+    weekend: { open: '09:00', close: '18:00' },
+    weekendOpen: false,
+  },
   // Early bird
-  { weekday: { open: '07:00', close: '19:00' }, weekend: { open: '08:00', close: '15:00' }, weekendOpen: true },
+  {
+    weekday: { open: '07:00', close: '19:00' },
+    weekend: { open: '08:00', close: '15:00' },
+    weekendOpen: true,
+  },
   // All day
-  { weekday: { open: '08:00', close: '22:00' }, weekend: { open: '10:00', close: '20:00' }, weekendOpen: true },
+  {
+    weekday: { open: '08:00', close: '22:00' },
+    weekend: { open: '10:00', close: '20:00' },
+    weekendOpen: true,
+  },
   // Lounge hours
-  { weekday: { open: '11:30', close: '23:30' }, weekend: { open: '11:30', close: '23:30' }, weekendOpen: true },
+  {
+    weekday: { open: '11:30', close: '23:30' },
+    weekend: { open: '11:30', close: '23:30' },
+    weekendOpen: true,
+  },
 ];
 
 const OWNER_NAME_PARTS = {
-  first: ['Rahul', 'Priya', 'Arjun', 'Sneha', 'Vikram', 'Ananya', 'Rohan', 'Kavita', 'Siddharth', 'Nisha', 'Amit', 'Pooja', 'Karthik', 'Ritu', 'Manish', 'Deepa', 'Rajesh', 'Simran', 'Aditya', 'Meera', 'Nikhil', 'Pallavi', 'Harsh', 'Swati', 'Gaurav', 'Divya', 'Tarun', 'Namita', 'Varun', 'Isha'],
-  last: ['Sharma', 'Gupta', 'Patel', 'Agarwal', 'Singh', 'Verma', 'Jain', 'Mehta', 'Kumar', 'Reddy', 'Saxena', 'Deshmukh', 'Nair', 'Bhatt', 'Tiwari', 'Mishra', 'Khanna', 'Kaur', 'Rathore', 'Iyer', 'Yadav', 'Joshi', 'Chauhan', 'Pandey', 'Malhotra', 'Soni', 'Bhardwaj', 'Kapoor', 'Tandon', 'Rawat'],
+  first: [
+    'Rahul',
+    'Priya',
+    'Arjun',
+    'Sneha',
+    'Vikram',
+    'Ananya',
+    'Rohan',
+    'Kavita',
+    'Siddharth',
+    'Nisha',
+    'Amit',
+    'Pooja',
+    'Karthik',
+    'Ritu',
+    'Manish',
+    'Deepa',
+    'Rajesh',
+    'Simran',
+    'Aditya',
+    'Meera',
+    'Nikhil',
+    'Pallavi',
+    'Harsh',
+    'Swati',
+    'Gaurav',
+    'Divya',
+    'Tarun',
+    'Namita',
+    'Varun',
+    'Isha',
+  ],
+  last: [
+    'Sharma',
+    'Gupta',
+    'Patel',
+    'Agarwal',
+    'Singh',
+    'Verma',
+    'Jain',
+    'Mehta',
+    'Kumar',
+    'Reddy',
+    'Saxena',
+    'Deshmukh',
+    'Nair',
+    'Bhatt',
+    'Tiwari',
+    'Mishra',
+    'Khanna',
+    'Kaur',
+    'Rathore',
+    'Iyer',
+    'Yadav',
+    'Joshi',
+    'Chauhan',
+    'Pandey',
+    'Malhotra',
+    'Soni',
+    'Bhardwaj',
+    'Kapoor',
+    'Tandon',
+    'Rawat',
+  ],
 };
 
 const PRICES_PER_HOUR = [49];
@@ -230,7 +377,9 @@ async function fetchMasterData() {
     process.exit(1);
   }
 
-  console.log(`  📦 Found ${amenities.length} amenities, ${spaceTypes.length} space types in MasterData`);
+  console.log(
+    `  📦 Found ${amenities.length} amenities, ${spaceTypes.length} space types in MasterData`,
+  );
   return { amenities, spaceTypes };
 }
 
@@ -397,11 +546,21 @@ function parseArgs() {
 
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
-      case '--count': parsed.count = parseInt(args[++i], 10); break;
-      case '--active': parsed.active = parseInt(args[++i], 10); break;
-      case '--completed': parsed.completed = parseInt(args[++i], 10); break;
-      case '--cleanup': parsed.cleanup = true; break;
-      case '--dry-run': parsed.dryRun = true; break;
+      case '--count':
+        parsed.count = parseInt(args[++i], 10);
+        break;
+      case '--active':
+        parsed.active = parseInt(args[++i], 10);
+        break;
+      case '--completed':
+        parsed.completed = parseInt(args[++i], 10);
+        break;
+      case '--cleanup':
+        parsed.cleanup = true;
+        break;
+      case '--dry-run':
+        parsed.dryRun = true;
+        break;
       case '--help':
       case '-h':
         console.log(`
@@ -440,7 +599,9 @@ Examples:
 
   // Validate
   if (parsed.active + parsed.completed !== parsed.count) {
-    console.error(`❌ --active (${parsed.active}) + --completed (${parsed.completed}) must equal --count (${parsed.count})`);
+    console.error(
+      `❌ --active (${parsed.active}) + --completed (${parsed.completed}) must equal --count (${parsed.count})`,
+    );
     process.exit(1);
   }
 
@@ -473,13 +634,17 @@ async function main() {
     return;
   }
 
-  console.log(`  📊 Plan: ${config.count} entities (${config.active} active, ${config.completed} completed)`);
+  console.log(
+    `  📊 Plan: ${config.count} entities (${config.active} active, ${config.completed} completed)`,
+  );
   if (config.dryRun) console.log('  ⚠️  DRY RUN — no data will be written\n');
 
   // Check for existing seeded data
   const existingCount = await User.countDocuments({ email: SEED_EMAIL_REGEX });
   if (existingCount > 0) {
-    console.log(`  ⚠️  Found ${existingCount} existing seeded entities. Run --cleanup first to avoid duplicates.`);
+    console.log(
+      `  ⚠️  Found ${existingCount} existing seeded entities. Run --cleanup first to avoid duplicates.`,
+    );
     console.log('     Continuing will create additional entities with higher index numbers.\n');
   }
 
@@ -505,7 +670,9 @@ async function main() {
       const statusIcon = isActive ? '🟢' : '🔴';
       const statusText = isActive ? 'Active' : 'Completed';
       const idText = config.dryRun ? '' : ` (${result._id})`;
-      console.log(`  ${statusIcon} [${i + 1}/${config.count}] ${result.name} — ${statusText}${idText}`);
+      console.log(
+        `  ${statusIcon} [${i + 1}/${config.count}] ${result.name} — ${statusText}${idText}`,
+      );
     } catch (err) {
       console.error(`  ❌ [${i + 1}/${config.count}] Failed: ${err.message}`);
     }
@@ -515,7 +682,9 @@ async function main() {
 
   // Summary
   console.log('\n' + '─'.repeat(58));
-  console.log(`  ✅ ${config.dryRun ? 'Would create' : 'Created'} ${results.length}/${config.count} entities in ${elapsed}s`);
+  console.log(
+    `  ✅ ${config.dryRun ? 'Would create' : 'Created'} ${results.length}/${config.count} entities in ${elapsed}s`,
+  );
   console.log(`     🟢 Active: ${config.active}  |  🔴 Completed: ${config.completed}`);
 
   if (!config.dryRun) {
@@ -523,7 +692,9 @@ async function main() {
       entity: { $in: results.map((r) => r._id) },
     });
     console.log(`     📋 Tables created: ${totalTables}`);
-    console.log(`     📧 Email pattern: manyusaxena16+seed${startIndex}..${startIndex + config.count - 1}@gmail.com`);
+    console.log(
+      `     📧 Email pattern: manyusaxena16+seed${startIndex}..${startIndex + config.count - 1}@gmail.com`,
+    );
   }
 
   console.log('─'.repeat(58) + '\n');

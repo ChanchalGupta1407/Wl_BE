@@ -88,20 +88,31 @@ async function createBookingNotification(
   );
 }
 
-async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, newStatus) {
+async function notifyBookingStatusChange(
+  customerId,
+  entityOwnerId,
+  bookingId,
+  newStatus,
+  notifyCustomer = true,
+) {
   let fcmTitleCustomer = 'Booking Status Update';
   let fcmTitleOwner = 'Booking Status Update';
 
-  await createAndQueueNotification(
-    customerId,
-    Booking,
-    'booking_status_customer',
-    { newStatus: newStatus.toLowerCase() },
-    fcmTitleCustomer,
-    `Your booking has been ${newStatus.toLowerCase()}.`,
-    { bookingId: bookingId.toString(), newStatus: newStatus, url: '/booking/my-bookings' },
-    bookingId,
-  );
+  if (notifyCustomer) {
+    await createAndQueueNotification(
+      customerId,
+      Booking,
+      'booking_status_customer',
+      { newStatus: newStatus.toLowerCase() },
+      fcmTitleCustomer,
+      `Your booking has been ${newStatus.toLowerCase()}.`,
+      { bookingId: bookingId.toString(), newStatus: newStatus, url: '/booking/my-bookings' },
+      bookingId,
+      `Booking Status Update - ${newStatus}`,
+      'general_notification',
+      { message: `Your booking has been ${newStatus.toLowerCase()}.` },
+    );
+  }
 
   return await createAndQueueNotification(
     entityOwnerId,
@@ -117,6 +128,9 @@ async function notifyBookingStatusChange(customerId, entityOwnerId, bookingId, n
       url: '/entity-manager/all-bookings',
     },
     bookingId,
+    `Booking Status Update - ${newStatus}`,
+    'general_notification',
+    { message: `A booking has been ${newStatus.toLowerCase()} by the customer.` },
   );
 }
 

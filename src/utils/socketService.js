@@ -47,7 +47,7 @@ const emitNotification = (userId, type, message, data = {}) => {
 // ─── Booking event emitter ───
 const emitBookingEvent = ({ action, booking, userId, entityOwnerId, entityName, extra = {} }) => {
   const eventName = `booking:${action}`;
-  
+
   const payload = {
     action,
     booking, // Will be deep-cloned below
@@ -57,10 +57,10 @@ const emitBookingEvent = ({ action, booking, userId, entityOwnerId, entityName, 
   };
 
   if (notificationInterceptor) {
-    // Deep clone the payload to completely eliminate DataCloneError across thread IPC boundaries 
+    // Deep clone the payload to completely eliminate DataCloneError across thread IPC boundaries
     // (Mongoose .toObject doesn't always cleanly strip populated nested objects)
     const safePayload = JSON.parse(JSON.stringify(payload));
-    
+
     // Delegate to main thread for both recipients
     if (userId) notificationInterceptor(userId, eventName, safePayload);
     if (entityOwnerId && entityOwnerId.toString() !== userId?.toString()) {

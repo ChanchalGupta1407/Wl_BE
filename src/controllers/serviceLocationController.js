@@ -58,7 +58,7 @@ exports.updateServiceLocation = asyncErrorHandler(async (req, res) => {
   const location = await ServiceLocation.findByIdAndUpdate(
     id,
     { isActive },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   if (!location) {
@@ -85,7 +85,7 @@ exports.updateOnboardingCharge = asyncErrorHandler(async (req, res) => {
   const location = await ServiceLocation.findByIdAndUpdate(
     id,
     { onboardingCharge: charge },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true },
   );
 
   if (!location) {

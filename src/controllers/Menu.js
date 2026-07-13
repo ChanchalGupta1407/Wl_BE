@@ -30,7 +30,9 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
     sortOrder,
   } = req.body;
 
-  const entity = await Entity.findById(entityId);
+  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+
+  const entity = await Entity.findById(finalEntityId);
   if (!entity) return error(res, 404, 'Entity not found.');
 
   const menuItem = new Menu({
@@ -46,7 +48,7 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
     customizations: customizations || [],
     isRecommended: isRecommended || false,
     image,
-    entity: entityId,
+    entity: finalEntityId,
     isAvailable: isAvailable !== undefined ? isAvailable : true,
     sortOrder: sortOrder || 0,
   });
@@ -64,7 +66,9 @@ exports.bulkCreateMenuItems = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Items array is required and must not be empty.');
   }
 
-  const entity = await Entity.findById(entityId);
+  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+
+  const entity = await Entity.findById(finalEntityId);
   if (!entity) return error(res, 404, 'Entity not found.');
 
   const menuItems = items.map((item) => ({
@@ -78,7 +82,7 @@ exports.bulkCreateMenuItems = asyncErrorHandler(async (req, res) => {
     preparationTime: item.preparationTime || 15,
     servingSize: item.servingSize || '',
     image: item.image || '',
-    entity: entityId,
+    entity: finalEntityId,
     isAvailable: true,
   }));
 
@@ -92,7 +96,12 @@ exports.getMenuItems = asyncErrorHandler(async (req, res) => {
   const { entityId, buyingCategory, foodType, search, page = 1, limit = 50 } = req.query;
 
   const query = {};
-  if (entityId) query.entity = entityId;
+  
+  if (req.user && req.user.role === 'entity') {
+    query.entity = req.user.entity_id;
+  } else if (entityId) {
+    query.entity = entityId;
+  }
   if (buyingCategory) query.buyingCategory = buyingCategory;
   if (foodType) query.foodType = foodType;
   if (search) {
@@ -127,6 +136,11 @@ exports.getMenuItems = asyncErrorHandler(async (req, res) => {
 exports.getMenuItemById = asyncErrorHandler(async (req, res) => {
   const menuItem = await Menu.findById(req.params.id).populate('entity', 'name');
   if (!menuItem) return error(res, 404, 'Menu item not found');
+  
+  if (req.user && req.user.role === 'entity' && menuItem.entity._id.toString() !== req.user.entity_id.toString()) {
+    return error(res, 403, 'Unauthorized to access this menu item');
+  }
+
   success(res, 200, 'Menu item fetched successfully', { menuItem });
 });
 
@@ -164,9 +178,10 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
   // Group by buyingCategory or category
   const grouped = {};
   filteredItems.forEach((item) => {
-    const cat = (item.buyingCategory && item.buyingCategory !== 'Other')
-      ? item.buyingCategory
-      : (item.category || 'Other');
+    const cat =
+      item.buyingCategory && item.buyingCategory !== 'Other'
+        ? item.buyingCategory
+        : item.category || 'Other';
     if (!grouped[cat]) grouped[cat] = [];
     grouped[cat].push(item);
   });
@@ -180,7 +195,8 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Entity menu fetched successfully', {
     categories,
     total: filteredItems.length,
-    kitchenStatus: (await Entity.findById(entityId).select('kitchenStatus'))?.kitchenStatus || 'normal',
+    kitchenStatus:
+      (await Entity.findById(entityId).select('kitchenStatus'))?.kitchenStatus || 'normal',
   });
 });
 
@@ -204,8 +220,13 @@ exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
     sortOrder,
   } = req.body;
 
-  const menuItem = await Menu.findByIdAndUpdate(
-    req.params.id,
+  const filter = { _id: req.params.id };
+  if (req.user && req.user.role === 'entity') {
+    filter.entity = req.user.entity_id;
+  }
+
+  const menuItem = await Menu.findOneAndUpdate(
+    filter,
     {
       name,
       description,
@@ -225,13 +246,18 @@ exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
     { new: true, runValidators: true },
   ).populate('entity', 'name');
 
-  if (!menuItem) return error(res, 404, 'Menu item not found');
+  if (!menuItem) return error(res, 404, 'Menu item not found or unauthorized');
   success(res, 200, 'Menu item updated successfully', { menuItem });
 });
 
 exports.toggleAvailability = asyncErrorHandler(async (req, res) => {
-  const menuItem = await Menu.findById(req.params.id);
-  if (!menuItem) return error(res, 404, 'Menu item not found');
+  const filter = { _id: req.params.id };
+  if (req.user && req.user.role === 'entity') {
+    filter.entity = req.user.entity_id;
+  }
+
+  const menuItem = await Menu.findOne(filter);
+  if (!menuItem) return error(res, 404, 'Menu item not found or unauthorized');
 
   menuItem.isAvailable = !menuItem.isAvailable;
   await menuItem.save();
@@ -243,8 +269,13 @@ exports.toggleAvailability = asyncErrorHandler(async (req, res) => {
 // ─── DELETE ───────────────────────────────────────────────────────────────────
 
 exports.deleteMenuItem = asyncErrorHandler(async (req, res) => {
-  const menuItem = await Menu.findByIdAndDelete(req.params.id);
-  if (!menuItem) return error(res, 404, 'Menu item not found');
+  const filter = { _id: req.params.id };
+  if (req.user && req.user.role === 'entity') {
+    filter.entity = req.user.entity_id;
+  }
+
+  const menuItem = await Menu.findOneAndDelete(filter);
+  if (!menuItem) return error(res, 404, 'Menu item not found or unauthorized');
   success(res, 200, 'Menu item deleted successfully');
 });
 
@@ -351,7 +382,9 @@ Rules:
         description: item.description || '',
         price: Number(item.price) || 0,
         category: item.category || 'General',
-        foodType: ['veg', 'non-veg', 'egg', 'vegan'].includes(item.foodType) ? item.foodType : 'veg',
+        foodType: ['veg', 'non-veg', 'egg', 'vegan'].includes(item.foodType)
+          ? item.foodType
+          : 'veg',
         customizations: Array.isArray(item.customizations)
           ? item.customizations.map((cust) => ({
               name: cust.name || 'Customization',
@@ -509,8 +542,13 @@ exports.aiCategorizeItems = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'itemIds array is required.');
   }
 
+  const filter = { _id: { $in: itemIds.slice(0, 50) } };
+  if (req.user && req.user.role === 'entity') {
+    filter.entity = req.user.entity_id;
+  }
+
   // Cap at 50 items per request to avoid huge prompts
-  const items = await Menu.find({ _id: { $in: itemIds.slice(0, 50) } })
+  const items = await Menu.find(filter)
     .select('name description category foodType buyingCategory')
     .lean();
 
@@ -613,12 +651,18 @@ exports.bulkUpdateCategory = asyncErrorHandler(async (req, res) => {
 
   const bulkOps = updates
     .filter((u) => u._id && BUYING_CATEGORIES.includes(u.buyingCategory))
-    .map((u) => ({
-      updateOne: {
-        filter: { _id: u._id },
-        update: { $set: { buyingCategory: u.buyingCategory } },
-      },
-    }));
+    .map((u) => {
+      const filter = { _id: u._id };
+      if (req.user && req.user.role === 'entity') {
+        filter.entity = req.user.entity_id;
+      }
+      return {
+        updateOne: {
+          filter,
+          update: { $set: { buyingCategory: u.buyingCategory } },
+        },
+      };
+    });
 
   if (bulkOps.length === 0) {
     return error(
@@ -652,8 +696,10 @@ exports.checkDuplicates = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'entityId is required.');
   }
 
+  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+
   // Get all existing items for this entity
-  const existingItems = await Menu.find({ entity: entityId })
+  const existingItems = await Menu.find({ entity: finalEntityId })
     .select('name price category foodType buyingCategory description')
     .lean();
 

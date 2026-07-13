@@ -90,7 +90,9 @@ const invalidateDashboardCache = (entityId = null) => {
   } else {
     caches.dashboard.del('admin_dashboard');
   }
-  logger.info(`[CACHE] Invalidated dashboard cache ${entityId ? `for entity: ${entityId}` : '(Admin)'}`);
+  logger.info(
+    `[CACHE] Invalidated dashboard cache ${entityId ? `for entity: ${entityId}` : '(Admin)'}`,
+  );
   notifyWorker('dashboard', { id: entityId });
 };
 
@@ -112,11 +114,12 @@ const invalidatePromoCache = (code, entityId = null) => {
   if (!code) return;
   const upperCode = String(code).toUpperCase().trim();
 
-  caches.promo.del(`promo_global_${upperCode}`);
-  if (entityId) {
-    caches.promo.del(`promo_entity_${entityId}_${upperCode}`);
-  }
-  logger.info(`[CACHE] Invalidated promo cache for code: ${upperCode}`);
+  // Find all keys in the promo cache that end with the code, effectively clearing global, entity, and booking caches
+  const keys = caches.promo.keys();
+  const keysToDelete = keys.filter(k => k.endsWith(`_${upperCode}`));
+  keysToDelete.forEach(k => caches.promo.del(k));
+
+  logger.info(`[CACHE] Invalidated promo cache for code: ${upperCode} (deleted ${keysToDelete.length} keys)`);
   notifyWorker('promo', { id: upperCode, entityId });
 };
 
@@ -150,7 +153,7 @@ const getCacheStats = () => {
  * Helper to manually invalidate all system caches
  */
 const flushAllCaches = () => {
-  Object.values(caches).forEach(cache => cache.flushAll());
+  Object.values(caches).forEach((cache) => cache.flushAll());
   logger.info('[CACHE] Manually flushed all system caches');
   notifyWorker('all');
 };
