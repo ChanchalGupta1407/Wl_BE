@@ -134,12 +134,24 @@ const gateByTierOrBooking = (minTier = 2) => {
       if (user.role === 'professional' && subscriberId) {
         const Booking = require('../models/booking');
         const now = new Date();
-        const activeBooking = await Booking.findOne({
+        const gracePeriodMs = 30 * 60 * 1000; // 30 minutes
+        const nowPlusGrace = new Date(now.getTime() + gracePeriodMs);
+        
+        const query = {
           user_id: subscriberId,
           booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
-          starts_at: { $lte: now },
+          starts_at: { $lte: nowPlusGrace },
           ends_at: { $gte: now },
-        });
+        };
+
+        // Enforce venue-specific check if a venue/entity ID is provided in the request parameters
+        if (req.params.venueId) {
+          query.entity_id = req.params.venueId;
+        } else if (req.params.entityId) {
+          query.entity_id = req.params.entityId;
+        }
+
+        const activeBooking = await Booking.findOne(query);
 
         logger.info(
           `[gateByTierOrBooking] Active booking check: ${activeBooking ? 'found' : 'none'}`,
