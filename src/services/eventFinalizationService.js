@@ -3,12 +3,8 @@ const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
 const PaymentTransaction = require('../models/paymentTransaction');
 const logger = require('../utils/logger');
-const {
-  assertEventPricingIntegrity,
-  syncEventRemainingSeats,
-  reserveEventSeats,
-} = require('../helper/eventPricingHelpers');
-const { maybeNotifyEventJoin } = require('../helper/eventNotificationHelpers');
+const { assertEventPricingIntegrity, maybeNotifyEventJoin } = require('../utils/eventWorkflowUtils');
+const { syncEventRemainingSeats, reserveEventSeats } = require('../utils/eventSeatUtils');
 const { invalidateEventCache } = require('../utils/cache');
 
 /**

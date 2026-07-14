@@ -30,7 +30,7 @@ exports.createMenuItem = asyncErrorHandler(async (req, res) => {
     sortOrder,
   } = req.body;
 
-  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+  const finalEntityId = (req.user && ['entity', 'entity_manager'].includes(req.user.role)) ? req.user.entity_id : entityId;
 
   const entity = await Entity.findById(finalEntityId);
   if (!entity) return error(res, 404, 'Entity not found.');
@@ -66,7 +66,7 @@ exports.bulkCreateMenuItems = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Items array is required and must not be empty.');
   }
 
-  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+  const finalEntityId = (req.user && ['entity', 'entity_manager'].includes(req.user.role)) ? req.user.entity_id : entityId;
 
   const entity = await Entity.findById(finalEntityId);
   if (!entity) return error(res, 404, 'Entity not found.');
@@ -97,7 +97,7 @@ exports.getMenuItems = asyncErrorHandler(async (req, res) => {
 
   const query = {};
   
-  if (req.user && req.user.role === 'entity') {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
     query.entity = req.user.entity_id;
   } else if (entityId) {
     query.entity = entityId;
@@ -137,7 +137,7 @@ exports.getMenuItemById = asyncErrorHandler(async (req, res) => {
   const menuItem = await Menu.findById(req.params.id).populate('entity', 'name');
   if (!menuItem) return error(res, 404, 'Menu item not found');
   
-  if (req.user && req.user.role === 'entity' && menuItem.entity._id.toString() !== req.user.entity_id.toString()) {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role) && menuItem.entity._id.toString() !== req.user.entity_id.toString()) {
     return error(res, 403, 'Unauthorized to access this menu item');
   }
 
@@ -221,7 +221,7 @@ exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
   } = req.body;
 
   const filter = { _id: req.params.id };
-  if (req.user && req.user.role === 'entity') {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
     filter.entity = req.user.entity_id;
   }
 
@@ -252,7 +252,7 @@ exports.updateMenuItem = asyncErrorHandler(async (req, res) => {
 
 exports.toggleAvailability = asyncErrorHandler(async (req, res) => {
   const filter = { _id: req.params.id };
-  if (req.user && req.user.role === 'entity') {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
     filter.entity = req.user.entity_id;
   }
 
@@ -270,7 +270,7 @@ exports.toggleAvailability = asyncErrorHandler(async (req, res) => {
 
 exports.deleteMenuItem = asyncErrorHandler(async (req, res) => {
   const filter = { _id: req.params.id };
-  if (req.user && req.user.role === 'entity') {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
     filter.entity = req.user.entity_id;
   }
 
@@ -543,7 +543,7 @@ exports.aiCategorizeItems = asyncErrorHandler(async (req, res) => {
   }
 
   const filter = { _id: { $in: itemIds.slice(0, 50) } };
-  if (req.user && req.user.role === 'entity') {
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
     filter.entity = req.user.entity_id;
   }
 
@@ -653,7 +653,7 @@ exports.bulkUpdateCategory = asyncErrorHandler(async (req, res) => {
     .filter((u) => u._id && BUYING_CATEGORIES.includes(u.buyingCategory))
     .map((u) => {
       const filter = { _id: u._id };
-      if (req.user && req.user.role === 'entity') {
+      if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
         filter.entity = req.user.entity_id;
       }
       return {
@@ -696,7 +696,7 @@ exports.checkDuplicates = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'entityId is required.');
   }
 
-  const finalEntityId = (req.user && req.user.role === 'entity') ? req.user.entity_id : entityId;
+  const finalEntityId = (req.user && ['entity', 'entity_manager'].includes(req.user.role)) ? req.user.entity_id : entityId;
 
   // Get all existing items for this entity
   const existingItems = await Menu.find({ entity: finalEntityId })

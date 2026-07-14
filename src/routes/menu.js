@@ -156,7 +156,7 @@ router.patch('/menuitems/:id/toggle-availability', toggleAvailability);
  *       200:
  *         description: Extracted data
  */
-router.post('/upload-extract', uploadAndExtractMenu);
+router.post('/menu/upload-extract', uploadAndExtractMenu);
 
 // AI Generation Endpoints
 /**
@@ -171,7 +171,7 @@ router.post('/upload-extract', uploadAndExtractMenu);
  *       200:
  *         description: Description generated
  */
-router.post('/generate-description', generateItemDescription);
+router.post('/menu/generate-description', generateItemDescription);
 
 /**
  * @swagger
@@ -185,7 +185,7 @@ router.post('/generate-description', generateItemDescription);
  *       200:
  *         description: Image generated
  */
-router.post('/generate-image', generateItemImage);
+router.post('/menu/generate-image', generateItemImage);
 
 // ─── AI Categorization & Dedup ────────────────────────────────────────────────
 

@@ -6,7 +6,7 @@ const logger = require('../utils/logger');
 // @route   GET /api/user/notification-preferences
 // @access  Private
 const getNotificationPreferences = asyncHandler(async (req, res) => {
-  const userId = req.user.id; // Assuming user ID is available from authentication middleware
+  const userId = req.user.user_id; // Assuming user ID is available from authentication middleware
 
   const user = await User.findById(userId).select('notificationPreferences');
 
@@ -24,7 +24,7 @@ const getNotificationPreferences = asyncHandler(async (req, res) => {
 // @route   PUT /api/user/notification-preferences
 // @access  Private
 const updateNotificationPreferences = asyncHandler(async (req, res) => {
-  const userId = req.user.id; // Assuming user ID is available from authentication middleware
+  const userId = req.user.user_id; // Assuming user ID is available from authentication middleware
   const updates = req.body;
 
   const user = await User.findById(userId);
