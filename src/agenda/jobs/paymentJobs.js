@@ -108,16 +108,25 @@ module.exports = function (agenda) {
         return;
       }
 
-      // Step 2: Attempt Booking Creation
-      const result = await finalizeBookingTransaction(transaction._id, {
-        paymentId: transaction.paymentId,
-        payment: payment,
-        isFreeBooking: transaction.finalAmount === 0,
-        skipSignatureValidation: true,
-      });
+      // Step 2: Attempt Finalization based on type
+      let result;
+      if (transaction.type === 'event_registration') {
+        const { finalizeEventTransaction } = require('../../services/eventFinalizationService');
+        result = await finalizeEventTransaction(transaction._id, transaction.paymentId, payment);
+      } else if (transaction.type === 'extension') {
+        const { finalizeExtensionTransaction } = require('../../services/extensionFinalizationService');
+        result = await finalizeExtensionTransaction(transaction, transaction.paymentId);
+      } else {
+        result = await finalizeBookingTransaction(transaction._id, {
+          paymentId: transaction.paymentId,
+          payment: payment,
+          isFreeBooking: transaction.finalAmount === 0,
+          skipSignatureValidation: true,
+        });
+      }
 
       if (result.success) {
-        logger.info(`[Agenda] Booking created successfully for transaction ${transactionId}`);
+        logger.info(`[Agenda] Transaction ${transactionId} finalized successfully.`);
         try {
           const user = await User.findById(transaction.user);
           const entity = await Entity.findById(result.booking.entity_id);
@@ -141,12 +150,12 @@ module.exports = function (agenda) {
 
       // Step 3: Refund if creation failed
       logger.info(
-        `[Agenda] Booking creation failed for ${transactionId}: ${result.reason}. Issuing refund...`,
+        `[Agenda] Finalization failed for ${transactionId}: ${result.reason}. Issuing refund...`,
       );
       try {
         const refundAmount = transaction.finalAmount || transaction.amount;
         const refund = await razorpayService.createRefund(transaction.paymentId, refundAmount, {
-          reason: `Auto-refund: booking creation failed - ${result.reason}`,
+          reason: `Auto-refund: finalization failed - ${result.reason}`,
         });
 
         transaction.status = 'refunded';

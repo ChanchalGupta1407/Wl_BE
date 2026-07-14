@@ -681,26 +681,71 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
                     ],
                   },
                   {
-                    $lte: [
-                      timeToMinutesExpr({
-                        $ifNull: [
-                          { $getField: { field: 'open', input: '$$daySchedule' } },
-                          '$opening_time',
-                        ],
-                      }),
-                      currentTimeInMinutes,
-                    ],
-                  },
-                  {
-                    $gte: [
-                      timeToMinutesExpr({
-                        $ifNull: [
-                          { $getField: { field: 'close', input: '$$daySchedule' } },
-                          '$closing_time',
-                        ],
-                      }),
-                      currentTimeInMinutes,
-                    ],
+                    $let: {
+                      vars: {
+                        shiftsArr: {
+                          $cond: {
+                            if: {
+                              $and: [
+                                { $isArray: { $getField: { field: 'shifts', input: '$$daySchedule' } } },
+                                { $gt: [{ $size: { $ifNull: [{ $getField: { field: 'shifts', input: '$$daySchedule' } }, []] } }, 0] },
+                              ],
+                            },
+                            then: { $getField: { field: 'shifts', input: '$$daySchedule' } },
+                            else: {
+                              $cond: {
+                                if: {
+                                  $and: [
+                                    { $ne: [{ $type: { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] } }, 'missing'] },
+                                    { $ne: [{ $type: { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] } }, 'missing'] }
+                                  ]
+                                },
+                                then: [
+                                  {
+                                    open: { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
+                                    close: { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
+                                  },
+                                ],
+                                else: [],
+                              },
+                            },
+                          },
+                        },
+                      },
+                      in: {
+                        $anyElementTrue: {
+                          $map: {
+                            input: '$$shiftsArr',
+                            as: 'shift',
+                            in: {
+                              $let: {
+                                vars: {
+                                  openMin: timeToMinutesExpr({ $ifNull: ['$$shift.open', '00:00'] }),
+                                  closeMin: timeToMinutesExpr({ $ifNull: ['$$shift.close', '23:59'] }),
+                                },
+                                in: {
+                                  $cond: {
+                                    if: { $lt: ['$$closeMin', '$$openMin'] },
+                                    then: {
+                                      $or: [
+                                        { $gte: [currentTimeInMinutes, '$$openMin'] },
+                                        { $lte: [currentTimeInMinutes, '$$closeMin'] },
+                                      ],
+                                    },
+                                    else: {
+                                      $and: [
+                                        { $gte: [currentTimeInMinutes, '$$openMin'] },
+                                        { $lte: [currentTimeInMinutes, '$$closeMin'] },
+                                      ],
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
                   },
                 ],
               },
