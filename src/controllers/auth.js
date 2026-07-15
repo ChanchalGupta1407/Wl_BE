@@ -13,7 +13,10 @@ const Event = require('../models/event');
 const EventInvite = require('../models/eventInvite');
 const Lead = require('../models/lead');
 const logger = require('../utils/logger'); // Added logger import
-const { sendEventInviteRequestConfirmation, sendEventInviteRequestNotifyHost } = require('../helper/eventEmailHelper');
+const {
+  sendEventInviteRequestConfirmation,
+  sendEventInviteRequestNotifyHost,
+} = require('../helper/eventEmailHelper');
 const { sendEmail } = require('../helper/emailService');
 const { sendGeneralNotification } = require('../helper/notificationHelper');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -493,7 +496,10 @@ exports.register = asyncErrorHandler(async (req, res) => {
               },
             );
           } catch (err) {
-            logger.error(`[EMAIL FAILURE] Failed to send invitation accepted email to ${organisationOwner.email}:`, err.message);
+            logger.error(
+              `[EMAIL FAILURE] Failed to send invitation accepted email to ${organisationOwner.email}:`,
+              err.message,
+            );
           }
         }
       }
@@ -520,8 +526,6 @@ exports.register = asyncErrorHandler(async (req, res) => {
     if (userRole === 'entity_manager') {
       responseBody.keyHighlights = [];
     }
-
-
 
     success(res, 200, 'User created successfully. Please check your email for verification.', {
       data: responseBody,
@@ -585,7 +589,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       403,
-      'Your email address is invalid or bounced our verification emails. Please register with a different valid email address or contact support.'
+      'Your email address is invalid or bounced our verification emails. Please register with a different valid email address or contact support.',
     );
   }
 
@@ -759,17 +763,14 @@ exports.logout = asyncErrorHandler(async (req, res) => {
   // Remove FCM token globally from any user, regardless of refresh token state
   const { fcmToken } = req.body || {};
   if (fcmToken) {
-    await User.updateMany(
-      { 'devices.fcmToken': fcmToken },
-      { $pull: { devices: { fcmToken } } }
-    );
+    await User.updateMany({ 'devices.fcmToken': fcmToken }, { $pull: { devices: { fcmToken } } });
   }
 
   const refreshToken = req.cookies.refreshToken; // Assuming refresh token is in a cookie
 
   if (!refreshToken) {
     // If no refresh token, but we already deregistered the device, consider it a successful logout
-    return success(res, 200, 'Logged out successfully.'); 
+    return success(res, 200, 'Logged out successfully.');
   }
 
   let decoded;
@@ -821,7 +822,7 @@ exports.forgetPassword = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       403,
-      'This email address has bounced previous emails and is blocked. Please contact support.'
+      'This email address has bounced previous emails and is blocked. Please contact support.',
     );
   }
 
@@ -873,7 +874,7 @@ exports.resendVerification = asyncErrorHandler(async (req, res) => {
     return error(
       res,
       403,
-      'This email address has bounced previous emails and is blocked. We cannot send further verification emails. Please contact support.'
+      'This email address has bounced previous emails and is blocked. We cannot send further verification emails. Please contact support.',
     );
   }
 
@@ -1278,7 +1279,7 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   // Find if user already exists
   let user = await User.findOne({ email: normalizedEmail });
-  
+
   // If no user, optionally create a Lead
   if (!user) {
     const existingLead = await Lead.findOne({ email: normalizedEmail });
@@ -1315,7 +1316,9 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   await sendEmail(
     normalizedEmail,
-    event ? `Your Event Verification Link for ${event.title}` : `Your Verification Link for Workleisure`,
+    event
+      ? `Your Event Verification Link for ${event.title}`
+      : `Your Verification Link for Workleisure`,
     'email_event_magic_link',
     {
       magicLink,
@@ -1323,8 +1326,8 @@ exports.requestEventMagicLink = asyncErrorHandler(async (req, res) => {
       eventName: event ? event.title : 'Workleisure Event',
       logo: process.env.LOGO_URL,
       roundLogo: process.env.ROUND_LOGO,
-      currentYear: new Date().getFullYear()
-    }
+      currentYear: new Date().getFullYear(),
+    },
   );
 
   success(res, 200, 'Verification link sent successfully');
@@ -1382,10 +1385,10 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
 
   let inviteStatus = null;
   const event = magicLink.eventId ? await Event.findById(magicLink.eventId) : null;
-  
+
   if (event && event.visibility === 'invite_only') {
     let invite = await EventInvite.findOne({ eventId: event._id, email: magicLink.email });
-    
+
     if (!invite) {
       invite = await EventInvite.create({
         eventId: event._id,
@@ -1393,9 +1396,9 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
         userId: user._id,
         status: 'requested',
         token: crypto.randomBytes(32).toString('hex'), // generated but unused until pending
-        expiresAt: event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+        expiresAt: event.endDateTime || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
-      
+
       // Send notifications for the new invite request
       await sendEventInviteRequestConfirmation(event._id, user);
       await sendEventInviteRequestNotifyHost(event._id, invite, user);

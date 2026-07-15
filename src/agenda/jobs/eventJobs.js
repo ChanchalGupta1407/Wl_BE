@@ -2,9 +2,16 @@ const Event = require('../../models/event');
 const EventRegistration = require('../../models/eventRegistration');
 const User = require('../../models/user');
 const logger = require('../../utils/logger');
-const { sendEventReminder, sendEventDiscoveryBroadcast, sendEventThankYouEmail } = require('../../helper/eventEmailHelper');
+const {
+  sendEventReminder,
+  sendEventDiscoveryBroadcast,
+  sendEventThankYouEmail,
+} = require('../../helper/eventEmailHelper');
 
-const normalizeLocationPart = (value) => String(value || '').trim().toLowerCase();
+const normalizeLocationPart = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
 const getEventDiscoveryTarget = (event) => {
   const city = normalizeLocationPart(event?.location?.city);
@@ -28,17 +35,24 @@ const matchesLocationTarget = (location, target) => {
 
 const isUserInDiscoveryAudience = (user, target) => {
   if (!target) return false;
-  return matchesLocationTarget(user?.address, target) || matchesLocationTarget(user?.workLocation, target);
+  return (
+    matchesLocationTarget(user?.address, target) ||
+    matchesLocationTarget(user?.workLocation, target)
+  );
 };
 
 module.exports = function (agenda) {
   agenda.define('send_event_reminder', async (job) => {
     const { eventId, timingKey } = job.attrs.data || {};
     if (!eventId || !timingKey) return;
-    
+
     logger.info(`[Agenda] Running send_event_reminder for Event ${eventId} (${timingKey})...`);
     try {
-      const event = await Event.findOne({ _id: eventId, isDeleted: false, status: 'Approved' }).populate('host', 'name email');
+      const event = await Event.findOne({
+        _id: eventId,
+        isDeleted: false,
+        status: 'Approved',
+      }).populate('host', 'name email');
       if (!event) return;
 
       let sent = 0;
@@ -47,9 +61,9 @@ module.exports = function (agenda) {
       const hostField = `hostReminderEmailsSent.${timingKey}`;
       const claimedHost = await Event.findOneAndUpdate(
         { _id: event._id, [hostField]: { $ne: true } },
-        { $set: { [hostField]: true } }
+        { $set: { [hostField]: true } },
       );
-      
+
       if (claimedHost && event.host?.email) {
         await sendEventReminder({
           eventId: event._id,
@@ -75,7 +89,7 @@ module.exports = function (agenda) {
         const regField = `reminderEmailsSent.${timingKey}`;
         const claimedReg = await EventRegistration.findOneAndUpdate(
           { _id: reg._id, [regField]: { $ne: true } },
-          { $set: { [regField]: true } }
+          { $set: { [regField]: true } },
         );
         if (!claimedReg) continue;
         await sendEventReminder({
@@ -103,18 +117,25 @@ module.exports = function (agenda) {
 
     logger.info(`[Agenda] Running send_event_broadcast for Event ${eventId}...`);
     try {
-      const event = await Event.findOne({ _id: eventId, isDeleted: false, status: 'Approved', visibility: 'public' });
+      const event = await Event.findOne({
+        _id: eventId,
+        isDeleted: false,
+        status: 'Approved',
+        visibility: 'public',
+      });
       if (!event) return;
 
       const claimedBroadcast = await Event.findOneAndUpdate(
         { _id: event._id, eventBroadcastFourHoursSent: { $ne: true } },
-        { $set: { eventBroadcastFourHoursSent: true } }
+        { $set: { eventBroadcastFourHoursSent: true } },
       );
       if (!claimedBroadcast) return;
 
       const discoveryTarget = getEventDiscoveryTarget(event);
       if (!discoveryTarget) {
-        logger.warn(`[Agenda] Skipping discovery broadcast for event ${event._id} because it has no targetable location.`);
+        logger.warn(
+          `[Agenda] Skipping discovery broadcast for event ${event._id} because it has no targetable location.`,
+        );
         return;
       }
 
@@ -145,7 +166,7 @@ module.exports = function (agenda) {
       for await (const u of audienceCursor) {
         if (registeredSet.has(u._id.toString())) continue;
         if (!isUserInDiscoveryAudience(u, discoveryTarget)) continue;
-        
+
         batch.push(sendEventDiscoveryBroadcast(u, event._id));
         sent += 1;
 
@@ -157,7 +178,7 @@ module.exports = function (agenda) {
       if (batch.length > 0) {
         await Promise.allSettled(batch);
       }
-      
+
       logger.info(`[Agenda] Dispatched ${sent} discovery broadcast(s) for event ${eventId}.`);
     } catch (err) {
       logger.error(`[Agenda] Error in send_event_broadcast job: ${err.message}`);
@@ -176,12 +197,15 @@ module.exports = function (agenda) {
         status: { $in: ['Approved', 'Completed'] },
         isDeleted: false,
         thankYouEmailSent: false,
-        thankYouEmailRetryCount: { $lt: 3 }
+        thankYouEmailRetryCount: { $lt: 3 },
       });
       if (!event) return;
 
-      const registrations = await EventRegistration.find({ eventId: event._id, joinedStatus: 'Confirmed' }).populate('user');
-      const usersToThank = registrations.map(reg => reg.user).filter(Boolean);
+      const registrations = await EventRegistration.find({
+        eventId: event._id,
+        joinedStatus: 'Confirmed',
+      }).populate('user');
+      const usersToThank = registrations.map((reg) => reg.user).filter(Boolean);
 
       let success = true;
       if (usersToThank.length > 0 && typeof sendEventThankYouEmail === 'function') {
@@ -191,24 +215,18 @@ module.exports = function (agenda) {
           success = true;
         } catch (err) {
           logger.error(`[Agenda] Failed to send thank you emails for event ${event._id}:`, err);
-          await Event.updateOne(
-            { _id: event._id },
-            { $inc: { thankYouEmailRetryCount: 1 } }
-          );
+          await Event.updateOne({ _id: event._id }, { $inc: { thankYouEmailRetryCount: 1 } });
         }
       }
 
       if (success) {
         await Event.updateOne(
           { _id: event._id },
-          { $set: { status: 'Completed', thankYouEmailSent: true } }
+          { $set: { status: 'Completed', thankYouEmailSent: true } },
         );
         logger.info(`[Agenda] Updated Event ${eventId} to Completed and sent thank you emails.`);
       } else {
-        await Event.updateOne(
-          { _id: event._id },
-          { $set: { status: 'Completed' } }
-        );
+        await Event.updateOne({ _id: event._id }, { $set: { status: 'Completed' } });
         logger.info(`[Agenda] Updated Event ${eventId} to Completed but thank you emails failed.`);
       }
     } catch (error) {

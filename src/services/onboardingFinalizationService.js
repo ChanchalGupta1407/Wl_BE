@@ -9,7 +9,7 @@ const { invalidateEntityCache } = require('../utils/cacheInvalidator');
 /**
  * Shared service to finalize an Entity Onboarding Payment.
  * Can be called by Controllers, Webhooks, or Cron jobs.
- * 
+ *
  * @param {String} identifier - The mongoose ID of the Entity OR the Razorpay order ID
  * @param {Object} options { paymentId, signature, skipSignatureValidation }
  * @returns {Object} { success, entity, reason }
@@ -30,7 +30,10 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
   }
 
   // Check if payment is already completed or waived
-  if (entity.onboardingPayment?.status === 'completed' || entity.onboardingPayment?.status === 'waived') {
+  if (
+    entity.onboardingPayment?.status === 'completed' ||
+    entity.onboardingPayment?.status === 'waived'
+  ) {
     return { success: true, isDuplicate: true, entity };
   }
 
@@ -46,18 +49,29 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
   if (paymentId) {
     try {
       let payment = await razorpayService.fetchPayment(paymentId);
-      
+
       if (payment.status === 'authorized') {
-        logger.info(`[OnboardingFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        logger.info(
+          `[OnboardingFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`,
+        );
         try {
-          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+          payment = await razorpayService.capturePayment(
+            paymentId,
+            payment.amount / 100,
+            payment.currency,
+          );
         } catch (captureErr) {
-          logger.error(`[OnboardingFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+          logger.error(
+            `[OnboardingFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`,
+          );
         }
       }
 
       if (payment.status !== 'captured') {
-        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured. Please contact support.` };
+        return {
+          success: false,
+          reason: `Payment failed - status is ${payment.status}, expected captured. Please contact support.`,
+        };
       }
     } catch (err) {
       logger.error('Error fetching Razorpay payment: %O', err);

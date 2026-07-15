@@ -9,7 +9,7 @@ const { notifyFoodOrderPlaced } = require('../helper/notificationHelper');
 /**
  * Shared service to finalize a Food Order transaction.
  * Can be called by Controllers, Webhooks, or Cron jobs.
- * 
+ *
  * @param {String} identifier - The mongoose ID of the FoodOrder OR the Razorpay order ID
  * @param {Object} options { paymentId, signature, isFreeBooking, skipSignatureValidation }
  * @returns {Object} { success, order, reason }
@@ -34,9 +34,11 @@ const finalizeFoodOrderTransaction = async (identifier, options = {}) => {
   }
 
   if (!isFreeBooking && !skipSignatureValidation && paymentId && signature) {
-    // We expect the identifier to be the razorpay order_id if it's not a valid ObjectId, 
+    // We expect the identifier to be the razorpay order_id if it's not a valid ObjectId,
     // or we can just use order.paymentId if it stored the order_id originally.
-    const razorpayOrderId = mongoose.Types.ObjectId.isValid(identifier) ? order.paymentId : identifier;
+    const razorpayOrderId = mongoose.Types.ObjectId.isValid(identifier)
+      ? order.paymentId
+      : identifier;
     const isValid = razorpayService.verifyPaymentSignature(razorpayOrderId, paymentId, signature);
     if (!isValid) {
       return { success: false, reason: 'Invalid payment signature.' };
@@ -46,18 +48,29 @@ const finalizeFoodOrderTransaction = async (identifier, options = {}) => {
   if (!isFreeBooking && paymentId) {
     try {
       let payment = await razorpayService.fetchPayment(paymentId);
-      
+
       if (payment.status === 'authorized') {
-        logger.info(`[FoodOrderFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        logger.info(
+          `[FoodOrderFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`,
+        );
         try {
-          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+          payment = await razorpayService.capturePayment(
+            paymentId,
+            payment.amount / 100,
+            payment.currency,
+          );
         } catch (captureErr) {
-          logger.error(`[FoodOrderFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+          logger.error(
+            `[FoodOrderFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`,
+          );
         }
       }
 
       if (payment.status !== 'captured') {
-        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured. Please contact support.` };
+        return {
+          success: false,
+          reason: `Payment failed - status is ${payment.status}, expected captured. Please contact support.`,
+        };
       }
     } catch (err) {
       logger.error('Error fetching Razorpay payment: %O', err);

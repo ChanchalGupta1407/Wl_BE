@@ -338,676 +338,774 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
     // so users within ~11km share the same cache while distant cities stay separate.
     // When nearby=false, lat/lng don't affect the DB query so they're excluded entirely.
     const {
-      search: _search, amenities: _amenities, spacetypes: _spacetypes, spaceType: _spaceType,
-      openNow: _openNow, priceRange: _priceRange, selectedDate: _selDate, selectedFrom: _selFrom,
-      selectedTo: _selTo, nearby: _nearby, lat: _lat, lng: _lng, city: _city,
+      search: _search,
+      amenities: _amenities,
+      spacetypes: _spacetypes,
+      spaceType: _spaceType,
+      openNow: _openNow,
+      priceRange: _priceRange,
+      selectedDate: _selDate,
+      selectedFrom: _selFrom,
+      selectedTo: _selTo,
+      nearby: _nearby,
+      lat: _lat,
+      lng: _lng,
+      city: _city,
     } = req.body;
-    const amenitiesSorted = Array.isArray(_amenities) ? [..._amenities].sort().join(',')
-      : typeof _amenities === 'string' ? _amenities : '';
-    const spacetypesSorted = Array.isArray(_spacetypes) ? [..._spacetypes].sort().join(',')
-      : typeof _spacetypes === 'string' ? _spacetypes : '';
+    const amenitiesSorted = Array.isArray(_amenities)
+      ? [..._amenities].sort().join(',')
+      : typeof _amenities === 'string'
+        ? _amenities
+        : '';
+    const spacetypesSorted = Array.isArray(_spacetypes)
+      ? [..._spacetypes].sort().join(',')
+      : typeof _spacetypes === 'string'
+        ? _spacetypes
+        : '';
 
     // Bucket location to ~11km grid cells (1 decimal place) for nearby searches
     const isNearby = _nearby === true || _nearby === 'true';
-    const locBucket = isNearby && _lat != null && _lng != null
-      ? `_loc${parseFloat(_lat).toFixed(1)},${parseFloat(_lng).toFixed(1)}`
-      : '';
+    const locBucket =
+      isNearby && _lat != null && _lng != null
+        ? `_loc${parseFloat(_lat).toFixed(1)},${parseFloat(_lng).toFixed(1)}`
+        : '';
 
-    const cacheKey = `es_p${page}_l${limit}`
-      + `_s${_search || ''}`
-      + `_a${amenitiesSorted}`
-      + `_st${spacetypesSorted}${_spaceType ? ',' + _spaceType : ''}`
-      + `_on${_openNow ? 1 : 0}`
-      + `_pr${_priceRange || ''}`
-      + `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}`
-      + `_cty${_city || ''}`
-      + `_nb${isNearby ? 1 : 0}${locBucket}`;
+    const cacheKey =
+      `es_p${page}_l${limit}` +
+      `_s${_search || ''}` +
+      `_a${amenitiesSorted}` +
+      `_st${spacetypesSorted}${_spaceType ? ',' + _spaceType : ''}` +
+      `_on${_openNow ? 1 : 0}` +
+      `_pr${_priceRange || ''}` +
+      `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}` +
+      `_cty${_city || ''}` +
+      `_nb${isNearby ? 1 : 0}${locBucket}`;
 
     const responseData = await getOrSetCache(entityCache, cacheKey, 60, async () => {
-
-    // Get location params from body (preferred) or query (fallback)
-    const lat = req.body.lat ?? req.query.lat;
-    const lng = req.body.lng ?? req.query.lng;
-    const maxDistance = parseFloat(
-      req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM,
-    );
-    const nearby = req.body.nearby === true || req.body.nearby === 'true';
-
-    // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
-    const hasValidCoordinates =
-      lat !== undefined &&
-      lng !== undefined &&
-      lat !== null &&
-      lng !== null &&
-      !isNaN(parseFloat(lat)) &&
-      !isNaN(parseFloat(lng));
-
-    const applyLocationFilter = nearby && hasValidCoordinates;
-
-    const {
-      fromDate,
-      toDate,
-      entity_name,
-      status,
-      activity_status,
-      audit_status,
-      opening_time,
-      closing_time,
-      search,
-      amenities: amenitiesParam,
-      spacetypes: spacetypesParam,
-      spaceType,
-      openNow,
-      priceRange,
-      selectedDate,
-      selectedFrom,
-      selectedTo,
-      city,
-    } = req.body;
-
-    const amenities =
-      amenitiesParam && typeof amenitiesParam === 'string'
-        ? amenitiesParam.split(',').filter(Boolean)
-        : Array.isArray(amenitiesParam)
-          ? amenitiesParam
-          : [];
-
-    let spacetypes =
-      spacetypesParam && typeof spacetypesParam === 'string'
-        ? spacetypesParam.split(',').filter(Boolean)
-        : Array.isArray(spacetypesParam)
-          ? spacetypesParam
-          : [];
-
-    if (spaceType && !spacetypes.includes(spaceType)) {
-      spacetypes.push(spaceType);
-    }
-
-    const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
-    query.audit_status = 'Approved'; // Exclude pending and rejected entities from public view by default
-
-    if (fromDate || toDate) {
-      query.createdAt = {};
-      if (fromDate) query.createdAt.$gte = new Date(fromDate);
-      if (toDate) query.createdAt.$lte = new Date(toDate);
-    }
-
-    // NOTE: These filters use top-level opening_time/closing_time which can conflict with weeklyAvailability
-    // The openNow filter already handles time-based filtering correctly using weeklyAvailability
-    // if (opening_time) query.opening_time = { $lte: opening_time };
-    // if (closing_time) query.closing_time = { $gte: closing_time };
-
-    const orConditions = [];
-
-    if (search) {
-      // Find matching addresses first (cached to prevent repeated heavy regex scans)
-      const addressSearchCacheKey = `addr_search_${search}`;
-      const addressIds = await getOrSetCache(entityCache, addressSearchCacheKey, 3600, async () => {
-        const matchingAddresses = await Address.find({
-          $or: [
-            { street: { $regex: search, $options: 'i' } },
-            { city: { $regex: search, $options: 'i' } },
-            { state: { $regex: search, $options: 'i' } },
-            { country: { $regex: search, $options: 'i' } },
-            { pincode: { $regex: search, $options: 'i' } },
-            { formattedAddress: { $regex: search, $options: 'i' } },
-          ],
-        }).select('_id');
-        return matchingAddresses.map((addr) => addr._id);
-      });
-
-      orConditions.push(
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { address: { $in: addressIds } },
+      // Get location params from body (preferred) or query (fallback)
+      const lat = req.body.lat ?? req.query.lat;
+      const lng = req.body.lng ?? req.query.lng;
+      const maxDistance = parseFloat(
+        req.body.maxDistance ?? req.query.maxDistance ?? nearbyConfig.DEFAULT_NEARBY_RADIUS_KM,
       );
-    }
+      const nearby = req.body.nearby === true || req.body.nearby === 'true';
 
-    // Fetch active service locations to ensure we only serve data from active cities
-    const activeLocationsCacheKey = 'active_service_locations_cities';
-    const activeCities = await getOrSetCache(entityCache, activeLocationsCacheKey, 3600, async () => {
-      const locations = await ServiceLocation.find({ isActive: true }).select('city');
-      return locations.map((loc) => loc.city.toLowerCase());
-    });
+      // Only apply location filtering if nearby is explicitly requested AND valid coordinates provided
+      const hasValidCoordinates =
+        lat !== undefined &&
+        lng !== undefined &&
+        lat !== null &&
+        lng !== null &&
+        !isNaN(parseFloat(lat)) &&
+        !isNaN(parseFloat(lng));
 
-    if (city) {
-      if (activeCities.includes(city.toLowerCase())) {
-        const addressCityCacheKey = `addr_city_${city}`;
-        const cityAddressIds = await getOrSetCache(entityCache, addressCityCacheKey, 3600, async () => {
-          const matchingAddresses = await Address.find({ city: { $regex: new RegExp(`^${city}$`, 'i') } }).select('_id');
-          return matchingAddresses.map((addr) => addr._id);
-        });
-        // If query.address is already an $in query, we just use $and to be safe.
-        query.$and = query.$and || [];
-        query.$and.push({ address: { $in: cityAddressIds } });
-      } else {
-        // Requested city is not active, return no results
-        query.$and = query.$and || [];
-        query.$and.push({ _id: null }); // Impossible condition
+      const applyLocationFilter = nearby && hasValidCoordinates;
+
+      const {
+        fromDate,
+        toDate,
+        entity_name,
+        status,
+        activity_status,
+        audit_status,
+        opening_time,
+        closing_time,
+        search,
+        amenities: amenitiesParam,
+        spacetypes: spacetypesParam,
+        spaceType,
+        openNow,
+        priceRange,
+        selectedDate,
+        selectedFrom,
+        selectedTo,
+        city,
+      } = req.body;
+
+      const amenities =
+        amenitiesParam && typeof amenitiesParam === 'string'
+          ? amenitiesParam.split(',').filter(Boolean)
+          : Array.isArray(amenitiesParam)
+            ? amenitiesParam
+            : [];
+
+      let spacetypes =
+        spacetypesParam && typeof spacetypesParam === 'string'
+          ? spacetypesParam.split(',').filter(Boolean)
+          : Array.isArray(spacetypesParam)
+            ? spacetypesParam
+            : [];
+
+      if (spaceType && !spacetypes.includes(spaceType)) {
+        spacetypes.push(spaceType);
       }
-    } else {
-      // If no specific city is requested, restrict to entities from ALL active cities
-      const activeAddressesCacheKey = 'addr_active_cities_all';
-      const activeAddressIds = await getOrSetCache(entityCache, activeAddressesCacheKey, 3600, async () => {
-        const cityRegexes = activeCities.map(c => new RegExp(`^${c}$`, 'i'));
-        const matchingAddresses = await Address.find({ city: { $in: cityRegexes } }).select('_id');
-        return matchingAddresses.map((addr) => addr._id);
-      });
-      query.$and = query.$and || [];
-      query.$and.push({ address: { $in: activeAddressIds } });
-    }
 
-    if (entity_name) {
-      orConditions.push({ name: { $regex: entity_name, $options: 'i' } });
-    }
+      const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
+      query.audit_status = 'Approved'; // Exclude pending and rejected entities from public view by default
 
-    // Corrected status filtering logic
-    if (status) {
-      const operationalStatuses = ['Open', 'Closed'];
-      const auditStatuses = ['Pending', 'Approved', 'Rejected', 'Accepted'];
-
-      if (operationalStatuses.includes(status)) {
-        // NOTE: Top-level status field can conflict with weeklyAvailability per-day status
-        // The openNow filter correctly checks weeklyAvailability.{day}.status
-        // query.status = status; // Disabled to avoid conflict
-      } else if (auditStatuses.includes(status)) {
-        query.audit_status = status;
+      if (fromDate || toDate) {
+        query.createdAt = {};
+        if (fromDate) query.createdAt.$gte = new Date(fromDate);
+        if (toDate) query.createdAt.$lte = new Date(toDate);
       }
-    }
-    if (activity_status) query.activity_status = activity_status;
-    if (audit_status) query.audit_status = audit_status;
 
+      // NOTE: These filters use top-level opening_time/closing_time which can conflict with weeklyAvailability
+      // The openNow filter already handles time-based filtering correctly using weeklyAvailability
+      // if (opening_time) query.opening_time = { $lte: opening_time };
+      // if (closing_time) query.closing_time = { $gte: closing_time };
 
+      const orConditions = [];
 
-    if (selectedDate && selectedFrom && selectedTo) {
-      const [yyyy, mm, dd] = selectedDate.split('-').map(Number);
-      const dateObj = new Date(yyyy, mm - 1, dd);
-
-      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const selectedDay = days[dateObj.getDay()];
-
-      const selectedFromMinutes =
-        parseInt(selectedFrom.split(':')[0]) * 60 + parseInt(selectedFrom.split(':')[1]);
-
-      const selectedToMinutes =
-        parseInt(selectedTo.split(':')[0]) * 60 + parseInt(selectedTo.split(':')[1]);
-
-      query.$and = query.$and || [];
-
-      query.$and.push({
-        $expr: {
-          $let: {
-            vars: {
-              daySchedule: {
-                $ifNull: [
-                  {
-                    $getField: {
-                      field: selectedDay,
-                      input: { $ifNull: ['$weeklyAvailability', {}] },
-                    },
-                  },
-                  {},
-                ],
-              },
-            },
-            in: {
-              $and: [
-                //  closed day reject
-                {
-                  $ne: [
-                    {
-                      $ifNull: [
-                        { $getField: { field: 'status', input: '$$daySchedule' } },
-                        'Closed',
-                      ],
-                    },
-                    'Closed',
-                  ],
-                },
-
-                //  from time inside cafe hours
-                {
-                  $lte: [
-                    timeToMinutesExpr({
-                      $ifNull: [
-                        { $getField: { field: 'open', input: '$$daySchedule' } },
-                        '$opening_time',
-                      ],
-                    }),
-                    selectedFromMinutes,
-                  ],
-                },
-
-                //  to time inside cafe hours
-                {
-                  $gte: [
-                    timeToMinutesExpr({
-                      $ifNull: [
-                        { $getField: { field: 'close', input: '$$daySchedule' } },
-                        '$closing_time',
-                      ],
-                    }),
-                    selectedToMinutes,
-                  ],
-                },
+      if (search) {
+        // Find matching addresses first (cached to prevent repeated heavy regex scans)
+        const addressSearchCacheKey = `addr_search_${search}`;
+        const addressIds = await getOrSetCache(
+          entityCache,
+          addressSearchCacheKey,
+          3600,
+          async () => {
+            const matchingAddresses = await Address.find({
+              $or: [
+                { street: { $regex: search, $options: 'i' } },
+                { city: { $regex: search, $options: 'i' } },
+                { state: { $regex: search, $options: 'i' } },
+                { country: { $regex: search, $options: 'i' } },
+                { pincode: { $regex: search, $options: 'i' } },
+                { formattedAddress: { $regex: search, $options: 'i' } },
               ],
-            },
+            }).select('_id');
+            return matchingAddresses.map((addr) => addr._id);
           },
-        },
-      });
-    }
+        );
 
-    if (openNow) {
-      const currentTime = new Date();
-      // Convert to IST (UTC+5:30) for accurate comparison with entity local times
-      const istOffset = 5.5 * 60 * 60 * 1000;
-      const istTime = new Date(currentTime.getTime() + istOffset);
-
-      const currentHour = istTime.getUTCHours();
-      const currentMinute = istTime.getUTCMinutes();
-      const currentTimeInMinutes = currentHour * 60 + currentMinute;
-
-      const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const currentDay = days[istTime.getUTCDay()];
-
-      query.$and = query.$and || [];
-
-      query.$and.push({
-        $expr: {
-          $let: {
-            vars: {
-              daySchedule: {
-                $ifNull: [
-                  {
-                    $getField: {
-                      field: currentDay,
-                      input: { $ifNull: ['$weeklyAvailability', {}] },
-                    },
-                  },
-                  {},
-                ],
-              },
-            },
-            in: {
-              $and: [
-                {
-                  $ne: [
-                    {
-                      $ifNull: [
-                        { $getField: { field: 'status', input: '$$daySchedule' } },
-                        'Closed',
-                      ],
-                    },
-                    'Closed',
-                  ],
-                },
-                {
-                  $lte: [
-                    timeToMinutesExpr({
-                      $ifNull: [
-                        { $getField: { field: 'open', input: '$$daySchedule' } },
-                        '$opening_time',
-                      ],
-                    }),
-                    currentTimeInMinutes,
-                  ],
-                },
-                {
-                  $gte: [
-                    timeToMinutesExpr({
-                      $ifNull: [
-                        { $getField: { field: 'close', input: '$$daySchedule' } },
-                        '$closing_time',
-                      ],
-                    }),
-                    currentTimeInMinutes,
-                  ],
-                },
-              ],
-            },
-          },
-        },
-      });
-    }
-
-    if (priceRange) {
-      // Assuming pricePerHour field exists in Entity model
-      switch (priceRange) {
-        case 'under15':
-          query.pricePerHour = { $lt: 1500 };
-          break;
-        case '15to25':
-          query.pricePerHour = { $gte: 1500, $lte: 2500 };
-          break;
-        case 'over25':
-          query.pricePerHour = { $gt: 2500 };
-          break;
-      }
-    }
-
-    // Fetch amenity and spacetype IDs from MasterData via Cache
-    let amenityObjectIds = [];
-    if (amenities.length > 0) {
-      const allMasterAmenities = await getOrSetCache(entityCache, 'masterdata_amenities', 86400, async () => {
-        return MasterData.find({ type: { $in: ['amenity', 'Amenity'] } }).select('_id value').lean();
-      });
-      amenityObjectIds = allMasterAmenities
-        .filter((ma) => amenities.includes(ma.value))
-        .map((ma) => ma._id);
-        
-      if (amenityObjectIds.length > 0) {
-        query['amenities.amenity'] = { $all: amenityObjectIds };
-      }
-    }
-    
-    let spacetypeObjectIds = [];
-    if (spacetypes.length > 0) {
-      const allMasterSpacetypes = await getOrSetCache(entityCache, 'masterdata_spacetypes', 86400, async () => {
-        return MasterData.find({ type: { $in: ['spacetype', 'SpaceType'] } }).select('_id value').lean();
-      });
-      spacetypeObjectIds = allMasterSpacetypes
-        .filter((ms) => spacetypes.includes(ms.value))
-        .map((ms) => ms._id);
-        
-      if (spacetypeObjectIds.length > 0) {
-        query['spacetypes.spacetype'] = { $all: spacetypeObjectIds };
-      }
-    }
-
-    if (orConditions.length > 0) {
-      // Combine orConditions with the main query using $and if necessary
-      if (Object.keys(query).length > 1 || (Object.keys(query).length === 1 && !query.$or)) {
-        query.$and = [...(query.$and || []), { $or: orConditions }];
-      } else {
-        query.$or = orConditions;
-      }
-    }
-
-    // Prepare countQuery with base filters before adding location specific operators
-    const countQuery = { ...query };
-
-    // Apply location filter if nearby is enabled and we have valid coordinates
-    if (applyLocationFilter) {
-      // 1. Main Query uses $near (for sorting)
-      const locationQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), maxDistance, true);
-      // Merge location query with existing filters
-      Object.assign(query, locationQuery);
-
-      // 2. Count Query uses $geoWithin (no sorting, supported by countDocuments)
-      const locationCountQuery = buildBaseQuery(
-        parseFloat(lng),
-        parseFloat(lat),
-        maxDistance,
-        false, // useNear = false -> uses $geoWithin
-      );
-      Object.assign(countQuery, locationCountQuery);
-    }
-
-    const currentDateTime = new Date();
-
-    const [entities, total] = await Promise.all([
-      Entity.find(query)
-        .populate({
-          path: 'amenities.amenity',
-          select: '_id type value description icon isActive createdAt',
-        })
-        .populate({
-          path: 'spacetypes.spacetype',
-          select: '_id type value description icon isActive createdAt',
-        })
-        .populate({
-          path: 'tables',
-          select: '_id table_no occupancy available_seats isAvailable entity',
-          match: { isAvailable: { $ne: false } }, // Allow tables where isAvailable is not explicitly false
-        })
-        .populate({
-          path: 'address',
-          select: 'formattedAddress street city state country pincode',
-        })
-        .populate({
-          path: 'location',
-          select: 'type coordinates',
-        })
-        .populate({
-          path: 'feedback',
-          select: 'feedbackText ratings createdAt',
-          populate: {
-            path: 'userId',
-            select: 'name email profileImage',
-          },
-          options: { sort: { createdAt: -1 }, limit: 3 },
-        })
-        .populate({
-          path: 'bookings',
-          select: 'starts_at ends_at table_no booking_status',
-          match: {
-            starts_at: { $lte: currentDateTime },
-            ends_at: { $gte: currentDateTime },
-            booking_status: { $nin: ['CANCELLED', 'COMPLETED', 'REJECTED'] },
-          },
-        })
-        .select(
-          'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
-        )
-        .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Entity.countDocuments(countQuery),
-    ]);
-
-    // --- Batch table fetch (audit fix #3: eliminates N+1 queries) ---
-    const entityIds = entities.map((e) => e._id);
-    const allTables = await Table.find({ entity: { $in: entityIds } })
-      .select('entity table_no occupancy isAvailable')
-      .lean();
-    const tablesByEntity = new Map();
-    allTables.forEach((t) => {
-      const key = t.entity.toString();
-      if (!tablesByEntity.has(key)) tablesByEntity.set(key, []);
-      tablesByEntity.get(key).push(t);
-    });
-
-    // Calculate dynamic available seats
-    const processedEntitiesRaw = await Promise.all(
-      entities.map(async (entity) => {
-        try {
-          // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
-          // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
-          const entityObj = { ...entity };
-
-          let bookedTableIds = new Set();
-          if (entity.bookings && Array.isArray(entity.bookings)) {
-            entity.bookings.forEach((b) => {
-              if (
-                b.booking_status === 'CANCELLED' ||
-                b.booking_status === 'COMPLETED' ||
-                b.booking_status === 'REJECTED'
-              )
-                return;
-
-              if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
-                if (b.table_no && Array.isArray(b.table_no)) {
-                  b.table_no.forEach((id) => bookedTableIds.add(id.toString()));
-                } else if (b.table_no) {
-                  bookedTableIds.add(b.table_no.toString());
-                }
-              }
-            });
-          }
-
-          // Use pre-fetched tables instead of individual query (was N+1)
-          const allTablesForEntity = tablesByEntity.get(entityObj._id.toString()) || [];
-
-          let dynamicAvailableSeats = 0;
-          let totalSeats = 0;
-
-          if (Array.isArray(allTablesForEntity)) {
-            allTablesForEntity.forEach((table) => {
-              const occupancy = table.occupancy || 0;
-              totalSeats += occupancy;
-
-              if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
-                dynamicAvailableSeats += occupancy;
-              }
-            });
-          }
-
-          entityObj.totalSeats = totalSeats;
-          entityObj.totalAvailableSeats = dynamicAvailableSeats;
-          entityObj.available_seats = dynamicAvailableSeats;
-          
-          // Strip massive AI audit text from the list view payload
-          if (entityObj.amenities) {
-            entityObj.amenities.forEach(a => delete a.verificationResult);
-          }
-          if (entityObj.spacetypes) {
-            entityObj.spacetypes.forEach(s => delete s.verificationResult);
-          }
-          
-          // Remove bookings from response to reduce payload size if not needed
-          delete entityObj.bookings;
-
-          return entityObj;
-        } catch (err) {
-          logger.error('Error processing entity %s: %O', entity._id, err);
-          return null;
-        }
-      }),
-    );
-
-    const processedEntities = processedEntitiesRaw.filter(Boolean); // Filter out any entities that failed processing
-
-    const formattedEntities = processedEntities.map((entity) => {
-      // Changed from entities.map to processedEntities.map
-      const currentStatus = getEntityTimeStatus(entity);
-
-      //  Distance Calculation Added
-      let distance = null;
-      if (
-        entity.location &&
-        entity.location.coordinates &&
-        entity.location.coordinates.length === 2 &&
-        lat &&
-        lng
-      ) {
-        const [entityLng, entityLat] = entity.location.coordinates;
-        distance = calculateDistance(
-          parseFloat(entityLat),
-          parseFloat(entityLng),
-          parseFloat(lat),
-          parseFloat(lng),
-          true,
+        orConditions.push(
+          { name: { $regex: search, $options: 'i' } },
+          { email: { $regex: search, $options: 'i' } },
+          { address: { $in: addressIds } },
         );
       }
-      //Prepare feedback & mockReview calculation
-      const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
 
-      // Calculate rating from feedback
-      let totalRating = 0;
-      let ratingCount = 0;
+      // Fetch active service locations to ensure we only serve data from active cities
+      const activeLocationsCacheKey = 'active_service_locations_cities';
+      const activeCities = await getOrSetCache(
+        entityCache,
+        activeLocationsCacheKey,
+        3600,
+        async () => {
+          const locations = await ServiceLocation.find({ isActive: true }).select('city');
+          return locations.map((loc) => loc.city.toLowerCase());
+        },
+      );
 
-      feedbacks.forEach((feedback) => {
-        if (feedback.ratings && typeof feedback.ratings === 'object') {
-          const ratingValues = Object.values(feedback.ratings).filter(
-            (v) => typeof v === 'number' && v > 0,
+      if (city) {
+        if (activeCities.includes(city.toLowerCase())) {
+          const addressCityCacheKey = `addr_city_${city}`;
+          const cityAddressIds = await getOrSetCache(
+            entityCache,
+            addressCityCacheKey,
+            3600,
+            async () => {
+              const matchingAddresses = await Address.find({
+                city: { $regex: new RegExp(`^${city}$`, 'i') },
+              }).select('_id');
+              return matchingAddresses.map((addr) => addr._id);
+            },
           );
-          if (ratingValues.length > 0) {
-            const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
-            totalRating += avgRating;
-            ratingCount++;
-          }
+          // If query.address is already an $in query, we just use $and to be safe.
+          query.$and = query.$and || [];
+          query.$and.push({ address: { $in: cityAddressIds } });
+        } else {
+          // Requested city is not active, return no results
+          query.$and = query.$and || [];
+          query.$and.push({ _id: null }); // Impossible condition
         }
+      } else {
+        // If no specific city is requested, restrict to entities from ALL active cities
+        const activeAddressesCacheKey = 'addr_active_cities_all';
+        const activeAddressIds = await getOrSetCache(
+          entityCache,
+          activeAddressesCacheKey,
+          3600,
+          async () => {
+            const cityRegexes = activeCities.map((c) => new RegExp(`^${c}$`, 'i'));
+            const matchingAddresses = await Address.find({ city: { $in: cityRegexes } }).select(
+              '_id',
+            );
+            return matchingAddresses.map((addr) => addr._id);
+          },
+        );
+        query.$and = query.$and || [];
+        query.$and.push({ address: { $in: activeAddressIds } });
+      }
+
+      if (entity_name) {
+        orConditions.push({ name: { $regex: entity_name, $options: 'i' } });
+      }
+
+      // Corrected status filtering logic
+      if (status) {
+        const operationalStatuses = ['Open', 'Closed'];
+        const auditStatuses = ['Pending', 'Approved', 'Rejected', 'Accepted'];
+
+        if (operationalStatuses.includes(status)) {
+          // NOTE: Top-level status field can conflict with weeklyAvailability per-day status
+          // The openNow filter correctly checks weeklyAvailability.{day}.status
+          // query.status = status; // Disabled to avoid conflict
+        } else if (auditStatuses.includes(status)) {
+          query.audit_status = status;
+        }
+      }
+      if (activity_status) query.activity_status = activity_status;
+      if (audit_status) query.audit_status = audit_status;
+
+      if (selectedDate && selectedFrom && selectedTo) {
+        const [yyyy, mm, dd] = selectedDate.split('-').map(Number);
+        const dateObj = new Date(yyyy, mm - 1, dd);
+
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const selectedDay = days[dateObj.getDay()];
+
+        const selectedFromMinutes =
+          parseInt(selectedFrom.split(':')[0]) * 60 + parseInt(selectedFrom.split(':')[1]);
+
+        const selectedToMinutes =
+          parseInt(selectedTo.split(':')[0]) * 60 + parseInt(selectedTo.split(':')[1]);
+
+        query.$and = query.$and || [];
+
+        query.$and.push({
+          $expr: {
+            $let: {
+              vars: {
+                daySchedule: {
+                  $ifNull: [
+                    {
+                      $getField: {
+                        field: selectedDay,
+                        input: { $ifNull: ['$weeklyAvailability', {}] },
+                      },
+                    },
+                    {},
+                  ],
+                },
+              },
+              in: {
+                $and: [
+                  //  closed day reject
+                  {
+                    $ne: [
+                      {
+                        $ifNull: [
+                          { $getField: { field: 'status', input: '$$daySchedule' } },
+                          'Closed',
+                        ],
+                      },
+                      'Closed',
+                    ],
+                  },
+
+                  //  from time inside cafe hours
+                  {
+                    $lte: [
+                      timeToMinutesExpr({
+                        $ifNull: [
+                          { $getField: { field: 'open', input: '$$daySchedule' } },
+                          '$opening_time',
+                        ],
+                      }),
+                      selectedFromMinutes,
+                    ],
+                  },
+
+                  //  to time inside cafe hours
+                  {
+                    $gte: [
+                      timeToMinutesExpr({
+                        $ifNull: [
+                          { $getField: { field: 'close', input: '$$daySchedule' } },
+                          '$closing_time',
+                        ],
+                      }),
+                      selectedToMinutes,
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+
+      if (openNow) {
+        const currentTime = new Date();
+        // Convert to IST (UTC+5:30) for accurate comparison with entity local times
+        const istOffset = 5.5 * 60 * 60 * 1000;
+        const istTime = new Date(currentTime.getTime() + istOffset);
+
+        const currentHour = istTime.getUTCHours();
+        const currentMinute = istTime.getUTCMinutes();
+        const currentTimeInMinutes = currentHour * 60 + currentMinute;
+
+        const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+        const currentDay = days[istTime.getUTCDay()];
+
+        query.$and = query.$and || [];
+
+        query.$and.push({
+          $expr: {
+            $let: {
+              vars: {
+                daySchedule: {
+                  $ifNull: [
+                    {
+                      $getField: {
+                        field: currentDay,
+                        input: { $ifNull: ['$weeklyAvailability', {}] },
+                      },
+                    },
+                    {},
+                  ],
+                },
+              },
+              in: {
+                $and: [
+                  {
+                    $ne: [
+                      {
+                        $ifNull: [
+                          { $getField: { field: 'status', input: '$$daySchedule' } },
+                          'Closed',
+                        ],
+                      },
+                      'Closed',
+                    ],
+                  },
+                  {
+                    $let: {
+                      vars: {
+                        shiftsArr: {
+                          $cond: {
+                            if: {
+                              $and: [
+                                { $isArray: { $getField: { field: 'shifts', input: '$$daySchedule' } } },
+                                { $gt: [{ $size: { $ifNull: [{ $getField: { field: 'shifts', input: '$$daySchedule' } }, []] } }, 0] },
+                              ],
+                            },
+                            then: { $getField: { field: 'shifts', input: '$$daySchedule' } },
+                            else: {
+                              $cond: {
+                                if: {
+                                  $and: [
+                                    { $ne: [{ $type: { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] } }, 'missing'] },
+                                    { $ne: [{ $type: { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] } }, 'missing'] }
+                                  ]
+                                },
+                                then: [
+                                  {
+                                    open: { $ifNull: [{ $getField: { field: 'open', input: '$$daySchedule' } }, '$opening_time'] },
+                                    close: { $ifNull: [{ $getField: { field: 'close', input: '$$daySchedule' } }, '$closing_time'] },
+                                  },
+                                ],
+                                else: [],
+                              },
+                            },
+                          },
+                        },
+                      },
+                      in: {
+                        $anyElementTrue: {
+                          $map: {
+                            input: '$$shiftsArr',
+                            as: 'shift',
+                            in: {
+                              $let: {
+                                vars: {
+                                  openMin: timeToMinutesExpr({ $ifNull: ['$$shift.open', '00:00'] }),
+                                  closeMin: timeToMinutesExpr({ $ifNull: ['$$shift.close', '23:59'] }),
+                                },
+                                in: {
+                                  $cond: {
+                                    if: { $lt: ['$$closeMin', '$$openMin'] },
+                                    then: {
+                                      $or: [
+                                        { $gte: [currentTimeInMinutes, '$$openMin'] },
+                                        { $lte: [currentTimeInMinutes, '$$closeMin'] },
+                                      ],
+                                    },
+                                    else: {
+                                      $and: [
+                                        { $gte: [currentTimeInMinutes, '$$openMin'] },
+                                        { $lte: [currentTimeInMinutes, '$$closeMin'] },
+                                      ],
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        });
+      }
+
+      if (priceRange) {
+        // Assuming pricePerHour field exists in Entity model
+        switch (priceRange) {
+          case 'under15':
+            query.pricePerHour = { $lt: 1500 };
+            break;
+          case '15to25':
+            query.pricePerHour = { $gte: 1500, $lte: 2500 };
+            break;
+          case 'over25':
+            query.pricePerHour = { $gt: 2500 };
+            break;
+        }
+      }
+
+      // Fetch amenity and spacetype IDs from MasterData via Cache
+      let amenityObjectIds = [];
+      if (amenities.length > 0) {
+        const allMasterAmenities = await getOrSetCache(
+          entityCache,
+          'masterdata_amenities',
+          86400,
+          async () => {
+            return MasterData.find({ type: { $in: ['amenity', 'Amenity'] } })
+              .select('_id value')
+              .lean();
+          },
+        );
+        amenityObjectIds = allMasterAmenities
+          .filter((ma) => amenities.includes(ma.value))
+          .map((ma) => ma._id);
+
+        if (amenityObjectIds.length > 0) {
+          query['amenities.amenity'] = { $all: amenityObjectIds };
+        }
+      }
+
+      let spacetypeObjectIds = [];
+      if (spacetypes.length > 0) {
+        const allMasterSpacetypes = await getOrSetCache(
+          entityCache,
+          'masterdata_spacetypes',
+          86400,
+          async () => {
+            return MasterData.find({ type: { $in: ['spacetype', 'SpaceType'] } })
+              .select('_id value')
+              .lean();
+          },
+        );
+        spacetypeObjectIds = allMasterSpacetypes
+          .filter((ms) => spacetypes.includes(ms.value))
+          .map((ms) => ms._id);
+
+        if (spacetypeObjectIds.length > 0) {
+          query['spacetypes.spacetype'] = { $all: spacetypeObjectIds };
+        }
+      }
+
+      if (orConditions.length > 0) {
+        // Combine orConditions with the main query using $and if necessary
+        if (Object.keys(query).length > 1 || (Object.keys(query).length === 1 && !query.$or)) {
+          query.$and = [...(query.$and || []), { $or: orConditions }];
+        } else {
+          query.$or = orConditions;
+        }
+      }
+
+      // Prepare countQuery with base filters before adding location specific operators
+      const countQuery = { ...query };
+
+      // Apply location filter if nearby is enabled and we have valid coordinates
+      if (applyLocationFilter) {
+        // 1. Main Query uses $near (for sorting)
+        const locationQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), maxDistance, true);
+        // Merge location query with existing filters
+        Object.assign(query, locationQuery);
+
+        // 2. Count Query uses $geoWithin (no sorting, supported by countDocuments)
+        const locationCountQuery = buildBaseQuery(
+          parseFloat(lng),
+          parseFloat(lat),
+          maxDistance,
+          false, // useNear = false -> uses $geoWithin
+        );
+        Object.assign(countQuery, locationCountQuery);
+      }
+
+      const currentDateTime = new Date();
+
+      const [entities, total] = await Promise.all([
+        Entity.find(query)
+          .populate({
+            path: 'amenities.amenity',
+            select: '_id type value description icon isActive createdAt',
+          })
+          .populate({
+            path: 'spacetypes.spacetype',
+            select: '_id type value description icon isActive createdAt',
+          })
+          .populate({
+            path: 'tables',
+            select: '_id table_no occupancy available_seats isAvailable entity',
+            match: { isAvailable: { $ne: false } }, // Allow tables where isAvailable is not explicitly false
+          })
+          .populate({
+            path: 'address',
+            select: 'formattedAddress street city state country pincode',
+          })
+          .populate({
+            path: 'location',
+            select: 'type coordinates',
+          })
+          .populate({
+            path: 'feedback',
+            select: 'feedbackText ratings createdAt',
+            populate: {
+              path: 'userId',
+              select: 'name email profileImage',
+            },
+            options: { sort: { createdAt: -1 }, limit: 3 },
+          })
+          .populate({
+            path: 'bookings',
+            select: 'starts_at ends_at table_no booking_status',
+            match: {
+              starts_at: { $lte: currentDateTime },
+              ends_at: { $gte: currentDateTime },
+              booking_status: { $nin: ['CANCELLED', 'COMPLETED', 'REJECTED'] },
+            },
+          })
+          .select(
+            'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
+          )
+          .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Entity.countDocuments(countQuery),
+      ]);
+
+      // --- Batch table fetch (audit fix #3: eliminates N+1 queries) ---
+      const entityIds = entities.map((e) => e._id);
+      const allTables = await Table.find({ entity: { $in: entityIds } })
+        .select('entity table_no occupancy isAvailable')
+        .lean();
+      const tablesByEntity = new Map();
+      allTables.forEach((t) => {
+        const key = t.entity.toString();
+        if (!tablesByEntity.has(key)) tablesByEntity.set(key, []);
+        tablesByEntity.get(key).push(t);
       });
 
-      const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
+      // Calculate dynamic available seats
+      const processedEntitiesRaw = await Promise.all(
+        entities.map(async (entity) => {
+          try {
+            // Fix: entity is already a plain object because of .lean(), so .toObject() is not needed and throws an error.
+            // We create a shallow copy to avoid mutating the original if needed, though .lean() objects are mutable.
+            const entityObj = { ...entity };
 
-      const mockReview = {
-        totalReviews: feedbacks.length,
-        rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
-        reviews: feedbacks.map((f) => ({
-          user: f.userId
-            ? { _id: f.userId._id, name: f.userId.name, profileImage: f.userId.profileImage }
-            : null,
-          feedbackText: f.feedbackText,
-          ratings: f.ratings,
-          createdAt: f.createdAt,
-        })),
-      };
+            let bookedTableIds = new Set();
+            if (entity.bookings && Array.isArray(entity.bookings)) {
+              entity.bookings.forEach((b) => {
+                if (
+                  b.booking_status === 'CANCELLED' ||
+                  b.booking_status === 'COMPLETED' ||
+                  b.booking_status === 'REJECTED'
+                )
+                  return;
 
-      // Extract labeled lat/lng from GeoJSON coordinates [lng, lat]
-      const entityLat = entity.location?.coordinates?.[1] ?? null;
-      const entityLng = entity.location?.coordinates?.[0] ?? null;
+                if (currentDateTime >= b.starts_at && currentDateTime <= b.ends_at) {
+                  if (b.table_no && Array.isArray(b.table_no)) {
+                    b.table_no.forEach((id) => bookedTableIds.add(id.toString()));
+                  } else if (b.table_no) {
+                    bookedTableIds.add(b.table_no.toString());
+                  }
+                }
+              });
+            }
+
+            // Use pre-fetched tables instead of individual query (was N+1)
+            const allTablesForEntity = tablesByEntity.get(entityObj._id.toString()) || [];
+
+            let dynamicAvailableSeats = 0;
+            let totalSeats = 0;
+
+            if (Array.isArray(allTablesForEntity)) {
+              allTablesForEntity.forEach((table) => {
+                const occupancy = table.occupancy || 0;
+                totalSeats += occupancy;
+
+                if (table.isAvailable && !bookedTableIds.has(table._id.toString())) {
+                  dynamicAvailableSeats += occupancy;
+                }
+              });
+            }
+
+            entityObj.totalSeats = totalSeats;
+            entityObj.totalAvailableSeats = dynamicAvailableSeats;
+            entityObj.available_seats = dynamicAvailableSeats;
+
+            // Strip massive AI audit text from the list view payload
+            if (entityObj.amenities) {
+              entityObj.amenities.forEach((a) => delete a.verificationResult);
+            }
+            if (entityObj.spacetypes) {
+              entityObj.spacetypes.forEach((s) => delete s.verificationResult);
+            }
+
+            // Remove bookings from response to reduce payload size if not needed
+            delete entityObj.bookings;
+
+            return entityObj;
+          } catch (err) {
+            logger.error('Error processing entity %s: %O', entity._id, err);
+            return null;
+          }
+        }),
+      );
+
+      const processedEntities = processedEntitiesRaw.filter(Boolean); // Filter out any entities that failed processing
+
+      const formattedEntities = processedEntities.map((entity) => {
+        // Changed from entities.map to processedEntities.map
+        const currentStatus = getEntityTimeStatus(entity);
+
+        //  Distance Calculation Added
+        let distance = null;
+        if (
+          entity.location &&
+          entity.location.coordinates &&
+          entity.location.coordinates.length === 2 &&
+          lat &&
+          lng
+        ) {
+          const [entityLng, entityLat] = entity.location.coordinates;
+          distance = calculateDistance(
+            parseFloat(entityLat),
+            parseFloat(entityLng),
+            parseFloat(lat),
+            parseFloat(lng),
+            true,
+          );
+        }
+        //Prepare feedback & mockReview calculation
+        const feedbacks = Array.isArray(entity.feedback) ? entity.feedback : [];
+
+        // Calculate rating from feedback
+        let totalRating = 0;
+        let ratingCount = 0;
+
+        feedbacks.forEach((feedback) => {
+          if (feedback.ratings && typeof feedback.ratings === 'object') {
+            const ratingValues = Object.values(feedback.ratings).filter(
+              (v) => typeof v === 'number' && v > 0,
+            );
+            if (ratingValues.length > 0) {
+              const avgRating = ratingValues.reduce((a, b) => a + b, 0) / ratingValues.length;
+              totalRating += avgRating;
+              ratingCount++;
+            }
+          }
+        });
+
+        const averageRating = ratingCount > 0 ? totalRating / ratingCount : 0;
+
+        const mockReview = {
+          totalReviews: feedbacks.length,
+          rating: parseFloat(averageRating.toFixed(2)), // Round to 2 decimal places
+          reviews: feedbacks.map((f) => ({
+            user: f.userId
+              ? { _id: f.userId._id, name: f.userId.name, profileImage: f.userId.profileImage }
+              : null,
+            feedbackText: f.feedbackText,
+            ratings: f.ratings,
+            createdAt: f.createdAt,
+          })),
+        };
+
+        // Extract labeled lat/lng from GeoJSON coordinates [lng, lat]
+        const entityLat = entity.location?.coordinates?.[1] ?? null;
+        const entityLng = entity.location?.coordinates?.[0] ?? null;
+
+        return {
+          location: entity.location,
+          latitude: entityLat,
+          longitude: entityLng,
+          _id: entity._id,
+          name: entity.name,
+          address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
+          email: entity.email,
+          contact_no: entity.contact_no,
+          status: entity.status, // Removed || 'Closed'
+          audit_status: entity.audit_status, // Added audit_status
+          // tables: omitted for list view payload
+          images: (entity.images || []).slice(0, 1),
+          optimizedImages: (entity.optimizedImages || []).slice(0, 1),
+          amenities: (entity.amenities || []).map((a, index) => {
+            if (index < 3) {
+              return {
+                amenity: a.amenity
+                  ? {
+                      _id: a.amenity._id,
+                      type: a.amenity.type,
+                      value: a.amenity.value,
+                      description: a.amenity.description,
+                      icon: a.amenity.icon,
+                      isActive: a.amenity.isActive,
+                    }
+                  : null,
+                status: a.status || 'Pending',
+                isVerified: a.isVerified || false,
+                imageUrl: a.imageUrl || null,
+                _id: a._id,
+              };
+            }
+            return { _id: a._id }; // minimal placeholder for "+X more" calculation
+          }),
+          // spacetypes: omitted for list view payload
+          // weeklyAvailability: omitted for list view payload
+          keyHighlights: entity.keyHighlights || [],
+          mockReview: mockReview, // Now contains correct calculated rating
+          verification: entity.verification || {
+            isVerified: false,
+            verificationResult: null,
+            uploadedAt: null,
+          },
+          allowEventHosting: entity.allowEventHosting !== false,
+          currentStatus: currentStatus,
+          isOpenNow: currentStatus === 'Open',
+          distance: distance,
+          pricePerHour: entity.pricePerHour || 0,
+          // feedback: omitted for list view payload
+          totalSeats: entity.totalSeats,
+          totalAvailableSeats: entity.totalAvailableSeats,
+          available_seats: entity.available_seats,
+        };
+      });
+
+      const totalPages = Math.ceil(total / limit);
 
       return {
-        location: entity.location,
-        latitude: entityLat,
-        longitude: entityLng,
-        _id: entity._id,
-        name: entity.name,
-        address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
-        email: entity.email,
-        contact_no: entity.contact_no,
-        status: entity.status, // Removed || 'Closed'
-        audit_status: entity.audit_status, // Added audit_status
-        // tables: omitted for list view payload
-        images: (entity.images || []).slice(0, 1),
-        optimizedImages: (entity.optimizedImages || []).slice(0, 1),
-        amenities: (entity.amenities || []).map((a, index) => {
-          if (index < 3) {
-            return {
-              amenity: a.amenity
-                ? {
-                    _id: a.amenity._id,
-                    type: a.amenity.type,
-                    value: a.amenity.value,
-                    description: a.amenity.description,
-                    icon: a.amenity.icon,
-                    isActive: a.amenity.isActive,
-                  }
-                : null,
-              status: a.status || 'Pending',
-              isVerified: a.isVerified || false,
-              imageUrl: a.imageUrl || null,
-              _id: a._id,
-            };
-          }
-          return { _id: a._id }; // minimal placeholder for "+X more" calculation
-        }),
-        // spacetypes: omitted for list view payload
-        // weeklyAvailability: omitted for list view payload
-        keyHighlights: entity.keyHighlights || [],
-        mockReview: mockReview, // Now contains correct calculated rating
-        verification: entity.verification || {
-          isVerified: false,
-          verificationResult: null,
-          uploadedAt: null,
+        data: formattedEntities,
+        pagination: {
+          total,
+          totalPages,
+          currentPage: page,
+          itemsPerPage: limit,
+          hasNextPage: page < totalPages,
+          hasPreviousPage: page > 1,
         },
-        allowEventHosting: entity.allowEventHosting !== false,
-        currentStatus: currentStatus,
-        isOpenNow: currentStatus === 'Open',
-        distance: distance,
-        pricePerHour: entity.pricePerHour || 0,
-        // feedback: omitted for list view payload
-        totalSeats: entity.totalSeats,
-        totalAvailableSeats: entity.totalAvailableSeats,
-        available_seats: entity.available_seats,
       };
-    });
-
-    const totalPages = Math.ceil(total / limit);
-
-    return {
-      data: formattedEntities,
-      pagination: {
-        total,
-        totalPages,
-        currentPage: page,
-        itemsPerPage: limit,
-        hasNextPage: page < totalPages,
-        hasPreviousPage: page > 1,
-      },
-    };
     });
 
     return success(res, 200, 'Entities fetched successfully', responseData);
@@ -1380,7 +1478,14 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     referredOn: entity.createdAt,
     owner: entity.owner,
     mockReview,
-    openingHours: entity.weeklyAvailability && entity.weeklyAvailability.get && entity.weeklyAvailability.get('Monday') && entity.weeklyAvailability.get('Monday').shifts && entity.weeklyAvailability.get('Monday').shifts[0] ? `${entity.weeklyAvailability.get('Monday').shifts[0].open} - ${entity.weeklyAvailability.get('Monday').shifts[0].close}` : 'Multiple Shifts',
+    openingHours:
+      entity.weeklyAvailability &&
+      entity.weeklyAvailability.get &&
+      entity.weeklyAvailability.get('Monday') &&
+      entity.weeklyAvailability.get('Monday').shifts &&
+      entity.weeklyAvailability.get('Monday').shifts[0]
+        ? `${entity.weeklyAvailability.get('Monday').shifts[0].open} - ${entity.weeklyAvailability.get('Monday').shifts[0].close}`
+        : 'Multiple Shifts',
     currentStatus: getEntityTimeStatus(entity),
     isOpenNow: getEntityTimeStatus(entity) === 'Open',
     bankDetails: entity.bankDetails, // Included for protected route
@@ -1610,11 +1715,10 @@ exports.updateEntityTiming = asyncErrorHandler(async (req, res) => {
   if (weeklyAvailability) updateData.weeklyAvailability = weeklyAvailability;
   if (specialHours) updateData.specialHours = specialHours;
 
-  const updatedEntity = await Entity.findByIdAndUpdate(
-    entityId,
-    updateData,
-    { new: true, runValidators: true },
-  );
+  const updatedEntity = await Entity.findByIdAndUpdate(entityId, updateData, {
+    new: true,
+    runValidators: true,
+  });
 
   if (!updatedEntity) {
     return error(res, 404, 'Entity not found.');
@@ -1716,11 +1820,7 @@ exports.approveRejectEntity = asyncErrorHandler(async (req, res) => {
       );
     }
     if (!entity.weeklyAvailability) {
-      return error(
-        res,
-        400,
-        'Approval failed: Entity weeklyAvailability is not set.',
-      );
+      return error(res, 400, 'Approval failed: Entity weeklyAvailability is not set.');
     }
 
     // 4. Amenities: at least one verified amenity
@@ -2193,7 +2293,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
             entityId: entity._id.toString(),
             verificationType: result.type,
             status: result.status,
-            url: '/entity-manager'
+            url: '/entity-manager',
           },
         );
       }

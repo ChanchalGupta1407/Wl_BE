@@ -16,8 +16,16 @@ module.exports = function (agenda) {
         match: { role: { $ne: 'entity_manager' } },
       });
 
-      if (!credit || !credit.userId || credit.status !== 'ACTIVE' || credit.points <= 0 || credit.expiryWarningSent) {
-        logger.info(`[Agenda] Credit ${creditId} warning skipped (inactive, no points, or already sent).`);
+      if (
+        !credit ||
+        !credit.userId ||
+        credit.status !== 'ACTIVE' ||
+        credit.points <= 0 ||
+        credit.expiryWarningSent
+      ) {
+        logger.info(
+          `[Agenda] Credit ${creditId} warning skipped (inactive, no points, or already sent).`,
+        );
         return;
       }
 
@@ -29,9 +37,9 @@ module.exports = function (agenda) {
         'Credits Expiring Soon! ⏳',
         `Your ${credit.points} credit points will expire on ${formatDateIST(credit.expiryDate)}. Use them now!`,
         { creditId: credit._id.toString() },
-        null
+        null,
       );
-      
+
       credit.expiryWarningSent = true;
       await credit.save();
       logger.info(`[Agenda] Sent expiry warning for credit ${creditId}`);

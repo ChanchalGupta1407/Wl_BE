@@ -56,11 +56,9 @@ const isProfessionalLead = (user) => {
 async function migrateUserLeads() {
   console.log('\n▶  Migrating user-based leads (isLead: true / OTP-abandoned)…');
 
-  const users = await User.find(
-    { role: 'professional', isVerified: true },
-    null,
-    { _includeDeleted: true },
-  )
+  const users = await User.find({ role: 'professional', isVerified: true }, null, {
+    _includeDeleted: true,
+  })
     .select(
       'name email contact_no isLead isNewUser isDeleted leadStatus leadSource leadOwner leadCity leadTags leadNotes leadNextFollowUp leadLastActivity leadActivities createdAt updatedAt',
     )
@@ -75,27 +73,36 @@ async function migrateUserLeads() {
 
   for (const user of candidates) {
     try {
-      const normalizedEmail = String(user.email || '').trim().toLowerCase();
-      if (!normalizedEmail) { skipped++; continue; }
+      const normalizedEmail = String(user.email || '')
+        .trim()
+        .toLowerCase();
+      if (!normalizedEmail) {
+        skipped++;
+        continue;
+      }
 
       const existing = await Lead.findOne({ email: normalizedEmail });
-      if (existing) { skipped++; continue; }
+      if (existing) {
+        skipped++;
+        continue;
+      }
 
-      const activities = Array.isArray(user.leadActivities) && user.leadActivities.length > 0
-        ? user.leadActivities.map((a) => ({
-            type: a.type || 'system',
-            text: a.text || '(migrated)',
-            actor: a.actor || 'system',
-            date: a.date || user.createdAt,
-          }))
-        : [
-            {
-              type: 'system',
-              text: 'Lead migrated from email OTP signup flow.',
-              actor: 'system',
-              date: user.createdAt,
-            },
-          ];
+      const activities =
+        Array.isArray(user.leadActivities) && user.leadActivities.length > 0
+          ? user.leadActivities.map((a) => ({
+              type: a.type || 'system',
+              text: a.text || '(migrated)',
+              actor: a.actor || 'system',
+              date: a.date || user.createdAt,
+            }))
+          : [
+              {
+                type: 'system',
+                text: 'Lead migrated from email OTP signup flow.',
+                actor: 'system',
+                date: user.createdAt,
+              },
+            ];
 
       await Lead.create({
         name: user.name || null,
@@ -125,7 +132,9 @@ async function migrateUserLeads() {
     }
   }
 
-  console.log(`   ✅  User leads → created: ${created}, skipped (already exist): ${skipped}, errors: ${errors}`);
+  console.log(
+    `   ✅  User leads → created: ${created}, skipped (already exist): ${skipped}, errors: ${errors}`,
+  );
   return { created, skipped, errors };
 }
 
@@ -143,11 +152,19 @@ async function migrateEnquiryLeads() {
 
   for (const enq of enquiries) {
     try {
-      const normalizedEmail = String(enq.email || '').trim().toLowerCase();
-      if (!normalizedEmail) { skipped++; continue; }
+      const normalizedEmail = String(enq.email || '')
+        .trim()
+        .toLowerCase();
+      if (!normalizedEmail) {
+        skipped++;
+        continue;
+      }
 
       const existing = await Lead.findOne({ email: normalizedEmail });
-      if (existing) { skipped++; continue; }
+      if (existing) {
+        skipped++;
+        continue;
+      }
 
       const fullName = [enq.firstName, enq.lastName].filter(Boolean).join(' ').trim();
 
@@ -179,7 +196,9 @@ async function migrateEnquiryLeads() {
     }
   }
 
-  console.log(`   ✅  Enquiry leads → created: ${created}, skipped (already exist): ${skipped}, errors: ${errors}`);
+  console.log(
+    `   ✅  Enquiry leads → created: ${created}, skipped (already exist): ${skipped}, errors: ${errors}`,
+  );
   return { created, skipped, errors };
 }
 

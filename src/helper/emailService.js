@@ -106,7 +106,8 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       // Generate a plain-text fallback from the HTML content
       const plainTextContent = htmlToPlainText(htmlContent);
 
-      const defaultSenderEmail = process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER || 'info@workleisure.in';
+      const defaultSenderEmail =
+        process.env.SES_SENDER_EMAIL || process.env.EMAIL_USER || 'info@workleisure.in';
       const senderEmail = fromEmail || defaultSenderEmail;
       const senderName = fromName || 'Workleisure';
 
@@ -154,13 +155,21 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
           const errorCode = sesError?.code || sesError?.name || '';
           if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
             // Bypass throw for unverified email in sandbox to allow Gmail fallback
-            if (errorCode === 'MessageRejected' && sesError.message && sesError.message.includes('Email address is not verified')) {
-              logger.warn(`[SES SANDBOX] SES rejected unverified email ${to}. Falling back to Gmail.`);
+            if (
+              errorCode === 'MessageRejected' &&
+              sesError.message &&
+              sesError.message.includes('Email address is not verified')
+            ) {
+              logger.warn(
+                `[SES SANDBOX] SES rejected unverified email ${to}. Falling back to Gmail.`,
+              );
             } else {
               throw sesError;
             }
           } else {
-            logger.error(`[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`);
+            logger.error(
+              `[SES FAILURE] Falling back to Gmail for ${to}. Error: ${sesError.message}`,
+            );
           }
         }
       }

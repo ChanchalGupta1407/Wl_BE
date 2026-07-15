@@ -102,7 +102,11 @@ class RazorpayService {
 
   async capturePayment(paymentId, amount, currency = 'INR') {
     try {
-      const payment = await this.razorpay.payments.capture(paymentId, Math.round(amount * 100), currency);
+      const payment = await this.razorpay.payments.capture(
+        paymentId,
+        Math.round(amount * 100),
+        currency,
+      );
       return payment;
     } catch (error) {
       logger.error('Error capturing Razorpay payment: %O', error);
@@ -147,7 +151,7 @@ class RazorpayService {
     try {
       return crypto.timingSafeEqual(
         Buffer.from(generatedSignature, 'hex'),
-        Buffer.from(signature, 'hex')
+        Buffer.from(signature, 'hex'),
       );
     } catch {
       return false;
@@ -161,7 +165,7 @@ class RazorpayService {
     try {
       return crypto.timingSafeEqual(
         Buffer.from(generatedSignature, 'hex'),
-        Buffer.from(signature, 'hex')
+        Buffer.from(signature, 'hex'),
       );
     } catch {
       return false;
@@ -173,10 +177,7 @@ class RazorpayService {
     shasum.update(JSON.stringify(body));
     const digest = shasum.digest('hex');
     try {
-      return crypto.timingSafeEqual(
-        Buffer.from(digest, 'hex'),
-        Buffer.from(signature, 'hex')
-      );
+      return crypto.timingSafeEqual(Buffer.from(digest, 'hex'), Buffer.from(signature, 'hex'));
     } catch {
       return false;
     }

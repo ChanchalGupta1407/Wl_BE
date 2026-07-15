@@ -1,16 +1,19 @@
 const mongoose = require('mongoose');
 
-const ruleSchema = new mongoose.Schema({
-  matchType: {
-    type: String,
-    enum: ['starts_with', 'exact', 'contains', 'regex'],
-    required: true,
+const ruleSchema = new mongoose.Schema(
+  {
+    matchType: {
+      type: String,
+      enum: ['starts_with', 'exact', 'contains', 'regex'],
+      required: true,
+    },
+    value: {
+      type: String,
+      required: true,
+    },
   },
-  value: {
-    type: String,
-    required: true,
-  }
-}, { _id: false });
+  { _id: false },
+);
 
 const performanceConfigSchema = new mongoose.Schema({
   rules: {
@@ -18,8 +21,8 @@ const performanceConfigSchema = new mongoose.Schema({
     default: [
       { matchType: 'starts_with', value: '/admin' },
       { matchType: 'starts_with', value: '/auth' },
-      { matchType: 'exact', value: '/404' }
-    ]
+      { matchType: 'exact', value: '/404' },
+    ],
   },
   excludedPaths: {
     type: [String],

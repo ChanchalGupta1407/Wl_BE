@@ -56,7 +56,6 @@ const addEnquiry = asyncErrorHandler(async (req, res) => {
   return success(res, 201, 'Enquiry created successfully', { enquiry: saved });
 });
 
-
 /**
  * @description One-click unsubscribe for SES compliance
  */

@@ -1,12 +1,12 @@
 /**
  * @module AdminEventController
  * @description
- * Handles administrative actions for events, allowing admins to bypass normal 
+ * Handles administrative actions for events, allowing admins to bypass normal
  * host-level restrictions (such as editing approved/past events or changing capacities post-registration).
- * 
+ *
  * ARCHITECTURAL DESIGN:
  * 1. Controller Standardization: Mirrors the structure of `eventController.js` but skips role checks.
- * 2. Shared Workflows: Actively uses `normalizeEventPayload` and `resolveEventVenueLink` to ensure 
+ * 2. Shared Workflows: Actively uses `normalizeEventPayload` and `resolveEventVenueLink` to ensure
  *    that admin edits do not accidentally bypass core data integrity rules (like valid capacities or ZIP codes).
  * 3. Unified Error Handling: Wrapped with `asyncErrorHandler` and standardized response formatters.
  */
@@ -52,7 +52,7 @@ const ensureEventExists = async (eventId) => {
 
 /**
  * Creates a new event forcefully as an admin.
- * 
+ *
  * @route POST /api/admin/events
  * @description
  * Inherently trusts the admin and sets the event directly to "Approved" with visibility "public".
@@ -62,7 +62,18 @@ const ensureEventExists = async (eventId) => {
 exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   const hostId = req.user?.user_id;
 
-  const { venueId, venueName, location, internalNotes, adminNotes, venueNotes, groupingOffers, questionnaire, coupons, visibility } = req.body || {};
+  const {
+    venueId,
+    venueName,
+    location,
+    internalNotes,
+    adminNotes,
+    venueNotes,
+    groupingOffers,
+    questionnaire,
+    coupons,
+    visibility,
+  } = req.body || {};
 
   const normalizedData = normalizeEventPayload(req.body || {});
 
@@ -170,7 +181,11 @@ exports.getAdminEvents = asyncErrorHandler(async (req, res) => {
   } else if (dateFilter === 'active') {
     query.$and = query.$and || [];
     query.$and.push({
-      $or: [{ endDateTime: { $gte: now } }, { endDateTime: null }, { endDateTime: { $exists: false } }],
+      $or: [
+        { endDateTime: { $gte: now } },
+        { endDateTime: null },
+        { endDateTime: { $exists: false } },
+      ],
     });
   }
 
@@ -189,7 +204,7 @@ exports.getAdminEvents = asyncErrorHandler(async (req, res) => {
   const eventsWithPromos = await attachPromoCodesToEvents(events, { includeHiddenCoupons: true });
 
   return success(res, 200, 'Admin events fetched', {
-    data: eventsWithPromos.map(e => formatEventForClient(e, { includeHiddenCoupons: true })),
+    data: eventsWithPromos.map((e) => formatEventForClient(e, { includeHiddenCoupons: true })),
     count: events.length,
     pagination: {
       total,
@@ -212,7 +227,12 @@ exports.getAdminEventById = asyncErrorHandler(async (req, res) => {
 
   const eventWithPromos = await attachPromoCodesToEvents(event, { includeHiddenCoupons: true });
 
-  return success(res, 200, 'Event fetched successfully', formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }));
+  return success(
+    res,
+    200,
+    'Event fetched successfully',
+    formatEventForClient(eventWithPromos, { includeHiddenCoupons: true }),
+  );
 });
 
 // PUT /api/admin/events/:id/approve
@@ -325,7 +345,7 @@ exports.deleteEvent = asyncErrorHandler(async (req, res) => {
 
 /**
  * Updates any event forcefully as an admin.
- * 
+ *
  * @route PUT /api/admin/events/:id
  * @description
  * Allows admins to override standard validations (e.g., changing capacity even if registrations exist).
@@ -339,7 +359,9 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   if (!existingEvent) return sendError(res, 404, 'Event not found');
   if (isEventPast(existingEvent)) return sendError(res, 400, 'Past events cannot be edited');
 
-  const normalizedStatus = String(existingEvent.status || '').trim().toLowerCase();
+  const normalizedStatus = String(existingEvent.status || '')
+    .trim()
+    .toLowerCase();
   if (!['pending approval', 'pending', 'approved'].includes(normalizedStatus)) {
     return sendError(res, 400, 'Only pending or approved upcoming events can be edited');
   }
@@ -347,7 +369,7 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   const wasApproved = normalizedStatus === 'approved';
 
   const updateData = normalizeEventPayload(req.body || {});
-  
+
   for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
     delete updateData[protectedField];
   }
@@ -384,7 +406,11 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
       details: existingEvent.changeRequest?.details || '',
       requestedFields: Array.isArray(existingEvent.changeRequest?.requestedFields)
         ? existingEvent.changeRequest.requestedFields
-            .map((field) => ({ key: field?.key || '', label: field?.label || '', value: field?.value || '' }))
+            .map((field) => ({
+              key: field?.key || '',
+              label: field?.label || '',
+              value: field?.value || '',
+            }))
             .filter((field) => field.key && field.label && String(field.value || '').trim())
         : [],
       images: Array.isArray(existingEvent.changeRequest?.images)
@@ -429,10 +455,10 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
           null,
           'Event updated',
           'general_notification',
-          { message: adminMessage }
+          { message: adminMessage },
         );
       }
-      
+
       void sendEventUpdatedNotifications(eventId);
     }
     const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
@@ -442,5 +468,10 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   const updatedWithPromos = await attachPromoCodesToEvents(updated, { includeHiddenCoupons: true });
 
   invalidateEventCache();
-  return success(res, 200, 'Event updated', formatEventForClient(updatedWithPromos, { includeHiddenCoupons: true }));
+  return success(
+    res,
+    200,
+    'Event updated',
+    formatEventForClient(updatedWithPromos, { includeHiddenCoupons: true }),
+  );
 });

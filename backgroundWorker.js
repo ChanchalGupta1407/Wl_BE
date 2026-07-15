@@ -31,15 +31,19 @@ connectDB()
       process.env.USE_DIRECT_NOTIFICATIONS === 'true';
 
     if (!useDirectNotifications) {
-      console.log(`[THREAD: BACKGROUND] Starting SQS Notification Worker (${process.env.NODE_ENV})...`);
+      console.log(
+        `[THREAD: BACKGROUND] Starting SQS Notification Worker (${process.env.NODE_ENV})...`,
+      );
       startNotificationWorker();
     } else {
-      console.log(`[THREAD: BACKGROUND] Direct Notifications mode (${process.env.NODE_ENV || 'development'}) — SQS Worker skipped`);
+      console.log(
+        `[THREAD: BACKGROUND] Direct Notifications mode (${process.env.NODE_ENV || 'development'}) — SQS Worker skipped`,
+      );
     }
 
     // 3. Initialize Centralized Agenda Job System
     console.log('[THREAD: BACKGROUND] Initializing Agenda Jobs...');
-    initAgenda().catch(err => {
+    initAgenda().catch((err) => {
       console.error('[THREAD: BACKGROUND] Failed to initialize Agenda:', err);
     });
 

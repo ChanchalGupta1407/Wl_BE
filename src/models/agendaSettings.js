@@ -4,12 +4,12 @@ const agendaSettingsSchema = new mongoose.Schema({
   retentionDays: {
     type: Number,
     default: 7,
-    min: 1
+    min: 1,
   },
   updatedAt: {
     type: Date,
-    default: Date.now
-  }
+    default: Date.now,
+  },
 });
 
 agendaSettingsSchema.pre('save', function (next) {

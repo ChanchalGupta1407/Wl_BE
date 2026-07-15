@@ -42,7 +42,7 @@ module.exports = function (agenda) {
       try {
         sub.status = 'expired';
         await sub.save({ session });
-        
+
         if (sub.subscriberType === 'User') {
           await User.findByIdAndUpdate(sub.subscriber, { activeSubscription: null }, { session });
         } else if (sub.subscriberType === 'Entity') {
@@ -77,13 +77,15 @@ module.exports = function (agenda) {
         $or: [
           { paymentGatewaySubscriptionId: { $exists: true, $nin: [null, '', 'FREE_PLAN'] } },
           { paymentGatewayOrderId: { $exists: true, $nin: [null, ''] } },
-        ]
+        ],
       })
         .populate('plan')
         .populate('subscriber');
 
       if (!subscription) {
-        logger.info(`[Agenda] Subscription ${subscriptionId} not found or already processed. Skipping.`);
+        logger.info(
+          `[Agenda] Subscription ${subscriptionId} not found or already processed. Skipping.`,
+        );
         return;
       }
 
@@ -94,28 +96,36 @@ module.exports = function (agenda) {
       if (currentAttempts >= MAX_RECOVERY_ATTEMPTS) {
         await sendAdminAlert(
           'Subscription Recovery Max Retries Reached - Failed',
-          `Subscription ${subscription._id} (User: ${subscription.subscriber?._id || subscription.subscriber}) has exhausted all ${MAX_RECOVERY_ATTEMPTS} recovery attempts. Manual intervention may be required.`
+          `Subscription ${subscription._id} (User: ${subscription.subscriber?._id || subscription.subscriber}) has exhausted all ${MAX_RECOVERY_ATTEMPTS} recovery attempts. Manual intervention may be required.`,
         );
         return;
       }
 
-      logger.info(`[Agenda] Checking stuck subscription: ${subscription._id} (Attempts: ${currentAttempts})`);
+      logger.info(
+        `[Agenda] Checking stuck subscription: ${subscription._id} (Attempts: ${currentAttempts})`,
+      );
 
       try {
         if (subscription.billingType === 'one_time' && subscription.paymentGatewayOrderId) {
           try {
-            const order = await razorpayService.razorpay.orders.fetchPayments(subscription.paymentGatewayOrderId);
+            const order = await razorpayService.razorpay.orders.fetchPayments(
+              subscription.paymentGatewayOrderId,
+            );
             const capturedPayment = order.items?.find((p) => p.status === 'captured');
             if (capturedPayment) {
               paymentCaptured = true;
               paymentDetails = capturedPayment;
             }
           } catch (fetchErr) {
-            logger.warn(`[Agenda] Could not fetch payments for order ${subscription.paymentGatewayOrderId}: ${fetchErr.message}`);
+            logger.warn(
+              `[Agenda] Could not fetch payments for order ${subscription.paymentGatewayOrderId}: ${fetchErr.message}`,
+            );
           }
         } else if (subscription.paymentGatewaySubscriptionId) {
           try {
-            const rzpSub = await razorpayService.fetchSubscription(subscription.paymentGatewaySubscriptionId);
+            const rzpSub = await razorpayService.fetchSubscription(
+              subscription.paymentGatewaySubscriptionId,
+            );
             if (['active', 'authenticated'].includes(rzpSub.status)) {
               paymentCaptured = true;
               paymentDetails = {
@@ -127,12 +137,16 @@ module.exports = function (agenda) {
               };
             }
           } catch (fetchErr) {
-            logger.warn(`[Agenda] Could not fetch subscription ${subscription.paymentGatewaySubscriptionId}: ${fetchErr.message}`);
+            logger.warn(
+              `[Agenda] Could not fetch subscription ${subscription.paymentGatewaySubscriptionId}: ${fetchErr.message}`,
+            );
           }
         }
 
         if (paymentCaptured && paymentDetails) {
-          logger.info(`[Agenda] Payment confirmed for subscription ${subscription._id}. Activating...`);
+          logger.info(
+            `[Agenda] Payment confirmed for subscription ${subscription._id}. Activating...`,
+          );
           const session = await mongoose.startSession();
           session.startTransaction();
 
@@ -152,7 +166,7 @@ module.exports = function (agenda) {
               subscription,
               plan,
               paymentDetails: paymentDetailsForFinalization,
-              session
+              session,
             });
 
             await session.commitTransaction();
@@ -162,40 +176,49 @@ module.exports = function (agenda) {
           } catch (activateErr) {
             await session.abortTransaction();
             session.endSession();
-            logger.error(`[Agenda] Failed to activate subscription ${subscription._id}: ${activateErr.message}`);
+            logger.error(
+              `[Agenda] Failed to activate subscription ${subscription._id}: ${activateErr.message}`,
+            );
           }
         } else if (subscription.createdAt < twentyFourHoursAgo) {
           await ActiveSubscription.updateOne(
             { _id: subscription._id },
-            { $set: { status: 'failed_payment', lastRecoveryAttempt: new Date() }, $inc: { recoveryAttempts: 1 } }
+            {
+              $set: { status: 'failed_payment', lastRecoveryAttempt: new Date() },
+              $inc: { recoveryAttempts: 1 },
+            },
           );
-          logger.info(`[Agenda] ⏰ Subscription ${subscription._id} marked as failed_payment (>24h without payment).`);
+          logger.info(
+            `[Agenda] ⏰ Subscription ${subscription._id} marked as failed_payment (>24h without payment).`,
+          );
           return;
         }
 
         // If not captured and not >24h, increment attempts and reschedule
         await ActiveSubscription.updateOne(
           { _id: subscription._id },
-          { $set: { lastRecoveryAttempt: new Date() }, $inc: { recoveryAttempts: 1 } }
+          { $set: { lastRecoveryAttempt: new Date() }, $inc: { recoveryAttempts: 1 } },
         );
-        
+
         if (currentAttempts + 1 < MAX_RECOVERY_ATTEMPTS) {
-          agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: subscription._id });
+          agenda.schedule('in 15 minutes', 'subscription_recovery', {
+            subscriptionId: subscription._id,
+          });
           logger.info(`[Agenda] Rescheduled recovery for ${subscription._id} in 15 minutes.`);
         }
-
       } catch (subErr) {
         logger.error(`[Agenda] Error processing subscription ${subscription._id}:`, subErr.message);
         await ActiveSubscription.updateOne(
           { _id: subscription._id },
-          { $set: { lastRecoveryAttempt: new Date() }, $inc: { recoveryAttempts: 1 } }
+          { $set: { lastRecoveryAttempt: new Date() }, $inc: { recoveryAttempts: 1 } },
         ).catch(() => {});
-        
+
         if (currentAttempts + 1 < MAX_RECOVERY_ATTEMPTS) {
-          agenda.schedule('in 15 minutes', 'subscription_recovery', { subscriptionId: subscription._id });
+          agenda.schedule('in 15 minutes', 'subscription_recovery', {
+            subscriptionId: subscription._id,
+          });
         }
       }
-
     } catch (error) {
       logger.error('[Agenda] Fatal error in subscription recovery job:', error);
     }

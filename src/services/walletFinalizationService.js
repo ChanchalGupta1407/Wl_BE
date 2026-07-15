@@ -11,8 +11,8 @@ const { createAndQueueNotification } = require('../services/notificationService'
 /**
  * Shared service to finalize a wallet/QR purchase transaction.
  * Can be called by Controllers, Webhooks, or Cron jobs.
- * 
- * @param {String} transactionId 
+ *
+ * @param {String} transactionId
  * @param {Object} options { session, orderId, paymentId, signature, payment (optional razorpay payment object), isFreeBooking }
  * @returns {Object} { success, transaction, reason }
  */
@@ -24,18 +24,29 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
   if (!isFreeBooking && paymentId && !payment) {
     try {
       payment = await razorpayService.fetchPayment(paymentId);
-      
+
       if (payment.status === 'authorized') {
-        logger.info(`[WalletFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`);
+        logger.info(
+          `[WalletFinalizationService] Payment ${paymentId} is authorized. Attempting to capture.`,
+        );
         try {
-          payment = await razorpayService.capturePayment(paymentId, payment.amount / 100, payment.currency);
+          payment = await razorpayService.capturePayment(
+            paymentId,
+            payment.amount / 100,
+            payment.currency,
+          );
         } catch (captureErr) {
-          logger.error(`[WalletFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`);
+          logger.error(
+            `[WalletFinalizationService] Failed to capture authorized payment ${paymentId}: ${captureErr.message}`,
+          );
         }
       }
 
       if (payment.status !== 'captured') {
-        return { success: false, reason: `Payment failed - status is ${payment.status}, expected captured` };
+        return {
+          success: false,
+          reason: `Payment failed - status is ${payment.status}, expected captured`,
+        };
       }
     } catch (err) {
       logger.error('Error fetching Razorpay payment: %O', err);
@@ -62,13 +73,15 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
 
       if (payment && payment.amount !== finalAmountInPaise) {
-        throw new Error(`Payment amount mismatch. Expected: ${finalAmountInPaise}, Actual: ${payment.amount}`);
+        throw new Error(
+          `Payment amount mismatch. Expected: ${finalAmountInPaise}, Actual: ${payment.amount}`,
+        );
       }
 
       // Check user points balance if redeeming
       if (redeemPointsValue > 0) {
         // Balance is checked inside deductCreditPointsFIFO, no need to duplicate logic here
-        // We can optionally check if they have enough balance before trying to deduct, 
+        // We can optionally check if they have enough balance before trying to deduct,
         // but deductCreditPointsFIFO does it anyway.
       }
 
@@ -82,34 +95,47 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
         walletTransaction.paymentId = paymentId;
       }
 
-      const professionalUser = professionalId ? await User.findById(professionalId).session(txSession) : null;
+      const professionalUser = professionalId
+        ? await User.findById(professionalId).session(txSession)
+        : null;
       const entity = await Entity.findById(entityId).session(txSession);
       if (!entity) throw new Error(`Entity ${entityId} not found`);
 
       // Create spend points record
       if (redeemPointsValue > 0 && professionalUser) {
         const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
-        await deductCreditPointsFIFO(professionalId, redeemPointsValue, entityId, 'Entity', txSession);
+        await deductCreditPointsFIFO(
+          professionalId,
+          redeemPointsValue,
+          entityId,
+          'Entity',
+          txSession,
+        );
       }
 
       // Create receive points record
       if (entity.owner) {
-        await CreditPoint.create([{
-          userId: entity.owner,
-          points: amountInPoints,
-          source: 'PURCHASE',
-          sourceId: entityId,
-          onModel: 'Entity',
-          remarks: `Received ${amountInPoints} points from ${professionalUser?.name || 'a user'}`,
-          status: 'ACTIVE',
-        }], { session: txSession });
+        await CreditPoint.create(
+          [
+            {
+              userId: entity.owner,
+              points: amountInPoints,
+              source: 'PURCHASE',
+              sourceId: entityId,
+              onModel: 'Entity',
+              remarks: `Received ${amountInPoints} points from ${professionalUser?.name || 'a user'}`,
+              status: 'ACTIVE',
+            },
+          ],
+          { session: txSession },
+        );
       }
 
       // Credit wallet
       await Entity.findByIdAndUpdate(
         entityId,
         { $inc: { walletBalance: amountInPaise } },
-        { session: txSession, new: true }
+        { session: txSession, new: true },
       );
 
       walletTransaction.recoveryAttempts = (walletTransaction.recoveryAttempts || 0) + 1;
@@ -118,27 +144,27 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       // Notifications
       try {
         if (professionalId) {
-            await createAndQueueNotification(
-                professionalId,
-                NOTIFICATION_TYPES.PURCHASE,
-                'purchase_success_professional',
-                { amount: amountInPoints, entityName: entity.name },
-                'Payment Successful',
-                `You have successfully paid ${amountInPoints} to ${entity.name}.`,
-                { url: '/booking/credits' }
-            );
+          await createAndQueueNotification(
+            professionalId,
+            NOTIFICATION_TYPES.PURCHASE,
+            'purchase_success_professional',
+            { amount: amountInPoints, entityName: entity.name },
+            'Payment Successful',
+            `You have successfully paid ${amountInPoints} to ${entity.name}.`,
+            { url: '/booking/credits' },
+          );
         }
 
         if (entity.owner && professionalUser) {
-            await createAndQueueNotification(
-                entity.owner,
-                NOTIFICATION_TYPES.PURCHASE,
-                'purchase_success_entity',
-                { amount: amountInPoints, professionalName: professionalUser.name },
-                'Payment Received',
-                `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
-                { url: '/entity-manager/wallet' }
-            );
+          await createAndQueueNotification(
+            entity.owner,
+            NOTIFICATION_TYPES.PURCHASE,
+            'purchase_success_entity',
+            { amount: amountInPoints, professionalName: professionalUser.name },
+            'Payment Received',
+            `You have received a payment of ${amountInPoints} from ${professionalUser.name}.`,
+            { url: '/entity-manager/wallet' },
+          );
         }
       } catch (notifErr) {
         logger.error('Entity owner wallet notification failed: %O', notifErr);
@@ -154,8 +180,13 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       try {
         const { agenda } = require('../agenda/agendaManager');
         if (agenda) {
-          await agenda.cancel({ name: 'expire_wallet_transaction', 'data.transactionId': new mongoose.Types.ObjectId(transactionId) });
-          logger.info(`[Agenda] Cancelled pending expire_wallet_transaction job for wallet transaction ${transactionId}`);
+          await agenda.cancel({
+            name: 'expire_wallet_transaction',
+            'data.transactionId': new mongoose.Types.ObjectId(transactionId),
+          });
+          logger.info(
+            `[Agenda] Cancelled pending expire_wallet_transaction job for wallet transaction ${transactionId}`,
+          );
         }
       } catch (cancelErr) {
         logger.error(`[Agenda] Failed to cancel expire_wallet_transaction: ${cancelErr.message}`);
@@ -167,7 +198,9 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
     if (!passedSession) {
       session.endSession();
     }
-    logger.error(`[TRANSACTION] Action: finalizeWalletTransaction | Status: Error | Details: ${error.message}`);
+    logger.error(
+      `[TRANSACTION] Action: finalizeWalletTransaction | Status: Error | Details: ${error.message}`,
+    );
     return { success: false, reason: error.message };
   }
 };

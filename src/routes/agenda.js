@@ -1,7 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const { authorize } = require('../middlewares/auth');
-const { getAgendaJobs, triggerJob, cancelJob, toggleJob, getJobStats, getSettings, updateSettings } = require('../controllers/agendaController');
+const {
+  getAgendaJobs,
+  triggerJob,
+  cancelJob,
+  toggleJob,
+  getJobStats,
+  getSettings,
+  updateSettings,
+} = require('../controllers/agendaController');
 
 // All routes require admin role
 router.use(authorize(['admin']));

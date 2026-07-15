@@ -70,7 +70,18 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
   const missingFields = validateRequiredFields(req.body, ['name', 'email']);
   if (missingFields) return error(res, 400, missingFields);
 
-  const { name, email, phone, status = 'New', source = 'Admin Created', owner, city, tags, notes, nextFollowUp } = req.body;
+  const {
+    name,
+    email,
+    phone,
+    status = 'New',
+    source = 'Admin Created',
+    owner,
+    city,
+    tags,
+    notes,
+    nextFollowUp,
+  } = req.body;
 
   const normalizedEmail = String(email).trim().toLowerCase();
   if (!normalizedEmail) return error(res, 400, 'Email is required');
@@ -80,7 +91,9 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
   if (existing) return error(res, 409, 'A lead with this email already exists');
 
   const now = new Date();
-  const initialText = notes ? 'Lead created by admin with initial notes.' : 'Lead created by admin.';
+  const initialText = notes
+    ? 'Lead created by admin with initial notes.'
+    : 'Lead created by admin.';
 
   const lead = await Lead.create({
     name: String(name).trim(),
@@ -95,7 +108,9 @@ exports.createAdminLead = asyncErrorHandler(async (req, res) => {
     notes: notes ? String(notes).trim() : null,
     nextFollowUp: nextFollowUp ? new Date(nextFollowUp) : null,
     lastActivity: now,
-    activities: [createLeadActivity({ type: 'system', text: initialText, actor: 'admin', date: now })],
+    activities: [
+      createLeadActivity({ type: 'system', text: initialText, actor: 'admin', date: now }),
+    ],
   });
 
   return success(res, 201, 'Lead created successfully', { data: mapLead(lead) });
@@ -154,51 +169,61 @@ exports.updateAdminLead = asyncErrorHandler(async (req, res) => {
   if (typeof status !== 'undefined') {
     updateData.status = status;
     if (status !== lead.status) {
-      activityEntries.push(createLeadActivity({
-        text: `Status changed from ${lead.status || 'N/A'} to ${status}.`,
-        actor: 'admin',
-        date: now,
-      }));
+      activityEntries.push(
+        createLeadActivity({
+          text: `Status changed from ${lead.status || 'N/A'} to ${status}.`,
+          actor: 'admin',
+          date: now,
+        }),
+      );
     }
   }
 
   if (typeof source !== 'undefined') {
     updateData.source = source || lead.source;
     if ((source || lead.source) !== lead.source) {
-      activityEntries.push(createLeadActivity({
-        text: `Source updated to ${source}.`,
-        actor: 'admin',
-        date: now,
-      }));
+      activityEntries.push(
+        createLeadActivity({
+          text: `Source updated to ${source}.`,
+          actor: 'admin',
+          date: now,
+        }),
+      );
     }
   }
 
   if (typeof owner !== 'undefined') {
     updateData.owner = owner || null;
     if ((owner || null) !== (lead.owner || null)) {
-      activityEntries.push(createLeadActivity({
-        text: owner ? `Owner assigned to ${owner}.` : 'Owner was cleared.',
-        actor: 'admin',
-        date: now,
-      }));
+      activityEntries.push(
+        createLeadActivity({
+          text: owner ? `Owner assigned to ${owner}.` : 'Owner was cleared.',
+          actor: 'admin',
+          date: now,
+        }),
+      );
     }
   }
 
   if (typeof city !== 'undefined') {
     updateData.city = city || null;
     if ((city || null) !== (lead.city || null)) {
-      activityEntries.push(createLeadActivity({
-        text: city ? `City updated to ${city}.` : 'City was cleared.',
-        actor: 'admin',
-        date: now,
-      }));
+      activityEntries.push(
+        createLeadActivity({
+          text: city ? `City updated to ${city}.` : 'City was cleared.',
+          actor: 'admin',
+          date: now,
+        }),
+      );
     }
   }
 
   if (typeof notes !== 'undefined') {
     updateData.notes = notes || null;
     if ((notes || null) !== (lead.notes || null)) {
-      activityEntries.push(createLeadActivity({ text: 'Notes updated.', actor: 'admin', date: now }));
+      activityEntries.push(
+        createLeadActivity({ text: 'Notes updated.', actor: 'admin', date: now }),
+      );
     }
   }
 
@@ -207,13 +232,15 @@ exports.updateAdminLead = asyncErrorHandler(async (req, res) => {
     const oldIso = lead.nextFollowUp ? new Date(lead.nextFollowUp).toISOString() : null;
     const newIso = nextFollowUp ? new Date(nextFollowUp).toISOString() : null;
     if (oldIso !== newIso) {
-      activityEntries.push(createLeadActivity({
-        text: nextFollowUp
-          ? `Next follow-up scheduled for ${new Date(nextFollowUp).toISOString().slice(0, 10)}.`
-          : 'Next follow-up cleared.',
-        actor: 'admin',
-        date: now,
-      }));
+      activityEntries.push(
+        createLeadActivity({
+          text: nextFollowUp
+            ? `Next follow-up scheduled for ${new Date(nextFollowUp).toISOString().slice(0, 10)}.`
+            : 'Next follow-up cleared.',
+          actor: 'admin',
+          date: now,
+        }),
+      );
     }
   }
 

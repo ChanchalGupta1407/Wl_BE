@@ -14,7 +14,10 @@ const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
 const emailService = require('../helper/emailService');
 const PaymentTransaction = require('../models/paymentTransaction');
-const { finalizeSubscription, calculateEndDate } = require('../services/subscriptionFinalizationService');
+const {
+  finalizeSubscription,
+  calculateEndDate,
+} = require('../services/subscriptionFinalizationService');
 const { agenda } = require('../agenda/agendaManager');
 
 /**
@@ -312,10 +315,10 @@ exports.manuallyActivateSubscription = asyncErrorHandler(async (req, res) => {
         amount: plan.planPrice,
         currency: 'INR',
         method: 'manual',
-        created_at: now
+        created_at: now,
       },
       isManual: true,
-      session
+      session,
     });
 
     return success(res, 200, 'Subscription manually activated successfully', {
@@ -464,7 +467,7 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
         method: payment.method,
         created_at: new Date(payment.created_at * 1000),
       },
-      session
+      session,
     });
 
     // Update signature and subscription ID explicitly as finalizeSubscription does not do it
@@ -480,8 +483,13 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     );
 
     if (agenda) {
-      await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': subscription._id });
-      logger.info(`[Agenda] Cancelled pending subscription_recovery job for subscription ${subscription._id}`);
+      await agenda.cancel({
+        name: 'subscription_recovery',
+        'data.subscriptionId': subscription._id,
+      });
+      logger.info(
+        `[Agenda] Cancelled pending subscription_recovery job for subscription ${subscription._id}`,
+      );
     }
 
     return success(res, 200, 'Subscription activated successfully!', { data: subscription });

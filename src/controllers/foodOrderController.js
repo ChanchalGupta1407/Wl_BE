@@ -111,7 +111,7 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     // Check for required groups and min/max selections
     for (const group of menuItem.customizations || []) {
       const userSelectedGroup = itemCustomizations.find(
-        (c) => (c.name === group.name || c.groupName === group.name)
+        (c) => c.name === group.name || c.groupName === group.name,
       );
       const selectedCount = userSelectedGroup?.selected?.length || 0;
 
@@ -531,7 +531,7 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
         reason: reason || 'Order rejected by restaurant',
         orderNumber: order.orderNumber,
       });
-      
+
       if (refund) {
         order.refundAmount = (order.refundAmount || 0) + order.finalAmount;
         order.refundStatus = 'processed';

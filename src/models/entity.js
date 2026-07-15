@@ -22,36 +22,48 @@ const entitySchema = new mongoose.Schema(
     },
     specialHours: {
       type: [
-        new mongoose.Schema({
-          date: { type: String, required: true, index: true }, // Format: YYYY-MM-DD
-          status: { type: String, enum: ['Open', 'Closed'], default: 'Closed' },
-          shifts: {
-            type: [
-              new mongoose.Schema({
-                open: { type: String, required: true },
-                close: { type: String, required: true },
-              }, { _id: false }),
-            ],
-            default: [],
+        new mongoose.Schema(
+          {
+            date: { type: String, required: true, index: true }, // Format: YYYY-MM-DD
+            status: { type: String, enum: ['Open', 'Closed'], default: 'Closed' },
+            shifts: {
+              type: [
+                new mongoose.Schema(
+                  {
+                    open: { type: String, required: true },
+                    close: { type: String, required: true },
+                  },
+                  { _id: false },
+                ),
+              ],
+              default: [],
+            },
           },
-        }, { _id: false }),
+          { _id: false },
+        ),
       ],
       default: [],
     },
     weeklyAvailability: {
       type: Map,
-      of: new mongoose.Schema({
-        status: { type: String, default: 'Open' },
-        shifts: {
-          type: [
-            new mongoose.Schema({
-              open: { type: String, required: true },
-              close: { type: String, required: true },
-            }, { _id: false }),
-          ],
-          default: [{ open: '09:00', close: '18:00' }],
+      of: new mongoose.Schema(
+        {
+          status: { type: String, default: 'Open' },
+          shifts: {
+            type: [
+              new mongoose.Schema(
+                {
+                  open: { type: String, required: true },
+                  close: { type: String, required: true },
+                },
+                { _id: false },
+              ),
+            ],
+            default: [{ open: '09:00', close: '18:00' }],
+          },
         },
-      }, { _id: false }),
+        { _id: false },
+      ),
       default: {
         Monday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },
         Tuesday: { shifts: [{ open: '09:00', close: '18:00' }], status: 'Open' },

@@ -22,7 +22,7 @@ const runSubscriptionExpiryCheck = async () => {
       const lockedSub = await ActiveSubscription.findOneAndUpdate(
         { _id: sub._id, processing_cron: { $ne: true } },
         { $set: { processing_cron: true } },
-        { new: true }
+        { new: true },
       );
 
       if (!lockedSub) {
@@ -36,19 +36,27 @@ const runSubscriptionExpiryCheck = async () => {
       try {
         lockedSub.status = 'expired';
         await lockedSub.save({ session });
-        
+
         // Clear the reference from the subscriber
         if (lockedSub.subscriberType === 'User') {
-          await User.findByIdAndUpdate(lockedSub.subscriber, { activeSubscription: null }, { session });
+          await User.findByIdAndUpdate(
+            lockedSub.subscriber,
+            { activeSubscription: null },
+            { session },
+          );
         } else if (lockedSub.subscriberType === 'Entity') {
-          await Entity.findByIdAndUpdate(lockedSub.subscriber, { activeSubscription: null }, { session });
+          await Entity.findByIdAndUpdate(
+            lockedSub.subscriber,
+            { activeSubscription: null },
+            { session },
+          );
         }
 
         // Unset the processing lock
         await ActiveSubscription.updateOne(
           { _id: lockedSub._id },
           { $unset: { processing_cron: '' } },
-          { session }
+          { session },
         );
 
         await session.commitTransaction();
@@ -59,7 +67,7 @@ const runSubscriptionExpiryCheck = async () => {
         // Safely unlock outside the aborted transaction
         await ActiveSubscription.updateOne(
           { _id: lockedSub._id },
-          { $unset: { processing_cron: '' } }
+          { $unset: { processing_cron: '' } },
         ).catch(() => {});
       } finally {
         session.endSession();

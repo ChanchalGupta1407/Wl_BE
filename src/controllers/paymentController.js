@@ -47,11 +47,17 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
     const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
     // --- Validate Table Availability Before Payment ---
-    if (bookingData && bookingData.starts_at && bookingData.ends_at && bookingData.entity_id && bookingData.table_no) {
+    if (
+      bookingData &&
+      bookingData.starts_at &&
+      bookingData.ends_at &&
+      bookingData.entity_id &&
+      bookingData.table_no
+    ) {
       const startsAt = new Date(bookingData.starts_at);
       const endsAt = new Date(bookingData.ends_at);
       let tableNos = [];
-      
+
       if (Array.isArray(bookingData.table_no)) {
         tableNos = bookingData.table_no.map((id) => new mongoose.Types.ObjectId(id));
       } else {
@@ -68,10 +74,13 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
         });
 
         if (conflictingBooking) {
-          logger.warn(`[TRANSACTION] createPaymentOrder | User: ${userId} | Status: Blocked | Details: Table already booked`);
+          logger.warn(
+            `[TRANSACTION] createPaymentOrder | User: ${userId} | Status: Blocked | Details: Table already booked`,
+          );
           return res.status(409).json({
             success: false,
-            message: 'This table is already booked for the selected date and time. Please choose another table or time.',
+            message:
+              'This table is already booked for the selected date and time. Please choose another table or time.',
           });
         }
       }
@@ -111,13 +120,15 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       type: req.body.isExtension ? 'extension' : 'booking', // Set type correctly
       pointsRedeemed: pointsToRedeem, // Store intended points redemption
       redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
-      bookingData: req.body.isExtension ? { 
-        ...bookingData, 
-        bookingId: req.body.bookingId, 
-        extendedHours: req.body.extendedHours, 
-        newEndTime: req.body.newEndTime, 
-        newEndDate: req.body.newEndDate 
-      } : bookingData, // Store for recovery cron
+      bookingData: req.body.isExtension
+        ? {
+            ...bookingData,
+            bookingId: req.body.bookingId,
+            extendedHours: req.body.extendedHours,
+            newEndTime: req.body.newEndTime,
+            newEndDate: req.body.newEndDate,
+          }
+        : bookingData, // Store for recovery cron
     });
 
     logger.info(
@@ -132,7 +143,10 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
         logger.info(`[Agenda] Scheduled recover_payment for transaction ${transaction._id}`);
       }
     } catch (agendaErr) {
-      logger.error(`[Agenda] Failed to schedule recover_payment for transaction ${transaction._id}:`, agendaErr.message);
+      logger.error(
+        `[Agenda] Failed to schedule recover_payment for transaction ${transaction._id}:`,
+        agendaErr.message,
+      );
     }
 
     res.json({
@@ -167,7 +181,7 @@ exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   }
 
   const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
-  
+
   const result = await finalizeBookingTransaction(transactionId, {
     orderId,
     paymentId,
@@ -233,16 +247,21 @@ exports.getTransactionHistory = async (req, res) => {
         $unionWith: {
           coll: 'wallettransactions',
           pipeline: [
-            { $match: { professionalId: new mongoose.Types.ObjectId(userId), status: { $ne: 'failed' } } },
-            { 
-              $addFields: { 
-                user: '$professionalId', 
+            {
+              $match: {
+                professionalId: new mongoose.Types.ObjectId(userId),
+                status: { $ne: 'failed' },
+              },
+            },
+            {
+              $addFields: {
+                user: '$professionalId',
                 isWalletTransaction: true,
-                amount: { $divide: ['$amount', 100] } 
-              } 
-            }
-          ]
-        }
+                amount: { $divide: ['$amount', 100] },
+              },
+            },
+          ],
+        },
       },
       { $sort: { createdAt: -1 } },
       { $skip: (pageNum - 1) * limitNum },
@@ -252,8 +271,8 @@ exports.getTransactionHistory = async (req, res) => {
           from: 'bookings',
           localField: 'bookingId',
           foreignField: '_id',
-          as: 'bookingId'
-        }
+          as: 'bookingId',
+        },
       },
       { $unwind: { path: '$bookingId', preserveNullAndEmptyArrays: true } },
       {
@@ -261,8 +280,8 @@ exports.getTransactionHistory = async (req, res) => {
           from: 'entities',
           localField: 'entityId',
           foreignField: '_id',
-          as: 'entityId'
-        }
+          as: 'entityId',
+        },
       },
       { $unwind: { path: '$entityId', preserveNullAndEmptyArrays: true } },
       {
@@ -270,8 +289,8 @@ exports.getTransactionHistory = async (req, res) => {
           from: 'users',
           localField: 'user',
           foreignField: '_id',
-          as: 'user'
-        }
+          as: 'user',
+        },
       },
       { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
       {
@@ -280,15 +299,21 @@ exports.getTransactionHistory = async (req, res) => {
           'user.tokens': 0,
           'user.__v': 0,
           'user.createdAt': 0,
-          'user.updatedAt': 0
-        }
-      }
+          'user.updatedAt': 0,
+        },
+      },
     ]);
 
     // To get the total count for pagination, we need to count both collections
     const WalletTransaction = require('../models/walletTransaction');
-    const countPayment = await PaymentTransaction.countDocuments({ user: userId, status: { $ne: 'failed' } });
-    const countWallet = await WalletTransaction.countDocuments({ professionalId: userId, status: { $ne: 'failed' } });
+    const countPayment = await PaymentTransaction.countDocuments({
+      user: userId,
+      status: { $ne: 'failed' },
+    });
+    const countWallet = await WalletTransaction.countDocuments({
+      professionalId: userId,
+      status: { $ne: 'failed' },
+    });
     const count = countPayment + countWallet;
 
     res.json({
@@ -308,37 +333,55 @@ exports.getTransactionHistory = async (req, res) => {
 
 // Handle Razorpay callback redirect for mobile UPI support
 exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
-  const { razorpay_payment_id, razorpay_order_id, razorpay_subscription_id, razorpay_signature } = req.body;
-  const redirect_url = req.query.redirect_url || process.env.FRONTEND_URL || 'https://workleisure.in';
+  const { razorpay_payment_id, razorpay_order_id, razorpay_subscription_id, razorpay_signature } =
+    req.body;
+  const redirect_url =
+    req.query.redirect_url || process.env.FRONTEND_URL || 'https://workleisure.in';
 
-  logger.info(`[Callback] Received Razorpay callback for payment ${razorpay_payment_id}. redirect_url: ${redirect_url}`);
+  logger.info(
+    `[Callback] Received Razorpay callback for payment ${razorpay_payment_id}. redirect_url: ${redirect_url}`,
+  );
 
   try {
     // 1. If it's an Order (Booking, Extension, Event, Food, Wallet, Onboarding)
     if (razorpay_order_id) {
-      const isValid = razorpayService.verifyPaymentSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature);
+      const isValid = razorpayService.verifyPaymentSignature(
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+      );
       if (isValid) {
         // We let the webhook finalize it but also attempt synchronous finalization for instant frontend response
         const transaction = await PaymentTransaction.findOne({ orderId: razorpay_order_id });
-        
+
         if (transaction && transaction.status !== 'completed') {
           if (transaction.type === 'booking') {
-            const { finalizeBookingTransaction } = require('../services/bookingFinalizationService');
+            const {
+              finalizeBookingTransaction,
+            } = require('../services/bookingFinalizationService');
             await finalizeBookingTransaction(transaction._id, {
               orderId: razorpay_order_id,
               paymentId: razorpay_payment_id,
               signature: razorpay_signature,
-              isFreeBooking: false
+              isFreeBooking: false,
             });
-            logger.info(`[Callback] ✅ Synchronously finalized booking for order ${razorpay_order_id}`);
+            logger.info(
+              `[Callback] ✅ Synchronously finalized booking for order ${razorpay_order_id}`,
+            );
           } else if (transaction.type === 'extension') {
-            const { finalizeExtensionTransaction } = require('../services/extensionFinalizationService');
+            const {
+              finalizeExtensionTransaction,
+            } = require('../services/extensionFinalizationService');
             await finalizeExtensionTransaction(transaction, razorpay_payment_id);
-            logger.info(`[Callback] ✅ Synchronously finalized extension for order ${razorpay_order_id}`);
+            logger.info(
+              `[Callback] ✅ Synchronously finalized extension for order ${razorpay_order_id}`,
+            );
           } else if (transaction.type === 'event_registration') {
             const { finalizeEventTransaction } = require('../services/eventFinalizationService');
             await finalizeEventTransaction(transaction._id, razorpay_payment_id);
-            logger.info(`[Callback] ✅ Synchronously finalized event registration for order ${razorpay_order_id}`);
+            logger.info(
+              `[Callback] ✅ Synchronously finalized event registration for order ${razorpay_order_id}`,
+            );
           }
         } else if (!transaction) {
           // Check WalletTransaction (Send Money)
@@ -350,37 +393,53 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
               orderId: razorpay_order_id,
               paymentId: razorpay_payment_id,
               signature: razorpay_signature,
-              isFreeBooking: false
+              isFreeBooking: false,
             });
-            logger.info(`[Callback] ✅ Synchronously finalized wallet transaction for order ${razorpay_order_id}`);
+            logger.info(
+              `[Callback] ✅ Synchronously finalized wallet transaction for order ${razorpay_order_id}`,
+            );
           } else if (!walletTx) {
             // Check FoodOrder
             const FoodOrder = require('../models/FoodOrder');
             const foodOrder = await FoodOrder.findOne({ paymentId: razorpay_order_id }); // Razorpay order stored in paymentId initially
             if (foodOrder && foodOrder.paymentStatus !== 'PAID') {
-              const { finalizeFoodOrderTransaction } = require('../services/foodOrderFinalizationService');
+              const {
+                finalizeFoodOrderTransaction,
+              } = require('../services/foodOrderFinalizationService');
               await finalizeFoodOrderTransaction(razorpay_order_id, {
                 paymentId: razorpay_payment_id,
                 signature: razorpay_signature,
-                isFreeBooking: false
+                isFreeBooking: false,
               });
-              logger.info(`[Callback] ✅ Synchronously finalized food order for order ${razorpay_order_id}`);
+              logger.info(
+                `[Callback] ✅ Synchronously finalized food order for order ${razorpay_order_id}`,
+              );
             } else if (!foodOrder) {
               // Check Entity Onboarding Payment
-              const entity = await Entity.findOne({ 'onboardingPayment.orderId': razorpay_order_id });
+              const entity = await Entity.findOne({
+                'onboardingPayment.orderId': razorpay_order_id,
+              });
               if (entity && entity.onboardingPayment?.status !== 'completed') {
-                const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+                const {
+                  finalizeOnboardingPayment,
+                } = require('../services/onboardingFinalizationService');
                 await finalizeOnboardingPayment(razorpay_order_id, {
                   paymentId: razorpay_payment_id,
-                  signature: razorpay_signature
+                  signature: razorpay_signature,
                 });
-                logger.info(`[Callback] ✅ Synchronously finalized entity onboarding for order ${razorpay_order_id}`);
+                logger.info(
+                  `[Callback] ✅ Synchronously finalized entity onboarding for order ${razorpay_order_id}`,
+                );
               } else if (!entity) {
                 // Check ActiveSubscription one_time plan
                 const ActiveSubscription = require('../models/activeSubscription');
-                const activeSub = await ActiveSubscription.findOne({ paymentGatewayOrderId: razorpay_order_id }).populate('plan');
+                const activeSub = await ActiveSubscription.findOne({
+                  paymentGatewayOrderId: razorpay_order_id,
+                }).populate('plan');
                 if (activeSub && activeSub.status === 'pending_payment') {
-                  const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
+                  const {
+                    finalizeSubscription,
+                  } = require('../services/subscriptionFinalizationService');
                   const session = await mongoose.startSession();
                   session.startTransaction();
                   try {
@@ -397,19 +456,26 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
                         method: payment.method,
                         created_at: new Date(payment.created_at * 1000),
                       },
-                      session
+                      session,
                     });
                     await session.commitTransaction();
-                    
+
                     const { agenda } = require('../agenda/agendaManager');
                     if (agenda) {
-                      await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': activeSub._id });
+                      await agenda.cancel({
+                        name: 'subscription_recovery',
+                        'data.subscriptionId': activeSub._id,
+                      });
                     }
-                    
-                    logger.info(`[Callback] ✅ Synchronously finalized one-time subscription for order ${razorpay_order_id}`);
+
+                    logger.info(
+                      `[Callback] ✅ Synchronously finalized one-time subscription for order ${razorpay_order_id}`,
+                    );
                   } catch (err) {
                     await session.abortTransaction();
-                    logger.error(`[Callback] Error synchronously finalizing one-time subscription ${activeSub._id}: ${err.message}`);
+                    logger.error(
+                      `[Callback] Error synchronously finalizing one-time subscription ${activeSub._id}: ${err.message}`,
+                    );
                   } finally {
                     session.endSession();
                   }
@@ -421,47 +487,60 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
       } else {
         logger.error(`[Callback] Invalid signature for order ${razorpay_order_id}`);
       }
-    } 
+    }
     // 2. If it's a Recurring Subscription (has subscription_id)
     else if (razorpay_subscription_id) {
-      const isValid = razorpayService.verifySubscriptionPaymentSignature(razorpay_payment_id, razorpay_subscription_id, razorpay_signature);
+      const isValid = razorpayService.verifySubscriptionPaymentSignature(
+        razorpay_payment_id,
+        razorpay_subscription_id,
+        razorpay_signature,
+      );
       if (isValid) {
         const ActiveSubscription = require('../models/activeSubscription');
-        const activeSub = await ActiveSubscription.findOne({ paymentGatewaySubscriptionId: razorpay_subscription_id }).populate('plan');
+        const activeSub = await ActiveSubscription.findOne({
+          paymentGatewaySubscriptionId: razorpay_subscription_id,
+        }).populate('plan');
         if (activeSub && activeSub.status === 'pending_payment') {
-           const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
-           const session = await mongoose.startSession();
-           session.startTransaction();
-           try {
-             const payment = await razorpayService.fetchPayment(razorpay_payment_id);
-             await finalizeSubscription({
-               subscription: activeSub,
-               plan: activeSub.plan,
-               paymentDetails: {
-                 paymentId: razorpay_payment_id,
-                 subscriptionId: razorpay_subscription_id,
-                 signature: razorpay_signature,
-                 amount: payment.amount / 100,
-                 currency: payment.currency,
-                 method: payment.method,
-                 created_at: new Date(payment.created_at * 1000),
-               },
-               session
-             });
-             await session.commitTransaction();
-             
-             const { agenda } = require('../agenda/agendaManager');
-             if (agenda) {
-               await agenda.cancel({ name: 'subscription_recovery', 'data.subscriptionId': activeSub._id });
-             }
-             
-             logger.info(`[Callback] ✅ Synchronously finalized recurring subscription ${razorpay_subscription_id}.`);
-           } catch (err) {
-             await session.abortTransaction();
-             logger.error(`[Callback] Error synchronously finalizing recurring subscription ${activeSub._id}: ${err.message}`);
-           } finally {
-             session.endSession();
-           }
+          const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
+          const session = await mongoose.startSession();
+          session.startTransaction();
+          try {
+            const payment = await razorpayService.fetchPayment(razorpay_payment_id);
+            await finalizeSubscription({
+              subscription: activeSub,
+              plan: activeSub.plan,
+              paymentDetails: {
+                paymentId: razorpay_payment_id,
+                subscriptionId: razorpay_subscription_id,
+                signature: razorpay_signature,
+                amount: payment.amount / 100,
+                currency: payment.currency,
+                method: payment.method,
+                created_at: new Date(payment.created_at * 1000),
+              },
+              session,
+            });
+            await session.commitTransaction();
+
+            const { agenda } = require('../agenda/agendaManager');
+            if (agenda) {
+              await agenda.cancel({
+                name: 'subscription_recovery',
+                'data.subscriptionId': activeSub._id,
+              });
+            }
+
+            logger.info(
+              `[Callback] ✅ Synchronously finalized recurring subscription ${razorpay_subscription_id}.`,
+            );
+          } catch (err) {
+            await session.abortTransaction();
+            logger.error(
+              `[Callback] Error synchronously finalizing recurring subscription ${activeSub._id}: ${err.message}`,
+            );
+          } finally {
+            session.endSession();
+          }
         }
       } else {
         logger.error(`[Callback] Invalid signature for subscription ${razorpay_subscription_id}`);

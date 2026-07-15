@@ -1,15 +1,15 @@
 /**
  * ONE-TIME RESTORATION SCRIPT
- * 
+ *
  * Restores all archived Bookings, PaymentTransactions, and WalletTransactions
  * from the DataArchive collection back into their original collections.
- * 
+ *
  * Usage:
  *   node scripts/restoreArchivedData.js [--dry-run]
- * 
+ *
  * Flags:
  *   --dry-run : Counts documents and logs intent without performing any database mutations.
- * 
+ *
  * Requires MONGODB_URI environment variable (or uses .env file).
  */
 
@@ -53,9 +53,7 @@ const restoreCollection = async (collectionName) => {
   console.log(`[START] Restoring ${collectionName}...`);
 
   while (hasMore) {
-    const archivedDocs = await DataArchive.find({ collectionName })
-      .limit(BATCH_SIZE)
-      .lean();
+    const archivedDocs = await DataArchive.find({ collectionName }).limit(BATCH_SIZE).lean();
 
     if (archivedDocs.length === 0) {
       hasMore = false;
@@ -70,7 +68,10 @@ const restoreCollection = async (collectionName) => {
 
       // Re-insert into the original collection
       await Model.insertMany(originalDocs, { session, ordered: false }).catch((err) => {
-        if (err.code === 11000 || (err.writeErrors && err.writeErrors.every(e => e.code === 11000))) {
+        if (
+          err.code === 11000 ||
+          (err.writeErrors && err.writeErrors.every((e) => e.code === 11000))
+        ) {
           // Some documents already exist, which is fine for idempotency
         } else {
           throw err;
@@ -127,7 +128,6 @@ const main = async () => {
     console.log(`${IS_DRY_RUN ? 'DRY RUN' : 'RESTORATION'} COMPLETE`);
     console.log(`Total documents processed: ${grandTotal}`);
     console.log(`==================================================\n`);
-
   } catch (error) {
     console.error('Fatal error during execution:', error);
   } finally {
