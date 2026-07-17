@@ -32,7 +32,7 @@ const sendMessage = async (socket, data) => {
     }
 
     const conversation = await Conversation.findById(conversationId);
-    if (!conversation || !conversation.participants.includes(senderId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === senderId.toString())) {
       logger.error(
         `sendMessage: Conversation ${conversationId} not found or user ${senderId} not a participant.`,
       );
@@ -74,7 +74,7 @@ const joinConversation = async (socket, conversationId) => {
     const userId = socket.user.user_id;
     const conversation = await Conversation.findById(conversationId);
 
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === userId.toString())) {
       socket.emit('conversationError', {
         message: 'Conversation not found or user not a participant.',
       });
@@ -98,7 +98,7 @@ const getConversationHistory = async (socket, conversationId) => {
     const userId = socket.user.user_id;
     const conversation = await Conversation.findById(conversationId);
 
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === userId.toString())) {
       socket.emit('conversationError', {
         message: 'Conversation not found or user not a participant.',
       });
