@@ -1,5 +1,6 @@
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const Organisation = require('../models/organisation');
 const Address = require('../models/address'); // Import Address model
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -438,11 +439,6 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   let { role } = req.body; // Use 'let' to allow modification
 
-  // const validationError = validateRequiredFields(req.body, ['role']);
-  // if (validationError) {
-  //   return error(res, 400, validationError);
-  // }
-
   // Normalize the incoming role to match enum values
   role = role.toLowerCase().replace(/\s/g, '_');
 
@@ -453,11 +449,58 @@ exports.changeUserRole = asyncErrorHandler(async (req, res) => {
     return error(res, 400, `Invalid role provided. Allowed roles are: ${allowedRoles.join(', ')}`);
   }
 
-  const user = await User.findByIdAndUpdate(userId, { role }, { new: true }).select('-password');
+  const user = await User.findById(userId).select('-password');
 
   if (!user) {
     return error(res, 404, 'User not found');
   }
+
+  const oldRole = user.role;
+  if (oldRole === role) {
+    return success(res, 200, 'User is already in this role', { data: user });
+  }
+
+  // Handle side-effects based on new role
+  if (role === 'entity_manager') {
+    let entity = await Entity.findOne({ owner: user._id });
+    if (!entity) {
+      entity = new Entity({
+        name: user.company || user.name,
+        email: user.email,
+        contact_no: user.contact_no,
+        owner: user._id,
+        status: 'Closed',
+        activity_status: 'Deactive',
+        audit_status: 'Pending',
+        walletBalance: 0,
+        location: {
+          type: 'Point',
+          coordinates: [75.7873, 26.9124], // Default to Jaipur coordinates
+        },
+      });
+      await entity.save();
+    }
+    user.entity_id = entity._id;
+    // Force onboarding if the entity hasn't been completely set up
+    if (entity.audit_status === 'Pending' || entity.onboardingPayment?.status === 'pending') {
+      user.isNewUser = true;
+    }
+  } else if (role === 'organisation' || role === 'org_admin') {
+    let org = await Organisation.findOne({ owner: user._id });
+    if (!org) {
+      org = new Organisation({
+        companyName: user.company || user.name,
+        email: user.email,
+        contact_no: user.contact_no || '0000000000', // required field fallback
+        owner: user._id,
+      });
+      await org.save();
+    }
+    user.organisation = org._id;
+  }
+
+  user.role = role;
+  await user.save();
 
   success(res, 200, `User role changed to ${user.role} successfully`, {
     data: user,

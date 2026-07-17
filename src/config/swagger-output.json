@@ -1828,6 +1828,50 @@
         }
       }
     },
+    "/api/service-locations/{id}/onboarding-charge": {
+      "put": {
+        "summary": "Update city-specific onboarding charge (Admin only)",
+        "tags": [
+          "Service Locations"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "onboardingCharge": {
+                    "type": "number",
+                    "example": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Onboarding charge updated successfully"
+          }
+        }
+      }
+    },
     "/api/metrics/web-vitals": {
       "post": {
         "description": "",
@@ -5286,6 +5330,9 @@
                   },
                   "special_promo_config": {
                     "example": "any"
+                  },
+                  "is_active": {
+                    "example": "any"
                   }
                 }
               }
@@ -5419,6 +5466,15 @@
                     "example": "any"
                   },
                   "is_active": {
+                    "example": "any"
+                  },
+                  "is_global": {
+                    "example": "any"
+                  },
+                  "free_hours_value": {
+                    "example": "any"
+                  },
+                  "special_promo_config": {
                     "example": "any"
                   }
                 }
@@ -7678,59 +7734,56 @@
         }
       }
     },
-    "/api/upload-extract": {
+    "/api/menu/upload-extract": {
       "post": {
-        "description": "",
-        "parameters": [
+        "summary": "Upload menu for extraction",
+        "tags": [
+          "Menu"
+        ],
+        "security": [
           {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
+            "bearerAuth": []
           }
         ],
         "responses": {
-          "401": {
-            "description": "Unauthorized"
+          "200": {
+            "description": "Extracted data"
           }
         }
       }
     },
-    "/api/generate-description": {
+    "/api/menu/generate-description": {
       "post": {
-        "description": "",
-        "parameters": [
+        "summary": "Generate description",
+        "tags": [
+          "Menu"
+        ],
+        "security": [
           {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
+            "bearerAuth": []
           }
         ],
         "responses": {
-          "401": {
-            "description": "Unauthorized"
+          "200": {
+            "description": "Description generated"
           }
         }
       }
     },
-    "/api/generate-image": {
+    "/api/menu/generate-image": {
       "post": {
-        "description": "",
-        "parameters": [
+        "summary": "Generate image",
+        "tags": [
+          "Menu"
+        ],
+        "security": [
           {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
+            "bearerAuth": []
           }
         ],
         "responses": {
-          "401": {
-            "description": "Unauthorized"
+          "200": {
+            "description": "Image generated"
           }
         }
       }
@@ -20312,60 +20365,6 @@
         "responses": {
           "200": {
             "description": "Availability toggled"
-          }
-        }
-      }
-    },
-    "/api/menu/upload-extract": {
-      "post": {
-        "summary": "Upload menu for extraction",
-        "tags": [
-          "Menu"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Extracted data"
-          }
-        }
-      }
-    },
-    "/api/menu/generate-description": {
-      "post": {
-        "summary": "Generate description",
-        "tags": [
-          "Menu"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Description generated"
-          }
-        }
-      }
-    },
-    "/api/menu/generate-image": {
-      "post": {
-        "summary": "Generate image",
-        "tags": [
-          "Menu"
-        ],
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Image generated"
           }
         }
       }
@@ -37026,6 +37025,15 @@
                 }
               },
               "isActive": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingCharge": {
                 "type": "object",
                 "properties": {
                   "type": {
