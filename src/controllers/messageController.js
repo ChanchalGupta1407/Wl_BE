@@ -3,6 +3,7 @@ const Message = require('../models/message');
 const User = require('../models/user');
 const Organisation = require('../models/organisation');
 const logger = require('../utils/logger');
+const { getIoInstance } = require('../utils/socketService');
 
 // Helper to emit messages to conversation participants
 const emitMessageToParticipants = async (io, conversationId, event, payload) => {
@@ -60,7 +61,7 @@ const sendMessage = async (socket, data) => {
     logger.info('sendMessage: Populated message for emission.', populatedMessage);
 
     // Emit message to all participants in the conversation
-    emitMessageToParticipants(socket.server, conversationId, 'receiveMessage', populatedMessage);
+    emitMessageToParticipants(getIoInstance(), conversationId, 'receiveMessage', populatedMessage);
     logger.info('sendMessage: Message emitted to participants successfully.');
   } catch (error) {
     logger.error('Error sending message:', error);
