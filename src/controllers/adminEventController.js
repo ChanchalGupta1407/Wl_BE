@@ -62,6 +62,17 @@ const ensureEventExists = async (eventId) => {
 exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   const hostId = req.user?.user_id;
 
+  // Parse arrays sent as JSON strings via FormData
+  ['coupons', 'highlights', 'groupingOffers', 'category'].forEach((field) => {
+    if (typeof req.body[field] === 'string') {
+      try {
+        req.body[field] = JSON.parse(req.body[field]);
+      } catch (e) {
+        // ignore parsing errors
+      }
+    }
+  });
+
   const {
     venueId,
     venueName,
@@ -354,6 +365,18 @@ exports.deleteEvent = asyncErrorHandler(async (req, res) => {
 // PUT /api/admin/events/:id
 exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   const { id: eventId } = req.params;
+
+  // Parse arrays sent as JSON strings via FormData
+  ['coupons', 'highlights', 'groupingOffers', 'category'].forEach((field) => {
+    if (typeof req.body[field] === 'string') {
+      try {
+        req.body[field] = JSON.parse(req.body[field]);
+      } catch (e) {
+        // ignore parsing errors
+      }
+    }
+  });
+
   const existingEvent = await ensureEventExists(eventId);
 
   if (!existingEvent) return sendError(res, 404, 'Event not found');

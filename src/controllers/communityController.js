@@ -439,11 +439,18 @@ const respondToConnection = async (req, res) => {
     }
 
     if (action === 'accept') {
-      // Auto-create a 1-on-1 Conversation
-      const conversation = await Conversation.create({
-        participants: [connection.fromUser, connection.toUser],
+      // Find existing 1-on-1 Conversation or create a new one
+      let conversation = await Conversation.findOne({
         type: 'individual',
+        participants: { $all: [connection.fromUser, connection.toUser], $size: 2 },
       });
+
+      if (!conversation) {
+        conversation = await Conversation.create({
+          participants: [connection.fromUser, connection.toUser],
+          type: 'individual',
+        });
+      }
 
       connection.status = 'accepted';
       connection.conversationId = conversation._id;

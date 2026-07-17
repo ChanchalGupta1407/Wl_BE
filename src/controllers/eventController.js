@@ -83,6 +83,17 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
     return sendError(res, 403, 'Please complete your profile before creating an event.');
   }
 
+  // Parse arrays sent as JSON strings via FormData
+  ['coupons', 'highlights', 'groupingOffers', 'category'].forEach((field) => {
+    if (typeof req.body[field] === 'string') {
+      try {
+        req.body[field] = JSON.parse(req.body[field]);
+      } catch (e) {
+        // ignore parsing errors
+      }
+    }
+  });
+
   const {
     venueId,
     venueName,
@@ -303,6 +314,18 @@ exports.getEventById = asyncErrorHandler(async (req, res) => {
 // Update an Event
 exports.updateEvent = asyncErrorHandler(async (req, res) => {
   const { id } = req.params;
+
+  // Parse arrays sent as JSON strings via FormData
+  ['coupons', 'highlights', 'groupingOffers', 'category'].forEach((field) => {
+    if (typeof req.body[field] === 'string') {
+      try {
+        req.body[field] = JSON.parse(req.body[field]);
+      } catch (e) {
+        // ignore parsing errors
+      }
+    }
+  });
+
   const updateData = normalizeEventPayload(req.body || {});
 
   const event = await Event.findById(id);
