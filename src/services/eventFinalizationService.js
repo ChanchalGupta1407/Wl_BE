@@ -70,10 +70,18 @@ const finalizeEventTransaction = async (transactionId, paymentId, paymentEntity 
               `[EventFinalization] Successfully processed event registration for user ${userId} and event ${eventId}`,
             );
 
+            const qrcode = require('qrcode');
+            const qrData = JSON.stringify({
+              registrationId: registration._id,
+              eventId: event._id,
+            });
+            const qrCodeBase64 = await qrcode.toDataURL(qrData);
+
             const notificationResult = {
               success: true,
               message: 'Event registration completed successfully',
-              data: { registration },
+              sendJoinEmail: true,
+              data: { registration, qrCodeBase64 },
             };
             maybeNotifyEventJoin(notificationResult, userId);
             invalidateEventCache();
