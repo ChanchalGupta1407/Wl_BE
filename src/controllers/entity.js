@@ -826,8 +826,11 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
       // Apply location filter if nearby is enabled and we have valid coordinates
       if (applyLocationFilter) {
-        // 1. Main Query uses $near (for sorting)
-        const locationQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), maxDistance, true);
+        // 1. Main Query uses $near (for sorting). 
+        // Note: MongoDB does not allow $near with $expr (which is used by openNow).
+        // Fallback to $geoWithin if openNow is true.
+        const useNear = !openNow;
+        const locationQuery = buildBaseQuery(parseFloat(lng), parseFloat(lat), maxDistance, useNear);
         // Merge location query with existing filters
         Object.assign(query, locationQuery);
 
@@ -887,7 +890,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           .select(
             'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
           )
-          .sort(applyLocationFilter ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
+          .sort(applyLocationFilter && !openNow ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
           .skip(skip)
           .limit(limit)
           .lean(),
@@ -1092,6 +1095,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
           available_seats: entity.available_seats,
         };
       });
+
+      if (applyLocationFilter && openNow) {
+        formattedEntities.sort((a, b) => {
+          if (a.distance === null) return 1;
+          if (b.distance === null) return -1;
+          return a.distance - b.distance;
+        });
+      }
 
       const totalPages = Math.ceil(total / limit);
 

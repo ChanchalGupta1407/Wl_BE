@@ -3,6 +3,7 @@ const Message = require('../models/message');
 const User = require('../models/user');
 const Organisation = require('../models/organisation');
 const logger = require('../utils/logger');
+const { getIoInstance } = require('../utils/socketService');
 
 // Helper to emit messages to conversation participants
 const emitMessageToParticipants = async (io, conversationId, event, payload) => {
@@ -31,7 +32,7 @@ const sendMessage = async (socket, data) => {
     }
 
     const conversation = await Conversation.findById(conversationId);
-    if (!conversation || !conversation.participants.includes(senderId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === senderId.toString())) {
       logger.error(
         `sendMessage: Conversation ${conversationId} not found or user ${senderId} not a participant.`,
       );
@@ -60,7 +61,7 @@ const sendMessage = async (socket, data) => {
     logger.info('sendMessage: Populated message for emission.', populatedMessage);
 
     // Emit message to all participants in the conversation
-    emitMessageToParticipants(socket.server, conversationId, 'receiveMessage', populatedMessage);
+    emitMessageToParticipants(getIoInstance(), conversationId, 'receiveMessage', populatedMessage);
     logger.info('sendMessage: Message emitted to participants successfully.');
   } catch (error) {
     logger.error('Error sending message:', error);
@@ -73,7 +74,7 @@ const joinConversation = async (socket, conversationId) => {
     const userId = socket.user.user_id;
     const conversation = await Conversation.findById(conversationId);
 
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === userId.toString())) {
       socket.emit('conversationError', {
         message: 'Conversation not found or user not a participant.',
       });
@@ -97,7 +98,7 @@ const getConversationHistory = async (socket, conversationId) => {
     const userId = socket.user.user_id;
     const conversation = await Conversation.findById(conversationId);
 
-    if (!conversation || !conversation.participants.includes(userId)) {
+    if (!conversation || !conversation.participants.some(p => p.toString() === userId.toString())) {
       socket.emit('conversationError', {
         message: 'Conversation not found or user not a participant.',
       });

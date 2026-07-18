@@ -119,5 +119,6 @@ module.exports = {
   emitPresenceUpdate,
   emitConnectionEvent,
   setIoInstance,
+  getIoInstance: () => ioInstance,
   setNotificationInterceptor,
 };

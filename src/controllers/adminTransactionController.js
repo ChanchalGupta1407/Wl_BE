@@ -230,7 +230,7 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
  * GET /admin/transactions/stats
  */
 const getTransactionStats = asyncHandler(async (req, res) => {
-  const [paymentStats, walletStats] = await Promise.all([
+  const [paymentStats, walletStats, cashoutStats] = await Promise.all([
     PaymentTransaction.aggregate([
       {
         $group: {
@@ -255,6 +255,18 @@ const getTransactionStats = asyncHandler(async (req, res) => {
         },
       },
     ]),
+    // Dedicated cashout aggregation — groups cashout-request by status
+    // so the frontend gets accurate pending/completed/rejected cashout counts
+    WalletTransaction.aggregate([
+      { $match: { type: 'cashout-request' } },
+      {
+        $group: {
+          _id: '$status',
+          count: { $sum: 1 },
+          totalAmount: { $sum: '$amount' },
+        },
+      },
+    ]),
   ]);
 
   // Format stats
@@ -271,6 +283,7 @@ const getTransactionStats = asyncHandler(async (req, res) => {
     data: {
       payments: formatStats(paymentStats),
       wallet: formatStats(walletStats),
+      cashouts: formatStats(cashoutStats),
     },
   });
 });

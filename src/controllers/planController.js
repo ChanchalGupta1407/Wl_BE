@@ -21,6 +21,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isActive,
     isCustomPricing, // New field
     billingType,
+    tier,
   } = req.body;
 
   const existingPlan = await Plan.findOne({ planId });
@@ -88,6 +89,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isActive,
     isCustomPricing, // New field
     billingType,
+    tier,
     razorpay_plan_id: razorpayPlan ? razorpayPlan.id : undefined,
   });
 
@@ -166,6 +168,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     isActive,
     isCustomPricing,
     billingType,
+    tier,
   } = req.body;
 
   let plan = await Plan.findById(req.params.id);
@@ -239,6 +242,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
   plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
   plan.billingType = billingType || plan.billingType;
+  if (tier !== undefined) plan.tier = tier;
 
   await plan.save();
 
