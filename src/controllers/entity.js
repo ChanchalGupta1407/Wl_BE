@@ -1457,6 +1457,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     pricePerHour: entity.pricePerHour || 0,
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
+    specialHours: entity.specialHours,
     allowEventHosting: entity.allowEventHosting !== false,
     amenities: (entity.amenities || []).map((a) => ({
       _id: a.amenity?._id,
