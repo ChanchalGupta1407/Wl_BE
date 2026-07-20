@@ -1,7 +1,7 @@
 const FrontendMetric = require('../models/frontendMetric');
+const { success, error } = require('../utils/responseHandler');
 const PerformanceConfig = require('../models/performanceConfig');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
 
 /**
@@ -11,7 +11,7 @@ const logger = require('../utils/logger');
  */
 exports.logWebVitals = asyncErrorHandler(async (req, res) => {
   if (!Array.isArray(req.body) || req.body.length === 0) {
-    return res.status(400).json({ success: false, message: 'Invalid metrics payload' });
+    return error(res, 400, 'Invalid metrics payload');
   }
 
   // Cap payload size to prevent abuse on this public endpoint
@@ -71,7 +71,7 @@ exports.logWebVitals = asyncErrorHandler(async (req, res) => {
   }
 
   // Always return 202 Accepted quickly
-  res.status(202).json({ success: true, message: 'Metrics logged successfully' });
+  success(res, 202, 'Metrics logged successfully');
 });
 
 /**
@@ -101,5 +101,5 @@ exports.getPublicConfig = asyncErrorHandler(async (req, res) => {
   }
 
   // Only return what's necessary for the frontend to avoid exposing internal schema details
-  res.status(200).json({ success: true, data: regexStrings });
+  success(res, 200, 'Success', { data: regexStrings });
 });

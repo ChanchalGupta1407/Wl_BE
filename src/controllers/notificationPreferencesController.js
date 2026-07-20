@@ -1,4 +1,5 @@
 const User = require('../models/user');
+const { success, error } = require('../utils/responseHandler');
 const asyncHandler = require('../utils/asyncErrorHandler');
 const logger = require('../utils/logger');
 
@@ -11,13 +12,10 @@ const getNotificationPreferences = asyncHandler(async (req, res) => {
   const user = await User.findById(userId).select('notificationPreferences');
 
   if (!user) {
-    return res.status(404).json({ message: 'User not found' });
+    return error(res, 404, 'User not found');
   }
 
-  res.status(200).json({
-    success: true,
-    data: user.notificationPreferences,
-  });
+  success(res, 200, 'Success', { data: user.notificationPreferences, });
 });
 
 // @desc    Update user notification preferences
@@ -30,7 +28,7 @@ const updateNotificationPreferences = asyncHandler(async (req, res) => {
   const user = await User.findById(userId);
 
   if (!user) {
-    return res.status(404).json({ message: 'User not found' });
+    return error(res, 404, 'User not found');
   }
 
   // Update only the notificationPreferences field
@@ -68,11 +66,7 @@ const updateNotificationPreferences = asyncHandler(async (req, res) => {
 
   logger.info(`User ${userId} updated notification preferences.`);
 
-  res.status(200).json({
-    success: true,
-    message: 'Notification preferences updated successfully',
-    data: user.notificationPreferences,
-  });
+  success(res, 200, 'Notification preferences updated successfully', { data: user.notificationPreferences });
 });
 
 module.exports = {

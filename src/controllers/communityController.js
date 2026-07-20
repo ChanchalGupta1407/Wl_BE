@@ -8,6 +8,7 @@ const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { emitPresenceUpdate, emitConnectionEvent } = require('../utils/socketService');
 const logger = require('../utils/logger');
+const { success, error } = require('../utils/responseHandler');
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 const DAILY_CONNECTION_LIMIT = 20;
@@ -38,7 +39,7 @@ const checkIn = async (req, res) => {
     const { entityId, bookingId, isActive = true } = req.body;
 
     if (!entityId) {
-      return res.status(400).json({ success: false, message: 'entityId is required' });
+      return error(res, 400, 'entityId is required');
     }
 
     const today = getToday();
@@ -62,7 +63,7 @@ const checkIn = async (req, res) => {
       presenceId: presence._id,
     });
 
-    return res.status(200).json({ success: true, data: presence });
+    return success(res, 200, 'Success', { data: presence });
   } catch (error) {
     // Handle duplicate key errors gracefully (race condition on upsert)
     if (error.code === 11000) {
@@ -71,7 +72,7 @@ const checkIn = async (req, res) => {
         .json({ success: true, message: 'Already checked in at this venue today' });
     }
     logger.error('Community check-in error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -86,7 +87,7 @@ const checkOut = async (req, res) => {
     const { entityId } = req.body;
 
     if (!entityId) {
-      return res.status(400).json({ success: false, message: 'entityId is required' });
+      return error(res, 400, 'entityId is required');
     }
 
     const today = getToday();
@@ -109,10 +110,10 @@ const checkOut = async (req, res) => {
       presenceId: presence._id,
     });
 
-    return res.status(200).json({ success: true, data: presence });
+    return success(res, 200, 'Success', { data: presence });
   } catch (error) {
     logger.error('Community check-out error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -277,19 +278,16 @@ const getPeopleAtVenue = async (req, res) => {
     const hereNowResult = hereNowUsers.map(addConnectionStatus);
     const regularsResult = regulars.map(addConnectionStatus);
 
-    return res.status(200).json({
-      success: true,
-      data: {
+    return success(res, 200, 'Success', { data: {
         isCurrentUserActive,
         hereNow: hereNowResult,
         regulars: regularsResult,
         totalHereNow: hereNowResult.length,
         totalRegulars: regularsResult.length,
-      },
-    });
+      } });
   } catch (error) {
     logger.error('Get people at venue error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -305,14 +303,14 @@ const getPeopleAtVenue = async (req, res) => {
 const sendConnectionRequest = async (req, res) => {
   try {
     const fromUser = req.user.user_id;
-    const { toUserId, venueId } = req.body;
+    const { toUserId, venueId, message } = req.body;
 
     if (!toUserId) {
-      return res.status(400).json({ success: false, message: 'toUserId is required' });
+      return error(res, 400, 'toUserId is required');
     }
 
     if (fromUser.toString() === toUserId.toString()) {
-      return res.status(400).json({ success: false, message: 'Cannot connect with yourself' });
+      return error(res, 400, 'Cannot connect with yourself');
     }
 
     // Check for existing connection in either direction
@@ -329,11 +327,7 @@ const sendConnectionRequest = async (req, res) => {
           .status(403)
           .json({ success: false, message: 'Unable to send connection request' });
       }
-      return res.status(409).json({
-        success: false,
-        message: 'Connection request already exists',
-        data: { status: existing.status },
-      });
+      return error(res, 409, 'Connection request already exists');
     }
 
     // Rate limit: max DAILY_CONNECTION_LIMIT requests per day
@@ -347,10 +341,7 @@ const sendConnectionRequest = async (req, res) => {
     });
 
     if (todayCount >= DAILY_CONNECTION_LIMIT) {
-      return res.status(429).json({
-        success: false,
-        message: `Daily connection request limit (${DAILY_CONNECTION_LIMIT}) reached. Try again tomorrow.`,
-      });
+      return error(res, 429, `Daily connection request limit (${DAILY_CONNECTION_LIMIT}) reached. Try again tomorrow.`);
     }
 
     // Create connection
@@ -358,6 +349,7 @@ const sendConnectionRequest = async (req, res) => {
       fromUser,
       toUser: toUserId,
       venueId: venueId || null,
+      message: message ? message.trim() : null,
       status: 'pending',
     });
 
@@ -390,16 +382,13 @@ const sendConnectionRequest = async (req, res) => {
       connection: { ...connection.toObject(), fromUser: fromUserData },
     });
 
-    return res.status(201).json({ success: true, data: connection });
+    return success(res, 201, 'Success', { data: connection });
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: 'Connection request already exists',
-      });
+      return error(res, 409, 'Connection request already exists');
     }
     logger.error('Send connection request error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -423,19 +412,16 @@ const respondToConnection = async (req, res) => {
     const connection = await Connection.findById(connectionId);
 
     if (!connection) {
-      return res.status(404).json({ success: false, message: 'Connection not found' });
+      return error(res, 404, 'Connection not found');
     }
 
     // Only the recipient can respond
     if (connection.toUser.toString() !== userId.toString()) {
-      return res.status(403).json({ success: false, message: 'Only the recipient can respond' });
+      return error(res, 403, 'Only the recipient can respond');
     }
 
     if (connection.status !== 'pending') {
-      return res.status(400).json({
-        success: false,
-        message: `Connection already ${connection.status}`,
-      });
+      return error(res, 400, `Connection already ${connection.status}`);
     }
 
     if (action === 'accept') {
@@ -485,21 +471,18 @@ const respondToConnection = async (req, res) => {
         conversationId: conversation._id,
       });
 
-      return res.status(200).json({
-        success: true,
-        data: { connection, conversationId: conversation._id },
-      });
+      return success(res, 200, 'Success', { data: { connection, conversationId: conversation._id }, });
     } else {
       // ignore
       connection.status = 'ignored';
       connection.respondedAt = new Date();
       await connection.save();
 
-      return res.status(200).json({ success: true, data: connection });
+      return success(res, 200, 'Success', { data: connection });
     }
   } catch (error) {
     logger.error('Respond to connection error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -554,18 +537,15 @@ const getConnections = async (req, res) => {
       }),
     ]);
 
-    return res.status(200).json({
-      success: true,
-      data: connections,
+    return success(res, 200, 'Success', { data: connections,
       counts: {
         pending: pendingCount,
         sent: sentCount,
         accepted: acceptedCount,
-      },
-    });
+      } });
   } catch (error) {
     logger.error('Get connections error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -585,7 +565,7 @@ const blockConnection = async (req, res) => {
     const connection = await Connection.findById(connectionId);
 
     if (!connection) {
-      return res.status(404).json({ success: false, message: 'Connection not found' });
+      return error(res, 404, 'Connection not found');
     }
 
     // Either party can block
@@ -593,17 +573,17 @@ const blockConnection = async (req, res) => {
       connection.fromUser.toString() !== userId.toString() &&
       connection.toUser.toString() !== userId.toString()
     ) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+      return error(res, 403, 'Not authorized');
     }
 
     connection.status = 'blocked';
     connection.respondedAt = new Date();
     await connection.save();
 
-    return res.status(200).json({ success: true, message: 'User blocked successfully' });
+    return success(res, 200, 'User blocked successfully');
   } catch (error) {
     logger.error('Block connection error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -619,13 +599,13 @@ const reportConnection = async (req, res) => {
     const { reason } = req.body;
 
     if (!reason || reason.trim().length === 0) {
-      return res.status(400).json({ success: false, message: 'reason is required' });
+      return error(res, 400, 'reason is required');
     }
 
     const connection = await Connection.findById(connectionId);
 
     if (!connection) {
-      return res.status(404).json({ success: false, message: 'Connection not found' });
+      return error(res, 404, 'Connection not found');
     }
 
     // Either party can report
@@ -633,16 +613,16 @@ const reportConnection = async (req, res) => {
       connection.fromUser.toString() !== userId.toString() &&
       connection.toUser.toString() !== userId.toString()
     ) {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+      return error(res, 403, 'Not authorized');
     }
 
     connection.reportReason = reason.trim();
     await connection.save();
 
-    return res.status(200).json({ success: true, message: 'Report submitted successfully' });
+    return success(res, 200, 'Report submitted successfully');
   } catch (error) {
     logger.error('Report connection error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -681,13 +661,10 @@ const getAbuseMetrics = async (req, res) => {
       ]),
     ]);
 
-    return res.status(200).json({
-      success: true,
-      data: { reportedCount, blockedCount, topSenders },
-    });
+    return success(res, 200, 'Success', { data: { reportedCount, blockedCount, topSenders }, });
   } catch (error) {
     logger.error('Abuse metrics error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -717,18 +694,15 @@ const getCommunityPosts = async (req, res) => {
 
     const total = await CommunityPost.countDocuments(query);
 
-    return res.status(200).json({
-      success: true,
-      data: posts,
+    return success(res, 200, 'Success', { data: posts,
       pagination: {
         total,
         page: parseInt(page),
         pages: Math.ceil(total / limit),
-      },
-    });
+      } });
   } catch (error) {
     logger.error('Get community posts error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -751,18 +725,15 @@ const getGlobalPosts = async (req, res) => {
 
     const total = await CommunityPost.countDocuments({});
 
-    return res.status(200).json({
-      success: true,
-      data: posts,
+    return success(res, 200, 'Success', { data: posts,
       pagination: {
         total,
         page: parseInt(page),
         pages: Math.ceil(total / limit),
-      },
-    });
+      } });
   } catch (error) {
     logger.error('Get global posts error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -786,18 +757,15 @@ const getMyPosts = async (req, res) => {
 
     const total = await CommunityPost.countDocuments({ author: userId });
 
-    return res.status(200).json({
-      success: true,
-      data: posts,
+    return success(res, 200, 'Success', { data: posts,
       pagination: {
         total,
         page: parseInt(page),
         pages: Math.ceil(total / limit),
-      },
-    });
+      } });
   } catch (error) {
     logger.error('Get my posts error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -813,7 +781,7 @@ const createCommunityPost = async (req, res) => {
     const { content, images = [], tags = [], poll, isGlobal } = req.body;
 
     if (!content || typeof content !== 'string' || content.trim().length === 0) {
-      return res.status(400).json({ success: false, message: 'Post content is required' });
+      return error(res, 400, 'Post content is required');
     }
 
     const postData = {
@@ -842,10 +810,10 @@ const createCommunityPost = async (req, res) => {
       .populate('author', COMMUNITY_SELECT_FIELDS)
       .lean();
 
-    return res.status(201).json({ success: true, data: populatedPost });
+    return success(res, 201, 'Success', { data: populatedPost });
   } catch (error) {
     logger.error('Create community post error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -862,38 +830,290 @@ const voteInPoll = async (req, res) => {
 
     const post = await CommunityPost.findById(postId);
     if (!post || !post.poll) {
-      return res.status(404).json({ success: false, message: 'Poll not found' });
+      return error(res, 404, 'Poll not found');
     }
 
     if (post.poll.expiresAt && new Date() > new Date(post.poll.expiresAt)) {
-      return res.status(400).json({ success: false, message: 'This poll has expired' });
+      return error(res, 400, 'This poll has expired');
     }
 
     // Check if user already voted in this poll
     const alreadyVoted = post.poll.options.some((opt) => opt.votes.includes(userId));
     if (alreadyVoted) {
-      return res.status(400).json({ success: false, message: 'Already voted in this poll' });
+      return error(res, 400, 'Already voted in this poll');
     }
 
     // Find the option and add the vote
     const option = post.poll.options.id(optionId);
     if (!option) {
-      return res.status(404).json({ success: false, message: 'Option not found' });
+      return error(res, 404, 'Option not found');
     }
 
     option.votes.push(userId);
     await post.save();
 
-    return res.status(200).json({ success: true, data: post });
+    return success(res, 200, 'Success', { data: post });
   } catch (error) {
     logger.error('Vote in poll error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// POST LIKES & COMMENTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * PUT /api/community/posts/:postId/like
+ * Toggle like on a post
+ */
+const likePost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const userId = req.user.user_id;
+
+    const post = await CommunityPost.findById(postId);
+    if (!post) {
+      return error(res, 404, 'Post not found');
+    }
+
+    const likeIndex = post.likes.indexOf(userId);
+    if (likeIndex > -1) {
+      post.likes.splice(likeIndex, 1);
+    } else {
+      post.likes.push(userId);
+    }
+
+    await post.save();
+    return success(res, 200, 'Success', { data: post });
+  } catch (error) {
+    logger.error('Like post error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+/**
+ * POST /api/community/posts/:postId/comments
+ * Add a comment to a post
+ */
+const addComment = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const userId = req.user.user_id;
+    const { content } = req.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      return error(res, 400, 'Comment content is required');
+    }
+
+    const post = await CommunityPost.findById(postId);
+    if (!post) {
+      return error(res, 404, 'Post not found');
+    }
+
+    post.comments.push({
+      author: userId,
+      content: content.trim(),
+    });
+
+    await post.save();
+    const updatedPost = await CommunityPost.findById(postId)
+      .populate('comments.author', COMMUNITY_SELECT_FIELDS)
+      .lean();
+
+    return success(res, 201, 'Success', { data: updatedPost });
+  } catch (error) {
+    logger.error('Add comment error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+/**
+ * DELETE /api/community/posts/:postId/comments/:commentId
+ * Delete a comment from a post
+ */
+const deleteComment = async (req, res) => {
+  try {
+    const { postId, commentId } = req.params;
+    const userId = req.user.user_id;
+
+    const post = await CommunityPost.findById(postId);
+    if (!post) {
+      return error(res, 404, 'Post not found');
+    }
+
+    const comment = post.comments.id(commentId);
+    if (!comment) {
+      return error(res, 404, 'Comment not found');
+    }
+
+    if (comment.author.toString() !== userId.toString() && post.author.toString() !== userId.toString()) {
+      return error(res, 403, 'Not authorized to delete this comment');
+    }
+
+    post.comments.pull(commentId);
+    await post.save();
+
+    return success(res, 200, 'Comment deleted successfully');
+  } catch (error) {
+    logger.error('Delete comment error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+/**
+ * PUT /api/community/posts/:postId
+ * Edit a community post
+ */
+const updateCommunityPost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const userId = req.user.user_id;
+    const { content } = req.body;
+
+    if (!content || typeof content !== 'string' || content.trim().length === 0) {
+      return error(res, 400, 'Post content is required');
+    }
+
+    const post = await CommunityPost.findOneAndUpdate(
+      { _id: postId, author: userId },
+      { content: content.trim() },
+      { new: true }
+    )
+    .populate('author', COMMUNITY_SELECT_FIELDS)
+    .populate('entity', 'name business_name address')
+    .populate('comments.author', COMMUNITY_SELECT_FIELDS)
+    .lean();
+
+    if (!post) {
+      return error(res, 404, 'Post not found or unauthorized');
+    }
+
+    return success(res, 200, 'Success', { data: post });
+  } catch (error) {
+    logger.error('Update community post error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+/**
+ * DELETE /api/community/posts/:postId
+ * Delete a community post
+ */
+const deleteCommunityPost = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const userId = req.user.user_id;
+
+    const post = await CommunityPost.findOneAndDelete({ _id: postId, author: userId });
+
+    if (!post) {
+      return error(res, 404, 'Post not found or unauthorized');
+    }
+
+    return success(res, 200, 'Post deleted successfully');
+  } catch (error) {
+    logger.error('Delete community post error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONNECTION DISCOVERY & MUTUALS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * GET /api/community/connections/:targetUserId/mutual
+ * Get mutual connections with another user
+ */
+const getMutualConnections = async (req, res) => {
+  try {
+    const userId = req.user.user_id;
+    const { targetUserId } = req.params;
+
+    // Get current user's connections
+    const myConns = await Connection.find({
+      $or: [{ fromUser: userId }, { toUser: userId }],
+      status: 'accepted'
+    }).lean();
+
+    const myConnIds = myConns.map(c => 
+      c.fromUser.toString() === userId.toString() ? c.toUser.toString() : c.fromUser.toString()
+    );
+
+    // Get target user's connections
+    const targetConns = await Connection.find({
+      $or: [{ fromUser: targetUserId }, { toUser: targetUserId }],
+      status: 'accepted'
+    }).lean();
+
+    const targetConnIds = targetConns.map(c => 
+      c.fromUser.toString() === targetUserId.toString() ? c.toUser.toString() : c.fromUser.toString()
+    );
+
+    // Find intersection
+    const mutualIds = myConnIds.filter(id => targetConnIds.includes(id));
+
+    const mutualUsers = await User.find({ _id: { $in: mutualIds } })
+      .select(COMMUNITY_SELECT_FIELDS)
+      .lean();
+
+    return success(res, 200, 'Success', { count: mutualIds.length, data: mutualUsers });
+  } catch (error) {
+    logger.error('Get mutual connections error:', error);
+    return error(res, 500, 'Internal server error');
+  }
+};
+
+/**
+ * GET /api/community/discover
+ * Recommend people to connect with
+ */
+const discoverPeople = async (req, res) => {
+  try {
+    const userId = req.user.user_id;
+
+    // A simple discovery logic: return recently active users not connected to current user
+    // Get users current connections + pending requests to exclude them
+    const existingConns = await Connection.find({
+      $or: [{ fromUser: userId }, { toUser: userId }]
+    }).lean();
+
+    const excludeIds = existingConns.map(c => 
+      c.fromUser.toString() === userId.toString() ? c.toUser.toString() : c.fromUser.toString()
+    );
+    excludeIds.push(userId.toString()); // exclude self
+
+    // Get users who recently checked in somewhere
+    const recentPresences = await VenuePresence.find({
+      userId: { $nin: excludeIds }
+    })
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .populate('userId', COMMUNITY_SELECT_FIELDS)
+    .lean();
+
+    // Deduplicate users
+    const userMap = new Map();
+    recentPresences.forEach(p => {
+      if (p.userId && !userMap.has(p.userId._id.toString())) {
+        userMap.set(p.userId._id.toString(), p.userId);
+      }
+    });
+
+    const suggestions = Array.from(userMap.values()).slice(0, 10);
+
+    return success(res, 200, 'Success', { data: suggestions });
+  } catch (error) {
+    logger.error('Discover people error:', error);
+    return error(res, 500, 'Internal server error');
   }
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // ENTITY GROUP CHAT
 // ═══════════════════════════════════════════════════════════════════════════════
+
 
 /**
  * GET /api/community/venue/:venueId/chat
@@ -926,10 +1146,10 @@ const getEntityGroupChat = async (req, res) => {
       }
     }
 
-    return res.status(200).json({ success: true, data: { conversationId: conversation._id } });
+    return success(res, 200, 'Success', { data: { conversationId: conversation._id } });
   } catch (error) {
     logger.error('Get entity group chat error:', error);
-    return res.status(500).json({ success: false, message: 'Internal server error' });
+    return error(res, 500, 'Internal server error');
   }
 };
 
@@ -949,4 +1169,11 @@ module.exports = {
   voteInPoll,
   getGlobalPosts,
   getMyPosts,
+  likePost,
+  addComment,
+  deleteComment,
+  updateCommunityPost,
+  deleteCommunityPost,
+  getMutualConnections,
+  discoverPeople,
 };

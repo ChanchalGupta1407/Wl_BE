@@ -2068,18 +2068,12 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
   const { entityId, verifications } = req.body;
 
   if (!entityId || !verifications || !Array.isArray(verifications)) {
-    return res.status(400).json({
-      success: false,
-      message: 'Invalid request body. Expected entityId and verifications array.',
-    });
+    return error(res, 400, 'Invalid request body. Expected entityId and verifications array.');
   }
 
   const entity = await Entity.findById(entityId);
   if (!entity) {
-    return res.status(404).json({
-      success: false,
-      message: 'Entity not found',
-    });
+    return error(res, 404, 'Entity not found');
   }
 
   const results = [];
@@ -2275,12 +2269,7 @@ exports.entityVerification = asyncErrorHandler(async function (req, res) {
     invalidateEntityCache(entity._id);
   } catch (saveError) {
     logger.error('Failed to save entity after verification: %O', saveError);
-    return res.status(500).json({
-      success: false,
-      message: 'Failed to save entity after verification',
-      error: saveError.message,
-      results,
-    });
+    return error(res, 500, 'Failed to save entity after verification');
   }
 
   // Notify entity owner about verification results
@@ -2340,11 +2329,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
     logger.debug('Generated QR Code URL: %s', signInUrl); // Log the URL for testing
 
     const qrCodeDataUrl = await QRCode.toDataURL(signInUrl);
-    res.status(200).json({
-      success: true,
-      message: 'QR code generated successfully',
-      data: qrCodeDataUrl,
-    });
+    success(res, 200, 'QR code generated successfully', { data: qrCodeDataUrl });
   } catch (err) {
     return error(res, 500, 'Failed to generate QR code');
   }

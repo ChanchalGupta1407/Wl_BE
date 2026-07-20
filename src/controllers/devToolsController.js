@@ -1,4 +1,5 @@
 const DevWhitelist = require('../models/devWhitelist');
+const { success, error } = require('../utils/responseHandler');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 
 /**
@@ -10,21 +11,13 @@ exports.checkTesterStatus = asyncErrorHandler(async (req, res, next) => {
   const isAllowed =
     process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false';
   if (!isAllowed) {
-    return res.status(403).json({
-      success: false,
-      message: 'Dev tools are not available in this environment.',
-      isTester: false,
-    });
+    return error(res, 403, 'Dev tools are not available in this environment.');
   }
 
   const { email } = req.body;
 
   if (!email) {
-    return res.status(400).json({
-      success: false,
-      message: 'Email is required.',
-      isTester: false,
-    });
+    return error(res, 400, 'Email is required.');
   }
 
   const tester = await DevWhitelist.findOne({
@@ -32,11 +25,8 @@ exports.checkTesterStatus = asyncErrorHandler(async (req, res, next) => {
     isActive: true,
   });
 
-  res.status(200).json({
-    success: true,
-    isTester: !!tester,
-    message: tester ? 'Whitelisted tester identified.' : 'Regular user.',
-  });
+  success(res, 200, 'Success', { isTester: !!tester,
+    message: tester ? 'Whitelisted tester identified.' : 'Regular user.' });
 });
 
 /**
@@ -46,7 +36,7 @@ exports.addToWhitelist = asyncErrorHandler(async (req, res, next) => {
   const isAllowed =
     process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_TOOLS !== 'false';
   if (!isAllowed) {
-    return res.status(403).json({ success: false, message: 'Not allowed in this environment.' });
+    return error(res, 403, 'Not allowed in this environment.');
   }
 
   const { email, name } = req.body;
@@ -61,9 +51,5 @@ exports.addToWhitelist = asyncErrorHandler(async (req, res, next) => {
     tester = await DevWhitelist.create({ email, name });
   }
 
-  res.status(201).json({
-    success: true,
-    message: 'Email added to dev whitelist.',
-    tester,
-  });
+  success(res, 201, 'Email added to dev whitelist.', { tester });
 });
