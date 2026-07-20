@@ -12,6 +12,7 @@
  *    `eventEmailHelper.js` which natively interfaces with SES (`sendEmail`) and internal sockets (`createAndQueueNotification`).
  */
 const crypto = require('crypto');
+const { success, error } = require('../utils/responseHandler');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Parser } = require('json2csv');
@@ -60,7 +61,7 @@ const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
-const { success, error: sendError } = require('../utils/responseHandler');
+const { error: sendError } = require('../utils/responseHandler');
 const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/promoCodeUtils');
 
 /**
@@ -646,8 +647,10 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
       sendJoinEmail: true,
       data: { registration: populatedReg, qrCodeBase64 },
     };
-
-    res.status(201).json(responseResult);
+    success(res, 201, responseResult.message, {
+      sendJoinEmail: responseResult.sendJoinEmail,
+      data: responseResult.data
+    });
     maybeNotifyEventJoin(responseResult, req.user?.user_id);
     invalidateEventCache();
   } catch (error) {
@@ -1144,8 +1147,10 @@ exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next)
     });
     const qrCodeBase64 = await qrcode.toDataURL(qrData);
     result.data.qrCodeBase64 = qrCodeBase64;
-
-    res.status(200).json(result);
+    success(res, 200, result.message, {
+      sendJoinEmail: result.sendJoinEmail,
+      data: result.data
+    });
     maybeNotifyEventJoin(result, req.user?.user_id);
     invalidateEventCache();
   } catch (error) {
