@@ -31,6 +31,7 @@ const createAndQueueNotification = async (
   whatsappMessage = null,
   whatsappTemplateName = null,
   whatsappTemplateContext = {},
+  emailOptions = {},
 ) => {
   try {
     const enrichedFcmData = {
@@ -67,6 +68,7 @@ const createAndQueueNotification = async (
       emailSubject: emailSubject,
       emailTemplateName: emailTemplateName,
       emailTemplateData: emailTemplateData,
+      emailOptions: emailOptions,
       whatsappMessage: whatsappMessage,
       whatsappTemplateName: whatsappTemplateName,
       whatsappTemplateContext: whatsappTemplateContext,
