@@ -62,16 +62,13 @@ const getAllPaymentTransactions = asyncHandler(async (req, res) => {
     PaymentTransaction.countDocuments(filter),
   ]);
 
-  res.status(200).json({
-    success: true,
-    data: transactions,
+  success(res, 200, 'Success', { data: transactions,
     pagination: {
       page: parseInt(page),
       limit: parseInt(limit),
       total,
       pages: Math.ceil(total / parseInt(limit)),
-    },
-  });
+    } });
 });
 
 /**
@@ -129,16 +126,13 @@ const getAllWalletTransactions = asyncHandler(async (req, res) => {
     WalletTransaction.countDocuments(filter),
   ]);
 
-  res.status(200).json({
-    success: true,
-    data: transactions,
+  success(res, 200, 'Success', { data: transactions,
     pagination: {
       page: parseInt(page),
       limit: parseInt(limit),
       total,
       pages: Math.ceil(total / parseInt(limit)),
-    },
-  });
+    } });
 });
 
 /**
@@ -158,7 +152,7 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     logger.error(
       `[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: Transaction not found`,
     );
-    return res.status(404).json({ success: false, message: 'Transaction not found' });
+    return error(res, 404, 'Transaction not found');
   }
 
   if (transaction.status === 'refunded') {
@@ -178,17 +172,11 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
   try {
     payment = await razorpayService.fetchPayment(transaction.paymentId);
   } catch (fetchErr) {
-    return res.status(400).json({
-      success: false,
-      message: `Could not fetch payment from Razorpay: ${fetchErr.message}`,
-    });
+    return error(res, 400, `Could not fetch payment from Razorpay: ${fetchErr.message}`);
   }
 
   if (payment.status !== 'captured') {
-    return res.status(400).json({
-      success: false,
-      message: `Payment status is '${payment.status}', not 'captured'. Cannot refund.`,
-    });
+    return error(res, 400, `Payment status is '${payment.status}'. Cannot refund.`);
   }
 
   // Issue refund
@@ -214,15 +202,11 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     `[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Refund of ₹${refundAmount} issued successfully`,
   );
 
-  res.status(200).json({
-    success: true,
-    message: `Refund of ₹${refundAmount} issued successfully`,
-    data: {
+  success(res, 200, `Refund of ₹${refundAmount} issued successfully`, { data: {
       transactionId: transaction._id,
       refundId: refund.id,
       refundAmount,
-    },
-  });
+    } });
 });
 
 /**
@@ -278,14 +262,11 @@ const getTransactionStats = asyncHandler(async (req, res) => {
     return result;
   };
 
-  res.status(200).json({
-    success: true,
-    data: {
+  success(res, 200, 'Success', { data: {
       payments: formatStats(paymentStats),
       wallet: formatStats(walletStats),
       cashouts: formatStats(cashoutStats),
-    },
-  });
+    } });
 });
 
 /**
@@ -491,17 +472,14 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
     },
   ]);
 
-  res.status(200).json({
-    success: true,
-    data,
+  success(res, 200, 'Success', { data,
     platformStats: platformStats[0] || { totalCreditsInCirculation: 0, uniqueUsersWithCredits: 0 },
     pagination: {
       page: pageNum,
       limit: limitNum,
       total,
       pages: Math.ceil(total / limitNum),
-    },
-  });
+    } });
 });
 
 /**
@@ -514,7 +492,7 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
   const mongoose = require('mongoose');
 
   if (!mongoose.isValidObjectId(userId)) {
-    return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    return error(res, 400, 'Invalid user ID');
   }
 
   const userObjectId = new mongoose.Types.ObjectId(userId);
@@ -522,7 +500,7 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
 
   const user = await User.findById(userId).select('name email role').lean();
   if (!user) {
-    return res.status(404).json({ success: false, message: 'User not found' });
+    return error(res, 404, 'User not found');
   }
 
   const [history, summary] = await Promise.all([
@@ -582,9 +560,7 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
     totalEntries: 0,
   };
 
-  res.status(200).json({
-    success: true,
-    data: {
+  success(res, 200, 'Success', { data: {
       user,
       summary: creditSummary,
       history,
@@ -594,8 +570,7 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
       limit: parseInt(limit),
       total: totalCount,
       pages: Math.ceil(totalCount / parseInt(limit)),
-    },
-  });
+    } });
 });
 
 module.exports = {

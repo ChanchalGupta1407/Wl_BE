@@ -30,6 +30,12 @@ const connectionSchema = new mongoose.Schema(
       ref: 'Conversation',
       default: null,
     },
+    message: {
+      type: String,
+      default: null,
+      trim: true,
+      maxlength: 500,
+    },
     respondedAt: {
       type: Date,
       default: null,

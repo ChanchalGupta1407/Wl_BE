@@ -78,6 +78,7 @@ const sendNotificationDirectly = async ({
   emailSubject,
   emailTemplateName,
   emailTemplateData,
+  emailOptions,
   whatsappMessage,
   whatsappTemplateName,
   whatsappTemplateContext,
@@ -261,7 +262,7 @@ const sendNotificationDirectly = async ({
         emailSubject,
         emailTemplateName,
         emailTemplateData,
-        { logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO, isTransactional: true },
+        { ...(emailOptions || {}), logo: process.env.LOGO_URL, roundLogo: process.env.ROUND_LOGO, isTransactional: true },
       );
       notificationDoc.deliveryStatus.email = { status: 'SENT', response: emailResponse };
       logger.info(`Email sent for job ${jobId} to user ${userId}`);

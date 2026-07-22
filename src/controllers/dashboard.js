@@ -30,6 +30,29 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       ? new mongoose.Types.ObjectId(entity_id)
       : entity_id;
 
+    // Fetch entity creation date to clamp the revenue graph start
+    const entityDoc = await Entity.findById(entityIdObj).select('createdAt').lean();
+    const entityCreatedAt = entityDoc?.createdAt ? new Date(entityDoc.createdAt) : null;
+
+    // Determine the earliest month to show: max(entity creation month, 12 months ago)
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+    twelveMonthsAgo.setDate(1);
+    twelveMonthsAgo.setHours(0, 0, 0, 0);
+
+    let revenueStartDate;
+    if (entityCreatedAt) {
+      const entityMonthStart = new Date(
+        entityCreatedAt.getFullYear(),
+        entityCreatedAt.getMonth(),
+        1,
+      );
+      revenueStartDate =
+        entityMonthStart > twelveMonthsAgo ? entityMonthStart : twelveMonthsAgo;
+    } else {
+      revenueStartDate = twelveMonthsAgo;
+    }
+
     const [
       bookingStatsResult,
       monthlyRevenueResult,
@@ -48,13 +71,13 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
         },
       ]),
 
-      // Monthly Revenue
+      // Monthly Revenue (clamped to entity creation month)
       Booking.aggregate([
         {
           $match: {
             entity_id: entityIdObj,
             booking_status: 'COMPLETED',
-            starts_at: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11, 1)) },
+            starts_at: { $gte: revenueStartDate },
           },
         },
         {
@@ -122,7 +145,6 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
     // Extract counts
     let totalBookings = 0;
     let totalApprovedBookings = 0;
-    let totalRejectedReservations = 0;
     let cancelledBookings = 0;
 
     if (bookingStatsResult.length > 0) {
@@ -130,7 +152,6 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       const byStatus = bookingStatsResult[0].byStatus || [];
       byStatus.forEach((s) => {
         if (s._id === 'ACCEPTED') totalApprovedBookings = s.count;
-        else if (s._id === 'REJECTED') totalRejectedReservations = s.count;
         else if (s._id === 'CANCELLED') cancelledBookings = s.count;
       });
     }
@@ -149,10 +170,6 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       totalCompletedCustomers > 0
         ? ((repeatCustomers / totalCompletedCustomers) * 100).toFixed(2)
         : 0;
-
-    const twelveMonthsAgo = new Date();
-    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
-    twelveMonthsAgo.setDate(1); // Start from the first day of the month
 
     const monthlyRevenueLabels = [];
     const monthlyRevenueData = [];
@@ -173,10 +190,18 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       'Dec',
     ];
 
-    // Populate all months for the last 12 months, even if no sales
-    for (let i = 0; i < 12; i++) {
-      const date = new Date(twelveMonthsAgo);
-      date.setMonth(twelveMonthsAgo.getMonth() + i);
+    // Calculate how many months to display (from revenueStartDate up to and including current month)
+    const now = new Date();
+    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthsToShow =
+      (currentMonthStart.getFullYear() - revenueStartDate.getFullYear()) * 12 +
+      (currentMonthStart.getMonth() - revenueStartDate.getMonth()) +
+      1;
+
+    // Populate months from entity creation (or 12-month cap) up to current month
+    for (let i = 0; i < monthsToShow; i++) {
+      const date = new Date(revenueStartDate);
+      date.setMonth(revenueStartDate.getMonth() + i);
       const year = date.getFullYear();
       const month = date.getMonth() + 1; // Month is 0-indexed
 
@@ -218,7 +243,6 @@ exports.getEntityManagerDashboardData = asyncErrorHandler(async (req, res) => {
       body: {
         total_bookings: totalBookings,
         total_approved_bookings: totalApprovedBookings,
-        total_rejected_reservations: totalRejectedReservations,
         total_cancelled_bookings: cancelledBookings,
         sales_over_time: {
           labels: salesOverTimeLabels,

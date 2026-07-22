@@ -153,6 +153,10 @@ exports.sendCampaignNow = asyncErrorHandler(async (req, res) => {
             message: campaign.htmlContent,
             recipientName: recipient.name || 'User',
           },
+          null, // whatsappMessage
+          null, // whatsappTemplateName
+          {}, // whatsappTemplateContext
+          { fromEmail: campaign.fromEmail, fromName: campaign.fromName, replyTo: campaign.replyTo } // emailOptions
         );
         pushedCount++;
       } catch (err) {

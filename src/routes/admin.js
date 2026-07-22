@@ -81,6 +81,16 @@ const {
   getAdminUserCreditDetail,
 } = require('../controllers/adminTransactionController');
 
+const {
+  getAllConnections,
+  severConnection,
+  getAllConversations,
+  getConversationMessages,
+  deleteMessage,
+  getAllCommunityPosts,
+  deleteCommunityPost
+} = require('../controllers/adminNetworkingController');
+
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
 
@@ -3899,5 +3909,15 @@ router.delete('/email-campaigns/:campaignId', deleteCampaign);
 
 // Magic Login Route
 router.post('/users/:userId/magic-link', generateMagicLinkToken);
+
+// Networking Hub Management Routes
+router.get('/networking/connections', getAllConnections);
+router.put('/networking/connections/:id/sever', severConnection);
+router.get('/networking/conversations', getAllConversations);
+router.get('/networking/conversations/:id/messages', getConversationMessages);
+router.delete('/networking/messages/:id', deleteMessage);
+router.get('/networking/community-posts', getAllCommunityPosts);
+router.delete('/networking/community-posts/:id', deleteCommunityPost);
+
 
 module.exports = router;

@@ -18,6 +18,13 @@ const {
   voteInPoll,
   getGlobalPosts,
   getMyPosts,
+  likePost,
+  addComment,
+  deleteComment,
+  updateCommunityPost,
+  deleteCommunityPost,
+  getMutualConnections,
+  discoverPeople,
 } = require('../controllers/communityController');
 
 /**
@@ -258,6 +265,61 @@ router.post('/venue/:venueId/posts', gateByTierOrBooking(2), createCommunityPost
 
 /**
  * @swagger
+ * /community/posts/{postId}:
+ *   put:
+ *     summary: Edit a community post
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.put('/posts/:postId', updateCommunityPost);
+
+/**
+ * @swagger
+ * /community/posts/{postId}:
+ *   delete:
+ *     summary: Delete a community post
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.delete('/posts/:postId', deleteCommunityPost);
+
+/**
+ * @swagger
+ * /community/posts/{postId}/like:
+ *   put:
+ *     summary: Toggle like on a community post
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.put('/posts/:postId/like', likePost);
+
+/**
+ * @swagger
+ * /community/posts/{postId}/comments:
+ *   post:
+ *     summary: Add a comment to a community post
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.post('/posts/:postId/comments', addComment);
+
+/**
+ * @swagger
+ * /community/posts/{postId}/comments/{commentId}:
+ *   delete:
+ *     summary: Delete a comment from a community post
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.delete('/posts/:postId/comments/:commentId', deleteComment);
+
+/**
+ * @swagger
  * /community/posts/{postId}/vote:
  *   put:
  *     summary: Vote in a community poll
@@ -418,6 +480,28 @@ router.put('/connect/:connectionId/respond', gateByTierOrBooking(2), respondToCo
  *         description: Internal server error
  */
 router.get('/connections', getConnections);
+
+/**
+ * @swagger
+ * /community/connections/{targetUserId}/mutual:
+ *   get:
+ *     summary: Get mutual connections with another user
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.get('/connections/:targetUserId/mutual', getMutualConnections);
+
+/**
+ * @swagger
+ * /community/discover:
+ *   get:
+ *     summary: Discover people to connect with
+ *     tags: [Community]
+ *     security:
+ *       - bearerAuth: []
+ */
+router.get('/discover', discoverPeople);
 
 // ─── Block & Report ─────────────────────────────────────────────────────────
 
