@@ -16,6 +16,7 @@ const {
   aiCategorizeItems,
   bulkUpdateCategory,
   checkDuplicates,
+  bulkDeleteMenuItems,
 } = require('../controllers/Menu');
 
 /**
@@ -109,6 +110,32 @@ router.get('/menuitems', getMenuItems);
  *         description: Items created
  */
 router.post('/menuitems/bulk', validateRequiredFields(['items', 'entityId']), bulkCreateMenuItems);
+
+/**
+ * @swagger
+ * /api/menu/menuitems/bulk-delete:
+ *   post:
+ *     summary: Bulk delete menu items
+ *     tags: [Menu]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [itemIds]
+ *             properties:
+ *               itemIds:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *     responses:
+ *       200:
+ *         description: Items deleted
+ */
+router.post('/menuitems/bulk-delete', validateRequiredFields(['itemIds']), bulkDeleteMenuItems);
 
 /**
  * @swagger

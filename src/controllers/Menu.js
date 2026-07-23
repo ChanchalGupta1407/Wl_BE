@@ -279,6 +279,29 @@ exports.deleteMenuItem = asyncErrorHandler(async (req, res) => {
   success(res, 200, 'Menu item deleted successfully');
 });
 
+exports.bulkDeleteMenuItems = asyncErrorHandler(async (req, res) => {
+  const { itemIds } = req.body;
+
+  if (!itemIds || !Array.isArray(itemIds) || itemIds.length === 0) {
+    return error(res, 400, 'itemIds array is required.');
+  }
+
+  const filter = { _id: { $in: itemIds } };
+  if (req.user && ['entity', 'entity_manager'].includes(req.user.role)) {
+    filter.entity = req.user.entity_id;
+  }
+
+  const result = await Menu.deleteMany(filter);
+  
+  if (result.deletedCount === 0) {
+    return error(res, 404, 'No menu items found or unauthorized to delete.');
+  }
+
+  success(res, 200, `${result.deletedCount} menu items deleted successfully`, {
+    deletedCount: result.deletedCount
+  });
+});
+
 // ─── MENU UPLOAD & AI EXTRACTION ──────────────────────────────────────────────
 
 exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
@@ -304,26 +327,14 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
 
     const mimeType = file.mimetype;
 
-    const prompt = `You are an expert menu parser. Analyze this menu document and extract all food/beverage items.
-
-For each item, return a JSON array where each object has:
-- "name": string (item name)
-- "description": string (brief description if visible, else empty string)
-- "price": number (price in INR, just the number)
-- "category": string (e.g., "Starters", "Main Course", "Beverages", "Desserts")
-- "foodType": one of "veg", "non-veg", "egg", "vegan" (determine from item name/description, default to "veg" if unclear)
-- "customizations": array of objects (if the item has add-ons, sizes, or modifiers). Each customization object must have:
-    - "name": string (e.g., "Choose Size", "Extra Toppings")
-    - "isRequired": boolean
-    - "minSelections": number
-    - "maxSelections": number
-    - "options": array of objects, each with "label" (string) and "extraPrice" (number, default 0 if not specified)
+    const prompt = `Extract all food/beverage items from this menu into a JSON array of objects:
+[{"name":"str","description":"str(extract from menu, or if none exists, creatively generate a short appetizing 1-sentence description based on the name)","price":num(INR, 0 if hidden),"category":"str(e.g. Starters, Beverages)","foodType":"veg|non-veg|egg|vegan(default veg)","iconName":"str(guess the best standard food emoji shortcode. CRITICAL: Base your choice primarily on the Category or actual dish type, NOT literal words in the name! e.g. if category is Pizza, a 'Buffalo Chicken' MUST use 'pizza', NOT 'chicken' or 'poultry-leg'. Choices: hamburger, pizza, french-fries, green-salad, steaming-bowl, curry-rice, shallow-pan-of-food, pot-of-food, bowl-with-spoon, poultry-leg, cut-of-meat, hot-beverage, tropical-drink, shortcake, pretzel, taco, burrito, sushi, bento-box. Default to shallow-pan-of-food if unsure)","customizations":[{"name":"str","isRequired":bool,"minSelections":num,"maxSelections":num,"options":[{"label":"str","extraPrice":num(default 0)}]}]}]
 
 Rules:
-- Return ONLY the JSON array, no other text
-- If price is not clearly visible, estimate 0
-- Group similar items under logical categories
-- If the image/document is not a menu, return an empty array []`;
+1. ONLY output the JSON array, no other text.
+2. Group similar items under logical categories.
+3. If the menu has no descriptions, creatively generate a short appetizing 1-sentence description for each item based on its name.
+4. Return [] if image is not a menu.`;
 
     const content = [{ text: prompt }];
 
@@ -348,7 +359,7 @@ Rules:
     const command = new ConverseCommand({
       modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
       messages: [{ role: 'user', content }],
-      inferenceConfig: { maxTokens: 4096, temperature: 0.2 },
+      inferenceConfig: { maxTokens: 8192, temperature: 0.2 },
     });
 
     const response = await client.send(command);
@@ -377,6 +388,10 @@ Rules:
 
     // Sanitize and format extracted items
     const sanitizedItems = extractedItems.map((item) => {
+      const icon = item.iconName || 'shallow-pan-of-food';
+      const cleanIcon = icon.toLowerCase().replace(/_/g, '-').replace(/\s+/g, '-');
+      const imageUrl = `https://api.iconify.design/noto:${cleanIcon}.svg`;
+
       const sanitized = {
         name: item.name || 'Unnamed Item',
         description: item.description || '',
@@ -385,6 +400,7 @@ Rules:
         foodType: ['veg', 'non-veg', 'egg', 'vegan'].includes(item.foodType)
           ? item.foodType
           : 'veg',
+        image: imageUrl,
         customizations: Array.isArray(item.customizations)
           ? item.customizations.map((cust) => ({
               name: cust.name || 'Customization',
