@@ -1153,19 +1153,19 @@ const getOrganisationDashboardStats = asyncErrorHandler(async (req, res) => {
   const totalBookings = await Booking.countDocuments({ organisation: organisationId });
   const activeBookings = await Booking.countDocuments({
     organisation: organisationId,
-    status: 'Active',
+    booking_status: 'CONFIRMED',
   });
   const completedBookings = await Booking.countDocuments({
     organisation: organisationId,
-    status: 'Completed',
+    booking_status: 'COMPLETED',
   });
   const cancelledBookings = await Booking.countDocuments({
     organisation: organisationId,
-    status: 'Cancelled',
+    booking_status: 'CANCELLED',
   });
 
   const totalRevenueResult = await Booking.aggregate([
-    { $match: { organisation: organisationId, status: 'Completed' } },
+    { $match: { organisation: organisationId, booking_status: 'COMPLETED' } },
     { $group: { _id: null, total: { $sum: '$totalAmount' } } },
   ]);
 
