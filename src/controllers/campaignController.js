@@ -187,7 +187,7 @@ exports.getAudienceEstimate = asyncErrorHandler(async (req, res) => {
   const filter = req.body.audienceFilter || {};
   const query = buildAudienceQuery(filter);
   const count = await User.countDocuments(query);
-  success(res, 200, 'Audience estimate fetched', { count });
+  success(res, 200, 'Audience estimate fetched', { data: { count } });
 });
 
 /**

@@ -7882,6 +7882,28 @@
         }
       }
     },
+    "/api/menuitems/bulk-delete": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
     "/api/menuitems/bulk-update-category": {
       "put": {
         "description": "",
@@ -20599,6 +20621,45 @@
         "responses": {
           "201": {
             "description": "Items created"
+          }
+        }
+      }
+    },
+    "/api/menu/menuitems/bulk-delete": {
+      "post": {
+        "summary": "Bulk delete menu items",
+        "tags": [
+          "Menu"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "itemIds"
+                ],
+                "properties": {
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Items deleted"
           }
         }
       }

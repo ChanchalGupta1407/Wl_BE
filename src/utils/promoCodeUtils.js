@@ -28,7 +28,7 @@ const syncEventPromoCodes = async (eventId, couponsPayload) => {
         apply_to_events: true,
       });
     }
-    promo.discount_type = c.discountType === 'Flat' ? 'fixed_amount' : 'percentage';
+    promo.discount_type = c.discountType === 'Value' ? 'fixed_amount' : 'percentage';
     promo.discount_value = Number(c.discountValue) || 0;
     promo.max_uses = Number(c.maxTotalUses) || 0;
     promo.is_hidden = Boolean(c.isHidden);
@@ -72,7 +72,7 @@ const attachPromoCodesToEvents = async (events, options = {}) => {
 
     acc[eid].push({
       code: promo.code,
-      discountType: promo.discount_type === 'fixed_amount' ? 'Flat' : 'Percentage',
+      discountType: promo.discount_type === 'fixed_amount' ? 'Value' : 'Percentage',
       discountValue: promo.discount_value,
       maxTotalUses: promo.max_uses || null,
       maxUsesPerUser: promo.special_promo_config?.one_time_per_user ? 1 : null,

@@ -665,6 +665,8 @@ exports.login = asyncErrorHandler(async (req, res) => {
     email: user.email,
     role: user.role,
     isNewUser: user.isNewUser,
+    profile_img: user.profile_img,
+    photoURL: user.photoURL,
     profileComplete: isProfessionalProfileComplete(user),
     hasPasswordSet: user.passwordSetByUser !== false,
   };
@@ -1189,6 +1191,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
       role: user.role,
       isNewUser: user.isNewUser,
       photoURL: user.photoURL,
+      profile_img: user.profile_img,
       profileComplete: isProfessionalProfileComplete(user),
       hasPasswordSet: user.passwordSetByUser !== false,
     };
@@ -1412,6 +1415,8 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
     email: user.email,
     role: user.role,
     isNewUser: user.isNewUser,
+    profile_img: user.profile_img,
+    photoURL: user.photoURL,
     profileComplete: isProfessionalProfileComplete(user),
     hasPasswordSet: user.passwordSetByUser !== false,
     inviteStatus,
@@ -1490,6 +1495,8 @@ exports.magicLogin = asyncErrorHandler(async (req, res) => {
     email: user.email,
     role: user.role,
     isNewUser: user.isNewUser,
+    profile_img: user.profile_img,
+    photoURL: user.photoURL,
     profileComplete: isProfessionalProfileComplete(user),
     hasPasswordSet: user.passwordSetByUser !== false,
   };
