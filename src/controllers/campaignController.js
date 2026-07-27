@@ -191,6 +191,47 @@ exports.getAudienceEstimate = asyncErrorHandler(async (req, res) => {
 });
 
 /**
+ * @description Returns a paginated preview of users who match the audience filter
+ */
+exports.getAudiencePreview = asyncErrorHandler(async (req, res) => {
+  const filter = req.body.audienceFilter || {};
+  const page = parseInt(req.query.page) || 1;
+  const limit = Math.min(parseInt(req.query.limit) || 20, 100); // cap at 100
+
+  const query = buildAudienceQuery(filter);
+  query.email = { $exists: true, $nin: [null, ''] }; // ensure they have an email
+  query.marketingOptOut = { $ne: true }; // respect opt-outs in preview too
+
+  const [users, total] = await Promise.all([
+    User.find(query)
+      .select('name email role leadCity address updatedAt')
+      .sort({ updatedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(query),
+  ]);
+
+  const previewUsers = users.map((u) => ({
+    _id: u._id,
+    name: u.name || 'Unnamed',
+    email: u.email,
+    role: u.role,
+    city: u.leadCity || u.address?.city || '—',
+    lastActive: u.updatedAt,
+  }));
+
+  success(res, 200, 'Audience preview fetched', {
+    data: previewUsers,
+    pagination: {
+      total,
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+    },
+  });
+});
+
+/**
  * @description Soft deletes a campaign
  */
 exports.deleteCampaign = asyncErrorHandler(async (req, res) => {

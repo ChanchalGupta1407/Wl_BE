@@ -54,6 +54,9 @@ const scheduleEventLifecycleJobs = async (event) => {
     // 5. Schedule Completion & Thank You
     if (endDateTime > now) {
       agenda.schedule(endDateTime, 'mark_event_completed_and_thank_you', { eventId: event._id });
+    } else {
+      // Event is already over, trigger completion immediately
+      agenda.now('mark_event_completed_and_thank_you', { eventId: event._id });
     }
 
     logger.info(`[Agenda] Successfully scheduled lifecycle jobs for Event ${event._id}`);
