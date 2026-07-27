@@ -30,6 +30,8 @@ const campaignSchema = new mongoose.Schema(
       isVerified: { type: Boolean, default: null },
       lastActivityDays: { type: Number, default: null },
       tags: { type: [String], default: [] },
+      manualIncludes: { type: [String], default: [] },
+      manualExcludes: { type: [String], default: [] },
     },
     status: {
       type: String,

@@ -3731,6 +3731,7 @@ const {
   getAllCampaigns,
   sendCampaignNow,
   getAudienceEstimate,
+  getAudiencePreview,
   deleteCampaign,
 } = require('../controllers/campaignController');
 
@@ -3903,8 +3904,10 @@ router.get('/transactions/credits/:userId', getAdminUserCreditDetail);
 // Email Campaign Management Routes
 router.post('/email-campaigns', createCampaign);
 router.get('/email-campaigns', getAllCampaigns);
-router.post('/email-campaigns/:campaignId/send', sendCampaignNow);
+// NOTE: specific routes must come before parameterized /:campaignId routes
 router.post('/email-campaigns/audience-estimate', getAudienceEstimate);
+router.post('/email-campaigns/audience-preview', getAudiencePreview);
+router.post('/email-campaigns/:campaignId/send', sendCampaignNow);
 router.delete('/email-campaigns/:campaignId', deleteCampaign);
 
 // Magic Login Route

@@ -6,10 +6,13 @@ const {
   deletePromoCode,
   updatePromoCode,
   getPromoCodesByEntity,
+  getPromoCodes,
   validatePromoCode,
   validatePromoCodeForBooking,
   applyPromoCodeToBooking,
+  clonePromoCode,
 } = require('../controllers/promoCodesController');
+
 
 /**
  * @swagger
@@ -40,7 +43,33 @@ const {
  *       409:
  *         description: Conflict — duplicate promo code
  */
+/**
+ * @swagger
+ * /api/promo-codes:
+ *   get:
+ *     summary: Get all promo codes (optionally filtered by entity_id and is_active)
+ *     tags: [PromoCodes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: entity_id
+ *         schema:
+ *           type: string
+ *         description: Filter by entity (also returns global promos)
+ *       - in: query
+ *         name: is_active
+ *         schema:
+ *           type: boolean
+ *         description: Filter by active status
+ *     responses:
+ *       200:
+ *         description: Promo codes list
+ */
+router.get('/', getPromoCodes);
+
 router.post('/createPromoCode', createPromoCode);
+
 
 /**
  * @swagger
@@ -207,4 +236,40 @@ router.post('/validateForBooking', validatePromoCodeForBooking);
  */
 router.post('/applyToBooking', applyPromoCodeToBooking);
 
+/**
+ * @swagger
+ * /api/promo-codes/clone/{id}:
+ *   post:
+ *     summary: Clone an existing promo code with a new code name
+ *     tags: [PromoCodes]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Source promo code ID to clone
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - new_code
+ *             properties:
+ *               new_code:
+ *                 type: string
+ *                 description: New promo code name for the clone
+ *     responses:
+ *       201:
+ *         description: Cloned
+ *       409:
+ *         description: Code already exists
+ */
+router.post('/clone/:id', clonePromoCode);
+
 module.exports = router;
+

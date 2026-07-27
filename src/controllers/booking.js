@@ -298,9 +298,12 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         payment_timestamp: new Date(),
         promo_code: appliedPromo ? appliedPromo.code : null,
         promo_code_id: appliedPromo ? appliedPromo._id : null,
+        // Persist the discount amount so it can be reported/displayed on receipts
+        promo_discount_amount: pricingResult.promoApplied?.discount_amount || 0,
         subscription_hours_used: pricingResult.hoursToDebit || 0,
         requires_food_order: requiresFoodOrder,
       });
+
 
       await newBooking.save({ session });
 

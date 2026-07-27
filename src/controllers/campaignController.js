@@ -9,31 +9,66 @@ const logger = require('../utils/logger');
  * @description Helper to build Mongoose query from audienceFilter
  */
 const buildAudienceQuery = (filter) => {
-  const query = { isDeleted: false, isBlocked: { $ne: true }, isVerified: true };
+  const baseQuery = { isDeleted: false, isBlocked: { $ne: true }, isVerified: true };
+  const filterConditions = {};
 
   if (filter.role && filter.role !== 'all') {
-    query.role = filter.role;
+    filterConditions.role = filter.role;
   }
 
   if (filter.city) {
-    query.$or = [
+    filterConditions.$or = [
       { leadCity: { $regex: filter.city, $options: 'i' } },
       { 'address.city': { $regex: filter.city, $options: 'i' } },
     ];
   }
 
   if (typeof filter.isVerified === 'boolean') {
-    query.isVerified = filter.isVerified;
+    filterConditions.isVerified = filter.isVerified;
   }
 
   if (filter.lastActivityDays) {
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - filter.lastActivityDays);
-    query.updatedAt = { $gte: cutoffDate };
+    filterConditions.updatedAt = { $gte: cutoffDate };
   }
 
   if (filter.tags && filter.tags.length > 0) {
-    query.leadTags = { $in: filter.tags };
+    filterConditions.leadTags = { $in: filter.tags };
+  }
+
+  const query = { ...baseQuery };
+
+  const hasIncludes = filter.manualIncludes && filter.manualIncludes.length > 0;
+  const hasExcludes = filter.manualExcludes && filter.manualExcludes.length > 0;
+  const hasFilters = Object.keys(filterConditions).length > 0;
+
+  // We want: (Filters match OR email in manualIncludes) AND email NOT IN manualExcludes
+  if (hasIncludes) {
+      if (hasFilters || filter.role === 'all') {
+          // If role='all', we have no filterConditions but we want to include all users by default
+          const filterPart = hasFilters ? filterConditions : {};
+          query.$or = [
+              filterPart,
+              { email: { $in: filter.manualIncludes } }
+          ];
+      } else {
+          // No filters at all, just manual includes
+          query.email = { $in: filter.manualIncludes };
+      }
+  } else {
+      // No manual includes, just apply standard filters
+      Object.assign(query, filterConditions);
+  }
+
+  if (hasExcludes) {
+      // If we already have email condition, use $and to append it
+      if (query.email) {
+          query.$and = [{ email: query.email }, { email: { $nin: filter.manualExcludes } }];
+          delete query.email;
+      } else {
+          query.email = { $nin: filter.manualExcludes };
+      }
   }
 
   return query;
@@ -188,6 +223,47 @@ exports.getAudienceEstimate = asyncErrorHandler(async (req, res) => {
   const query = buildAudienceQuery(filter);
   const count = await User.countDocuments(query);
   success(res, 200, 'Audience estimate fetched', { data: { count } });
+});
+
+/**
+ * @description Returns a paginated preview of users who match the audience filter
+ */
+exports.getAudiencePreview = asyncErrorHandler(async (req, res) => {
+  const filter = req.body.audienceFilter || {};
+  const page = parseInt(req.query.page) || 1;
+  const limit = Math.min(parseInt(req.query.limit) || 20, 100); // cap at 100
+
+  const query = buildAudienceQuery(filter);
+  query.email = { $exists: true, $nin: [null, ''] }; // ensure they have an email
+  query.marketingOptOut = { $ne: true }; // respect opt-outs in preview too
+
+  const [users, total] = await Promise.all([
+    User.find(query)
+      .select('name email role leadCity address updatedAt')
+      .sort({ updatedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    User.countDocuments(query),
+  ]);
+
+  const previewUsers = users.map((u) => ({
+    _id: u._id,
+    name: u.name || 'Unnamed',
+    email: u.email,
+    role: u.role,
+    city: u.leadCity || u.address?.city || '—',
+    lastActive: u.updatedAt,
+  }));
+
+  success(res, 200, 'Audience preview fetched', {
+    data: previewUsers,
+    pagination: {
+      total,
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+    },
+  });
 });
 
 /**
