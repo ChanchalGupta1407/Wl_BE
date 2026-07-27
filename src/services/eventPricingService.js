@@ -109,6 +109,11 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
 
   const { couponCode = '', session = null, userId = null } = options;
   const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats);
+
+  if (couponCode && groupPricing.groupOfferPeople !== null) {
+    throw new Error('Promo codes cannot be combined with group discounts');
+  }
+
   const subtotal = Math.max(0, groupPricing.seatPrice * normalizedBookedSeats);
   const coupon = await applyEventCoupon(event, subtotal, couponCode, { session, userId });
   const amount = Math.max(0, subtotal - coupon.couponDiscount);
