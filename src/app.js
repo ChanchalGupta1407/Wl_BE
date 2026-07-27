@@ -232,7 +232,6 @@ app.use('/api/admin', adminEventsRoutes);
 app.use('/api', authRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api', planRoutes);
-app.use('/api', promoCodeRoutes);
 app.use('/api/promo-codes', promoCodeRoutes);
 app.use('/api', feedbackRoutes);
 app.use('/api', tableRoutes);

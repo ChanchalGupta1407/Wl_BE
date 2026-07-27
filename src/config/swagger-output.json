@@ -5514,287 +5514,20 @@
         }
       }
     },
-    "/api/createPromoCode": {
-      "post": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Created"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "entity_id": {
-                    "example": "any"
-                  },
-                  "event_id": {
-                    "example": "any"
-                  },
-                  "code": {
-                    "example": "any"
-                  },
-                  "discount_type": {
-                    "example": "any"
-                  },
-                  "discount_value": {
-                    "example": "any"
-                  },
-                  "free_hours_value": {
-                    "example": "any"
-                  },
-                  "max_uses": {
-                    "example": "any"
-                  },
-                  "valid_until": {
-                    "example": "any"
-                  },
-                  "apply_to_bookings": {
-                    "example": "any"
-                  },
-                  "apply_to_fnb_orders": {
-                    "example": "any"
-                  },
-                  "apply_to_events": {
-                    "example": "any"
-                  },
-                  "voucher_image_url": {
-                    "example": "any"
-                  },
-                  "is_global": {
-                    "example": "any"
-                  },
-                  "special_promo_config": {
-                    "example": "any"
-                  },
-                  "is_active": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/validatePromoCode": {
-      "post": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "entity_id": {
-                    "example": "any"
-                  },
-                  "code": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/updatePromoCode/{id}": {
-      "put": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "Conflict"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "entity_id": {
-                    "example": "any"
-                  },
-                  "event_id": {
-                    "example": "any"
-                  },
-                  "code": {
-                    "example": "any"
-                  },
-                  "discount_type": {
-                    "example": "any"
-                  },
-                  "discount_value": {
-                    "example": "any"
-                  },
-                  "max_uses": {
-                    "example": "any"
-                  },
-                  "voucher_image_url": {
-                    "example": "any"
-                  },
-                  "apply_to_bookings": {
-                    "example": "any"
-                  },
-                  "apply_to_fnb_orders": {
-                    "example": "any"
-                  },
-                  "apply_to_events": {
-                    "example": "any"
-                  },
-                  "valid_until": {
-                    "example": "any"
-                  },
-                  "is_active": {
-                    "example": "any"
-                  },
-                  "is_global": {
-                    "example": "any"
-                  },
-                  "free_hours_value": {
-                    "example": "any"
-                  },
-                  "special_promo_config": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/deletePromoCode/{id}": {
-      "delete": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/entity/{entityId}": {
+    "/api/promo-codes/": {
       "get": {
         "description": "",
         "parameters": [
           {
-            "name": "entityId",
-            "in": "path",
-            "required": true,
+            "name": "authorization",
+            "in": "header",
             "schema": {
               "type": "string"
             }
           },
           {
-            "name": "authorization",
-            "in": "header",
+            "name": "entity_id",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -5811,125 +5544,11 @@
           "200": {
             "description": "OK"
           },
-          "400": {
-            "description": "Bad Request"
-          },
           "401": {
             "description": "Unauthorized"
           },
           "500": {
             "description": "Internal Server Error"
-          }
-        }
-      }
-    },
-    "/api/validateForBooking": {
-      "post": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "example": "any"
-                  },
-                  "entity_id": {
-                    "example": "any"
-                  },
-                  "user_id": {
-                    "example": "any"
-                  },
-                  "duration_hours": {
-                    "example": "any"
-                  },
-                  "no_of_guests": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/applyToBooking": {
-      "post": {
-        "description": "",
-        "parameters": [
-          {
-            "name": "authorization",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "401": {
-            "description": "Unauthorized"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "promo_code_id": {
-                    "example": "any"
-                  },
-                  "user_id": {
-                    "example": "any"
-                  },
-                  "booking_id": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -6155,6 +5774,57 @@
           },
           "404": {
             "description": "Promo code not found"
+          }
+        }
+      }
+    },
+    "/api/promo-codes/clone/{id}": {
+      "post": {
+        "summary": "Clone an existing promo code with a new code name",
+        "tags": [
+          "PromoCodes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Source promo code ID to clone"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "new_code"
+                ],
+                "properties": {
+                  "new_code": {
+                    "type": "string",
+                    "description": "New promo code name for the clone"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cloned"
+          },
+          "409": {
+            "description": "Code already exists"
           }
         }
       }
@@ -24153,6 +23823,42 @@
         ]
       }
     },
+    "/api/promo-codes": {
+      "get": {
+        "summary": "Get all promo codes (optionally filtered by entity_id and is_active)",
+        "tags": [
+          "PromoCodes"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by entity (also returns global promos)"
+          },
+          {
+            "in": "query",
+            "name": "is_active",
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by active status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promo codes list"
+          }
+        }
+      }
+    },
     "/api/referral": {
       "get": {
         "summary": "Get all referrals (Admin)",
@@ -30357,6 +30063,42 @@
                 }
               },
               "audienceFilter.tags": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "array"
+                  },
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "example": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "audienceFilter.manualIncludes": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "array"
+                  },
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "example": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "audienceFilter.manualExcludes": {
                 "type": "object",
                 "properties": {
                   "type": {
