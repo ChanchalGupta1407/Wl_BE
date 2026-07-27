@@ -368,10 +368,16 @@ Rules:
     // Parse AI response, handling potential markdown code fences
     let extractedItems = [];
     try {
-      const cleanOutput = modelOutput
+      let cleanOutput = modelOutput
         .replace(/```json\n?/g, '')
         .replace(/```\n?/g, '')
         .trim();
+        
+      const match = cleanOutput.match(/\[[\s\S]*\]/);
+      if (match) {
+        cleanOutput = match[0];
+      }
+
       extractedItems = JSON.parse(cleanOutput);
     } catch (parseErr) {
       console.error('Failed to parse AI menu extraction:', parseErr);
@@ -626,10 +632,16 @@ Return ONLY the JSON array, no other text.`;
 
     let suggestions = [];
     try {
-      const cleanOutput = modelOutput
+      let cleanOutput = modelOutput
         .replace(/```json\n?/g, '')
         .replace(/```\n?/g, '')
         .trim();
+
+      const match = cleanOutput.match(/\[[\s\S]*\]/);
+      if (match) {
+        cleanOutput = match[0];
+      }
+
       suggestions = JSON.parse(cleanOutput);
     } catch (parseErr) {
       console.error('Failed to parse AI categorization:', parseErr);
