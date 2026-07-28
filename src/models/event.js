@@ -63,7 +63,7 @@ const EventSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['Pending Approval', 'Approved', 'Rejected', 'Cancelled'],
+      enum: ['Pending Approval', 'Approved', 'Rejected', 'Cancelled', 'Completed'],
       default: 'Pending Approval',
       index: true,
     },

@@ -9,6 +9,7 @@ require('./jobs/subscriptionJobs')(agenda);
 require('./jobs/eventJobs')(agenda);
 require('./jobs/vendorJobs')(agenda);
 require('./jobs/systemJobs')(agenda);
+require('./jobs/campaignJobs')(agenda);
 
 const initAgenda = async () => {
   logger.info('[AgendaManager] Starting Agenda...');
@@ -31,6 +32,9 @@ const initAgenda = async () => {
   // (Removed vendor_payment_reminder - ignoring for now as per user instruction)
 
   logger.info('[AgendaManager] All recurring Agenda jobs scheduled successfully.');
+
+  // Campaign scheduling: poll every 5 minutes for due Scheduled campaigns
+  await agenda.every('5 minutes', 'send_scheduled_campaigns');
 };
 
 // Handle graceful shutdown

@@ -87,7 +87,12 @@ exports.getPromoCodes = async (req, res) => {
     const { entity_id, is_active } = req.query;
 
     const filter = {};
-    if (entity_id) filter.entity_id = entity_id;
+
+    // When filtering by entity, also include global promos (matches getPromoCodesByEntity behaviour)
+    if (entity_id) {
+      filter.$or = [{ entity_id }, { is_global: true }];
+    }
+
     if (is_active !== undefined) filter.is_active = is_active === 'true';
 
     const promos = await PromoCode.find(filter)
@@ -108,6 +113,7 @@ exports.getPromoCodes = async (req, res) => {
     });
   }
 };
+
 
 exports.validatePromoCode = async (req, res) => {
   try {
@@ -442,7 +448,6 @@ exports.validatePromoCodeForBooking = async (req, res) => {
   }
 };
 
-// Apply promo code to a booking (record usage)
 exports.applyPromoCodeToBooking = async (req, res) => {
   try {
     const { promo_code_id, user_id, booking_id } = req.body;
@@ -501,3 +506,44 @@ exports.applyPromoCodeToBooking = async (req, res) => {
     res.status(500).json({ success: false, message: error.message });
   }
 };
+
+// Clone an existing promo code with a new code name, resetting usage
+exports.clonePromoCode = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { new_code } = req.body;
+
+    if (!new_code) {
+      return res.status(400).json({ success: false, message: 'new_code is required' });
+    }
+
+    const source = await PromoCode.findById(id).lean();
+    if (!source) {
+      return res.status(404).json({ success: false, message: 'Promo code not found' });
+    }
+
+    const { _id, createdAt, updatedAt, current_uses, used_by_users, ...rest } = source;
+
+    const cloned = await PromoCode.create({
+      ...rest,
+      code: String(new_code).toUpperCase().trim(),
+      current_uses: 0,
+      used_by_users: [],
+      is_active: true,
+    });
+
+    invalidatePromoCache(cloned.code, cloned.entity_id);
+
+    res.status(201).json({
+      success: true,
+      message: 'Promo code cloned successfully',
+      data: cloned,
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'A promo code with that name already exists' });
+    }
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
