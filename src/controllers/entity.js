@@ -2385,19 +2385,9 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Onboarding payment has been waived');
   }
 
-  // Look up city-specific onboarding charge; fall back to global config
-  const globalFee = referralConfig.commission.onboardingFee || 1000;
-  let onboardingFee = globalFee;
-
-  if (entity.address?.city) {
-    const cityLocation = await ServiceLocation.findOne({
-      city: entity.address.city,
-      isActive: true,
-    });
-    if (cityLocation && cityLocation.onboardingCharge !== undefined) {
-      onboardingFee = cityLocation.onboardingCharge;
-    }
-  }
+  // Use the amount stored in the database as the source of truth.
+  // This allows admins to manually override the fee for specific entities.
+  const onboardingFee = entity.onboardingPayment?.amount || 5000;
 
   try {
     // Create Razorpay order
