@@ -131,15 +131,39 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
         );
       }
 
-      // Credit wallet
-      await Entity.findByIdAndUpdate(
-        entityId,
-        { $inc: { walletBalance: amountInPaise } },
-        { session: txSession, new: true },
-      );
+      // Calculate and apply commission
+      const { calculateCommission, applyCommissionAndCreditEntity } = require('./commissionService');
+      
+      const discountAmountPaise = Math.round(redeemPointsValue * 100);
+      
+      const commissionResult = await calculateCommission({
+        entityId: entityId.toString(),
+        systemType: 'QRPayment',
+        grossAmount: amountInPaise,
+        discountAmount: discountAmountPaise,
+        pgFee: 0,
+      });
 
-      walletTransaction.recoveryAttempts = (walletTransaction.recoveryAttempts || 0) + 1;
+      // Save memory changes before commission logic
       await walletTransaction.save({ session: txSession });
+
+      // Apply commission, update PlatformRevenueTransaction, and update WalletTransaction & Entity Wallet
+      await applyCommissionAndCreditEntity({
+        sourceType: 'QRPayment',
+        sourceId: walletTransaction._id,
+        paymentTransactionId: null,
+        entityId: entityId.toString(),
+        commissionResult,
+        grossAmount: amountInPaise,
+        isSubsidyPayment: false,
+        skipReason: commissionResult.skipReason,
+        session: txSession,
+        existingWalletTransactionId: walletTransaction._id,
+      });
+
+      // Note: walletTransaction.amount and status have been updated by applyCommissionAndCreditEntity,
+      // so we use updateOne to increment recoveryAttempts without overwriting amount
+      await WalletTransaction.updateOne({ _id: walletTransaction._id }, { $inc: { recoveryAttempts: 1 } }, { session: txSession });
 
       // Notifications
       try {

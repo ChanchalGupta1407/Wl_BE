@@ -55,6 +55,20 @@ const walletTransactionSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+
+    // --- Commission Audit ---
+    // Links this entity credit to the platform's revenue ledger entry.
+    platformRevenueTransactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'PlatformRevenueTransaction',
+      default: null,
+    },
+    // The specific commission rule that was applied when this credit was calculated.
+    commissionRuleId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'CommissionRule',
+      default: null,
+    },
   },
   { timestamps: true },
 );

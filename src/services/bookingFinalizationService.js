@@ -12,6 +12,12 @@ const logger = require('../utils/logger');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatDateIST, formatTimeIST } = require('../utils/dateFormatters');
 const razorpayService = require('./razorpayService');
+const {
+  calculateCommission,
+  calculateSubscriptionSubsidy,
+  applyCommissionAndCreditEntity,
+} = require('./commissionService');
+
 
 /**
  * Shared service to finalize a booking transaction.
@@ -308,6 +314,91 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       transaction.recoveryAttempts = (transaction.recoveryAttempts || 0) + 1;
       transaction.lastRecoveryAttempt = new Date();
       await transaction.save({ session: txSession });
+
+      const finalAmountPaise = Math.round(finalAmount * 100);
+      const promoDiscountPaise = Math.round((pricingResult.promoDiscount || 0) * 100);
+      const subHours = pricingResult.hoursToDebit || 0;
+
+      // 1. Handle Subscription Subsidy (if any hours were covered by a plan)
+      if (subHours > 0) {
+        const subsidyData = await calculateSubscriptionSubsidy({
+          entityId: bookingData.entity_id,
+          systemType: 'Booking',
+          durationHours: subHours,
+        });
+
+        const subsidyCommissionResult = {
+          platformCommission: 0,
+          entityPayout: subsidyData.subsidyAmount,
+          baseAmount: subsidyData.subsidyAmount,
+          appliedRuleId: subsidyData.appliedRuleId,
+          calculationType: 'none',
+          baseVariable: 'none',
+          percentageApplied: 0,
+          fixedFeeApplied: 0,
+          skipReason: null,
+        };
+
+        await applyCommissionAndCreditEntity({
+          sourceType: 'Booking',
+          sourceId: newBooking._id,
+          paymentTransactionId: transaction._id,
+          entityId: bookingData.entity_id,
+          commissionResult: subsidyCommissionResult,
+          grossAmount: 0, // Cash gross is 0 for this portion
+          isSubsidyPayment: true,
+          skipReason: null,
+          session: txSession,
+        });
+      }
+
+      // 2. Handle Cash Portion (if any actual money was paid or promo applied)
+      if (finalAmountPaise > 0 || promoDiscountPaise > 0) {
+        // Normal booking (cash, wallet-credits, 0%-refund-cancellation, overage)
+        const cashCommissionResult = await calculateCommission({
+          entityId: bookingData.entity_id,
+          systemType: 'Booking',
+          grossAmount: finalAmountPaise + promoDiscountPaise, // Gross before promo
+          discountAmount: promoDiscountPaise,
+          pgFee: 0,
+        });
+
+        await applyCommissionAndCreditEntity({
+          sourceType: 'Booking',
+          sourceId: newBooking._id,
+          paymentTransactionId: transaction._id,
+          entityId: bookingData.entity_id,
+          commissionResult: cashCommissionResult,
+          grossAmount: finalAmountPaise + promoDiscountPaise,
+          isSubsidyPayment: false,
+          skipReason: cashCommissionResult.skipReason,
+          session: txSession,
+        });
+      } else if (subHours === 0 && finalAmountPaise === 0 && promoDiscountPaise === 0) {
+         // A completely free booking (e.g. 100% points redemption or manually free without promo/sub)
+         const freeCommissionResult = {
+          platformCommission: 0,
+          entityPayout: 0,
+          baseAmount: 0,
+          appliedRuleId: null,
+          calculationType: 'none',
+          baseVariable: 'none',
+          percentageApplied: 0,
+          fixedFeeApplied: 0,
+          skipReason: 'promo_free',
+        };
+        await applyCommissionAndCreditEntity({
+          sourceType: 'Booking',
+          sourceId: newBooking._id,
+          paymentTransactionId: transaction._id,
+          entityId: bookingData.entity_id,
+          commissionResult: freeCommissionResult,
+          grossAmount: 0,
+          isSubsidyPayment: false,
+          skipReason: 'promo_free',
+          session: txSession,
+        });
+      }
 
       // Notifications are handled asynchronously via eventBus
 

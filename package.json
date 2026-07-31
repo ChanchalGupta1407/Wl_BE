@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.3.27",
+  "version": "0.3.28",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",
@@ -58,6 +58,8 @@
     "nodemailer": "^6.9.16",
     "nodemon": "^3.1.4",
     "onnxruntime-node": "^1.24.3",
+    "pdf-lib": "^1.17.1",
+    "pdf-parse": "^2.4.5",
     "prettier": "^3.6.2",
     "qrcode": "^1.5.4",
     "razorpay": "^2.9.6",

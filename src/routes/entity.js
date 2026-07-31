@@ -21,6 +21,11 @@ const {
   createOnboardingPaymentOrder,
   verifyOnboardingPayment,
   waiveOnboardingPayment,
+  updateOnboardingFee,
+  generateOnboardingPaymentLink,
+  getOnboardingPaymentDetailsViaToken,
+  createOnboardingPaymentOrderViaToken,
+  verifyOnboardingPaymentViaToken,
 } = require('../controllers/entity');
 
 // ------------------- Entity Management Routes ------------------- //
@@ -689,6 +694,64 @@ router.post(
   '/admin/entity/:entityId/onboarding-payment/waive',
   validateRestaurantId,
   waiveOnboardingPayment,
+);
+
+/**
+ * @swagger
+ * /admin/entity/{entityId}/onboarding-fee:
+ *   put:
+ *     summary: Update onboarding fee (Admin only)
+ *     tags: [Entity Management]
+ *     description: Admin can update the onboarding fee amount.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               amount: { type: number }
+ *     responses:
+ *       200:
+ *         description: Fee updated
+ */
+router.put(
+  '/admin/entity/:entityId/onboarding-fee',
+  validateRestaurantId,
+  updateOnboardingFee,
+);
+
+/**
+ * @swagger
+ * /admin/entity/{entityId}/onboarding-payment/link:
+ *   post:
+ *     summary: Generate Payment Link (Admin only)
+ *     tags: [Entity Management]
+ *     description: Admin can generate a payment link.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Link generated
+ */
+router.post(
+  '/admin/entity/:entityId/onboarding-payment/link',
+  validateRestaurantId,
+  generateOnboardingPaymentLink,
 );
 
 /**
@@ -1481,5 +1544,10 @@ router.put(
  *           curl -X POST "http://localhost:3000/api/entity-verification" -H 'Authorization: Bearer YOUR_JWT_TOKEN' -F 'entityId=60d0fe4f5311236168a109c0' -F 'amenityImages=@/path/to/amenity1.jpg' -F 'amenityImages=@/path/to/amenity2.jpg' -F 'spaceTypeImages=@/path/to/spacetype1.png' -F 'gstFile=@/path/to/gst.pdf' -F 'gstNumber=22AAAAA0000A1Z5'
  * */
 router.post('/entity-verification', entityVerification);
+
+// ------------------- Public Token-based Onboarding Payment Routes ------------------- //
+router.get('/pay-onboarding/details', getOnboardingPaymentDetailsViaToken);
+router.post('/pay-onboarding/order', createOnboardingPaymentOrderViaToken);
+router.post('/pay-onboarding/verify', verifyOnboardingPaymentViaToken);
 
 module.exports = router;
