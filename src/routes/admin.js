@@ -91,6 +91,16 @@ const {
   deleteCommunityPost
 } = require('../controllers/adminNetworkingController');
 
+const {
+  listRules,
+  getRuleById,
+  createRule,
+  updateRule,
+  deactivateRule,
+  simulateRule,
+  getPlatformRevenue,
+} = require('../controllers/commissionController');
+
 // Apply authorization middleware to all admin routes
 router.use(authorize(['admin']));
 
@@ -3921,6 +3931,19 @@ router.get('/networking/conversations/:id/messages', getConversationMessages);
 router.delete('/networking/messages/:id', deleteMessage);
 router.get('/networking/community-posts', getAllCommunityPosts);
 router.delete('/networking/community-posts/:id', deleteCommunityPost);
+
+// ─── Commission Rules Engine ─────────────────────────────────────────────────
+router.get('/commission-rules', listRules);
+router.get('/commission-rules/simulate', simulateRule); // GET also supported for quick tests
+router.post('/commission-rules/simulate', simulateRule);
+router.get('/commission-rules/:id', getRuleById);
+router.post('/commission-rules', createRule);
+router.put('/commission-rules/:id', updateRule);
+router.delete('/commission-rules/:id', deactivateRule);
+
+// Platform Revenue Ledger
+router.get('/platform-revenue', getPlatformRevenue);
+// ─────────────────────────────────────────────────────────────────────────────
 
 
 module.exports = router;

@@ -7,6 +7,7 @@ const KeyHighlight = require('../models/keyhiglights');
 const Table = require('../models/tables');
 const Address = require('../models/address');
 const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
 const QRCode = require('qrcode');
 const Referral = require('../models/referral');
@@ -2385,19 +2386,9 @@ exports.createOnboardingPaymentOrder = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Onboarding payment has been waived');
   }
 
-  // Look up city-specific onboarding charge; fall back to global config
-  const globalFee = referralConfig.commission.onboardingFee || 1000;
-  let onboardingFee = globalFee;
-
-  if (entity.address?.city) {
-    const cityLocation = await ServiceLocation.findOne({
-      city: entity.address.city,
-      isActive: true,
-    });
-    if (cityLocation && cityLocation.onboardingCharge !== undefined) {
-      onboardingFee = cityLocation.onboardingCharge;
-    }
-  }
+  // Use the amount stored in the database as the source of truth.
+  // This allows admins to manually override the fee for specific entities.
+  const onboardingFee = entity.onboardingPayment?.amount || 5000;
 
   try {
     // Create Razorpay order
@@ -2533,3 +2524,220 @@ exports.waiveOnboardingPayment = asyncErrorHandler(async (req, res) => {
     paymentStatus: 'waived',
   });
 });
+
+/**
+ * @description Admin can update the onboarding fee amount.
+ * @route PUT /api/admin/entity/:entityId/onboarding-fee
+ * @access Private (Admin only)
+ */
+exports.updateOnboardingFee = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+  const { amount } = req.body;
+
+  if (req.user.role !== 'admin') {
+    return error(res, 403, 'Only admins can update the onboarding fee');
+  }
+
+  if (amount === undefined || isNaN(amount) || amount < 0) {
+    return error(res, 400, 'Valid amount is required');
+  }
+
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  entity.onboardingPayment = {
+    ...entity.onboardingPayment,
+    amount: Number(amount)
+  };
+  
+  await entity.save();
+  invalidateEntityCache(entity._id);
+
+  success(res, 200, 'Onboarding fee updated successfully', {
+    entityId: entity._id,
+    amount: entity.onboardingPayment.amount,
+  });
+});
+
+/**
+ * @description Admin can generate a 1-time payment link for onboarding fee.
+ * @route POST /api/admin/entity/:entityId/onboarding-payment/link
+ * @access Private (Admin only)
+ */
+exports.generateOnboardingPaymentLink = asyncErrorHandler(async (req, res) => {
+  const { entityId } = req.params;
+
+  if (req.user.role !== 'admin') {
+    return error(res, 403, 'Only admins can generate payment links');
+  }
+
+  const entity = await Entity.findById(entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  if (entity.onboardingPayment?.status === 'completed' || entity.onboardingPayment?.status === 'waived') {
+    return error(res, 400, 'Payment already completed or waived');
+  }
+
+  const amount = entity.onboardingPayment?.amount || 1000;
+  
+  try {
+    const token = jwt.sign(
+      { entityId: entity._id, purpose: 'onboarding_payment' },
+      process.env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+
+    const paymentLink = `${process.env.FRONTEND_URL || 'https://workleisure.in'}/pay-onboarding?token=${token}`;
+
+    success(res, 200, 'Payment link generated successfully', {
+      paymentLink,
+      id: token // Using token as ID for consistency
+    });
+  } catch (err) {
+    logger.error('Error creating payment link token: %O', err);
+    return error(res, 500, 'Failed to generate payment link');
+  }
+});
+
+/**
+ * @description Get entity onboarding payment details using a JWT token
+ * @route GET /api/v1/entity/pay-onboarding/details
+ * @access Public
+ */
+exports.getOnboardingPaymentDetailsViaToken = asyncErrorHandler(async (req, res) => {
+  const { token } = req.query;
+  if (!token) {
+    return error(res, 400, 'Token is required');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.purpose !== 'onboarding_payment') {
+      return error(res, 400, 'Invalid token purpose');
+    }
+  } catch (err) {
+    return error(res, 401, 'Invalid or expired token');
+  }
+
+  const entity = await Entity.findById(decoded.entityId).select('name email contact_no onboardingPayment');
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  success(res, 200, 'Details fetched successfully', {
+    data: {
+      name: entity.name,
+      email: entity.email,
+      contact: entity.contact_no,
+      amount: entity.onboardingPayment?.amount || 5000,
+      status: entity.onboardingPayment?.status || 'pending',
+    }
+  });
+});
+
+/**
+ * @description Create a Razorpay order for onboarding payment using a JWT token
+ * @route POST /api/v1/entity/pay-onboarding/order
+ * @access Public
+ */
+exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res) => {
+  const { token } = req.body;
+  if (!token) {
+    return error(res, 400, 'Token is required');
+  }
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.purpose !== 'onboarding_payment') {
+      return error(res, 400, 'Invalid token purpose');
+    }
+  } catch (err) {
+    return error(res, 401, 'Invalid or expired token');
+  }
+
+  const entity = await Entity.findById(decoded.entityId);
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  if (entity.onboardingPayment?.status === 'completed' || entity.onboardingPayment?.status === 'waived') {
+    return error(res, 400, 'Payment already completed or waived');
+  }
+
+  const onboardingFee = entity.onboardingPayment?.amount || 5000;
+
+  try {
+    const order = await razorpayService.createRazorpayOrder(onboardingFee, 'INR');
+
+    entity.onboardingPayment = {
+      ...entity.onboardingPayment,
+      status: 'pending',
+      orderId: order.id,
+      amount: onboardingFee,
+    };
+    await entity.save();
+    invalidateEntityCache(entity._id);
+
+    success(res, 200, 'Onboarding payment order created', {
+      data: {
+        orderId: order.id,
+        amount: onboardingFee,
+      }
+    });
+  } catch (err) {
+    logger.error('Error creating razorpay order via token: %O', err);
+    return error(res, 500, 'Failed to create payment order');
+  }
+});
+
+/**
+ * @description Verify onboarding payment signature using a JWT token
+ * @route POST /api/v1/entity/pay-onboarding/verify
+ * @access Public
+ */
+exports.verifyOnboardingPaymentViaToken = asyncErrorHandler(async (req, res) => {
+  const { token, orderId, paymentId, signature } = req.body;
+  
+  if (!token) return error(res, 400, 'Token is required');
+  if (!orderId || !paymentId || !signature) return error(res, 400, 'Payment details missing');
+
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.purpose !== 'onboarding_payment') {
+      return error(res, 400, 'Invalid token purpose');
+    }
+  } catch (err) {
+    return error(res, 401, 'Invalid or expired token');
+  }
+
+  const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+
+  try {
+    const result = await finalizeOnboardingPayment(orderId, {
+      paymentId,
+      signature,
+      skipSignatureValidation: false
+    });
+
+    if (result.success) {
+      return success(res, 200, 'Onboarding payment verified successfully', {
+        entityId: result.entity._id,
+        paymentStatus: 'completed',
+        paidAt: result.entity.onboardingPayment?.paidAt,
+      });
+    } else {
+      return error(res, 400, result.reason || 'Payment verification failed');
+    }
+  } catch (err) {
+    logger.error('Error verifying payment via token: %O', err);
+    return error(res, 500, 'Internal server error during verification');
+  }
+});
+

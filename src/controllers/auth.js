@@ -279,6 +279,21 @@ exports.register = asyncErrorHandler(async (req, res) => {
       const newAddress = new Address(addressObject);
       const savedAddress = await newAddress.save({ session });
 
+      // Calculate initial onboarding fee based on city if available
+      const referralConfig = require('../config/referral');
+      const ServiceLocation = require('../models/serviceLocation');
+      
+      let initialOnboardingFee = referralConfig.commission.onboardingFee || 1000;
+      if (addressObject.city) {
+        const cityLocation = await ServiceLocation.findOne({
+          city: addressObject.city,
+          isActive: true,
+        }).session(session);
+        if (cityLocation && cityLocation.onboardingCharge !== undefined) {
+          initialOnboardingFee = cityLocation.onboardingCharge;
+        }
+      }
+
       const entityData = {
         name: entity_name,
         address: savedAddress._id, // Use the ObjectId of the new Address document
@@ -289,6 +304,10 @@ exports.register = asyncErrorHandler(async (req, res) => {
         images: images || [],
         amenities: amenities || [],
         spacetypes: spacetypes || [],
+        onboardingPayment: {
+          status: 'pending',
+          amount: initialOnboardingFee
+        }
       };
 
       // Handle location coordinates properly
