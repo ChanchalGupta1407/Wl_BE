@@ -421,6 +421,75 @@ exports.getAllUsers = asyncErrorHandler(async (req, res) => {
   });
 });
 
+exports.exportUsers = asyncErrorHandler(async (req, res) => {
+  const { role, search, status, includeDeleted, onlyDeleted } = req.query;
+
+  const query = {};
+  if (onlyDeleted === 'true') {
+    query.isDeleted = true;
+  } else if (includeDeleted !== 'true') {
+    query.isDeleted = { $ne: true };
+  }
+
+  const options =
+    includeDeleted === 'true' || onlyDeleted === 'true' ? { _includeDeleted: true } : {};
+
+  if (role) {
+    query.role = role;
+  }
+
+  if (search) {
+    query.$or = [
+      { name: { $regex: search, $options: 'i' } },
+      { email: { $regex: search, $options: 'i' } },
+    ];
+  }
+
+  if (status) {
+    if (status === 'active') {
+      query.isBlocked = false;
+    } else if (status === 'blocked') {
+      query.isBlocked = true;
+    }
+  }
+
+  const users = await User.find(query, null, options)
+    .populate({
+      path: 'entity_id',
+      select: 'name address contact_no owner',
+      populate: {
+        path: 'address',
+        select: 'formattedAddress street city state pincode country',
+      },
+    })
+    .populate('referredBy', 'name email')
+    .sort({ createdAt: -1 })
+    .exec();
+
+  const data = users.map((user) => ({
+    ID: user._id.toString(),
+    Name: user.name || 'N/A',
+    Email: user.email || 'N/A',
+    'Contact No': user.contact_no || 'N/A',
+    Role: user.role || 'N/A',
+    Status: user.isBlocked ? 'Blocked' : 'Active',
+    'Entity Name': user.entity_id?.name || 'N/A',
+    'Entity Address': user.entity_id?.address?.formattedAddress || user.entity_id?.address?.street || 'N/A',
+    'Referred By Name': user.referredBy?.name || 'N/A',
+    'Referred By Email': user.referredBy?.email || 'N/A',
+    'Created At': user.createdAt ? user.createdAt.toISOString() : 'N/A',
+  }));
+
+  const { Parser } = require('json2csv');
+  const fields = Object.keys(data[0] || {});
+  const parser = new Parser({ fields });
+  const csv = data.length > 0 ? parser.parse(data) : parser.parse({});
+
+  res.header('Content-Type', 'text/csv');
+  res.attachment('users_export.csv');
+  return res.send(csv);
+});
+
 exports.blockUser = asyncErrorHandler(async (req, res) => {
   const { userId } = req.params;
   const { isBlocked } = req.body;
