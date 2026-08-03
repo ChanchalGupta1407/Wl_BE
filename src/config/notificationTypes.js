@@ -11,6 +11,7 @@ const NOTIFICATION_TYPES = {
   COMMUNITY_CONNECTION_REQUEST: 'COMMUNITY_CONNECTION_REQUEST',
   COMMUNITY_CONNECTION_ACCEPTED: 'COMMUNITY_CONNECTION_ACCEPTED',
   CAMPAIGN_EMAIL: 'CAMPAIGN_EMAIL',
+  CALL_WAITER: 'CALL_WAITER',
   // Add other notification types here as needed
 };
 
@@ -20,6 +21,7 @@ const NOTIFICATION_MESSAGES = {
   NEW_USER_REGISTERED: 'new_user_registered',
   COMMUNITY_CONNECTION_REQUEST: 'community_connection_request',
   COMMUNITY_CONNECTION_ACCEPTED: 'community_connection_accepted',
+  CALL_WAITER: 'call_waiter',
 };
 
 const NOTIFICATION_TITLES = {
@@ -28,6 +30,7 @@ const NOTIFICATION_TITLES = {
   NEW_USER_REGISTERED: 'New User Registered',
   COMMUNITY_CONNECTION_REQUEST: 'New Connection Interest',
   COMMUNITY_CONNECTION_ACCEPTED: 'Connection Accepted',
+  CALL_WAITER: 'Waiter Called',
 };
 
 module.exports = {

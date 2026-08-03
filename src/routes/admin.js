@@ -35,6 +35,7 @@ const {
   restoreUser,
   updateUserDetails,
   generateMagicLinkToken,
+  exportUsers,
 } = require('../controllers/user');
 const {
   createAdminLead,
@@ -2893,6 +2894,7 @@ router
  *           curl -X GET "http://localhost:3000/api/admin/users" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  * */
 router.get('/users', getAllUsers);
+router.get('/users/export', exportUsers);
 
 /*
  * @swagger

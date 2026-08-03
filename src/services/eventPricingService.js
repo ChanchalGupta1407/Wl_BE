@@ -16,12 +16,26 @@ const normalizeCouponCode = (couponCode) =>
 
 const parseDateOnly = (value) => parseEndOfDayIST(value);
 
-const getGroupSeatPrice = (event, normalizedBookedSeats) => {
-  const baseSeatPrice = Number(event.price || 0);
+const getGroupSeatPrice = (event, normalizedBookedSeats, ticketCategory) => {
+  let baseSeatPrice = Number(event.price || 0);
+  let offers = Array.isArray(event.groupingOffers) ? event.groupingOffers : [];
+  
+  // If ticketTiers are defined, use the selected tier
+  if (Array.isArray(event.ticketTiers) && event.ticketTiers.length > 0) {
+    const tier = ticketCategory 
+      ? event.ticketTiers.find(t => t.categoryName === ticketCategory)
+      : event.ticketTiers[0];
+      
+    if (tier) {
+      baseSeatPrice = Number(tier.price || 0);
+      offers = Array.isArray(tier.groupingOffers) ? tier.groupingOffers : [];
+    }
+  }
+
   if (event.visibility === 'invite_only') {
     return { seatPrice: baseSeatPrice, groupOfferPeople: null };
   }
-  const offers = Array.isArray(event.groupingOffers) ? event.groupingOffers : [];
+  
   const applicableOffer = offers
     .filter((offer) => normalizedBookedSeats >= Number(offer.people || 0))
     .sort((a, b) => Number(b.people || 0) - Number(a.people || 0))[0];
@@ -107,8 +121,8 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
     };
   }
 
-  const { couponCode = '', session = null, userId = null } = options;
-  const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats);
+  const { couponCode = '', session = null, userId = null, ticketCategory = null } = options;
+  const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats, ticketCategory);
 
   if (couponCode && groupPricing.groupOfferPeople !== null) {
     throw new Error('Promo codes cannot be combined with group discounts');

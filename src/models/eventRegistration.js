@@ -51,6 +51,11 @@ const EventRegistrationSchema = new mongoose.Schema(
       default: null,
       min: 1,
     },
+    ticketCategory: {
+      type: String,
+      default: 'General',
+      trim: true,
+    },
     paymentStatus: {
       type: String,
       enum: ['Free', 'Pending', 'Paid', 'Failed'],

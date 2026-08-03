@@ -3323,52 +3323,22 @@
             "schema": {
               "type": "string"
             }
-          },
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/admin/users/export": {
+      "get": {
+        "description": "",
+        "parameters": [
           {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "role",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "includeDeleted",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "onlyDeleted",
-            "in": "query",
+            "name": "authorization",
+            "in": "header",
             "schema": {
               "type": "string"
             }
@@ -3404,86 +3374,6 @@
         "responses": {
           "401": {
             "description": "Unauthorized"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "userId": {
-                    "example": "any"
-                  },
-                  "name": {
-                    "example": "any"
-                  },
-                  "email": {
-                    "example": "any"
-                  },
-                  "password": {
-                    "example": "any"
-                  },
-                  "contact_no": {
-                    "example": "any"
-                  },
-                  "profile_img": {
-                    "example": "any"
-                  },
-                  "role": {
-                    "example": "any"
-                  },
-                  "referral_code": {
-                    "example": "any"
-                  },
-                  "isNewUser": {
-                    "example": "any"
-                  },
-                  "bio": {
-                    "example": "any"
-                  },
-                  "company": {
-                    "example": "any"
-                  },
-                  "linkedin": {
-                    "example": "any"
-                  },
-                  "instagram": {
-                    "example": "any"
-                  },
-                  "website": {
-                    "example": "any"
-                  },
-                  "communitySettings": {
-                    "example": "any"
-                  },
-                  "notificationPreferences": {
-                    "example": "any"
-                  },
-                  "address": {
-                    "example": "any"
-                  },
-                  "workLocation": {
-                    "example": "any"
-                  },
-                  "photoURL": {
-                    "example": "any"
-                  },
-                  "designation": {
-                    "example": "any"
-                  },
-                  "employeeId": {
-                    "example": "any"
-                  },
-                  "dob": {
-                    "example": "any"
-                  },
-                  "isVerified": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       },
@@ -3564,20 +3454,6 @@
           "401": {
             "description": "Unauthorized"
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "isBlocked": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -3604,20 +3480,6 @@
         "responses": {
           "401": {
             "description": "Unauthorized"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "role": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -7181,23 +7043,6 @@
           "401": {
             "description": "Unauthorized"
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "fcmToken": {
-                    "example": "any"
-                  },
-                  "platform": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -7234,86 +7079,6 @@
           "401": {
             "description": "Unauthorized"
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "userId": {
-                    "example": "any"
-                  },
-                  "name": {
-                    "example": "any"
-                  },
-                  "email": {
-                    "example": "any"
-                  },
-                  "password": {
-                    "example": "any"
-                  },
-                  "contact_no": {
-                    "example": "any"
-                  },
-                  "profile_img": {
-                    "example": "any"
-                  },
-                  "role": {
-                    "example": "any"
-                  },
-                  "referral_code": {
-                    "example": "any"
-                  },
-                  "isNewUser": {
-                    "example": "any"
-                  },
-                  "bio": {
-                    "example": "any"
-                  },
-                  "company": {
-                    "example": "any"
-                  },
-                  "linkedin": {
-                    "example": "any"
-                  },
-                  "instagram": {
-                    "example": "any"
-                  },
-                  "website": {
-                    "example": "any"
-                  },
-                  "communitySettings": {
-                    "example": "any"
-                  },
-                  "notificationPreferences": {
-                    "example": "any"
-                  },
-                  "address": {
-                    "example": "any"
-                  },
-                  "workLocation": {
-                    "example": "any"
-                  },
-                  "photoURL": {
-                    "example": "any"
-                  },
-                  "designation": {
-                    "example": "any"
-                  },
-                  "employeeId": {
-                    "example": "any"
-                  },
-                  "dob": {
-                    "example": "any"
-                  },
-                  "isVerified": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -7333,20 +7098,6 @@
           "401": {
             "description": "Unauthorized"
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "status": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -7357,13 +7108,6 @@
           {
             "name": "authorization",
             "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "q",
-            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -7452,20 +7196,6 @@
           "401": {
             "description": "Unauthorized"
           }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "isBlocked": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
-          }
         }
       }
     },
@@ -7492,20 +7222,6 @@
         "responses": {
           "401": {
             "description": "Unauthorized"
-          }
-        },
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "role": {
-                    "example": "any"
-                  }
-                }
-              }
-            }
           }
         }
       }
@@ -9702,6 +9418,33 @@
           },
           "403": {
             "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/api/bookings/{bookingId}/call-waiter": {
+      "post": {
+        "description": "",
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized"
           }
         }
       }
@@ -30432,6 +30175,15 @@
                   }
                 }
               },
+              "lastWaiterCalledAt": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "createdAt": {
                 "type": "object",
                 "properties": {
@@ -33888,6 +33640,134 @@
                   }
                 }
               },
+              "ticketTiers": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "properties": {
+                      "categoryName": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "price": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "groupingOffers": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          },
+                          "properties": {
+                            "type": "object",
+                            "properties": {
+                              "people": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "example": "object"
+                                  }
+                                }
+                              },
+                              "price": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "example": "object"
+                                  }
+                                }
+                              },
+                              "_id": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "example": "string"
+                                  },
+                                  "format": {
+                                    "type": "string",
+                                    "example": "uuid"
+                                  }
+                                }
+                              },
+                              "__v": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "example": "number"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "required": {
+                            "type": "array",
+                            "example": [
+                              "people",
+                              "price"
+                            ],
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "_id": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "string"
+                          },
+                          "format": {
+                            "type": "string",
+                            "example": "uuid"
+                          }
+                        }
+                      },
+                      "__v": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "number"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": {
+                    "type": "array",
+                    "example": [
+                      "categoryName",
+                      "price"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
               "questionnaire": {
                 "type": "object",
                 "properties": {
@@ -34657,6 +34537,15 @@
                 }
               },
               "groupOfferPeople": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "ticketCategory": {
                 "type": "object",
                 "properties": {
                   "type": {

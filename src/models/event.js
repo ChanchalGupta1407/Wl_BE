@@ -154,6 +154,19 @@ const EventSchema = new mongoose.Schema(
         price: { type: Number, min: 0, default: 0 },
       },
     ],
+    // Multiple ticketing categories (VIP, General, etc.)
+    ticketTiers: [
+      {
+        categoryName: { type: String, trim: true, required: true }, // e.g., 'VIP', 'General'
+        price: { type: Number, min: 0, required: true }, // Base price for this category
+        groupingOffers: [
+          {
+            people: { type: Number, min: 2, required: true },
+            price: { type: Number, min: 0, required: true }, // Group discount price per seat
+          },
+        ],
+      },
+    ],
     // Optional event questionnaire (stringified for MVP)
     questionnaire: {
       type: String,
@@ -165,7 +178,7 @@ const EventSchema = new mongoose.Schema(
         code: { type: String, trim: true, default: '' },
         discountType: {
           type: String,
-          enum: ['Percentage', 'Flat'],
+          enum: ['Percentage', 'Value', 'Flat'],
           default: 'Percentage',
         },
         discountValue: { type: Number, min: 0, default: 0 },
