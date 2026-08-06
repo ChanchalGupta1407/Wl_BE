@@ -4,7 +4,7 @@ const razorpayService = require('./razorpayService');
 const logger = require('../utils/logger');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
-const { invalidateEntityCache } = require('../utils/cacheInvalidator');
+const { invalidateEntityCache } = require('../utils/cache');
 
 /**
  * Shared service to finalize an Entity Onboarding Payment.

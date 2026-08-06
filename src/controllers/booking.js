@@ -1614,3 +1614,66 @@ exports.getConfirmedBookingsForEntity = asyncErrorHandler(async (req, res) => {
     hasConfirmedBooking: annotated.length > 0,
   });
 });
+
+/**
+ * @description Calls a waiter for a specific booking. Notifies the entity manager.
+ * @route POST /api/bookings/:bookingId/call-waiter
+ * @param {object} req - The request object.
+ * @param {object} res - The response object.
+ */
+exports.callWaiter = asyncErrorHandler(async (req, res) => {
+  const { bookingId } = req.params;
+  const userId = req.user.user_id;
+
+  const booking = await Booking.findOne({ _id: bookingId, user_id: userId })
+    .populate('user_id', 'name')
+    .populate('table_no', 'table_no');
+
+  if (!booking) {
+    return error(res, 404, 'Booking not found or not associated with your account');
+  }
+
+  // Ensure booking is currently active
+  const now = new Date();
+  if (booking.starts_at > now || booking.ends_at < now || booking.booking_status !== 'CONFIRMED') {
+    return error(res, 400, 'Waiter can only be called for active confirmed bookings');
+  }
+
+  // Cooldown check (2 minutes)
+  const COOLDOWN_MS = 2 * 60 * 1000;
+  if (booking.lastWaiterCalledAt && (now - new Date(booking.lastWaiterCalledAt)) < COOLDOWN_MS) {
+    const remainingSeconds = Math.ceil((COOLDOWN_MS - (now - new Date(booking.lastWaiterCalledAt))) / 1000);
+    return error(res, 429, `Please wait ${remainingSeconds} seconds before calling the waiter again`);
+  }
+
+  const entityOwner = await Entity.findById(booking.entity_id).select('owner').lean();
+  if (!entityOwner || !entityOwner.owner) {
+    return error(res, 404, 'Entity owner not found');
+  }
+
+  const tableNo = booking.table_no && booking.table_no.length > 0
+    ? booking.table_no.map(t => t.table_no).join(', ')
+    : 'Unknown Table';
+
+  const customerName = booking.user_id?.name || 'A customer';
+
+  // Create notification
+  const notificationData = {
+    title: NOTIFICATION_TITLES.CALL_WAITER || 'Waiter Called',
+    message: `${customerName} at Table ${tableNo} is calling a waiter.`,
+    type: NOTIFICATION_TYPES.CALL_WAITER || 'CALL_WAITER',
+    data: {
+      bookingId: booking._id,
+      entityId: booking.entity_id,
+      tableNo: tableNo,
+    }
+  };
+
+  await createAndQueueNotification(entityOwner.owner, notificationData, 'ENTITY');
+
+  // Update cooldown timestamp
+  booking.lastWaiterCalledAt = now;
+  await booking.save();
+
+  success(res, 200, 'Waiter called successfully');
+});

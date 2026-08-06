@@ -524,7 +524,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const { id: eventId } = req.params;
-    const { bookedSeats = 1, paymentMethod = '', couponCode = '' } = req.body;
+    const { bookedSeats = 1, paymentMethod = '', couponCode = '', ticketCategory = '' } = req.body;
     const userId = req.user.user_id;
 
     const result = await session.withTransaction(async (session) => {
@@ -554,6 +554,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         couponCode,
         session,
         userId,
+        ticketCategory,
       });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
@@ -606,6 +607,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         couponCode: pricing.couponCode,
         couponDiscount: pricing.couponDiscount,
         groupOfferPeople: pricing.groupOfferPeople,
+        ticketCategory: ticketCategory || 'General',
         paymentMethod,
         paymentStatus,
         paidAmount: paymentStatus === 'Paid' || paymentStatus === 'Free' ? amount : 0,
@@ -906,7 +908,7 @@ exports.rejectVenueEvent = asyncErrorHandler(async (req, res) => {
 });
 
 exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
-  const { eventId, bookedSeats = 1, couponCode = '' } = req.body;
+  const { eventId, bookedSeats = 1, couponCode = '', ticketCategory = '' } = req.body;
   const userId = req.user?.user_id;
   const event = await Event.findById(eventId);
   const joinUser = await resolveEventJoinUser({ requestUser: req.user, userId });
@@ -928,12 +930,12 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
   }
 
-  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
+  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId, ticketCategory });
   return success(res, 200, 'Pricing calculated successfully', pricing);
 });
 
 exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
-  const { currency = 'INR', eventId, bookedSeats = 1, couponCode = '' } = req.body;
+  const { currency = 'INR', eventId, bookedSeats = 1, couponCode = '', ticketCategory = '' } = req.body;
   const userId = req.user?.user_id;
   const joinUser = await resolveEventJoinUser({ requestUser: req.user, userId });
 
@@ -960,7 +962,7 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
   }
 
-  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId });
+  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId, ticketCategory });
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
   const usedSeats = await getConfirmedBookedSeats(eventId);

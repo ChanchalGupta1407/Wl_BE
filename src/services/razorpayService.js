@@ -100,6 +100,36 @@ class RazorpayService {
     }
   }
 
+  async createPaymentLink(amount, currency = 'INR', customerDetails, description, callbackUrl, referenceId, notes = {}) {
+    try {
+      const options = {
+        amount: Math.round(amount * 100), // Convert to paise
+        currency,
+        accept_partial: false,
+        description,
+        reference_id: referenceId,
+        notes,
+        customer: {
+          name: customerDetails.name,
+          email: customerDetails.email,
+          contact: customerDetails.contact,
+        },
+        notify: {
+          sms: true,
+          email: true,
+        },
+        reminder_enable: true,
+        callback_url: callbackUrl,
+        callback_method: 'get'
+      };
+      const paymentLink = await this.razorpay.paymentLink.create(options);
+      return paymentLink;
+    } catch (error) {
+      logger.error('Error creating Razorpay payment link: %O', error);
+      throw error;
+    }
+  }
+
   async capturePayment(paymentId, amount, currency = 'INR') {
     try {
       const payment = await this.razorpay.payments.capture(

@@ -301,6 +301,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       churnedSubscriptionsResult,
       gmvTrendResult,
       qrRevenueResult,
+      entityOnboardingRevenueResult,
     ] = await Promise.all([
       // User stats
       User.aggregate([
@@ -490,6 +491,12 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
         { $match: { type: 'purchase', status: 'completed' } },
         { $group: { _id: null, totalPaise: { $sum: '$amount' } } },
       ]),
+
+      // Entity Onboarding Revenue
+      Entity.aggregate([
+        { $match: { 'onboardingPayment.status': 'completed' } },
+        { $group: { _id: null, total: { $sum: '$onboardingPayment.amount' } } },
+      ]),
     ]);
 
     // ── Extract user stats from facet result ──
@@ -556,10 +563,12 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
     const expiredCreditsReleased =
       expiredCreditRevenueResult.length > 0 ? expiredCreditRevenueResult[0].total : 0;
     const eventRevenue = eventRevenueResult.length > 0 ? eventRevenueResult[0].total : 0;
+    const onboardingRevenue =
+      entityOnboardingRevenueResult.length > 0 ? entityOnboardingRevenueResult[0].total : 0;
     const avgDurationMs = avgDurationResult.length > 0 ? avgDurationResult[0].avgDuration : 0;
     const avgDurationHours = Math.round((avgDurationMs / (1000 * 60 * 60)) * 10) / 10;
-    // Total revenue = actual cash collected (bookings + subscriptions + QR + events). Expired credits shown separately.
-    const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue + eventRevenue;
+    // Total revenue = actual cash collected (bookings + subscriptions + QR + events + onboarding). Expired credits shown separately.
+    const totalRevenue = bookingRevenue + subscriptionRevenue + qrRevenue + eventRevenue + onboardingRevenue;
 
     // ── Active subscriptions breakdown ──
     const totalActiveSubscriptions = activeSubscriptionsResult.reduce(
@@ -585,6 +594,7 @@ exports.getAdminDashboardData = asyncErrorHandler(async (req, res) => {
       subscription_revenue: subscriptionRevenue,
       qr_revenue: qrRevenue,
       event_revenue: eventRevenue,
+      onboarding_revenue: onboardingRevenue,
       expired_credits_released: expiredCreditsReleased,
 
       total_bookings: totalBookings,

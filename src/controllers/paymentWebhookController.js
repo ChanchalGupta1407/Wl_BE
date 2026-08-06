@@ -417,12 +417,18 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
 
         if (!transaction) {
           walletTransaction = await WalletTransaction.findOne(transactionQuery);
-          if (!walletTransaction && orderId) {
+          if (!walletTransaction) {
             const FoodOrder = require('../models/FoodOrder');
-            foodOrder = await FoodOrder.findOne({ paymentId: orderId });
+            if (orderId) {
+              foodOrder = await FoodOrder.findOne({ paymentId: orderId });
+            }
             if (!foodOrder) {
               const Entity = require('../models/entity');
-              onboardingEntity = await Entity.findOne({ 'onboardingPayment.orderId': orderId });
+              if (payload.payment.entity.notes?.entityId) {
+                onboardingEntity = await Entity.findById(payload.payment.entity.notes.entityId);
+              } else if (orderId) {
+                onboardingEntity = await Entity.findOne({ 'onboardingPayment.orderId': orderId });
+              }
             }
           }
         }
@@ -534,17 +540,17 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           const {
             finalizeOnboardingPayment,
           } = require('../services/onboardingFinalizationService');
-          const result = await finalizeOnboardingPayment(orderId, {
+          const result = await finalizeOnboardingPayment(onboardingEntity._id, {
             paymentId: paymentId,
             skipSignatureValidation: true,
           });
           if (result.success) {
             logger.info(
-              `[Webhook] ✅ Entity onboarding completed successfully via fallback for order ${orderId}`,
+              `[Webhook] ✅ Entity onboarding completed successfully via fallback for entity ${onboardingEntity._id}`,
             );
           } else {
             logger.error(
-              `[Webhook] Entity onboarding failed via fallback for order ${orderId}: ${result.reason}`,
+              `[Webhook] Entity onboarding failed via fallback for entity ${onboardingEntity._id}: ${result.reason}`,
             );
           }
         } else {

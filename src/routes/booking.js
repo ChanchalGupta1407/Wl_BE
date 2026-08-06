@@ -12,6 +12,7 @@ const {
   extendBookingHours,
   rescheduleBooking,
   getConfirmedBookingsForEntity,
+  callWaiter,
 } = require('../controllers/booking');
 const { calculateBookingPrice } = require('../controllers/priceController');
 
@@ -731,6 +732,7 @@ router.get('/bookings', filterBookings);
  *           curl -X GET "http://localhost:3000/api/bookings/60d0fe4f5311236168a109c1" -H 'Authorization: Bearer YOUR_JWT_TOKEN'
  * */
 router.get('/bookings/:bookingId', validateBookingAccess, getBookingById);
+router.post('/bookings/:bookingId/call-waiter', callWaiter);
 
 /**
  * @swagger

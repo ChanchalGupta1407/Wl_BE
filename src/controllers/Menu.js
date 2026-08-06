@@ -8,6 +8,7 @@ const {
   ConverseCommand,
   InvokeModelCommand,
 } = require('@aws-sdk/client-bedrock-runtime');
+const { optimizeMenuPdf } = require('../utils/pdfFilter');
 
 // ─── CREATE ───────────────────────────────────────────────────────────────────
 
@@ -326,9 +327,15 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
     });
 
     const mimeType = file.mimetype;
+    let fileData = file.data;
+
+    // Filter PDF to remove blank/cover pages
+    if (mimeType === 'application/pdf') {
+      fileData = await optimizeMenuPdf(fileData);
+    }
 
     const prompt = `Extract all food/beverage items from this menu into a JSON array of objects:
-[{"name":"str","description":"str(extract from menu, or if none exists, creatively generate a short appetizing 1-sentence description based on the name)","price":num(INR, 0 if hidden),"category":"str(e.g. Starters, Beverages)","foodType":"veg|non-veg|egg|vegan(default veg)","iconName":"str(guess the best standard food emoji shortcode. CRITICAL: Base your choice primarily on the Category or actual dish type, NOT literal words in the name! e.g. if category is Pizza, a 'Buffalo Chicken' MUST use 'pizza', NOT 'chicken' or 'poultry-leg'. Choices: hamburger, pizza, french-fries, green-salad, steaming-bowl, curry-rice, shallow-pan-of-food, pot-of-food, bowl-with-spoon, poultry-leg, cut-of-meat, hot-beverage, tropical-drink, shortcake, pretzel, taco, burrito, sushi, bento-box. Default to shallow-pan-of-food if unsure)","customizations":[{"name":"str","isRequired":bool,"minSelections":num,"maxSelections":num,"options":[{"label":"str","extraPrice":num(default 0)}]}]}]
+[{"name":"str","description":"str(extract from menu, or if none exists, creatively generate a short appetizing 1-sentence description based on the name)","price":num(INR, 0 if hidden),"category":"str(e.g. Starters, Beverages)","foodType":"veg|non-veg|egg|vegan(default veg)","iconName":"str(guess the best standard food emoji shortcode. Choices: hamburger, pizza, french-fries, green-salad, steaming-bowl, curry-rice, shallow-pan-of-food, pot-of-food, bowl-with-spoon, poultry-leg, cut-of-meat, hot-beverage, tropical-drink, shortcake, pretzel, taco, burrito, sushi, bento-box, spaghetti, bread, flatbread, sandwich, dumpling, croissant, pancakes, ice-cream, cookie, cup-with-straw, cocktail-glass, beer-mug. Default to shallow-pan-of-food if unsure. SPECIAL RULES: 1. Fast Food: Burgers->hamburger, Pizzas->pizza, Sandwiches/Panini->sandwich, Wraps/Rolls/Shawarma->burrito. 2. Snacks/Sides: Fries/Nachos/Chips->french-fries, Momos/Dumplings->dumpling, Puffs/Patties->croissant. 3. Pasta/Noodles: Pasta/Maggi/Chowmein->spaghetti, Soupy noodles/Ramen->steaming-bowl. 4. Breads: Garlic Bread/Pav/Toast->bread, Naan/Roti/Paratha->flatbread. 5. Indian/Mains: Dal/Soups/Gravies->pot-of-food, Biryani/Rice bowls/South Indian->curry-rice, Thali/Combos->bento-box. 6. Breakfast: Poha/Upma/Oats->bowl-with-spoon, Salads->green-salad. 7. Desserts: Cakes/Brownies->shortcake, Waffles/Pancakes->pancakes, Ice Cream->ice-cream. 8. Beverages: Chai/Coffee (Hot)->hot-beverage, Cold Coffee/Shakes/Smoothies->cup-with-straw, Juices/Mocktails->tropical-drink)","customizations":[{"name":"str","isRequired":bool,"minSelections":num,"maxSelections":num,"options":[{"label":"str","extraPrice":num(default 0)}]}]}]
 
 Rules:
 1. ONLY output the JSON array, no other text.
@@ -344,14 +351,14 @@ Rules:
         document: {
           format: 'pdf',
           name: 'menu',
-          source: { bytes: file.data }, // ConverseCommand accepts Uint8Array directly
+          source: { bytes: fileData }, // ConverseCommand accepts Uint8Array directly
         },
       });
     } else {
       content.push({
         image: {
           format: mimeType.split('/')[1] === 'jpeg' ? 'jpeg' : mimeType.split('/')[1],
-          source: { bytes: file.data }, // ConverseCommand accepts Uint8Array directly
+          source: { bytes: fileData }, // ConverseCommand accepts Uint8Array directly
         },
       });
     }

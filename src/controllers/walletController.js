@@ -516,6 +516,13 @@ const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
 
   const transactions = await WalletTransaction.find({ entityId })
     .populate('professionalId', 'name email')
+    .populate({
+      path: 'platformRevenueTransactionId',
+      populate: {
+        path: 'commissionRuleId',
+        select: 'name ruleType'
+      }
+    })
     .sort({ createdAt: -1 })
     .lean();
 

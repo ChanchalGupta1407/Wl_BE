@@ -5,6 +5,7 @@ const Entity = require('../models/entity');
 const razorpayService = require('./razorpayService');
 const logger = require('../utils/logger');
 const { notifyFoodOrderPlaced } = require('../helper/notificationHelper');
+const { calculateCommission, applyCommissionAndCreditEntity } = require('./commissionService');
 
 /**
  * Shared service to finalize a Food Order transaction.
@@ -90,7 +91,39 @@ const finalizeFoodOrderTransaction = async (identifier, options = {}) => {
 
   await order.save();
 
-  // Populate data for notification
+  // ─── Commission Engine ──────────────────────────────────────────────────
+  const totalAmountPaise = Math.round((order.totalAmount || 0) * 100);
+  const discountAmountPaise = Math.round((order.discountAmount || 0) * 100);
+
+  try {
+    const commissionResult = await calculateCommission({
+      entityId: order.entity,
+      systemType: 'FoodOrder',
+      grossAmount: totalAmountPaise,
+      discountAmount: discountAmountPaise,
+      pgFee: 0,
+    });
+
+    await applyCommissionAndCreditEntity({
+      sourceType: 'FoodOrder',
+      sourceId: order._id,
+      paymentTransactionId: null,
+      entityId: order.entity,
+      commissionResult,
+      grossAmount: totalAmountPaise,
+      isSubsidyPayment: false,
+      skipReason: commissionResult.skipReason,
+      session: null, // FoodOrder finalization runs outside a transaction — best-effort
+    });
+  } catch (commissionErr) {
+    // Commission failure is non-fatal: log and continue. The order is already paid.
+    // A reconciliation job can catch and fix missed records.
+    logger.error(
+      `[FoodOrderFinalizationService] Commission calculation failed for order ${order._id}: ${commissionErr.message}`,
+    );
+  }
+  // ──────────────────────────────────────────────────────────────────────
+
   const populated = await FoodOrder.findById(order._id)
     .populate('customer', 'name email')
     .populate('entity', 'name');
