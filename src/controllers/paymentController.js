@@ -378,7 +378,11 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
             );
           } else if (transaction.type === 'event_registration') {
             const { finalizeEventTransaction } = require('../services/eventFinalizationService');
-            await finalizeEventTransaction(transaction._id, razorpay_payment_id);
+            await finalizeEventTransaction(transaction._id, {
+              orderId: razorpay_order_id,
+              paymentId: razorpay_payment_id,
+              signature: razorpay_signature,
+            });
             logger.info(
               `[Callback] ✅ Synchronously finalized event registration for order ${razorpay_order_id}`,
             );

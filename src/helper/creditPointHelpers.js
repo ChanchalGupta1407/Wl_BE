@@ -88,6 +88,110 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
   return totalDeducted; // Return actual points deducted
 };
 
+// A lot that expired while its points were spent would otherwise come back dead on arrival.
+const REFUND_EXPIRY_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * A user's spendable credit balance: unredeemed points summed across every ACTIVE,
+ * unexpired lot. This is the same aggregation that backs
+ * GET /api/creditpoints/user/:userId/balance — the number the frontend shows the user.
+ * Anything that gates spending on a balance must read it from here, not from a
+ * denormalised field, or the two drift.
+ *
+ * @param {string|ObjectId} userId
+ * @param {ClientSession} [session]
+ * @returns {Promise<number>} available points (1 point = ₹1)
+ */
+const getAvailableCreditBalance = async (userId, session) => {
+  const aggregation = CreditPoint.aggregate([
+    {
+      $match: {
+        userId: new mongoose.Types.ObjectId(userId),
+        status: 'ACTIVE',
+        expiryDate: { $gt: new Date() },
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        totalAvailablePoints: { $sum: { $subtract: ['$points', '$redeemedPoints'] } },
+      },
+    },
+  ]);
+
+  if (session) aggregation.session(session);
+  const [result] = await aggregation;
+
+  return Math.max(0, result?.totalAvailablePoints || 0);
+};
+
+/**
+ * Reverses credit redemptions made against a booking or food order.
+ *
+ * Points go back onto the *original* lots rather than being reissued as a fresh grant,
+ * so the user keeps their original expiry dates instead of having the clock reset.
+ * Also voids the negative mirror rows deductCreditPointsFIFO wrote for this reference.
+ *
+ * @param {string|ObjectId} userId
+ * @param {string|ObjectId} referenceId - the booking or food order the credits were spent on
+ * @param {object} [options]
+ * @param {string} [options.reason] - remark written on the voided deduction rows
+ * @param {ClientSession} [options.session]
+ * @returns {Promise<number>} points returned to the user
+ */
+const restoreRedeemedCredits = async (userId, referenceId, options = {}) => {
+  const { reason = 'Redemption reverted', session } = options;
+
+  const entries = await CreditPoint.find({
+    userId,
+    'redemptions.bookingId': referenceId,
+  }).session(session);
+
+  let totalRestored = 0;
+
+  for (const entry of entries) {
+    let restoredFromEntry = 0;
+
+    // One lot can hold several redemptions against the same reference — a booking that
+    // was later extended spends credits twice under the same id — so return every match,
+    // not just the first one.
+    for (let i = entry.redemptions.length - 1; i >= 0; i--) {
+      const redemption = entry.redemptions[i];
+      if (redemption.bookingId && redemption.bookingId.toString() === referenceId.toString()) {
+        restoredFromEntry += redemption.points || 0;
+        entry.redemptions.splice(i, 1);
+      }
+    }
+
+    if (restoredFromEntry === 0) continue;
+
+    entry.redeemedPoints = Math.max(0, (entry.redeemedPoints || 0) - restoredFromEntry);
+
+    if (entry.status === 'REDEEMED') {
+      entry.status = 'ACTIVE';
+    }
+
+    if (entry.expiryDate && entry.expiryDate <= new Date()) {
+      entry.expiryDate = new Date(Date.now() + REFUND_EXPIRY_GRACE_MS);
+      entry.remarks =
+        (entry.remarks ? entry.remarks + ' | ' : '') + 'Expiry extended by 3 days due to refund';
+    }
+
+    await entry.save({ session });
+    totalRestored += restoredFromEntry;
+  }
+
+  await CreditPoint.updateMany(
+    { userId, sourceId: referenceId, points: { $lt: 0 } },
+    { $set: { status: 'INACTIVE', remarks: reason } },
+    { session },
+  );
+
+  return totalRestored;
+};
+
 module.exports = {
   deductCreditPointsFIFO,
+  getAvailableCreditBalance,
+  restoreRedeemedCredits,
 };

@@ -94,54 +94,15 @@ function getRefundPercentage(startsAt) {
 }
 
 /**
- * Credit Refund Tiers
+ * Credits and payment-method refunds are deliberately the same amount.
  *
- * When a user chooses "credits" as the refund type, instead of returning
- * the full refund amount, we return a fixed credit amount based on the
- * total amount paid. This is configurable.
- *
- * Each tier has:
- *   - minAmount: minimum paid amount (inclusive)
- *   - maxAmount: maximum paid amount (exclusive, Infinity for no upper limit)
- *   - creditAmount: fixed credit amount to grant
- *   - label: human-readable description
+ * There used to be a separate CREDIT_REFUND_TIERS table here that mapped the
+ * *amount paid* to a flat credit figure (₹100-250 paid → ₹100 credits, and so
+ * on), bypassing refundPercentage entirely. It under-refunded early
+ * cancellations (a ₹149 booking cancelled 25h out is a 100% refund but paid
+ * only ₹100) and over-refunded late ones (a ₹1000 booking cancelled 3h out is
+ * a ₹250 entitlement but paid ₹300). The tier a user lands in is now decided
+ * solely by getRefundPercentage above, whichever payout channel they pick.
  */
-const CREDIT_REFUND_TIERS = [
-  { minAmount: 1, maxAmount: 100, creditAmount: 50, label: '₹50 credits (₹1-100 booking)' },
-  { minAmount: 100, maxAmount: 250, creditAmount: 100, label: '₹100 credits (₹100-250 booking)' },
-  { minAmount: 250, maxAmount: 500, creditAmount: 150, label: '₹150 credits (₹250-500 booking)' },
-  { minAmount: 500, maxAmount: 1000, creditAmount: 300, label: '₹300 credits (₹500-1000 booking)' },
-  {
-    minAmount: 1000,
-    maxAmount: 2500,
-    creditAmount: 600,
-    label: '₹600 credits (₹1000-2500 booking)',
-  },
-  {
-    minAmount: 2500,
-    maxAmount: Infinity,
-    creditAmount: 1000,
-    label: '₹1000 credits (₹2500+ booking)',
-  },
-];
 
-/**
- * Get the credit refund amount for a given total paid amount.
- * @param {number} totalPaidAmount - The total amount paid for the booking
- * @returns {{ creditAmount: number, label: string }}
- */
-function getCreditRefundAmount(totalPaidAmount) {
-  if (totalPaidAmount <= 0) {
-    return { creditAmount: 0, label: 'No paid amount eligible for refund' };
-  }
-
-  for (const tier of CREDIT_REFUND_TIERS) {
-    if (totalPaidAmount >= tier.minAmount && totalPaidAmount < tier.maxAmount) {
-      return { creditAmount: tier.creditAmount, label: tier.label };
-    }
-  }
-  // Fallback
-  return { creditAmount: 0, label: 'No applicable credit tier' };
-}
-
-module.exports = { REFUND_POLICY, getRefundPercentage, CREDIT_REFUND_TIERS, getCreditRefundAmount };
+module.exports = { REFUND_POLICY, getRefundPercentage };

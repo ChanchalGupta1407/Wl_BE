@@ -21,7 +21,9 @@ const NOTIFICATION_MESSAGES = {
   NEW_USER_REGISTERED: 'new_user_registered',
   COMMUNITY_CONNECTION_REQUEST: 'community_connection_request',
   COMMUNITY_CONNECTION_ACCEPTED: 'community_connection_accepted',
-  CALL_WAITER: 'call_waiter',
+  // NOTE: no CALL_WAITER entry — waiter calls deliberately ship without email
+  // (see notifyWaiterCalled in src/helper/notificationHelper.js). The previous
+  // 'call_waiter' value pointed at a template that was never created.
 };
 
 const NOTIFICATION_TITLES = {

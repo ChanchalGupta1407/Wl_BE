@@ -62,13 +62,15 @@ const getAllPaymentTransactions = asyncHandler(async (req, res) => {
     PaymentTransaction.countDocuments(filter),
   ]);
 
-  success(res, 200, 'Success', { data: transactions,
+  success(res, 200, 'Success', {
+    data: transactions,
     pagination: {
       page: parseInt(page),
       limit: parseInt(limit),
       total,
       pages: Math.ceil(total / parseInt(limit)),
-    } });
+    },
+  });
 });
 
 /**
@@ -126,13 +128,15 @@ const getAllWalletTransactions = asyncHandler(async (req, res) => {
     WalletTransaction.countDocuments(filter),
   ]);
 
-  success(res, 200, 'Success', { data: transactions,
+  success(res, 200, 'Success', {
+    data: transactions,
     pagination: {
       page: parseInt(page),
       limit: parseInt(limit),
       total,
       pages: Math.ceil(total / parseInt(limit)),
-    } });
+    },
+  });
 });
 
 /**
@@ -202,11 +206,13 @@ const issueManualRefund = asyncHandler(async (req, res, next) => {
     `[TRANSACTION] [${new Date().toISOString()}] Action: issueManualRefund | User: ${req.user?.user_id || 'unknown'} | Status: Success | Details: Refund of ₹${refundAmount} issued successfully`,
   );
 
-  success(res, 200, `Refund of ₹${refundAmount} issued successfully`, { data: {
+  success(res, 200, `Refund of ₹${refundAmount} issued successfully`, {
+    data: {
       transactionId: transaction._id,
       refundId: refund.id,
       refundAmount,
-    } });
+    },
+  });
 });
 
 /**
@@ -228,11 +234,23 @@ const getTransactionStats = asyncHandler(async (req, res) => {
       {
         $group: {
           _id: {
-            $cond: [
-              { $and: [{ $eq: ['$type', 'cashout-request'] }, { $eq: ['$status', 'completed'] }] },
-              'cashout-complete',
-              '$status'
-            ]
+            $switch: {
+              branches: [
+                // Refund clawbacks are debits. Bucket them separately or they would be
+                // summed as incoming money alongside real completed transactions.
+                { case: { $eq: ['$type', 'reversal'] }, then: 'reversal' },
+                {
+                  case: {
+                    $and: [
+                      { $eq: ['$type', 'cashout-request'] },
+                      { $eq: ['$status', 'completed'] },
+                    ],
+                  },
+                  then: 'cashout-complete',
+                },
+              ],
+              default: '$status',
+            },
           },
           count: { $sum: 1 },
           totalAmount: { $sum: '$amount' },
@@ -262,11 +280,13 @@ const getTransactionStats = asyncHandler(async (req, res) => {
     return result;
   };
 
-  success(res, 200, 'Success', { data: {
+  success(res, 200, 'Success', {
+    data: {
       payments: formatStats(paymentStats),
       wallet: formatStats(walletStats),
       cashouts: formatStats(cashoutStats),
-    } });
+    },
+  });
 });
 
 /**
@@ -322,10 +342,7 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
           $sum: {
             $cond: [
               {
-                $and: [
-                  { $eq: ['$status', 'ACTIVE'] },
-                  { $gt: ['$expiryDate', now] }
-                ],
+                $and: [{ $eq: ['$status', 'ACTIVE'] }, { $gt: ['$expiryDate', now] }],
               },
               { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
               0,
@@ -364,12 +381,9 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
                 $or: [
                   { $eq: ['$status', 'EXPIRED'] },
                   {
-                    $and: [
-                      { $eq: ['$status', 'ACTIVE'] },
-                      { $lte: ['$expiryDate', now] }
-                    ]
-                  }
-                ]
+                    $and: [{ $eq: ['$status', 'ACTIVE'] }, { $lte: ['$expiryDate', now] }],
+                  },
+                ],
               },
               { $subtract: ['$points', { $ifNull: ['$redeemedPoints', 0] }] },
               0,
@@ -401,7 +415,11 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
           $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, '$activeAll', '$activeStrict'],
         },
         expiredCredits: {
-          $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, '$expiredStatusOnly', '$expiredStrict'],
+          $cond: [
+            { $eq: ['$userInfo.role', 'entity_manager'] },
+            '$expiredStatusOnly',
+            '$expiredStrict',
+          ],
         },
         expiringCredits: {
           $cond: [{ $eq: ['$userInfo.role', 'entity_manager'] }, 0, '$expiringCredits'],
@@ -449,11 +467,8 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
     { $unwind: { path: '$userInfo', preserveNullAndEmptyArrays: false } },
     {
       $match: {
-        $or: [
-          { 'userInfo.role': 'entity_manager' },
-          { expiryDate: { $gt: now } }
-        ]
-      }
+        $or: [{ 'userInfo.role': 'entity_manager' }, { expiryDate: { $gt: now } }],
+      },
     },
     {
       $group: {
@@ -472,14 +487,16 @@ const getAdminCreditsSummary = asyncHandler(async (req, res) => {
     },
   ]);
 
-  success(res, 200, 'Success', { data,
+  success(res, 200, 'Success', {
+    data,
     platformStats: platformStats[0] || { totalCreditsInCirculation: 0, uniqueUsersWithCredits: 0 },
     pagination: {
       page: pageNum,
       limit: limitNum,
       total,
       pages: Math.ceil(total / limitNum),
-    } });
+    },
+  });
 });
 
 /**
@@ -560,7 +577,8 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
     totalEntries: 0,
   };
 
-  success(res, 200, 'Success', { data: {
+  success(res, 200, 'Success', {
+    data: {
       user,
       summary: creditSummary,
       history,
@@ -570,7 +588,8 @@ const getAdminUserCreditDetail = asyncHandler(async (req, res) => {
       limit: parseInt(limit),
       total: totalCount,
       pages: Math.ceil(totalCount / parseInt(limit)),
-    } });
+    },
+  });
 });
 
 module.exports = {

@@ -145,9 +145,33 @@ const { isAdmin } = require('../middlewares/adminAuth');
  *   get:
  *     summary: Get all subscription plans (Admin only)
  *     tags: [Plan Management]
- *     description: Retrieves a list of all subscription plans.
+ *     description: Retrieves a paginated list of subscription plans, optionally filtered by user type or a free-text search over the plan name and planId.
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *         description: Page number (1-based).
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 10
+ *         description: Number of plans per page.
+ *       - in: query
+ *         name: userType
+ *         schema:
+ *           type: string
+ *           enum: [individual, entity, corporate]
+ *         description: Restrict results to a single user type.
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *         description: Case-insensitive partial match against the plan name or planId.
  *     responses:
  *       200:
  *         description: A list of subscription plans.

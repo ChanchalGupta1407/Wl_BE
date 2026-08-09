@@ -50,7 +50,9 @@ const paymentTransactionSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['subscription', 'event_registration', 'wallet_topup', 'booking', 'other'],
+      // 'extension' is written by paymentController when a booking is extended; without it here
+      // strict mode rejects the document at create() time.
+      enum: ['subscription', 'event_registration', 'wallet_topup', 'booking', 'extension', 'other'],
       default: 'booking',
     },
     timestamp: {
@@ -86,6 +88,17 @@ const paymentTransactionSchema = new mongoose.Schema(
       paymentMethod: {
         type: String,
       },
+      // Which ticket tier this order was priced against. Both are recorded: the id is the stable
+      // identity used to re-price at verification, the name is the receipt snapshot shown to the
+      // attendee. Without these the integrity re-check falls back to ticketTiers[0] and rejects
+      // every non-first-tier purchase *after* the card has been charged.
+      ticketTierId: {
+        type: mongoose.Schema.Types.ObjectId,
+      },
+      ticketCategory: {
+        type: String,
+        trim: true,
+      },
     },
     // Store original booking request data for recovery cron
     bookingData: {
@@ -107,6 +120,15 @@ const paymentTransactionSchema = new mongoose.Schema(
     razorpaySignature: String,
     refundId: String,
     refundAmount: Number,
+    // The registration this transaction actually created. Distinguishes a genuine replay (same
+    // registration -> idempotent success) from money captured against someone else's registration
+    // (-> payment_captured_booking_failed, so the refund arm picks it up).
+    registrationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'EventRegistration',
+    },
+    // Written by the recovery job; previously dropped by strict mode.
+    failureReason: String,
     completedAt: {
       type: Date,
     },

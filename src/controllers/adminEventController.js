@@ -30,7 +30,11 @@ const {
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error: sendError } = require('../utils/responseHandler');
 const { invalidateEventCache } = require('../utils/cache');
-const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/promoCodeUtils');
+const {
+  validateEventCouponsPayload,
+  syncEventPromoCodes,
+  attachPromoCodesToEvents,
+} = require('../utils/promoCodeUtils');
 
 const getOptionalString = (value) => (typeof value === 'string' ? value : null);
 const ADMIN_EVENT_PROTECTED_FIELDS = new Set([
@@ -72,6 +76,13 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
       }
     }
   });
+
+  // Coupons are mirrored into PromoCode after the event is saved, so reject a bad payload here —
+  // otherwise the event persists while the coupon silently never reaches the promo collection.
+  const couponError = validateEventCouponsPayload(req.body?.coupons);
+  if (couponError) {
+    return sendError(res, 400, couponError);
+  }
 
   const {
     venueId,
@@ -390,6 +401,11 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   }
 
   const wasApproved = normalizedStatus === 'approved';
+
+  const couponError = validateEventCouponsPayload(req.body?.coupons);
+  if (couponError) {
+    return sendError(res, 400, couponError);
+  }
 
   const updateData = normalizeEventPayload(req.body || {});
 

@@ -669,6 +669,7 @@ exports.login = asyncErrorHandler(async (req, res) => {
   });
 
   user.refreshToken = refreshToken;
+  user.lastLogin = new Date();
   await user.save();
 
   res.cookie('refreshToken', refreshToken, {
@@ -1194,6 +1195,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     });
 
     user.refreshToken = refreshToken;
+    user.lastLogin = new Date();
     await user.save();
 
     res.cookie('refreshToken', refreshToken, {
@@ -1397,6 +1399,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
   const refreshToken = jwt.sign(payload, process.env.REFRESH_TOKEN_SECRET, { expiresIn: '60d' });
 
   user.refreshToken = refreshToken;
+  user.lastLogin = new Date();
   await user.save();
 
   res.cookie('refreshToken', refreshToken, {
@@ -1500,6 +1503,7 @@ exports.magicLogin = asyncErrorHandler(async (req, res) => {
   });
 
   user.refreshToken = refreshToken;
+  user.lastLogin = new Date();
   await user.save();
 
   res.cookie('refreshToken', refreshToken, {

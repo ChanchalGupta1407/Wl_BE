@@ -56,6 +56,7 @@ const verifyIdTokenAndLogin = async (req, res) => {
     });
 
     user.refreshToken = refreshToken;
+    user.lastLogin = new Date();
     await user.save();
 
     // 🔔 Send login success notification to all registered devices

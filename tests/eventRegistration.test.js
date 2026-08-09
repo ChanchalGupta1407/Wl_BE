@@ -152,9 +152,13 @@ test('Event registration controller tests', async (t) => {
       });
 
       t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+      // order_id and currency are part of a real Razorpay payment entity; finalization now binds
+      // the payment to this order and currency, not just the amount.
       t.mock.method(razorpayService, 'fetchPayment', async () => ({
         status: 'captured',
         amount: 36000,
+        order_id: 'order_test_paid',
+        currency: 'INR',
       }));
 
       const result = await new Promise((resolve, reject) => {
@@ -305,5 +309,257 @@ test('Event registration controller tests', async (t) => {
 
     const updatedEvent = await Event.findById(event._id).lean();
     assert.strictEqual(updatedEvent.remainingSeats, 8);
+  });
+
+  // ─── Ticket tier pricing ───
+
+  async function seedTieredEvent() {
+    const event = await seedBaseEvent({ remainingSeats: 10 });
+    await Event.updateOne(
+      { _id: event._id },
+      {
+        $set: {
+          // Mirrors the reported bug: a dearer VIP tier listed first, whose 2+ group price
+          // (888) is still higher than the cheaper General tier's base price (676).
+          ticketTiers: [
+            { categoryName: 'vip', price: 999, groupingOffers: [{ people: 2, price: 888 }] },
+            { categoryName: 'general', price: 676, groupingOffers: [] },
+          ],
+        },
+      },
+    );
+    return Event.findById(event._id);
+  }
+
+  await t.test('prices the selected ticket tier, not the first one', async () => {
+    const event = await seedTieredEvent();
+    const generalTier = event.ticketTiers.find((tier) => tier.categoryName === 'general');
+
+    const result = await new Promise((resolve, reject) => {
+      const req = {
+        body: {
+          eventId: event._id.toString(),
+          bookedSeats: 2,
+          ticketCategory: 'general',
+          ticketTierId: generalTier._id.toString(),
+        },
+        user: { user_id: USER_ID },
+      };
+      eventController.calculateEventPrice(req, createMockRes(resolve), (error) => reject(error));
+    });
+
+    assert.strictEqual(result.statusCode, 200);
+    // Was 888/seat and 1776 total: VIP's group offer applied to a General selection.
+    assert.strictEqual(result.body.seatPrice, 676);
+    assert.strictEqual(result.body.subtotal, 1352);
+    assert.strictEqual(result.body.amount, 1352);
+    assert.strictEqual(result.body.groupOfferPeople, null);
+    assert.strictEqual(result.body.ticketCategory, 'general');
+  });
+
+  await t.test('resolves the tier by name regardless of case and padding', async () => {
+    const event = await seedTieredEvent();
+
+    const result = await new Promise((resolve, reject) => {
+      const req = {
+        body: { eventId: event._id.toString(), bookedSeats: 1, ticketCategory: '  GENERAL ' },
+        user: { user_id: USER_ID },
+      };
+      eventController.calculateEventPrice(req, createMockRes(resolve), (error) => reject(error));
+    });
+
+    assert.strictEqual(result.statusCode, 200);
+    // A miss used to silently fall back to the legacy event.price of 200.
+    assert.strictEqual(result.body.seatPrice, 676);
+    assert.strictEqual(result.body.ticketCategory, 'general');
+  });
+
+  await t.test('persists the purchased tier on a paid registration', async () => {
+    const event = await seedTieredEvent();
+    const generalTier = event.ticketTiers.find((tier) => tier.categoryName === 'general');
+
+    const transaction = await PaymentTransaction.create({
+      user: USER_ID,
+      orderId: 'order_tier_general',
+      amount: 1352,
+      currency: 'INR',
+      status: 'pending',
+      type: 'event_registration',
+      metadata: {
+        eventId: event._id,
+        bookedSeats: 2,
+        seatPrice: 676,
+        subtotal: 1352,
+        couponCode: '',
+        couponDiscount: 0,
+        groupOfferPeople: null,
+        ticketTierId: generalTier._id,
+        ticketCategory: 'general',
+      },
+    });
+
+    t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+    t.mock.method(razorpayService, 'fetchPayment', async () => ({
+      status: 'captured',
+      amount: 135200,
+      order_id: 'order_tier_general',
+      currency: 'INR',
+    }));
+
+    const result = await new Promise((resolve, reject) => {
+      const req = {
+        body: {
+          orderId: 'order_tier_general',
+          paymentId: 'pay_tier_general',
+          signature: 'sig_tier_general',
+          transactionId: transaction._id.toString(),
+        },
+        user: { user_id: USER_ID },
+      };
+      eventController.verifyEventPaymentAndRegister(req, createMockRes(resolve), (error) =>
+        reject(error),
+      );
+    });
+
+    assert.strictEqual(result.statusCode, 200);
+
+    const saved = await EventRegistration.findOne({ eventId: event._id, userId: USER_ID }).lean();
+    assert.ok(saved);
+    // Previously every paid registration fell back to the schema default of 'General'.
+    assert.strictEqual(saved.ticketCategory, 'general');
+    assert.strictEqual(String(saved.ticketTierId), String(generalTier._id));
+    assert.strictEqual(saved.seatPrice, 676);
+  });
+
+  // ─── Payment verification ───
+
+  await t.test('rejects finalization when payment proof is omitted', async () => {
+    const event = await seedBaseEvent({ remainingSeats: 10 });
+
+    const transaction = await PaymentTransaction.create({
+      user: USER_ID,
+      orderId: 'order_bypass',
+      amount: 360,
+      currency: 'INR',
+      status: 'pending',
+      type: 'event_registration',
+      metadata: { eventId: event._id, bookedSeats: 2, seatPrice: 180, subtotal: 360 },
+    });
+
+    const signatureCheck = t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+    const paymentFetch = t.mock.method(razorpayService, 'fetchPayment', async () => ({
+      status: 'captured',
+      amount: 36000,
+      order_id: 'order_bypass',
+      currency: 'INR',
+    }));
+
+    const result = await new Promise((resolve, reject) => {
+      // The exploit: everything but transactionId omitted. Both payment gates used to be
+      // conditional on these very fields, so leaving them out skipped verification entirely.
+      const req = {
+        body: { transactionId: transaction._id.toString() },
+        user: { user_id: USER_ID },
+      };
+      eventController.verifyEventPaymentAndRegister(req, createMockRes(resolve), (error) =>
+        reject(error),
+      );
+    });
+
+    assert.strictEqual(result.statusCode, 400);
+    assert.strictEqual(result.body.success, false);
+    assert.strictEqual(signatureCheck.mock.callCount(), 0);
+    assert.strictEqual(paymentFetch.mock.callCount(), 0);
+
+    const registration = await EventRegistration.findOne({ eventId: event._id, userId: USER_ID });
+    assert.strictEqual(registration, null);
+
+    const reloaded = await PaymentTransaction.findById(transaction._id).lean();
+    assert.strictEqual(reloaded.status, 'pending');
+  });
+
+  await t.test('rejects a captured payment that belongs to a different order', async () => {
+    const event = await seedBaseEvent({ remainingSeats: 10 });
+
+    const transaction = await PaymentTransaction.create({
+      user: USER_ID,
+      orderId: 'order_expected',
+      amount: 360,
+      currency: 'INR',
+      status: 'pending',
+      type: 'event_registration',
+      metadata: { eventId: event._id, bookedSeats: 2, seatPrice: 180, subtotal: 360 },
+    });
+
+    t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+    t.mock.method(razorpayService, 'fetchPayment', async () => ({
+      status: 'captured',
+      amount: 36000,
+      order_id: 'order_someone_else',
+      currency: 'INR',
+    }));
+
+    const result = await new Promise((resolve, reject) => {
+      const req = {
+        body: {
+          orderId: 'order_expected',
+          paymentId: 'pay_unrelated',
+          signature: 'sig',
+          transactionId: transaction._id.toString(),
+        },
+        user: { user_id: USER_ID },
+      };
+      eventController.verifyEventPaymentAndRegister(req, createMockRes(resolve), (error) =>
+        reject(error),
+      );
+    });
+
+    assert.strictEqual(result.statusCode, 400);
+    const registration = await EventRegistration.findOne({ eventId: event._id, userId: USER_ID });
+    assert.strictEqual(registration, null);
+  });
+
+  await t.test('rejects finalizing a transaction belonging to another user', async () => {
+    const event = await seedBaseEvent({ remainingSeats: 10 });
+
+    const transaction = await PaymentTransaction.create({
+      user: USER_ID,
+      orderId: 'order_owned',
+      amount: 360,
+      currency: 'INR',
+      status: 'pending',
+      type: 'event_registration',
+      metadata: { eventId: event._id, bookedSeats: 2, seatPrice: 180, subtotal: 360 },
+    });
+
+    t.mock.method(razorpayService, 'verifyPaymentSignature', () => true);
+    t.mock.method(razorpayService, 'fetchPayment', async () => ({
+      status: 'captured',
+      amount: 36000,
+      order_id: 'order_owned',
+      currency: 'INR',
+    }));
+
+    const result = await new Promise((resolve, reject) => {
+      const req = {
+        body: {
+          orderId: 'order_owned',
+          paymentId: 'pay_owned',
+          signature: 'sig',
+          transactionId: transaction._id.toString(),
+        },
+        user: { user_id: USER_TWO_ID },
+      };
+      eventController.verifyEventPaymentAndRegister(req, createMockRes(resolve), (error) =>
+        reject(error),
+      );
+    });
+
+    assert.strictEqual(result.statusCode, 400);
+    const registration = await EventRegistration.findOne({
+      eventId: event._id,
+      userId: USER_TWO_ID,
+    });
+    assert.strictEqual(registration, null);
   });
 });
