@@ -1,10 +1,10 @@
 const mongoose = require('mongoose');
 const FoodOrder = require('../models/FoodOrder');
-const User = require('../models/user');
 const Entity = require('../models/entity');
 const razorpayService = require('./razorpayService');
 const logger = require('../utils/logger');
 const { notifyFoodOrderPlaced } = require('../helper/notificationHelper');
+const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
 const { calculateCommission, applyCommissionAndCreditEntity } = require('./commissionService');
 
 /**
@@ -84,9 +84,7 @@ const finalizeFoodOrderTransaction = async (identifier, options = {}) => {
 
   // Now deduct credits if this was a partial payment
   if (order.creditsUsed > 0 && order.paymentMethod === 'partial') {
-    await User.findByIdAndUpdate(order.customer, {
-      $inc: { 'creditPoints.balance': -order.creditsUsed },
-    });
+    await deductCreditPointsFIFO(order.customer, order.creditsUsed, order._id, 'FoodOrder');
   }
 
   await order.save();

@@ -50,8 +50,10 @@ const promoCodeSchema = new mongoose.Schema(
           }
           return v >= 1;
         },
+        // Mongoose does not pass the document to this callback, so branch on the value: the
+        // validator above only rejects values above 100 for percentages, and anything below 1.
         message: function (props) {
-          if (props.instance?.discount_type === 'percentage') {
+          if (props.value > 100) {
             return `Percentage discount must be between 1 and 100, got ${props.value}`;
           }
           return `Discount value must be at least 1, got ${props.value}`;
@@ -128,7 +130,12 @@ const promoCodeSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// Prevent duplicate promo code per entity
-promoCodeSchema.index({ code: 1, entity_id: 1 }, { unique: true });
+// Prevent duplicate promo code per owner. `event_id` is part of the key because event coupons are
+// created with `entity_id: null` — without it every event promo would collide with every other
+// event promo (and with any global promo) that happens to share a code.
+// Global promos stay unique as (code, null, null); entity promos as (code, entityId, null).
+// NOTE: the old `code_1_entity_id_1` index must be dropped manually per environment — mongoose
+// only creates indexes, it never removes superseded ones.
+promoCodeSchema.index({ code: 1, entity_id: 1, event_id: 1 }, { unique: true });
 
 module.exports = mongoose.model('PromoCode', promoCodeSchema);

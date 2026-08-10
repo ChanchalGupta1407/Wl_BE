@@ -156,7 +156,14 @@ exports.deactivateRule = asyncErrorHandler(async (req, res) => {
  * Body: { entityId, systemType, grossAmount (INR), discountAmount (INR), pgFee (INR) }
  */
 exports.simulateRule = asyncErrorHandler(async (req, res) => {
-  const { entityId, systemType, grossAmount, discountAmount = 0, pgFee = 0, subscriptionHours = 0 } = req.body;
+  const {
+    entityId,
+    systemType,
+    grossAmount,
+    discountAmount = 0,
+    pgFee = 0,
+    subscriptionHours = 0,
+  } = req.body;
 
   if (!entityId || !systemType || grossAmount == null) {
     return error(res, 400, 'entityId, systemType, and grossAmount are required');
@@ -205,6 +212,7 @@ exports.getPlatformRevenue = asyncErrorHandler(async (req, res) => {
     entityId,
     sourceType,
     isSubsidyPayment,
+    hasShortfall,
     startDate,
     endDate,
     page = 1,
@@ -215,6 +223,9 @@ exports.getPlatformRevenue = asyncErrorHandler(async (req, res) => {
   if (entityId) filter.entityId = new mongoose.Types.ObjectId(entityId);
   if (sourceType) filter.sourceType = sourceType;
   if (isSubsidyPayment !== undefined) filter.isSubsidyPayment = isSubsidyPayment === 'true';
+  // Finance view: rows where a refund clawback could not be fully funded from the entity's
+  // wallet, i.e. money the platform is still owed.
+  if (hasShortfall === 'true') filter.reversalShortfall = { $gt: 0 };
   if (startDate || endDate) {
     filter.createdAt = {};
     if (startDate) filter.createdAt.$gte = new Date(startDate);
@@ -223,7 +234,7 @@ exports.getPlatformRevenue = asyncErrorHandler(async (req, res) => {
 
   const skip = (Number(page) - 1) * Number(limit);
 
-  const [records, total] = await Promise.all([
+  const [records, total, [totals], dailyBreakdownRaw] = await Promise.all([
     PlatformRevenueTransaction.find(filter)
       .populate('entityId', 'name venueTier')
       .populate('commissionRuleId', 'name ruleType calculationType')
@@ -231,22 +242,39 @@ exports.getPlatformRevenue = asyncErrorHandler(async (req, res) => {
       .skip(skip)
       .limit(Number(limit)),
     PlatformRevenueTransaction.countDocuments(filter),
-  ]);
-
-  // Aggregate totals for the current filter
-  const [totals] = await PlatformRevenueTransaction.aggregate([
-    { $match: filter },
-    {
-      $group: {
-        _id: null,
-        totalGross: { $sum: '$grossAmount' },
-        totalCommission: { $sum: '$platformCommission' },
-        totalEntityPayouts: { $sum: '$entityPayout' },
-        totalSubsidies: {
-          $sum: { $cond: ['$isSubsidyPayment', '$entityPayout', 0] },
+    // Aggregate totals for the current filter
+    PlatformRevenueTransaction.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: null,
+          totalGross: { $sum: '$grossAmount' },
+          totalCommission: { $sum: '$platformCommission' },
+          totalEntityPayouts: { $sum: '$entityPayout' },
+          totalSubsidies: {
+            $sum: { $cond: ['$isSubsidyPayment', '$entityPayout', 0] },
+          },
+          // Capture-time amounts above are immutable, so refunds have to be netted off here
+          // or the ledger overstates what the platform actually kept.
+          totalReversedCommission: { $sum: '$reversedCommission' },
+          totalReversedPayouts: { $sum: '$reversedPayout' },
+          totalShortfall: { $sum: '$reversalShortfall' },
         },
       },
-    },
+    ]),
+    // Commission earned per day for the current filter (subsidy rows already carry
+    // platformCommission = 0, so they contribute nothing here).
+    PlatformRevenueTransaction.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          commission: { $sum: '$platformCommission' },
+        },
+      },
+      { $sort: { _id: -1 } },
+      { $limit: 31 }, // safety cap when no date filter is applied
+    ]),
   ]);
 
   return success(res, 200, 'Platform revenue ledger fetched', {
@@ -257,12 +285,25 @@ exports.getPlatformRevenue = asyncErrorHandler(async (req, res) => {
       limit: Number(limit),
       pages: Math.ceil(total / Number(limit)),
     },
+    dailyBreakdown: dailyBreakdownRaw.map((d) => ({
+      date: d._id,
+      commissionINR: (d.commission / 100).toFixed(2),
+    })),
     summary: totals
       ? {
           totalGrossINR: (totals.totalGross / 100).toFixed(2),
           totalCommissionINR: (totals.totalCommission / 100).toFixed(2),
           totalEntityPayoutsINR: (totals.totalEntityPayouts / 100).toFixed(2),
           totalSubsidiesINR: (totals.totalSubsidies / 100).toFixed(2),
+          totalReversedCommissionINR: (totals.totalReversedCommission / 100).toFixed(2),
+          totalReversedPayoutsINR: (totals.totalReversedPayouts / 100).toFixed(2),
+          // Clawbacks the entity wallet could not fund — outstanding platform exposure.
+          totalShortfallINR: (totals.totalShortfall / 100).toFixed(2),
+          // What the platform actually kept once refunds are netted off.
+          netCommissionINR: (
+            (totals.totalCommission - totals.totalReversedCommission) /
+            100
+          ).toFixed(2),
         }
       : null,
   });

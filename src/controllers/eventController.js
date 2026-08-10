@@ -62,7 +62,11 @@ const { createAndQueueNotification } = require('../services/notificationService'
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { error: sendError } = require('../utils/responseHandler');
-const { syncEventPromoCodes, attachPromoCodesToEvents } = require('../utils/promoCodeUtils');
+const {
+  validateEventCouponsPayload,
+  syncEventPromoCodes,
+  attachPromoCodesToEvents,
+} = require('../utils/promoCodeUtils');
 
 /**
  * Creates a new event request.
@@ -94,6 +98,13 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
       }
     }
   });
+
+  // Coupons are mirrored into PromoCode after the event is saved, so reject a bad payload here —
+  // otherwise the event persists while the coupon silently never reaches the promo collection.
+  const couponError = validateEventCouponsPayload(req.body?.coupons);
+  if (couponError) {
+    return sendError(res, 400, couponError);
+  }
 
   const {
     venueId,
@@ -334,6 +345,13 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     return sendError(res, 404, 'Event not found');
   }
 
+  // Validated once here so every branch below (host / venue manager / admin) is covered before its
+  // own `syncEventPromoCodes` call, which runs after the event has already been written.
+  const couponError = validateEventCouponsPayload(req.body?.coupons);
+  if (couponError) {
+    return sendError(res, 400, couponError);
+  }
+
   const userId = req.user?.user_id?.toString();
   const isAdmin = req.user?.role === 'admin';
   const isHost = event.hostId?.toString() === userId;
@@ -524,7 +542,13 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
   const session = await mongoose.startSession();
   try {
     const { id: eventId } = req.params;
-    const { bookedSeats = 1, paymentMethod = '', couponCode = '', ticketCategory = '' } = req.body;
+    const {
+      bookedSeats = 1,
+      paymentMethod = '',
+      couponCode = '',
+      ticketCategory = '',
+      ticketTierId = null,
+    } = req.body;
     const userId = req.user.user_id;
 
     const result = await session.withTransaction(async (session) => {
@@ -555,6 +579,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         session,
         userId,
         ticketCategory,
+        ticketTierId,
       });
       const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
@@ -607,7 +632,10 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         couponCode: pricing.couponCode,
         couponDiscount: pricing.couponDiscount,
         groupOfferPeople: pricing.groupOfferPeople,
-        ticketCategory: ticketCategory || 'General',
+        // Persist the tier the price was RESOLVED from, not the raw request value — otherwise a
+        // category that matched no tier would be stored alongside a price it never produced.
+        ticketTierId: pricing.ticketTierId,
+        ticketCategory: pricing.ticketCategory || 'General',
         paymentMethod,
         paymentStatus,
         paidAmount: paymentStatus === 'Paid' || paymentStatus === 'Free' ? amount : 0,
@@ -908,7 +936,13 @@ exports.rejectVenueEvent = asyncErrorHandler(async (req, res) => {
 });
 
 exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
-  const { eventId, bookedSeats = 1, couponCode = '', ticketCategory = '' } = req.body;
+  const {
+    eventId,
+    bookedSeats = 1,
+    couponCode = '',
+    ticketCategory = '',
+    ticketTierId = null,
+  } = req.body;
   const userId = req.user?.user_id;
   const event = await Event.findById(eventId);
   const joinUser = await resolveEventJoinUser({ requestUser: req.user, userId });
@@ -930,12 +964,26 @@ exports.calculateEventPrice = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
   }
 
-  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId, ticketCategory });
+  const pricing = await calculateEventPrice(event, bookedSeats, {
+    couponCode,
+    userId,
+    ticketCategory,
+    ticketTierId,
+  });
   return success(res, 200, 'Pricing calculated successfully', pricing);
 });
 
 exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
-  const { currency = 'INR', eventId, bookedSeats = 1, couponCode = '', ticketCategory = '' } = req.body;
+  const {
+    eventId,
+    bookedSeats = 1,
+    couponCode = '',
+    ticketCategory = '',
+    ticketTierId = null,
+  } = req.body;
+  // Event pricing is computed in rupees and converted at the Razorpay boundary; accepting a
+  // client-supplied currency would mislabel the transaction against an INR amount.
+  const currency = 'INR';
   const userId = req.user?.user_id;
   const joinUser = await resolveEventJoinUser({ requestUser: req.user, userId });
 
@@ -962,7 +1010,12 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Invite-only events are restricted to 1 seat per invite.');
   }
 
-  const pricing = await calculateEventPrice(event, bookedSeats, { couponCode, userId, ticketCategory });
+  const pricing = await calculateEventPrice(event, bookedSeats, {
+    couponCode,
+    userId,
+    ticketCategory,
+    ticketTierId,
+  });
   const { amount, bookedSeats: normalizedBookedSeats } = pricing;
 
   const usedSeats = await getConfirmedBookedSeats(eventId);
@@ -970,13 +1023,11 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, 'Not enough seats');
 
   let order;
-  let status = 'pending';
 
   if (amount > 0) {
     order = await razorpayService.createRazorpayOrder(amount, currency);
   } else {
     order = { id: `order_free_${Date.now()}`, amount: 0, currency, status: 'captured' };
-    status = 'completed';
   }
 
   const transaction = new PaymentTransaction({
@@ -985,7 +1036,9 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
     finalAmount: amount,
     currency,
     orderId: order.id,
-    status,
+    // Always born pending — only the finalizer may complete a transaction, and it is the only
+    // place that checks whether money actually arrived.
+    status: 'pending',
     type: 'event_registration',
     metadata: {
       eventId,
@@ -995,171 +1048,75 @@ exports.createEventPaymentOrder = asyncErrorHandler(async (req, res) => {
       couponCode: pricing.couponCode,
       couponDiscount: pricing.couponDiscount,
       groupOfferPeople: pricing.groupOfferPeople,
+      // Snapshot of the tier this price was derived from, so verification re-prices against the
+      // same tier instead of falling back to ticketTiers[0].
+      ticketTierId: pricing.ticketTierId,
+      ticketCategory: pricing.ticketCategory,
     },
   });
   await transaction.save();
+
+  if (amount > 0) {
+    // Mirrors the booking flow: if the browser never comes back and the webhook is missed, this
+    // job finalizes or refunds the captured payment. Lazily required — agendaManager pulls in
+    // the job modules, so a top-level import here is circular.
+    try {
+      const { agenda } = require('../agenda/agendaManager');
+      if (agenda) {
+        await agenda.schedule('in 15 minutes', 'recover_payment', {
+          transactionId: transaction._id,
+        });
+      }
+    } catch (agendaErr) {
+      logger.error(
+        `[Agenda] Failed to schedule recover_payment for event transaction ${transaction._id}: ${agendaErr.message}`,
+      );
+    }
+  }
 
   res
     .status(200)
     .json({ success: true, order, transactionId: transaction._id, finalAmount: amount });
 });
 
-exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res, next) => {
+/**
+ * Verifies an event payment and creates the registration.
+ *
+ * Thin wrapper over `finalizeEventTransaction`, which is the single authority for turning a
+ * captured payment into a confirmed registration (shared with the Razorpay redirect callback,
+ * the webhook fallback and the recovery job). This endpoint previously carried its own copy of
+ * that logic, whose payment checks were conditional on request-body fields — omitting them
+ * skipped verification entirely and issued a Paid, Confirmed ticket for free.
+ *
+ * @route POST /api/events/payment/verify-and-register
+ * @access Private (Professionals)
+ */
+exports.verifyEventPaymentAndRegister = asyncErrorHandler(async (req, res) => {
   const { orderId, paymentId, signature, transactionId } = req.body || {};
-  const session = await mongoose.startSession();
+  const userId = req.user?.user_id;
 
-  try {
-    const result = await session.withTransaction(async (session) => {
-      const userId = req.user?.user_id;
-      if (!userId) {
-        throw new Error('User not authenticated');
-      }
-      const joinUser = await resolveEventJoinUser({
-        requestUser: req.user,
-        userId,
-        session,
-      });
+  if (!userId) return sendError(res, 401, 'User not authenticated');
+  if (!transactionId) return sendError(res, 400, 'transactionId is required');
 
-      // Validate payment signature
-      if (orderId && paymentId && signature) {
-        const isValid = razorpayService.verifyPaymentSignature(orderId, paymentId, signature);
-        if (!isValid) {
-          throw new Error('Invalid payment signature');
-        }
-      }
+  const { finalizeEventTransaction } = require('../services/eventFinalizationService');
+  const result = await finalizeEventTransaction(transactionId, {
+    orderId,
+    paymentId,
+    signature,
+    actorUserId: userId,
+  });
 
-      // Fetch and validate transaction
-      const transaction = await PaymentTransaction.findById(transactionId).session(session);
-      if (!transaction) {
-        throw new Error('Transaction not found');
-      }
-      if (String(transaction.user) !== String(userId)) {
-        throw new Error('Transaction does not belong to the current user');
-      }
-      if (orderId && transaction.orderId && String(transaction.orderId) !== String(orderId)) {
-        throw new Error('Order does not match transaction');
-      }
-
-      const eventId = transaction.metadata?.eventId;
-      const bookedSeats = Number(transaction.metadata?.bookedSeats || 1);
-
-      if (!eventId) {
-        throw new Error('Transaction metadata missing eventId');
-      }
-      if (!Number.isFinite(bookedSeats) || bookedSeats < 1) {
-        throw new Error('Invalid bookedSeats in transaction metadata');
-      }
-
-      const existing = await EventRegistration.findOne({
-        eventId: transaction.metadata.eventId,
-        userId,
-      }).session(session);
-      if (existing) {
-        if (transaction.status !== 'completed') {
-          transaction.status = 'completed';
-          transaction.paymentId = paymentId;
-          transaction.completedAt = new Date();
-          await transaction.save({ session });
-          logger.warn(
-            `[EVENT_PAYMENT] User ${userId} is already registered for event ${transaction.metadata.eventId}, but paid again on transaction ${transactionId}. Marked transaction as completed.`,
-          );
-        }
-        return {
-          success: true,
-          message: 'Already registered',
-          sendJoinEmail: false,
-          data: { registration: existing },
-        };
-      }
-
-      // Verify payment with Razorpay
-      let payment = null;
-      if (paymentId) {
-        try {
-          payment = await razorpayService.fetchPayment(paymentId);
-          if (payment.status !== 'captured') {
-            throw new Error('Payment failed - status not captured');
-          }
-          if (Number(payment.amount || 0) !== Math.round(Number(transaction.amount || 0) * 100)) {
-            throw new Error('Payment amount mismatch');
-          }
-        } catch (err) {
-          logger.error('Error fetching Razorpay payment:', err);
-          throw new Error('Could not verify payment status with payment gateway');
-        }
-      }
-
-      // Update transaction status
-      transaction.status = 'completed';
-      transaction.paymentId = paymentId;
-      transaction.completedAt = new Date();
-      await transaction.save({ session });
-
-      // Get event details
-      const event = await Event.findById(eventId).session(session);
-      if (!event) {
-        throw new Error('Event not found');
-      }
-      ensureEventJoinEligibility({
-        event,
-        user: joinUser,
-        userId,
-      });
-      await assertEventPricingIntegrity(event, transaction, bookedSeats);
-      // Final sync will happen after registration is saved
-      const { remainingSeats: currentRemaining } = await syncEventRemainingSeats(event, session);
-      if (currentRemaining < bookedSeats) {
-        throw new Error('Not enough seats available');
-      }
-
-      // Create event registration
-      const registration = new EventRegistration({
-        eventId: event._id,
-        userId,
-        bookedSeats,
-        totalAmount: transaction.amount,
-        seatPrice: Number(transaction.metadata?.seatPrice || 0),
-        subtotal: Number(transaction.metadata?.subtotal || 0),
-        couponCode: transaction.metadata?.couponCode || '',
-        couponDiscount: Number(transaction.metadata?.couponDiscount || 0),
-        groupOfferPeople: transaction.metadata?.groupOfferPeople || null,
-        paymentStatus: 'Paid',
-        paymentMethod: 'online',
-        orderId,
-        paymentId,
-        razorpaySignature: signature,
-        rawRazorpayDetails: payment || undefined,
-        paidAmount: Number(transaction.amount || 0),
-        joinedStatus: 'Confirmed',
-      });
-
-      await registration.save({ session });
-
-      return {
-        success: true,
-        message: 'Event registration completed successfully',
-        sendJoinEmail: true,
-        data: { registration, transaction },
-      };
-    });
-
-    const qrData = JSON.stringify({
-      registrationId: result.data.registration._id,
-      eventId: result.data.registration.eventId,
-    });
-    const qrCodeBase64 = await qrcode.toDataURL(qrData);
-    result.data.qrCodeBase64 = qrCodeBase64;
-    success(res, 200, result.message, {
-      sendJoinEmail: result.sendJoinEmail,
-      data: result.data
-    });
-    maybeNotifyEventJoin(result, req.user?.user_id);
-    invalidateEventCache();
-  } catch (error) {
-    return sendError(res, 400, error.message);
-  } finally {
-    await session.endSession();
+  if (!result.success) {
+    return sendError(res, 400, result.reason || 'Could not complete event registration');
   }
+
+  return success(res, 200, result.isDuplicate ? 'Already registered' : 'Event registration completed successfully', {
+    sendJoinEmail: !result.isDuplicate,
+    data: {
+      registration: result.registration,
+      qrCodeBase64: result.qrCodeBase64,
+    },
+  });
 });
 
 exports.addEventHighlights = asyncErrorHandler(async (req, res) => {

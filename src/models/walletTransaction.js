@@ -27,7 +27,10 @@ const walletTransactionSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ['purchase', 'cashout-request', 'cashout-complete', 'cashout-reject'],
+      // 'reversal' is a debit: the entity payout being clawed back after the customer was
+      // refunded. `amount` stays positive (schema enforces min 0) — the type carries the
+      // direction. Reporting aggregations that sum money must exclude or negate it.
+      enum: ['purchase', 'cashout-request', 'cashout-complete', 'cashout-reject', 'reversal'],
       required: true,
     },
     status: {
@@ -68,6 +71,25 @@ const walletTransactionSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'CommissionRule',
       default: null,
+    },
+
+    // --- Reversal ---
+    // On a type:'reversal' row, the original type:'purchase' row being clawed back.
+    reversalOfTransactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'WalletTransaction',
+      default: null,
+    },
+    // Portion of the clawback the wallet could not fund because the entity had already
+    // cashed out. This is money the platform is owed — surfaced in the admin revenue view.
+    shortfallAmount: {
+      type: Number, // paise
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: '{VALUE} is not an integer. shortfallAmount must be an integer (in paise).',
+      },
     },
   },
   { timestamps: true },

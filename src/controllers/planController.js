@@ -104,7 +104,7 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { userType, isActive, sortBy, sortOrder } = req.query;
+  const { userType, isActive, sortBy, sortOrder, search } = req.query;
 
   // Base filter for non-deleted plans
   const filter = { isDeleted: { $ne: true } };
@@ -115,6 +115,13 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   }
   if (isActive !== undefined) {
     filter.isActive = isActive;
+  }
+
+  // Optional search by plan name or planId. Applied to the shared `filter` so the page of
+  // results and `totalPlans` below are always counted over the same set.
+  if (search?.trim()) {
+    const searchRegex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ name: searchRegex }, { planId: searchRegex }];
   }
 
   // Build sort object

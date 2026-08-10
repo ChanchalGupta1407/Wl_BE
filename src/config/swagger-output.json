@@ -5002,6 +5002,13 @@
             }
           },
           {
+            "name": "hasShortfall",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "startDate",
             "in": "query",
             "schema": {
@@ -5550,6 +5557,13 @@
           },
           {
             "name": "sortOrder",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
             "in": "query",
             "schema": {
               "type": "string"
@@ -23487,10 +23501,51 @@
         "tags": [
           "Plan Management"
         ],
-        "description": "Retrieves a list of all subscription plans.",
+        "description": "Retrieves a paginated list of subscription plans, optionally filtered by user type or a free-text search over the plan name and planId.",
         "security": [
           {
             "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            },
+            "description": "Page number (1-based)."
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "default": 10
+            },
+            "description": "Number of plans per page."
+          },
+          {
+            "in": "query",
+            "name": "userType",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "individual",
+                "entity",
+                "corporate"
+              ]
+            },
+            "description": "Restrict results to a single user type."
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Case-insensitive partial match against the plan name or planId."
           }
         ],
         "responses": {
@@ -28512,6 +28567,24 @@
                 }
               },
               "refundStatus": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "refundId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "refundInitiatedAt": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -33668,6 +33741,33 @@
                           }
                         }
                       },
+                      "description": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "perks": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "array"
+                          },
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "example": "object"
+                              }
+                            }
+                          }
+                        }
+                      },
                       "groupingOffers": {
                         "type": "object",
                         "properties": {
@@ -34537,6 +34637,15 @@
                 }
               },
               "groupOfferPeople": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "ticketTierId": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -36706,6 +36815,24 @@
                   }
                 }
               },
+              "metadata.ticketTierId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "metadata.ticketCategory": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "bookingData": {
                 "type": "object",
                 "properties": {
@@ -36761,6 +36888,24 @@
                 }
               },
               "refundAmount": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "registrationId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "failureReason": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -37358,6 +37503,78 @@
                 }
               },
               "status": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversedAt": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalPercentage": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversedCommission": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversedPayout": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalRecovered": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalShortfall": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalReason": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalWalletTransactionId": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -39590,6 +39807,24 @@
                 }
               },
               "commissionRuleId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "reversalOfTransactionId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "shortfallAmount": {
                 "type": "object",
                 "properties": {
                   "type": {

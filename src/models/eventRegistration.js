@@ -51,6 +51,14 @@ const EventRegistrationSchema = new mongoose.Schema(
       default: null,
       min: 1,
     },
+    // Stable identity of the purchased tier. Survives a host renaming the tier afterwards.
+    ticketTierId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
+    // Receipt snapshot: what the attendee actually bought, as it was named at purchase time.
+    // Deliberately NOT re-derived from the event later — the pass, the email and the export must
+    // all say the same thing even if the host renames the tier.
     ticketCategory: {
       type: String,
       default: 'General',

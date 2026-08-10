@@ -159,6 +159,8 @@ const EventSchema = new mongoose.Schema(
       {
         categoryName: { type: String, trim: true, required: true }, // e.g., 'VIP', 'General'
         price: { type: Number, min: 0, required: true }, // Base price for this category
+        description: { type: String, trim: true, default: '' }, // Sales copy shown to buyers
+        perks: [{ type: String, trim: true }], // "Includes:" bullet list shown to buyers
         groupingOffers: [
           {
             people: { type: Number, min: 2, required: true },

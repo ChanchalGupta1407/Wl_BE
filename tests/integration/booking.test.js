@@ -348,4 +348,195 @@ test('Booking API Integration Tests (In-Memory DB)', async (t) => {
     // Should contain remarks
     assert.ok(refundedPoint.remarks.includes('Expiry extended by 3 days'));
   });
+
+  // ─── Refund amount correctness ──────────────────────────────────────────────
+  //
+  // Regression net for the reported bug: a ₹149 booking cancelled 24h+ early is a 100%
+  // refund but paid out only ₹100, because CREDIT_REFUND_TIERS mapped the *amount paid* to
+  // a flat credit figure and ignored refundPercentage entirely. Credits must now equal
+  // paidAmount x refundPercentage, the same figure the payment_method branch refunds.
+
+  const mockProfessional = (t, userId = USER_ID) =>
+    t.mock.method(jwt, 'verify', () => ({
+      user_id: userId.toString(),
+      role: 'professional',
+      isOtpAuth: false,
+    }));
+
+  // hoursFromNow -> a CONFIRMED booking starting that far out
+  async function seedCancellableBooking({ totalPrice, hoursFromNow, pointsRedeemed = 0 }) {
+    return Booking.create({
+      user_id: USER_ID,
+      entity_id: ENTITY_ID,
+      booking_type: 'Day',
+      booking_name: 'Individual',
+      durationType: 'hourly',
+      starts_at: new Date(Date.now() + hoursFromNow * 3600000),
+      ends_at: new Date(Date.now() + (hoursFromNow + 2) * 3600000),
+      table_no: [TABLE_ID],
+      no_of_guests: 1,
+      booking_status: 'CONFIRMED',
+      total_price: totalPrice,
+      points_redeemed: pointsRedeemed,
+      payment_id: 'pay_1234567890abcd',
+    });
+  }
+
+  const refundCredits = (bookingId) =>
+    CreditPoint.find({ sourceId: bookingId, source: 'CANCELLATION_REFUND' });
+
+  await t.test('cancel 24h+ before start refunds 100% of the paid amount as credits', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    // The exact reported case: ₹149, cancelled 25 hours out.
+    const booking = await seedCancellableBooking({ totalPrice: 149, hoursFromNow: 25 });
+
+    const response = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.body.refund.percentage, 100);
+    assert.strictEqual(response.body.refund.amount, 149, 'response must quote the full ₹149');
+
+    const saved = await Booking.findById(booking._id);
+    assert.strictEqual(saved.refund_amount, 149, 'booking.refund_amount must not be clipped to 100');
+    assert.strictEqual(saved.refund_status, 'processed');
+
+    const credits = await refundCredits(booking._id);
+    assert.strictEqual(credits.length, 1);
+    assert.strictEqual(credits[0].points, 149, 'credited points must match the policy refund');
+    assert.strictEqual(credits[0].amount, 149);
+    assert.strictEqual(credits[0].status, 'ACTIVE');
+
+    // Expiry stays on the 7-day CreditPoint default — deliberately unchanged by this fix.
+    const daysToExpiry = (credits[0].expiryDate - Date.now()) / 86400000;
+    assert.ok(daysToExpiry > 6 && daysToExpiry <= 7, `expected ~7 days, got ${daysToExpiry}`);
+  });
+
+  await t.test('cancel inside the 25% tier does not over-refund', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    // The other direction the flat table hid: ₹1000 cancelled 3h out is a ₹250
+    // entitlement, but the old ₹500-1000 tier paid ₹300.
+    const booking = await seedCancellableBooking({ totalPrice: 1000, hoursFromNow: 3 });
+
+    const response = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.body.refund.percentage, 25);
+    assert.strictEqual(response.body.refund.amount, 250);
+
+    const credits = await refundCredits(booking._id);
+    assert.strictEqual(credits.length, 1);
+    assert.strictEqual(credits[0].points, 250, 'must be 250, not the old flat 300');
+  });
+
+  await t.test('cancel inside the 0% tier refunds nothing', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    const booking = await seedCancellableBooking({ totalPrice: 500, hoursFromNow: 1 });
+
+    const response = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.body.refund.amount, 0);
+
+    const saved = await Booking.findById(booking._id);
+    assert.strictEqual(saved.refund_amount, 0);
+    assert.strictEqual(saved.refund_type, 'none');
+    assert.strictEqual(saved.refund_status, 'none');
+
+    assert.strictEqual((await refundCredits(booking._id)).length, 0);
+  });
+
+  await t.test('cancelling twice does not mint a second refund', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    const booking = await seedCancellableBooking({ totalPrice: 149, hoursFromNow: 25 });
+
+    const first = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+    assert.strictEqual(first.status, 200);
+
+    const second = await request(app)
+      .put(`/api/cancel/${booking._id}`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ refund_type: 'credits' });
+    assert.notStrictEqual(second.status, 200, 'second cancel must be rejected');
+
+    const credits = await refundCredits(booking._id);
+    assert.strictEqual(credits.length, 1, 'double-refund guard failed');
+  });
+
+  // ─── update-status must not be a refund-free cancellation route ─────────────
+
+  await t.test('update-status cannot cancel a booking', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    const booking = await seedCancellableBooking({ totalPrice: 149, hoursFromNow: 25 });
+
+    const response = await request(app)
+      .put(`/api/bookings/${booking._id}/update-status`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ status: 'CANCELLED' });
+
+    assert.strictEqual(response.status, 400);
+    assert.match(response.body.message, /\/api\/cancel/);
+
+    const saved = await Booking.findById(booking._id);
+    assert.strictEqual(saved.booking_status, 'CONFIRMED', 'booking must be untouched');
+    assert.strictEqual((await refundCredits(booking._id)).length, 0);
+  });
+
+  await t.test('update-status rejects a booking the caller does not own', async (t) => {
+    await seedDatabase('professional');
+
+    const booking = await seedCancellableBooking({ totalPrice: 149, hoursFromNow: 25 });
+
+    // A different authenticated professional guessing the booking id.
+    const stranger = new mongoose.Types.ObjectId();
+    mockProfessional(t, stranger);
+
+    const response = await request(app)
+      .put(`/api/bookings/${booking._id}/update-status`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ status: 'COMPLETED' });
+
+    assert.strictEqual(response.status, 404, 'must not leak or mutate a stranger booking');
+
+    const saved = await Booking.findById(booking._id);
+    assert.strictEqual(saved.booking_status, 'CONFIRMED');
+  });
+
+  await t.test('update-status still lets the owner complete their booking', async (t) => {
+    await seedDatabase('professional');
+    mockProfessional(t);
+
+    const booking = await seedCancellableBooking({ totalPrice: 149, hoursFromNow: 25 });
+
+    const response = await request(app)
+      .put(`/api/bookings/${booking._id}/update-status`)
+      .set('Authorization', 'Bearer fake_token')
+      .send({ status: 'COMPLETED' });
+
+    assert.strictEqual(response.status, 200, `expected 200, got ${response.status}`);
+
+    const saved = await Booking.findById(booking._id);
+    assert.strictEqual(saved.booking_status, 'COMPLETED');
+  });
 });

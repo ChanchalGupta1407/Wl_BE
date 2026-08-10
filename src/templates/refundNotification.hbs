@@ -48,8 +48,8 @@ box-shadow:0 4px 18px rgba(0,0,0,0.12);
                     <!-- Message -->
                     <tr>
                         <td style="font-size:15px;line-height:28px;text-align:left;padding-top:10px;">
-                            We were unable to complete your booking. A refund has been automatically initiated for your
-                            payment.
+                            {{#if message}}{{message}}{{else}}We were unable to complete your booking. A refund has been
+                            automatically initiated for your payment.{{/if}}
                         </td>
                     </tr>
 

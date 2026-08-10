@@ -196,6 +196,7 @@ module.exports = {
   notifyFoodOrderPlaced,
   notifyFoodOrderStatusUpdate,
   notifyFoodOrderCancelled,
+  notifyWaiterCalled,
 };
 
 async function sendBookingReminder(booking, minutesLeft = 15) {
@@ -414,6 +415,44 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
 }
 
 /**
+ * Notify the entity owner that a seated customer is asking for a waiter.
+ *
+ * Urgent, in-venue and short-lived, so this deliberately ships FCM + socket + in-app only.
+ * Email is skipped (`emailSubject`/`emailTemplateName` left null, which queue.js cleanly SKIPs) —
+ * nobody reads email inside the ~60s this alert stays relevant.
+ */
+async function notifyWaiterCalled(entityOwnerId, details = {}) {
+  const {
+    bookingId,
+    entityId,
+    customerName = 'A customer',
+    tableNo = '',
+    entityName = 'your workspace',
+  } = details;
+
+  const tableLabel = tableNo ? `Table ${tableNo}` : 'an unassigned table';
+
+  await createAndQueueNotification(
+    entityOwnerId,
+    NOTIFICATION_TYPES.CALL_WAITER,
+    'call_waiter_owner',
+    { customerName, tableNo, entityName },
+    '🙋 Waiter Requested',
+    `${customerName} at ${tableLabel} is asking for a waiter.`,
+    {
+      bookingId: bookingId?.toString(),
+      entityId: entityId?.toString(),
+      tableNo: String(tableNo || ''),
+      type: 'call_waiter',
+      url: '/entity-manager/all-bookings',
+    },
+    bookingId || null,
+    null, // emailSubject — intentionally no email, see doc comment
+    null, // emailTemplateName
+  );
+}
+
+/**
  * Notify customer when their food order status changes
  */
 async function notifyFoodOrderStatusUpdate(customerId, orderDetails = {}) {
@@ -467,7 +506,20 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
     customerName = 'Customer',
     cancelledBy = 'customer', // 'customer' or 'entity'
     reason = '',
+    // { amount, timeline, status } — present when money is owed back to the customer.
+    refund = null,
   } = orderDetails;
+
+  const cancelledByRestaurant = cancelledBy === 'entity';
+  const headline = cancelledByRestaurant
+    ? `Your order #${orderNumber} at ${entityName} was rejected by the restaurant.`
+    : `Your order #${orderNumber} at ${entityName} has been cancelled.`;
+
+  // A paid order that is cancelled owes the customer money, and telling them how much and
+  // by when is the whole point. Email args (9-11) are what unlock the refundNotification
+  // template — without them src/utils/queue.js skips email entirely.
+  const emailArgs =
+    refund?.amount > 0 ? buildRefundEmailArgs({ ...refund, customerName, headline, reason }) : [];
 
   // Notify customer
   await createAndQueueNotification(
@@ -476,16 +528,25 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
     'food_order_cancelled_customer',
     { orderNumber, entityName, reason },
     'Order Cancelled',
-    `Your order #${orderNumber} at ${entityName} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`,
+    `${headline}${reason ? ` Reason: ${reason}` : ''}${
+      refund?.amount > 0 ? ` A refund of ₹${refund.amount} has been initiated.` : ''
+    }`,
     {
       orderId: orderId?.toString(),
       orderNumber,
       type: 'food_order_cancelled',
       url: '/booking/my-bookings',
+      refundAmount: refund?.amount || 0,
+      refundStatus: refund?.status || 'none',
     },
+    null,
+    ...emailArgs,
   );
 
-  // Notify entity owner
+  // Notify entity owner. Venues onboarded by a referral partner have no owner — that must
+  // not suppress the customer's notification above, which is the one carrying the refund.
+  if (!entityOwnerId) return;
+
   await createAndQueueNotification(
     entityOwnerId,
     NOTIFICATION_TYPES.FOOD_ORDER,
@@ -500,4 +561,27 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       url: '/entity-manager/food-orders',
     },
   );
+}
+
+/**
+ * Positional args 9-11 of createAndQueueNotification: emailSubject, emailTemplateName,
+ * emailTemplateData. Kept in one place so the refund email cannot drift between callers.
+ */
+function buildRefundEmailArgs({ customerName, amount, timeline, headline, reason }) {
+  const settlement =
+    timeline === 'credits'
+      ? 'The amount has been returned to your WorkLeisure credits and is available to use right away.'
+      : `The amount will be returned to your original payment method within ${timeline}.`;
+
+  return [
+    'Refund Initiated - WorkLeisure',
+    'refundNotification',
+    {
+      name: customerName || 'there',
+      refundAmount: amount,
+      reason: reason || headline,
+      timeline: timeline === 'credits' ? 'Available now as credits' : timeline,
+      message: `${headline} ${settlement}`,
+    },
+  ];
 }
