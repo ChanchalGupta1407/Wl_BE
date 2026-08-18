@@ -20,7 +20,7 @@ const {
   passwordResetLimiter,
   resendVerificationLimiter,
 } = require('../middlewares/rateLimit');
-const { getEntity, getEntityById } = require('../controllers/entity');
+const { getEntity, getEntityById, getWorkspaceCategories } = require('../controllers/entity');
 const {
   sendOtp,
   verifyOtp,
@@ -881,6 +881,19 @@ router.post('/verify_user_and_login', verifyIdTokenAndLogin);
  * */
 router.route('/entities').post(getEntity); // POST is used for Flutter app compatibility to fetch entities
 // .get(getEntity);
+
+/**
+ * @swagger
+ * /entities/workspace-categories:
+ *   get:
+ *     summary: Get workspace browse categories (Public access)
+ *     tags: [Common - Authentication & Public Access]
+ *     description: Returns VIP, Premium, and Economical categories for workspace filtering.
+ *     responses:
+ *       200:
+ *         description: Workspace categories fetched successfully.
+ */
+router.get('/entities/workspace-categories', getWorkspaceCategories);
 
 /**
  * @swagger

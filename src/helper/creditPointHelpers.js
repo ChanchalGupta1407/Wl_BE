@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 const CreditPoint = require('../models/creditpoint');
 const User = require('../models/user');
-const ErrorHandler = require('../utils/errorHandler'); // For custom errors
+const ErrorHandler = require('../utils/errorHandler');
+const { creditsToInr } = require('../config/creditConfig');
 
 const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onModel, session) => {
   if (pointsToDeduct <= 0) return 0;
@@ -44,9 +45,9 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
     // Update the credit entry
     creditEntry.redeemedPoints = (creditEntry.redeemedPoints || 0) + pointsToUseFromEntry;
     creditEntry.redemptions.push({
-      bookingId: referenceId, // Using bookingId field as per CreditPoint schema's redemptions array element
+      bookingId: referenceId,
       points: pointsToUseFromEntry,
-      amount: pointsToUseFromEntry, // Assuming 1 point = 1 unit for amount
+      amount: creditsToInr(pointsToUseFromEntry),
       redeemedAt: new Date(),
     });
 
@@ -73,7 +74,7 @@ const deductCreditPointsFIFO = async (userId, pointsToDeduct, referenceId, onMod
       {
         userId: userId,
         points: -totalDeducted, // Negative to indicate deduction
-        amount: -totalDeducted, // Monetary value
+        amount: -creditsToInr(totalDeducted),
         source: 'BOOKING_DISCOUNT',
         sourceId: referenceId,
         bookingId: onModel === 'Booking' ? referenceId : null,
@@ -100,7 +101,7 @@ const REFUND_EXPIRY_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
  *
  * @param {string|ObjectId} userId
  * @param {ClientSession} [session]
- * @returns {Promise<number>} available points (1 point = ₹1)
+ * @returns {Promise<number>} available credit points
  */
 const getAvailableCreditBalance = async (userId, session) => {
   const aggregation = CreditPoint.aggregate([

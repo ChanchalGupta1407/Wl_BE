@@ -7,6 +7,7 @@ const razorpayService = require('./razorpayService');
 const logger = require('../utils/logger');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
+const { creditsToInr, inrToCredits, creditsToPaise } = require('../config/creditConfig');
 
 /**
  * Shared service to finalize a wallet/QR purchase transaction.
@@ -69,8 +70,13 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       const professionalId = walletTransaction.professionalId;
       const amountInPaise = walletTransaction.amount;
       const amountInPoints = amountInPaise / 100;
-      const redeemPointsValue = walletTransaction.pointsRedeemed || 0;
-      const finalAmountInPaise = Math.max(0, amountInPaise - Math.round(redeemPointsValue * 100));
+      const creditsRedeemed = walletTransaction.pointsRedeemed || 0;
+      const redeemPointsValueInINR = Math.min(
+        creditsToInr(creditsRedeemed),
+        amountInPaise / 100,
+      );
+      const discountInPaise = Math.min(creditsToPaise(creditsRedeemed), amountInPaise);
+      const finalAmountInPaise = Math.max(0, amountInPaise - discountInPaise);
 
       if (payment && payment.amount !== finalAmountInPaise) {
         throw new Error(
@@ -79,7 +85,7 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       }
 
       // Check user points balance if redeeming
-      if (redeemPointsValue > 0) {
+      if (creditsRedeemed > 0) {
         // Balance is checked inside deductCreditPointsFIFO, no need to duplicate logic here
         // We can optionally check if they have enough balance before trying to deduct,
         // but deductCreditPointsFIFO does it anyway.
@@ -102,28 +108,30 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       if (!entity) throw new Error(`Entity ${entityId} not found`);
 
       // Create spend points record
-      if (redeemPointsValue > 0 && professionalUser) {
+      if (creditsRedeemed > 0 && professionalUser) {
         const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
         await deductCreditPointsFIFO(
           professionalId,
-          redeemPointsValue,
+          creditsRedeemed,
           entityId,
           'Entity',
           txSession,
         );
       }
 
-      // Create receive points record
+      // Create receive points record (INR → credits via creditConfig)
       if (entity.owner) {
+        const creditsReceived = inrToCredits(amountInPoints);
         await CreditPoint.create(
           [
             {
               userId: entity.owner,
-              points: amountInPoints,
+              points: creditsReceived,
+              amount: creditsToInr(creditsReceived),
               source: 'PURCHASE',
               sourceId: entityId,
               onModel: 'Entity',
-              remarks: `Received ${amountInPoints} points from ${professionalUser?.name || 'a user'}`,
+              remarks: `Received ${creditsReceived} credits (₹${amountInPoints}) from ${professionalUser?.name || 'a user'}`,
               status: 'ACTIVE',
             },
           ],
@@ -134,7 +142,7 @@ const finalizeWalletTransaction = async (transactionId, options = {}) => {
       // Calculate and apply commission
       const { calculateCommission, applyCommissionAndCreditEntity } = require('./commissionService');
       
-      const discountAmountPaise = Math.round(redeemPointsValue * 100);
+      const discountAmountPaise = Math.min(creditsToPaise(creditsRedeemed), amountInPaise);
       
       const commissionResult = await calculateCommission({
         entityId: entityId.toString(),

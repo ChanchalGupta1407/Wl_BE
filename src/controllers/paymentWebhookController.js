@@ -104,7 +104,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
 
           // Reset hour quota for the new billing cycle but carry over any excess un-used hours
-          const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+          const quota = pricingService.getQuotaForPlan(subscription.plan);
           const totalHours = quota ? quota.maxHours : 0;
           subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
 

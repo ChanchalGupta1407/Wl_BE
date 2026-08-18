@@ -2,6 +2,7 @@ const Booking = require('../../models/booking');
 const logger = require('../../utils/logger');
 const notificationHelper = require('../../helper/notificationHelper');
 const { emitBookingEvent } = require('../../utils/socketService');
+const { awardBookingCompletionCredits } = require('../../services/creditRewardService');
 
 module.exports = function (agenda) {
   // 1. Complete Booking
@@ -16,6 +17,7 @@ module.exports = function (agenda) {
 
       if (lockedBooking) {
         logger.info(`[Agenda] Booking ${bookingId} successfully marked as COMPLETED.`);
+        await awardBookingCompletionCredits(bookingId);
       } else {
         logger.info(`[Agenda] Booking ${bookingId} was not CONFIRMED or not found.`);
       }

@@ -114,7 +114,7 @@ const entitySchema = new mongoose.Schema(
     },
     venueTier: {
       type: String,
-      enum: ['standard', 'premium'],
+      enum: ['standard', 'premium', 'vip'],
       default: 'standard',
     },
     isFoodOrderingMandatory: {

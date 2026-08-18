@@ -10,7 +10,14 @@ const { createAndQueueNotification } = require('../services/notificationService'
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { success, error } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
-
+const {
+  calculateRedeemValueInr,
+  calculateCreditsToRedeem,
+  creditsToInr,
+  inrToCredits,
+  creditsToPaise,
+  CREDIT_VALUE_INR,
+} = require('../config/creditConfig');
 const razorpayService = require('../services/razorpayService'); // Import Razorpay Service
 const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
   const { entityId, amount } = req.body;
@@ -53,7 +60,7 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
 
     const professionalCreditBalance =
       professionalCreditResult.length > 0 ? professionalCreditResult[0].totalPoints : 0;
-    const professionalCreditBalanceInPaise = professionalCreditBalance * 100; // Convert points to paise for comparison
+    const professionalCreditBalanceInPaise = creditsToPaise(professionalCreditBalance);
 
     if (professionalCreditBalanceInPaise < amountInPaise) {
       throw new ErrorHandler('Insufficient credit balance', 400);
@@ -64,23 +71,23 @@ const createPurchaseTransaction = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Entity not found', 404);
     }
 
-    // Deduct CreditPoints using FIFO helper
-    const amountInPoints = amountInPaise / 100; // Convert paise back to points for CreditPoint
+    // Deduct CreditPoints using FIFO helper (rate from creditConfig)
+    const amountInPoints = inrToCredits(amountInPaise / 100);
     const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
     await deductCreditPointsFIFO(professionalId, amountInPoints, entityId, 'Entity', session);
 
     // Create positive CreditPoint for the entity's owner (receiving).
-    // Assuming entity.owner is the user ID who manages the entity
     if (entity.owner) {
       await CreditPoint.create(
         [
           {
             userId: entity.owner,
             points: amountInPoints,
+            amount: creditsToInr(amountInPoints),
             source: 'PURCHASE',
             sourceId: entityId,
             onModel: 'Entity',
-            remarks: `Received ${amountInPoints} points from ${professionalUser.name}`,
+            remarks: `Received ${amountInPoints} credits from ${professionalUser.name}`,
             status: 'ACTIVE',
           },
         ],
@@ -195,10 +202,11 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     );
   }
 
+  const creditsRedeemed = calculateCreditsToRedeem(pointsToRedeem, amount);
+  const redeemPointsValueInINR = calculateRedeemValueInr(creditsRedeemed, amount);
   const amountInPaise = Math.round(amount * 100);
-  const redeemPointsValue = Math.min(pointsToRedeem, amount);
-  const redeemPointsValueInPaise = Math.round(redeemPointsValue * 100);
-  const finalAmountInPaise = Math.max(0, amountInPaise - redeemPointsValueInPaise);
+  const redeemPointsValueInPaise = creditsToPaise(creditsRedeemed);
+  const finalAmountInPaise = Math.max(0, amountInPaise - Math.min(redeemPointsValueInPaise, amountInPaise));
 
   // ── Credit-only path (no Razorpay payment needed) ────────────────────────
   // When the full amount is covered by credits, we must NOT create a pending
@@ -217,7 +225,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
       professionalId: professionalId,
       entityId: entityId,
       amount: amountInPaise,
-      pointsRedeemed: redeemPointsValue,
+      pointsRedeemed: creditsRedeemed,
       type: 'purchase',
       status: 'pending',
       orderId: order.id,
@@ -250,7 +258,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
       order,
       transactionId: walletTransaction._id,
       finalAmount: 0,
-      redeemPointsValue,
+      redeemPointsValue: redeemPointsValueInINR,
       completed: true, // Signal to frontend: no verify step needed
       transaction: result.transaction,
     });
@@ -263,7 +271,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     professionalId: professionalId,
     entityId: entityId,
     amount: amountInPaise,
-    pointsRedeemed: redeemPointsValue,
+    pointsRedeemed: creditsRedeemed,
     type: 'purchase',
     status: 'pending',
     orderId: order?.id || null,
@@ -295,7 +303,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     order,
     transactionId: walletTransaction._id,
     finalAmount: finalAmountInPaise / 100,
-    redeemPointsValue,
+    redeemPointsValue: redeemPointsValueInINR,
   });
 });
 
@@ -826,6 +834,8 @@ const getWalletDetails = asyncHandler(async (req, res, next) => {
 
   success(res, 200, 'Wallet details fetched successfully', {
     creditBalance: creditBalance,
+    creditBalanceInINR: creditsToInr(creditBalance),
+    creditValueInINR: CREDIT_VALUE_INR,
     entityWalletBalance: entityWalletBalance,
     cashoutFrequency,
     lastCashoutDate,
@@ -911,19 +921,20 @@ const addMoneyToWallet = asyncHandler(async (req, res) => {
     return error(res, 400, 'Amount must be a positive number');
   }
 
-  const amountInPoints = Math.round(amount); // Amount is now directly points
+  const amountInPoints = inrToCredits(amount);
 
   const user = await User.findById(userId);
   if (!user) {
     return error(res, 404, 'User not found');
   }
 
-  // Create a new CreditPoint entry for the added money
+  // Create a new CreditPoint entry for the added money (rate from creditConfig)
   await CreditPoint.create({
     userId: userId,
     points: amountInPoints,
+    amount: creditsToInr(amountInPoints),
     source: 'MANUAL_ADD',
-    remarks: `Manual addition of ${amountInPoints} points to wallet`,
+    remarks: `Manual addition of ${amountInPoints} credits (₹${amount}) to wallet`,
     status: 'ACTIVE',
   });
 

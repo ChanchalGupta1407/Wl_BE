@@ -1,6 +1,8 @@
 const ActiveSubscription = require('../models/activeSubscription');
 const PromoCode = require('../models/promoCodes');
 const { calculateValidHours } = require('../utils/availabilityUtils');
+const { isEligibleForFirstBookingFree } = require('./firstBookingService');
+const { getQuotaForPlan: resolvePlanQuota } = require('./planRulesService');
 
 /**
  * Calculates the standard rate based on hours.
@@ -18,16 +20,9 @@ const calculateStandardPrice = (hours) => {
 };
 
 /**
- * Returns the subscription hour quota for a given plan period.
+ * Returns the subscription hour quota for a plan (admin config or period default).
  */
-const getQuotaForPlan = (period) => {
-  const quotas = {
-    day: { maxHours: 6, maxCoveredGuests: 2 },
-    week: { maxHours: 30, maxCoveredGuests: 2 },
-    month: { maxHours: 120, maxCoveredGuests: 2 },
-  };
-  return quotas[period] || null;
-};
+const getQuotaForPlan = (planOrPeriod) => resolvePlanQuota(planOrPeriod);
 
 /**
  * Finds an active subscription that covers the given booking period.
@@ -79,7 +74,7 @@ const getActiveSubscriptionForBooking = async (
 
     // Strict check: Execution must be fully within subscription period
     if (bookingStartAbsolute >= subStart && bookingEndAbsolute <= subEnd) {
-      const quota = getQuotaForPlan(sub.plan.period);
+      const quota = getQuotaForPlan(sub.plan);
       if (quota) {
         const remainingHours = Math.max(0, quota.maxHours - (sub.usedHours || 0));
         if (remainingHours > 0) {
@@ -178,8 +173,7 @@ const calculateFinalBookingPrice = async (
   let usedHours = 0;
 
   if (activeSub && activeSub.plan) {
-    const period = activeSub.plan.period;
-    const quota = getQuotaForPlan(period);
+    const quota = getQuotaForPlan(activeSub.plan);
 
     if (quota) {
       totalQuotaHours = quota.maxHours;
@@ -228,6 +222,28 @@ const calculateFinalBookingPrice = async (
   let promoError = null;
   let promoDiscount = 0;
 
+  const applyPromoDiscount = (promo) => {
+    if (promo.discount_type === 'free_hours') {
+      promoDiscount = finalAmount;
+      finalAmount = 0;
+    } else if (promo.discount_type === 'percentage') {
+      promoDiscount = Math.round((finalAmount * promo.discount_value) / 100);
+      finalAmount -= promoDiscount;
+    } else if (promo.discount_type === 'fixed_amount') {
+      promoDiscount = Math.min(promo.discount_value, finalAmount);
+      finalAmount -= promoDiscount;
+    }
+
+    promoApplied = {
+      promo_id: promo._id,
+      promo_code: promo.code,
+      promo_type: promo.discount_type,
+      discount_amount: promoDiscount,
+      promo_obj: promo,
+      first_booking_auto: !!promo.special_promo_config?.first_booking_only,
+    };
+  };
+
   if (promoCode) {
     const promoQuery = {
       code: String(promoCode).toUpperCase().trim(),
@@ -252,58 +268,47 @@ const calculateFinalBookingPrice = async (
     } else if (promo.max_uses > 0 && promo.current_uses >= promo.max_uses) {
       promoError = 'Promo code has reached its usage limit';
     } else {
-      // Check special promo restrictions
-      if (promo.special_promo_config?.is_special) {
-        if (activeSub) {
-          promoError = 'This promo code cannot be used with an active subscription';
-        } else if (promo.special_promo_config?.one_time_per_user) {
-          const hasUsed = promo.used_by_users?.some(
-            (usage) => usage.user_id.toString() === userId.toString(),
-          );
-          if (hasUsed) {
-            promoError = 'You have already used this promo code';
-          }
-        }
+      const specialConfig = promo.special_promo_config || {};
 
-        // Check booking constraints
-        if (
-          !promoError &&
-          promo.special_promo_config?.max_booking_hours &&
-          durationHours > promo.special_promo_config.max_booking_hours
-        ) {
-          promoError = `This promo code is only valid for bookings up to ${promo.special_promo_config.max_booking_hours} hours`;
-        }
-
-        if (
-          !promoError &&
-          promo.special_promo_config?.max_guests &&
-          guests &&
-          guests > promo.special_promo_config.max_guests
-        ) {
-          promoError = `This promo code is only valid for up to ${promo.special_promo_config.max_guests} guests`;
+      if (specialConfig.first_booking_only) {
+        const eligible = await isEligibleForFirstBookingFree(userId);
+        if (!eligible) {
+          promoError = 'This offer is only valid for your first booking';
         }
       }
 
-      // Apply discount if no errors
-      if (!promoError) {
-        if (promo.discount_type === 'free_hours') {
-          promoDiscount = finalAmount;
-          finalAmount = 0;
-        } else if (promo.discount_type === 'percentage') {
-          promoDiscount = Math.round((finalAmount * promo.discount_value) / 100);
-          finalAmount -= promoDiscount;
-        } else if (promo.discount_type === 'fixed_amount') {
-          promoDiscount = Math.min(promo.discount_value, finalAmount);
-          finalAmount -= promoDiscount;
+      if (!promoError && specialConfig.one_time_per_user) {
+        const hasUsed = promo.used_by_users?.some(
+          (usage) => usage.user_id.toString() === userId.toString(),
+        );
+        if (hasUsed) {
+          promoError = 'You have already used this promo code';
         }
+      }
 
-        promoApplied = {
-          promo_id: promo._id,
-          promo_code: promo.code,
-          promo_type: promo.discount_type,
-          discount_amount: promoDiscount,
-          promo_obj: promo, // Passing the full object so downstream controllers can use it
-        };
+      if (!promoError && specialConfig.is_special && activeSub) {
+        promoError = 'This promo code cannot be used with an active subscription';
+      }
+
+      if (
+        !promoError &&
+        specialConfig.max_booking_hours &&
+        durationHours > specialConfig.max_booking_hours
+      ) {
+        promoError = `This promo code is only valid for bookings up to ${specialConfig.max_booking_hours} hours`;
+      }
+
+      if (
+        !promoError &&
+        specialConfig.max_guests &&
+        guests &&
+        guests > specialConfig.max_guests
+      ) {
+        promoError = `This promo code is only valid for up to ${specialConfig.max_guests} guests`;
+      }
+
+      if (!promoError) {
+        applyPromoDiscount(promo);
       }
     }
   }
@@ -333,30 +338,14 @@ const calculateFinalBookingPrice = async (
   };
 };
 
+const { calculateMaxSpendCreditsEarned } = require('../config/creditConfig');
+
 /**
- * Calculates credit points earned from a booking based on real money paid and duration.
- *
- * Rules:
- * - < 3 payable hours: 50 points per payable hour (ceil'd, matches billing)
- * - >= 3 payable hours: 1 point per rupee paid
- * - Reward cannot exceed the real money paid
- *
- * @param {number} realMoneyPaid - The actual INR amount paid out of pocket
- * @param {number} durationHours - The duration of the booking in hours
- * @returns {number} The rounded points earned
+ * Preview credits earned from eligible cash spend (up to max 20% cashback → credits).
+ * Actual credits use a random 1–20% rate when the booking/order completes.
  */
-const calculatePointsEarned = (realMoneyPaid, durationHours) => {
-  if (!realMoneyPaid || realMoneyPaid <= 0) return 0;
-
-  const payableHours = Math.ceil(durationHours);
-  let pointsEarned = 0;
-  if (payableHours >= 3) {
-    pointsEarned = Math.floor(realMoneyPaid);
-  } else {
-    pointsEarned = payableHours * 50;
-  }
-
-  return Math.min(pointsEarned, Math.floor(realMoneyPaid));
+const calculatePointsEarned = async (_userId, realMoneyPaid, _durationHours, _excludeBookingId = null) => {
+  return calculateMaxSpendCreditsEarned(realMoneyPaid);
 };
 
 module.exports = {

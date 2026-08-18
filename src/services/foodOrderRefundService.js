@@ -1,5 +1,6 @@
 const razorpayService = require('./razorpayService');
 const { restoreRedeemedCredits } = require('../helper/creditPointHelpers');
+const { creditsToInr } = require('../config/creditConfig');
 const logger = require('../utils/logger');
 
 // Razorpay refunds are created at the default `normal` speed, which settles in 5-7
@@ -83,7 +84,8 @@ const refundFoodOrder = async (order, options = {}) => {
       result.creditsRestored = await restoreRedeemedCredits(order.customer, order._id, {
         reason: `Food order ${order.orderNumber} cancelled - credits returned`,
       });
-      order.refundAmount = (order.refundAmount || 0) + result.creditsRestored;
+      // refundAmount is INR; creditsRestored is points — convert before summing
+      order.refundAmount = (order.refundAmount || 0) + creditsToInr(result.creditsRestored);
       order.refundStatus = 'processed';
     } catch (creditErr) {
       logger.error(
@@ -129,8 +131,18 @@ const refundFoodOrder = async (order, options = {}) => {
 
   await order.save();
 
+  // Revoke any completion credits if order was refunded
+  if (order.refundStatus === 'processed' || order.paymentStatus === 'REFUNDED') {
+    const { revokeEarnedCredits } = require('./creditRewardService');
+    await revokeEarnedCredits(
+      order.customer,
+      order._id,
+      `Food order ${order.orderNumber} refunded — cashback reversed`,
+    );
+  }
+
   result.refundStatus = order.refundStatus;
-  result.totalRefunded = result.creditsRestored + result.gatewayAmount;
+  result.totalRefunded = creditsToInr(result.creditsRestored) + result.gatewayAmount;
   return result;
 };
 

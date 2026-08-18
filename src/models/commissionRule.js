@@ -27,7 +27,7 @@ const commissionRuleSchema = new mongoose.Schema(
     // Only required when ruleType === 'Tier'
     venueTier: {
       type: String,
-      enum: ['standard', 'premium'],
+      enum: ['standard', 'premium', 'vip'],
       default: null,
     },
     // Only required when ruleType === 'EntitySpecific'
