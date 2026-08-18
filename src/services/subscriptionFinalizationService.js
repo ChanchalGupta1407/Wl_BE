@@ -10,6 +10,10 @@ const logger = require('../utils/logger');
 const { formatDateIST } = require('../utils/dateFormatters');
 const PaymentTransaction = require('../models/paymentTransaction');
 const razorpayService = require('./razorpayService');
+const {
+  getIncludedCredits,
+  getQuotaForPlan: resolvePlanQuota,
+} = require('./planRulesService');
 
 /**
  * Calculates the end date for a subscription based on the plan's period.
@@ -25,30 +29,36 @@ const calculateEndDate = (now, period) => {
 };
 
 /**
- * Awards credit points for professional users based on plan period.
+ * Awards credit points for professional users based on plan.config.includedCredits.
  */
 const awardCreditPoints = async (userId, sourceId, plan, session) => {
-  let pointsToAdd = 0;
-  if (plan.period === 'day') pointsToAdd = 150;
-  else if (plan.period === 'week') pointsToAdd = 450;
-  else if (plan.period === 'month') pointsToAdd = 1250;
+  const pointsToAdd = getIncludedCredits(plan);
+  if (pointsToAdd <= 0) return;
 
-  if (pointsToAdd > 0) {
-    await CreditPoint.create(
-      [
-        {
-          userId,
-          source: 'SUBSCRIPTION',
-          sourceId,
-          points: pointsToAdd,
-          amount: 0,
-          status: 'ACTIVE',
-          remarks: `Credits from ${plan.name}`,
-        },
-      ],
-      { session },
-    );
-  }
+  const existing = await CreditPoint.findOne({
+    userId,
+    source: 'SUBSCRIPTION',
+    sourceId,
+    points: { $gt: 0 },
+    status: 'ACTIVE',
+  }).session(session);
+
+  if (existing) return;
+
+  await CreditPoint.create(
+    [
+      {
+        userId,
+        source: 'SUBSCRIPTION',
+        sourceId,
+        points: pointsToAdd,
+        amount: 0,
+        status: 'ACTIVE',
+        remarks: `Credits from ${plan.name}`,
+      },
+    ],
+    { session },
+  );
 };
 
 /**

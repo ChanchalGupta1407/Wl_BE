@@ -7,6 +7,8 @@ const Organisation = require('../models/organisation');
 const mongoose = require('mongoose');
 const razorpayService = require('./razorpayService');
 const { agenda } = require('../agenda/agendaManager');
+const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
+const { finalizeSubscription } = require('./subscriptionFinalizationService');
 
 class SubscriptionService {
   /**
@@ -239,23 +241,12 @@ class SubscriptionService {
 
     // --- Proration Calculation ---
     const oldPlan = subscription.plan; // Already populated
-    let proratedCredit = 0;
-    let remainingDays = 0;
-
-    if (subscription.startDate && subscription.endDate && oldPlan?.planPrice > 0) {
-      const now = new Date();
-      const endDate = new Date(subscription.endDate);
-      const startDate = new Date(subscription.startDate);
-
-      if (endDate > now) {
-        // Calculate total days in the billing cycle
-        const totalDays = Math.max(1, Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24)));
-        remainingDays = Math.max(0, Math.ceil((endDate - now) / (1000 * 60 * 60 * 24)));
-
-        // Remaining value of the old plan
-        proratedCredit = Math.round((oldPlan.planPrice / totalDays) * remainingDays);
-      }
-    }
+    const { proratedCredit, remainingDays, effectivePrice } = calculateSubscriptionProration({
+      startDate: subscription.startDate,
+      endDate: subscription.endDate,
+      oldPlan,
+      newPlan,
+    });
 
     // Do NOT cancel the old subscription on Razorpay here.
     // It will be cancelled in verifySubscriptionPayment once the new payment is verified.
@@ -263,24 +254,69 @@ class SubscriptionService {
     let newPaymentGatewaySubscriptionId;
     let razorpayOrder = null;
     let razorpaySubscription = null;
+    const useOneTimeCheckout = newPlan.billingType === 'one_time' || proratedCredit > 0;
 
-    if (newPlan.billingType === 'one_time') {
-      razorpayOrder = await razorpayService.createRazorpayOrder(newPlan.planPrice);
+    if (effectivePrice === 0) {
+      const newActiveSubscription = new ActiveSubscription({
+        plan: newPlanId,
+        subscriber: subscription.subscriber._id,
+        subscriberType: subscription.subscriberType,
+        status: 'pending_payment',
+        billingType: newPlan.billingType,
+        previousPlan: oldPlan._id,
+      });
+
+      if (proratedCredit > 0) {
+        newActiveSubscription.proratedCredit = {
+          amount: proratedCredit,
+          fromPlan: oldPlan._id,
+          calculatedAt: new Date(),
+          remainingDays,
+          applied: true,
+        };
+      }
+
+      await newActiveSubscription.save();
+
+      const session = await mongoose.startSession();
+      session.startTransaction();
+      try {
+        await finalizeSubscription({
+          subscription: newActiveSubscription,
+          plan: newPlan,
+          paymentDetails: null,
+          session,
+        });
+        await session.commitTransaction();
+      } catch (err) {
+        await session.abortTransaction();
+        throw err;
+      } finally {
+        session.endSession();
+      }
+
+      return {
+        subscription: newActiveSubscription,
+        plan: newPlan,
+        proration: {
+          credit: proratedCredit,
+          remainingDays,
+          previousPlan: oldPlan.name,
+          newPlanPrice: newPlan.planPrice,
+          effectivePrice: 0,
+        },
+      };
+    }
+
+    if (useOneTimeCheckout) {
+      razorpayOrder = await razorpayService.createRazorpayOrder(effectivePrice);
       newPaymentGatewaySubscriptionId = razorpayOrder.id;
     } else {
-      // Create a new subscription on Razorpay with the new plan
       const razorpayOptions = {
         customer_notify: 1,
         total_count: 360,
         notes: {},
       };
-
-      // Pass proration info as Razorpay notes for reference
-      if (proratedCredit > 0) {
-        razorpayOptions.notes.prorated_credit = proratedCredit;
-        razorpayOptions.notes.previous_plan = oldPlan.name;
-        razorpayOptions.notes.remaining_days = remainingDays;
-      }
 
       razorpaySubscription = await razorpayService.createSubscription(
         newPlan.razorpay_plan_id,
@@ -299,7 +335,7 @@ class SubscriptionService {
       previousPlan: oldPlan._id,
     });
 
-    if (newPlan.billingType === 'one_time') {
+    if (useOneTimeCheckout) {
       newActiveSubscription.paymentGatewayOrderId = newPaymentGatewaySubscriptionId;
     } else {
       newActiveSubscription.paymentGatewaySubscriptionId = newPaymentGatewaySubscriptionId;
@@ -336,11 +372,11 @@ class SubscriptionService {
         remainingDays: remainingDays,
         previousPlan: oldPlan.name,
         newPlanPrice: newPlan.planPrice,
-        effectivePrice: Math.max(0, newPlan.planPrice - proratedCredit),
+        effectivePrice,
       },
     };
 
-    if (newPlan.billingType === 'one_time') {
+    if (useOneTimeCheckout) {
       returnObj.razorpayOrder = razorpayOrder;
     } else {
       returnObj.razorpaySubscription = razorpaySubscription;

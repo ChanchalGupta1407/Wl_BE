@@ -7,7 +7,14 @@ const ActiveSubscription = require('../models/activeSubscription');
 const CreditPoint = require('../models/creditpoint');
 const PaymentTransaction = require('../models/paymentTransaction');
 const User = require('../models/user');
-const { calculateFinalBookingPrice, calculatePointsEarned } = require('./pricingService');
+const { calculateFinalBookingPrice } = require('./pricingService');
+const {
+  getRandomSpendCashbackPercent,
+  calculateSpendCreditsEarned,
+} = require('../config/creditConfig');
+const {
+  hasUserConsumedFirstBookingOffer,
+} = require('./firstBookingService');
 const logger = require('../utils/logger');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatDateIST, formatTimeIST } = require('../utils/dateFormatters');
@@ -100,7 +107,8 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
 
       const bookingData = transaction.bookingData || {};
       const userId = transaction.user;
-      const pointsToRedeem = bookingData?.pointsToRedeem || transaction.pointsRedeemed || 0;
+      // Prefer transaction-capped redeem (set at createPaymentOrder), not FE bookingData
+      const pointsToRedeem = transaction.pointsRedeemed || bookingData?.pointsToRedeem || 0;
       const redeemPointsValue = transaction.redeemPointsValueInINR || 0;
       const originalAmount = transaction.amount;
       const finalAmount =
@@ -198,8 +206,17 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
           const isOneTimeUsed =
             appliedPromo.special_promo_config?.one_time_per_user &&
             appliedPromo.used_by_users.some((u) => u.user_id.toString() === userId.toString());
+          const isFirstBookingConsumed =
+            appliedPromo.special_promo_config?.first_booking_only &&
+            (await hasUserConsumedFirstBookingOffer(userId));
 
-          if (isExpired || isMaxedOut || isOneTimeUsed || !appliedPromo.apply_to_bookings) {
+          if (
+            isExpired ||
+            isMaxedOut ||
+            isOneTimeUsed ||
+            isFirstBookingConsumed ||
+            !appliedPromo.apply_to_bookings
+          ) {
             logger.warn(
               `[PaymentRecovery] Promo ${bookingData.promo_code} no longer valid for user ${userId}.`,
             );
@@ -231,6 +248,19 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         bookingData.entity_id,
       );
 
+      if (bookingData.promo_code && pricingResult.promoError) {
+        throw new Error(pricingResult.promoError);
+      }
+
+      if (
+        bookingData.promo_code &&
+        pricingResult.promoApplied?.promo_obj?.special_promo_config?.first_booking_only &&
+        originalAmount > 0 &&
+        pricingResult.finalAmount > 0
+      ) {
+        throw new Error('First booking offer could not be applied');
+      }
+
       // Create Booking
       const bookingDoc = {
         user_id: userId,
@@ -250,7 +280,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         payment_id: transaction._id,
         transactionId: transaction._id,
         points_redeemed: 0,
-        redeemPointsValueInINR: redeemPointsValue,
+        redeemPointsValue: redeemPointsValue,
         promo_code: appliedPromo ? appliedPromo.code : null,
         promo_code_id: appliedPromo ? appliedPromo._id : null,
         subscription_hours_used: pricingResult.hoursToDebit || 0,
@@ -292,6 +322,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
           if (deducted > 0) {
             actualPointsRedeemed = deducted;
             newBooking.points_redeemed = actualPointsRedeemed;
+            newBooking.redeemPointsValue = redeemPointsValue;
             await newBooking.save({ session: txSession });
           }
         } catch (err) {
@@ -304,8 +335,12 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         }
       }
 
-      // Points are earned asynchronously via eventBus
-      const pointsEarned = calculatePointsEarned(finalAmount, durationHours);
+      // Lock in variable cashback rate (1–20%) for this booking; preview still shows the max.
+      const cashbackPercent = getRandomSpendCashbackPercent();
+      newBooking.cashback_percent = cashbackPercent;
+      await newBooking.save({ session: txSession });
+
+      const pointsEarned = calculateSpendCreditsEarned(finalAmount, cashbackPercent);
       transaction.bookingId = newBooking._id;
       transaction.pointsEarned = pointsEarned;
       transaction.actualPointsRedeemed = actualPointsRedeemed;
@@ -352,14 +387,15 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         });
       }
 
-      // 2. Handle Cash Portion (if any actual money was paid or promo applied)
-      if (finalAmountPaise > 0 || promoDiscountPaise > 0) {
-        // Normal booking (cash, wallet-credits, 0%-refund-cancellation, overage)
+      // 2. Handle Cash Portion (if any actual money was paid or promo/credits applied)
+      const creditDiscountPaise = Math.round((redeemPointsValue || 0) * 100);
+      if (finalAmountPaise > 0 || promoDiscountPaise > 0 || creditDiscountPaise > 0) {
+        // Gross = cash + promo + credits so entity accounting matches QR/wallet path
         const cashCommissionResult = await calculateCommission({
           entityId: bookingData.entity_id,
           systemType: 'Booking',
-          grossAmount: finalAmountPaise + promoDiscountPaise, // Gross before promo
-          discountAmount: promoDiscountPaise,
+          grossAmount: finalAmountPaise + promoDiscountPaise + creditDiscountPaise,
+          discountAmount: promoDiscountPaise + creditDiscountPaise,
           pgFee: 0,
         });
 
@@ -369,7 +405,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
           paymentTransactionId: transaction._id,
           entityId: bookingData.entity_id,
           commissionResult: cashCommissionResult,
-          grossAmount: finalAmountPaise + promoDiscountPaise,
+          grossAmount: finalAmountPaise + promoDiscountPaise + creditDiscountPaise,
           isSubsidyPayment: false,
           skipReason: cashCommissionResult.skipReason,
           session: txSession,
@@ -409,6 +445,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         transaction: {
           amount: originalAmount,
           finalAmount,
+          pointsEarned,
           status: transaction.status,
           timestamp: transaction.createdAt,
         },
@@ -430,7 +467,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
         originalAmount: result.transaction.amount,
         durationHours,
         userId: result.booking.user_id,
-        pointsEarned: calculatePointsEarned(result.transaction.finalAmount, durationHours),
+        pointsEarned: result.transaction.pointsEarned,
       });
     }
 
