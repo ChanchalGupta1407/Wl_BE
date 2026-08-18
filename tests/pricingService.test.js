@@ -1,34 +1,40 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { calculateStandardPrice, calculatePointsEarned } = require('../src/services/pricingService');
+const {
+  CREDIT_VALUE_INR,
+  CREDITS_PER_INR,
+  SPEND_CASHBACK_PERCENT,
+  creditsToInr,
+  inrToCredits,
+  creditsToPaise,
+  calculateRedeemValueInr,
+  calculateSpendCreditsEarned,
+  calculateSpendCashbackInr,
+} = require('../src/config/creditConfig');
 
 test('Pricing Service tests', async (t) => {
   await t.test('calculateStandardPrice - handles durations < 3 hours', () => {
-    // Rate is 149/hr
     assert.strictEqual(calculateStandardPrice(1), 149);
     assert.strictEqual(calculateStandardPrice(2), 298);
-    // Handles partial hours by ceil'ing
-    assert.strictEqual(calculateStandardPrice(1.5), 298); // ceil(1.5) = 2, 2 * 149
+    assert.strictEqual(calculateStandardPrice(1.5), 298);
   });
 
   await t.test('calculateStandardPrice - handles durations >=3 and < 6 hours', () => {
-    // Rate is 49/hr
-    assert.strictEqual(calculateStandardPrice(3), 147); // 3 * 49
-    assert.strictEqual(calculateStandardPrice(4), 196); // 4 * 49
-    assert.strictEqual(calculateStandardPrice(5), 245); // 5 * 49
-    assert.strictEqual(calculateStandardPrice(4.2), 245); // ceil(4.2) = 5
+    assert.strictEqual(calculateStandardPrice(3), 147);
+    assert.strictEqual(calculateStandardPrice(4), 196);
+    assert.strictEqual(calculateStandardPrice(5), 245);
+    assert.strictEqual(calculateStandardPrice(4.2), 245);
   });
 
   await t.test('calculateStandardPrice - handles exactly 6 hours', () => {
-    // Flat rate 250
     assert.strictEqual(calculateStandardPrice(6), 250);
   });
 
   await t.test('calculateStandardPrice - handles > 6 hours as 250 + overage', () => {
-    // Flat rate 250 + (hours - 6) * 49
-    assert.strictEqual(calculateStandardPrice(7), 299); // 250 + 1 * 49
-    assert.strictEqual(calculateStandardPrice(8), 348); // 250 + 2 * 49
-    assert.strictEqual(calculateStandardPrice(10.5), 495); // ceil(10.5) = 11. 250 + 5 * 49
+    assert.strictEqual(calculateStandardPrice(7), 299);
+    assert.strictEqual(calculateStandardPrice(8), 348);
+    assert.strictEqual(calculateStandardPrice(10.5), 495);
   });
 
   await t.test('calculateStandardPrice - handles 0 gracefully', () => {
@@ -36,63 +42,46 @@ test('Pricing Service tests', async (t) => {
   });
 });
 
-test('calculatePointsEarned tests', async (t) => {
-  // --- >= 3 payable hours: 1 point per rupee paid ---
-  await t.test('>= 3hrs: earns 1 point per rupee', () => {
-    assert.strictEqual(calculatePointsEarned(147, 3), 147);
-    assert.strictEqual(calculatePointsEarned(500, 5), 500);
+test('creditConfig conversion helpers (single source of truth)', async (t) => {
+  await t.test('rate constants', () => {
+    assert.strictEqual(CREDIT_VALUE_INR, 0.5);
+    assert.strictEqual(CREDITS_PER_INR, 2);
+    assert.strictEqual(SPEND_CASHBACK_PERCENT, 20);
   });
 
-  await t.test('>= 3hrs: floors fractional rupees', () => {
-    assert.strictEqual(calculatePointsEarned(299.5, 4), 299);
+  await t.test('documented conversion table', () => {
+    assert.strictEqual(creditsToInr(1), 0.5);
+    assert.strictEqual(creditsToInr(2), 1);
+    assert.strictEqual(creditsToInr(100), 50);
+    assert.strictEqual(inrToCredits(1), 2);
+    assert.strictEqual(creditsToPaise(1), 50);
   });
 
-  await t.test('>= 3hrs: fractional duration that ceils to >= 3', () => {
-    // 2.1 hrs ceils to 3 payable hours → 1pt/rupee path
-    assert.strictEqual(calculatePointsEarned(200, 2.1), 200);
+  await t.test('redeem value is capped at payable amount', () => {
+    assert.strictEqual(calculateRedeemValueInr(100, 40), 40);
+    assert.strictEqual(calculateRedeemValueInr(40, 40), 20);
+  });
+});
+
+test('calculateSpendCreditsEarned — variable cashback rules', async (t) => {
+  await t.test('20% of ₹100 spend → 40 credits (₹20 cashback)', () => {
+    assert.strictEqual(calculateSpendCashbackInr(100, 20), 20);
+    assert.strictEqual(calculateSpendCreditsEarned(100, 20), 40);
   });
 
-  // --- < 3 payable hours: 50 points per payable hour (ceil'd) ---
-  await t.test('< 3hrs: earns 50 points per payable hour', () => {
-    assert.strictEqual(calculatePointsEarned(298, 2), 100); // 2 hrs * 50
-    assert.strictEqual(calculatePointsEarned(149, 1), 50); // 1 hr * 50
+  await t.test('20% of ₹149 spend → 59 credits', () => {
+    assert.strictEqual(calculateSpendCashbackInr(149, 20), 29.8);
+    assert.strictEqual(calculateSpendCreditsEarned(149, 20), 59);
   });
 
-  await t.test('< 3hrs: fractional hours ceil to payable hours', () => {
-    // 1.5 hrs → ceil = 2 payable hours → 100 pts, capped at money (298)
-    assert.strictEqual(calculatePointsEarned(298, 1.5), 100);
-    // 0.5 hrs → ceil = 1 payable hour → 50 pts
-    assert.strictEqual(calculatePointsEarned(149, 0.5), 50);
+  await t.test('preview uses max rate via calculatePointsEarned', async () => {
+    assert.strictEqual(await calculatePointsEarned('user', 149, 1), 59);
+    assert.strictEqual(await calculatePointsEarned('user', 298, 2), 119);
   });
 
-  await t.test('< 3hrs: points capped at realMoneyPaid', () => {
-    // 1 hr → 50 pts, but only paid 30 → capped at 30
-    assert.strictEqual(calculatePointsEarned(30, 1), 30);
-  });
-
-  // --- Edge cases ---
-  await t.test('zero realMoneyPaid returns 0', () => {
-    assert.strictEqual(calculatePointsEarned(0, 5), 0);
-  });
-
-  await t.test('null realMoneyPaid returns 0', () => {
-    assert.strictEqual(calculatePointsEarned(null, 3), 0);
-  });
-
-  await t.test('undefined realMoneyPaid returns 0', () => {
-    assert.strictEqual(calculatePointsEarned(undefined, 2), 0);
-  });
-
-  await t.test('negative realMoneyPaid returns 0', () => {
-    assert.strictEqual(calculatePointsEarned(-50, 2), 0);
-  });
-
-  await t.test('zero duration returns 0 points', () => {
-    // 0 hrs → ceil = 0 → 0 * 50 = 0
-    assert.strictEqual(calculatePointsEarned(149, 0), 0);
-  });
-
-  await t.test('boundary: exactly 3 hrs uses 1pt/rupee path', () => {
-    assert.strictEqual(calculatePointsEarned(147, 3), 147);
+  await t.test('zero / free booking returns 0', async () => {
+    assert.strictEqual(calculateSpendCreditsEarned(0, 20), 0);
+    assert.strictEqual(await calculatePointsEarned('user', 0, 5), 0);
+    assert.strictEqual(await calculatePointsEarned('user', null, 3), 0);
   });
 });

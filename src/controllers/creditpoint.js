@@ -5,6 +5,8 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields } = require('../utils/validationHelpers');
 const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers'); // Import the helper
+const { creditsToInr, CREDIT_VALUE_INR } = require('../config/creditConfig');
+const { buildPublicCreditConfig } = require('./creditConfigController');
 
 /**
  * @description Creates a new CreditPoint entry for a user.
@@ -74,7 +76,10 @@ const getUserCreditBalance = asyncErrorHandler(async (req, res) => {
     creditPointsResult.length > 0 ? creditPointsResult[0].totalAvailablePoints : 0;
 
   success(res, 200, 'User credit balance fetched successfully', {
-    creditBalance: creditBalance,
+    creditBalance,
+    creditBalanceInINR: creditsToInr(creditBalance),
+    creditValueInINR: CREDIT_VALUE_INR,
+    creditConfig: buildPublicCreditConfig(),
   });
 });
 
@@ -99,20 +104,28 @@ const getUserCreditHistory = asyncErrorHandler(async (req, res) => {
     .populate({
       path: 'bookingId',
       select:
-        'booking_name booking_type starts_at ends_at total_price no_of_guests booking_status payment_status payment_id',
+        'booking_name booking_type starts_at ends_at total_price no_of_guests booking_status payment_status payment_id points_redeemed redeemPointsValue',
       populate: {
         path: 'entity_id',
         select: 'name address',
+        populate: {
+          path: 'address',
+          select: 'formattedAddress street city state pincode country',
+        },
       },
     })
     .populate({
       path: 'sourceId',
       select:
-        'booking_name booking_type starts_at ends_at total_price no_of_guests booking_status payment_status payment_id',
+        'booking_name booking_type starts_at ends_at total_price no_of_guests booking_status payment_status payment_id points_redeemed redeemPointsValue',
       model: 'Booking',
       populate: {
         path: 'entity_id',
         select: 'name address',
+        populate: {
+          path: 'address',
+          select: 'formattedAddress street city state pincode country',
+        },
       },
     })
     .sort({ createdAt: -1 })

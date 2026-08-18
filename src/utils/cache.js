@@ -73,8 +73,9 @@ const notifyWorker = (cacheType, payloadExtras = {}) => {
  */
 const invalidateEntityCache = (entityId) => {
   if (entityId) {
-    const cacheKey = `entity_v2_${entityId}`;
-    caches.entity.del(cacheKey);
+    // Clear current and legacy entity detail cache keys
+    caches.entity.del(`entity_v3_${entityId}`);
+    caches.entity.del(`entity_v2_${entityId}`);
     logger.info(`[CACHE] Invalidated cache for entity: ${entityId}`);
   }
   notifyWorker('entity', { id: entityId });

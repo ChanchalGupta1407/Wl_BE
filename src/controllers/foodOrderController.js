@@ -16,6 +16,10 @@ const {
   deductCreditPointsFIFO,
   getAvailableCreditBalance,
 } = require('../helper/creditPointHelpers');
+const {
+  creditsToInr,
+  maxCreditsRedeemableForAmount,
+} = require('../config/creditConfig');
 const { refundFoodOrder, REFUND_TIMELINE } = require('../services/foodOrderRefundService');
 const { reverseCommissionAndDebitEntity } = require('../services/commissionReversalService');
 const logger = require('../utils/logger');
@@ -171,14 +175,31 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     });
   }
 
-  // Handle credits
+  // Handle credits — Premium/VIP plans need canUseCreditsForFnB for F&B redemption
   let creditsUsed = 0;
   let finalAmount = totalAmount;
 
   if (creditsToUse > 0 && (paymentMethod === 'credits' || paymentMethod === 'partial')) {
+    const subscriptionService = require('../services/subscriptionService');
+    const { hasPlanCapability } = require('../services/planRulesService');
+    const activeSub = await subscriptionService.getActiveSubscription(userId, 'User');
+    const canUseCreditsForFnB = hasPlanCapability(activeSub?.plan, 'canUseCreditsForFnB');
+
+    if (!canUseCreditsForFnB) {
+      return error(
+        res,
+        403,
+        'Your current plan does not allow using credits for food & beverage orders. Upgrade to Premium or VIP.',
+      );
+    }
+
     const availableCredits = await getAvailableCreditBalance(userId);
-    creditsUsed = Math.min(creditsToUse, availableCredits, totalAmount);
-    finalAmount = totalAmount - creditsUsed;
+    const maxCreditsForOrder = maxCreditsRedeemableForAmount(totalAmount);
+    creditsUsed = Math.min(creditsToUse, availableCredits, maxCreditsForOrder);
+    finalAmount = Math.max(
+      0,
+      Math.round((totalAmount - creditsToInr(creditsUsed)) * 100) / 100,
+    );
   }
 
   // Determine final payment method
@@ -484,6 +505,11 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
   }
 
   await order.save();
+
+  if (status === 'DELIVERED') {
+    const { awardFoodOrderCompletionCredits } = require('../services/creditRewardService');
+    await awardFoodOrderCompletionCredits(order);
+  }
 
   const populated = await FoodOrder.findById(order._id)
     .populate('customer', 'name email')

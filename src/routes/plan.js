@@ -6,6 +6,8 @@ const {
   getPlanById,
   updatePlan,
   deletePlan,
+  getDayPassPlanTemplates,
+  syncDayPassPlans,
 } = require('../controllers/planController');
 const { isAdmin } = require('../middlewares/adminAuth');
 
@@ -263,6 +265,8 @@ const { isAdmin } = require('../middlewares/adminAuth');
  *           curl -X GET "http://localhost:3000/api/admin/plans" -H 'Authorization: Bearer YOUR_ADMIN_JWT_TOKEN'
  */
 router.route('/admin/plans').post(isAdmin, createPlan).get(isAdmin, getPlans); // Changed from getAllPlans
+router.get('/admin/plans/templates/day-pass', isAdmin, getDayPassPlanTemplates);
+router.post('/admin/plans/sync-day-pass', isAdmin, syncDayPassPlans);
 
 /**
  * @swagger

@@ -12,28 +12,129 @@ const Entity = require('../models/entity');
 const { createBookingNotification } = require('../helper/notificationHelper');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
+const {
+  calculateRedeemValueInr,
+  calculateCreditsToRedeem,
+} = require('../config/creditConfig');
+const { getAvailableCreditBalance } = require('../helper/creditPointHelpers');
 const ActiveSubscription = require('../models/activeSubscription');
 const logger = require('../utils/logger');
+
+const toDateOnlyUtc = (d) =>
+  new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+
+/**
+ * Authoritative booking payable BEFORE credits.
+ * New bookings: always reprice via pricingService.
+ * Extensions: keep quoted FE base (extension window math differs) — credits still server-side.
+ */
+const resolveAuthoritativeBookingAmount = async ({
+  userId,
+  bookingData,
+  bookingType,
+  isExtension,
+  frontendOriginalAmount,
+  frontendAmount,
+}) => {
+  const feFallback = () => {
+    const safeOriginal = Number(frontendOriginalAmount);
+    return {
+      baseAmount: Number.isFinite(safeOriginal) ? safeOriginal : Number(frontendAmount) || 0,
+      promoApplied: null,
+      promoError: null,
+    };
+  };
+
+  // Extension quotes come from calculate-price with extension-specific rules.
+  // Repricing full start→newEnd would overcharge — trust the quoted base for extensions only.
+  if (isExtension) {
+    return feFallback();
+  }
+
+  if (!bookingData?.entity_id || !bookingData?.starts_at || !bookingData?.ends_at) {
+    return feFallback();
+  }
+
+  const entity = await Entity.findById(bookingData.entity_id);
+  if (!entity) {
+    const err = new Error('Entity not found');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const startsAt = new Date(bookingData.starts_at);
+  const endsAt = new Date(bookingData.ends_at);
+  if (isNaN(startsAt) || isNaN(endsAt) || endsAt <= startsAt) {
+    const err = new Error('Invalid booking time range');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+  const resolvedType = bookingData.booking_type || bookingType || 'Day';
+  const guests = bookingData.no_of_guests || 1;
+
+  const pricingResult = await calculateFinalBookingPrice(
+    userId,
+    resolvedType,
+    startsAt,
+    endsAt,
+    durationHours,
+    guests,
+    entity.weeklyAvailability,
+    bookingData.promo_code,
+    bookingData.entity_id,
+    entity.address?.city,
+  );
+
+  if (bookingData.promo_code && pricingResult.promoError) {
+    const err = new Error(pricingResult.promoError);
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let payableAmount = pricingResult.finalAmount;
+
+  const diffDays =
+    Math.round((toDateOnlyUtc(endsAt) - toDateOnlyUtc(startsAt)) / (24 * 60 * 60 * 1000)) + 1;
+  if (resolvedType === 'Day' && diffDays > 1) {
+    payableAmount *= diffDays;
+  }
+
+  const serverAmount = Math.round(Math.max(0, payableAmount));
+  const feOriginal = Number(frontendOriginalAmount);
+  if (Number.isFinite(feOriginal) && Math.abs(feOriginal - serverAmount) > 0.05) {
+    logger.warn(
+      `[createPaymentOrder] FE originalAmount ${feOriginal} != server ${serverAmount} (user=${userId}). Using server price.`,
+    );
+  }
+
+  return {
+    baseAmount: serverAmount,
+    promoApplied: pricingResult.promoApplied || null,
+    promoError: pricingResult.promoError || null,
+  };
+};
 
 // Create payment order (first step)
 exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
   try {
     const {
-      amount, // This is the payableAmount from frontend
-      originalAmount, // This is the baseAmount from frontend
+      amount, // FE hint only — not trusted
+      originalAmount, // FE hint only — not trusted when bookingData present
       currency = 'INR',
       workspace,
       bookingType,
       durationType,
-      bookingData: rawData, // Include all booking details
-      pointsToRedeem = 0, // Add points redemption here
+      bookingData: rawData,
+      pointsToRedeem = 0,
     } = req.body;
+    const isExtension = !!req.body.isExtension;
 
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Details: Initiating payment order for amount ${req.body.amount} ${currency}`,
     );
 
-    // Get user ID from the authenticated request
     const userId = req.user?.user_id;
     if (!userId) {
       logger.error('Authentication error - User ID not found in request: %O', req.user);
@@ -43,7 +144,6 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       });
     }
 
-    // Parse booking data
     const bookingData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
 
     // --- Validate Table Availability Before Payment ---
@@ -52,7 +152,8 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       bookingData.starts_at &&
       bookingData.ends_at &&
       bookingData.entity_id &&
-      bookingData.table_no
+      bookingData.table_no &&
+      !isExtension
     ) {
       const startsAt = new Date(bookingData.starts_at);
       const endsAt = new Date(bookingData.ends_at);
@@ -86,9 +187,45 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       }
     }
 
-    // Calculate redeemPointsValue based on originalAmount and pointsToRedeem
-    const redeemPointsValue = Math.min(pointsToRedeem, originalAmount); // Can't discount more than original amount
-    const finalAmount = amount; // The amount received from frontend is already the final payable amount
+    const { baseAmount: baseForCredits, promoApplied: serverPromo } =
+      await resolveAuthoritativeBookingAmount({
+        userId,
+        bookingData,
+        bookingType,
+        isExtension,
+        frontendOriginalAmount: originalAmount,
+        frontendAmount: amount,
+      });
+
+    // Keep server-resolved promo code only when the user actually applied one
+    if (serverPromo?.promo_code && bookingData && !isExtension && bookingData.promo_code) {
+      bookingData.promo_code = serverPromo.promo_code;
+    }
+
+    const requestedCredits = Number(pointsToRedeem) || 0;
+    if (requestedCredits > 0) {
+      const available = await getAvailableCreditBalance(userId);
+      if (requestedCredits > available) {
+        return res.status(400).json({
+          success: false,
+          message: `Insufficient credits. You have ${available} available.`,
+        });
+      }
+    }
+
+    const creditsRedeemed = calculateCreditsToRedeem(requestedCredits, baseForCredits);
+    const redeemPointsValue = calculateRedeemValueInr(creditsRedeemed, baseForCredits);
+    const finalAmount = Math.max(
+      0,
+      Math.round((baseForCredits - redeemPointsValue) * 100) / 100,
+    );
+
+    const frontendAmount = Number(amount);
+    if (Number.isFinite(frontendAmount) && Math.abs(frontendAmount - finalAmount) > 0.05) {
+      logger.warn(
+        `[createPaymentOrder] Frontend amount ${frontendAmount} differs from expected ${finalAmount} (base=${baseForCredits}, credits=${creditsRedeemed}). Using server value.`,
+      );
+    }
 
     let order;
     let transactionStatus = 'pending';
@@ -96,31 +233,29 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
     if (finalAmount > 0) {
       order = await razorpayService.createRazorpayOrder(finalAmount, currency);
     } else {
-      // If finalAmount is 0, bypass Razorpay and simulate a successful order
       order = {
         id: `order_free_${Date.now()}`,
         amount: 0,
         currency: currency,
         status: 'captured',
       };
-      transactionStatus = 'completed'; // Mark as completed if no payment is needed
+      transactionStatus = 'completed';
     }
 
-    // Create pending transaction record with both amounts
     const transaction = await PaymentTransaction.create({
       orderId: order.id,
-      amount: originalAmount, // Store original booking amount
-      finalAmount: finalAmount, // Store amount after points (payableAmount)
+      amount: baseForCredits,
+      finalAmount: finalAmount,
       currency,
       status: transactionStatus,
       workspace,
       bookingType,
       durationType,
       user: userId,
-      type: req.body.isExtension ? 'extension' : 'booking', // Set type correctly
-      pointsRedeemed: pointsToRedeem, // Store intended points redemption
-      redeemPointsValueInINR: redeemPointsValue, // Store calculated discount
-      bookingData: req.body.isExtension
+      type: isExtension ? 'extension' : 'booking',
+      pointsRedeemed: creditsRedeemed,
+      redeemPointsValueInINR: redeemPointsValue,
+      bookingData: isExtension
         ? {
             ...bookingData,
             bookingId: req.body.bookingId,
@@ -128,14 +263,13 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
             newEndTime: req.body.newEndTime,
             newEndDate: req.body.newEndDate,
           }
-        : bookingData, // Store for recovery cron
+        : bookingData,
     });
 
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${userId} | Status: Success | Details: Order created with ID ${order.id}`,
     );
 
-    // --- Schedule Agenda Job for Payment Recovery ---
     try {
       const { agenda } = require('../agenda/agendaManager');
       if (agenda) {
@@ -153,17 +287,20 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
       success: true,
       order,
       transactionId: transaction._id,
-      finalAmount, // Return final amount to frontend
-      redeemPointsValueInINR: redeemPointsValue, // Return points discount to frontend
+      finalAmount,
+      originalAmount: baseForCredits,
+      redeemPointsValueInINR: redeemPointsValue,
+      pointsRedeemed: creditsRedeemed,
     });
   } catch (error) {
     logger.error(
       `[TRANSACTION] [${new Date().toISOString()}] Action: createPaymentOrder | User: ${req.user?.user_id || 'unknown'} | Status: Error | Details: ${error.message}`,
     );
     logger.error('Error creating payment order: %O', error);
-    res.status(500).json({
+    const status = error.statusCode || 500;
+    res.status(status).json({
       success: false,
-      message: 'Error creating payment order',
+      message: error.statusCode ? error.message : 'Error creating payment order',
     });
   }
 });

@@ -1,0 +1,152 @@
+const Booking = require('../models/booking');
+const PaymentTransaction = require('../models/paymentTransaction');
+const CreditPoint = require('../models/creditpoint');
+const {
+  calculateSpendCreditsEarned,
+  calculateMaxSpendCreditsEarned,
+  getRandomSpendCashbackPercent,
+  creditsToInr,
+} = require('../config/creditConfig');
+const logger = require('../utils/logger');
+
+const BOOKING_REWARD_SOURCES = ['BOOKING_PAYMENT', 'BOOKING'];
+const FOOD_ORDER_REWARD_SOURCE = 'FOOD_ORDER_PAYMENT';
+
+/**
+ * Sum completed cash payments linked to a booking (initial + extensions).
+ */
+const getBookingEligibleCashSpend = async (booking) => {
+  const txs = await PaymentTransaction.find({
+    bookingId: booking._id,
+    status: 'completed',
+    type: { $in: ['booking', 'extension'] },
+  }).select('finalAmount');
+
+  if (txs.length > 0) {
+    return txs.reduce((sum, tx) => sum + Math.max(0, Number(tx.finalAmount) || 0), 0);
+  }
+
+  const total = Number(booking.total_price) || 0;
+  const redeemInr = Number(booking.redeemPointsValue) || 0;
+  return Math.max(0, total - redeemInr);
+};
+
+/**
+ * Award completion credits for a booking (idempotent).
+ * Called when booking_status becomes COMPLETED after successful payment.
+ */
+const awardBookingCompletionCredits = async (bookingId) => {
+  const booking = await Booking.findById(bookingId);
+  if (!booking || booking.booking_status !== 'COMPLETED') return 0;
+
+  if (booking.points_earned > 0) return booking.points_earned;
+
+  const existing = await CreditPoint.findOne({
+    userId: booking.user_id,
+    $or: [{ sourceId: bookingId }, { bookingId }],
+    source: { $in: BOOKING_REWARD_SOURCES },
+    points: { $gt: 0 },
+    status: 'ACTIVE',
+  });
+  if (existing) {
+    await Booking.findByIdAndUpdate(bookingId, { points_earned: existing.points });
+    return existing.points;
+  }
+
+  const eligibleSpend = await getBookingEligibleCashSpend(booking);
+  const cashbackPercent = booking.cashback_percent ?? getRandomSpendCashbackPercent();
+  const points = calculateSpendCreditsEarned(eligibleSpend, cashbackPercent);
+  if (points <= 0) return 0;
+
+  const cashbackInr = creditsToInr(points);
+  await CreditPoint.create([
+    {
+      userId: booking.user_id,
+      bookingId: booking._id,
+      source: 'BOOKING_PAYMENT',
+      sourceId: booking._id,
+      onModel: 'Booking',
+      amount: cashbackInr,
+      points,
+      status: 'ACTIVE',
+      remarks: `${Math.round(eligibleSpend * 100) / 100} spend @ ${cashbackPercent}% → ${points} credits (₹${cashbackInr} cashback)`,
+    },
+  ]);
+
+  await Booking.findByIdAndUpdate(booking._id, {
+    points_earned: points,
+    ...(booking.cashback_percent == null ? { cashback_percent: cashbackPercent } : {}),
+  });
+  logger.info(
+    `[CreditReward] Awarded ${points} credits to user ${booking.user_id} for completed booking ${bookingId}`,
+  );
+  return points;
+};
+
+/**
+ * Award credits when a food order is successfully delivered and paid.
+ */
+const awardFoodOrderCompletionCredits = async (order) => {
+  if (!order || order.status !== 'DELIVERED') return 0;
+  if (order.paymentStatus !== 'PAID') return 0;
+
+  const existing = await CreditPoint.findOne({
+    userId: order.customer,
+    sourceId: order._id,
+    source: FOOD_ORDER_REWARD_SOURCE,
+    points: { $gt: 0 },
+    status: 'ACTIVE',
+  });
+  if (existing) return existing.points;
+
+  const eligibleSpend = Math.max(0, Number(order.finalAmount) || 0);
+  const cashbackPercent = getRandomSpendCashbackPercent();
+  const points = calculateSpendCreditsEarned(eligibleSpend, cashbackPercent);
+  if (points <= 0) return 0;
+
+  const cashbackInr = creditsToInr(points);
+  await CreditPoint.create([
+    {
+      userId: order.customer,
+      source: FOOD_ORDER_REWARD_SOURCE,
+      sourceId: order._id,
+      onModel: 'FoodOrder',
+      amount: cashbackInr,
+      points,
+      status: 'ACTIVE',
+      remarks: `Food order ${order.orderNumber} @ ${cashbackPercent}%: ${points} credits (₹${cashbackInr} cashback)`,
+    },
+  ]);
+
+  logger.info(
+    `[CreditReward] Awarded ${points} credits to user ${order.customer} for food order ${order._id}`,
+  );
+  return points;
+};
+
+/**
+ * Revoke earned credits for a cancelled/refunded booking or order.
+ */
+const revokeEarnedCredits = async (userId, sourceId, reason) => {
+  await CreditPoint.updateMany(
+    {
+      userId,
+      $or: [{ sourceId }, { bookingId: sourceId }],
+      points: { $gt: 0 },
+      source: { $ne: 'CANCELLATION_REFUND' },
+      status: 'ACTIVE',
+    },
+    { $set: { status: 'INACTIVE', remarks: reason } },
+  );
+
+  await Booking.updateOne({ _id: sourceId }, { $set: { points_earned: 0 } }).catch(() => {});
+};
+
+module.exports = {
+  getBookingEligibleCashSpend,
+  awardBookingCompletionCredits,
+  awardFoodOrderCompletionCredits,
+  revokeEarnedCredits,
+  BOOKING_REWARD_SOURCES,
+  FOOD_ORDER_REWARD_SOURCE,
+};

@@ -101,6 +101,13 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    /** Random cashback rate (1–20) locked in at payment for this booking's credit reward. */
+    cashback_percent: {
+      type: Number,
+      min: 1,
+      max: 20,
+      required: false,
+    },
     redeemPointsValue: {
       type: Number,
       default: 0,

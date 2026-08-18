@@ -5,19 +5,29 @@ const finalizeExtensionTransaction = async (transaction, paymentId) => {
   try {
     const bookingData = transaction.bookingData;
 
-    // Mock req and res to call the existing controller
+    // paid_amount must be the CASH portion only. extendBookingHours adds
+    // creditsToInr(points_redeemed) on top — passing originalAmount would double-count.
+    const cashPaid =
+      transaction.finalAmount != null
+        ? Number(transaction.finalAmount)
+        : Math.max(
+            0,
+            Number(transaction.amount || 0) -
+              Number(transaction.redeemPointsValueInINR || 0),
+          );
+
     const reqMock = {
       params: { bookingId: bookingData.bookingId },
       body: {
         extendedHours: bookingData.extendedHours,
         newEndDate: bookingData.newEndDate,
         newEndTime: bookingData.newEndTime,
-        paid_amount: transaction.amount, // originalAmount is passed, which is what we need
+        paid_amount: cashPaid,
         payment_method: 'RAZORPAY',
         paymentId: paymentId,
         points_redeemed: transaction.pointsRedeemed || 0,
       },
-      user: { user_id: transaction.user, role: 'user' }, // Ensure user has access
+      user: { user_id: transaction.user, role: 'user' },
     };
 
     let responseData = null;

@@ -81,6 +81,8 @@ const promoCodeSchema = new mongoose.Schema(
     special_promo_config: {
       is_special: { type: Boolean, default: false },
       one_time_per_user: { type: Boolean, default: false },
+      /** When true, only users with no prior CONFIRMED/ACTIVE/COMPLETED booking may apply this promo. */
+      first_booking_only: { type: Boolean, default: false },
       max_booking_hours: { type: Number, default: null },
       max_guests: { type: Number, default: null },
     },
