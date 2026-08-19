@@ -1,18 +1,19 @@
 const agenda = require('./agendaInstance');
 const logger = require('../utils/logger');
 
-// Load job definitions
-require('./jobs/bookingJobs')(agenda);
-require('./jobs/paymentJobs')(agenda);
-require('./jobs/creditJobs')(agenda);
-require('./jobs/subscriptionJobs')(agenda);
-require('./jobs/eventJobs')(agenda);
-require('./jobs/vendorJobs')(agenda);
-require('./jobs/systemJobs')(agenda);
-require('./jobs/campaignJobs')(agenda);
-
 const initAgenda = async () => {
   logger.info('[AgendaManager] Starting Agenda...');
+
+  // Load job definitions only after DB is connected and initAgenda is called
+  require('./jobs/bookingJobs')(agenda);
+  require('./jobs/paymentJobs')(agenda);
+  require('./jobs/creditJobs')(agenda);
+  require('./jobs/subscriptionJobs')(agenda);
+  require('./jobs/eventJobs')(agenda);
+  require('./jobs/vendorJobs')(agenda);
+  require('./jobs/systemJobs')(agenda);
+  require('./jobs/campaignJobs')(agenda);
+
   await agenda.start();
 
   // Schedule recurring jobs that used to be crons

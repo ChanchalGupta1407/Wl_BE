@@ -107,7 +107,11 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use(express.json());
-app.use(fileUpload());
+app.use(fileUpload({
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB global cap; per-type limits enforced in controllers
+  abortOnLimit: true,
+  responseOnLimit: JSON.stringify({ success: false, message: 'File is too large. Maximum upload size is 10 MB.' }),
+}));
 
 // Apply security headers
 app.use(helmet());
