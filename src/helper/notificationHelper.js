@@ -28,7 +28,17 @@ async function createBookingNotification(
     guests = 1,
     bookingType = 'Day',
     amount = 0,
+    entityId,
   } = bookingDetails;
+
+  let wifi = null;
+  if (entityId) {
+    try {
+      wifi = await getWifiCredentials(entityId);
+    } catch (err) {
+      logger.error('Failed to get wifi credentials for confirmation email: %O', err);
+    }
+  }
 
   // Notify the customer (in-app + email)
   console.log(`[DEBUG] Publishing Customer Notification for ${customerId}`);
@@ -41,7 +51,8 @@ async function createBookingNotification(
     'Your booking has been created.',
     {
       bookingId: bookingId.toString(),
-      entityId: (bookingDetails.entityId || '').toString(), // Assuming entityId might be passed in bookingDetails
+      entityId: (entityId || '').toString(),
+
       promptCommunityCheckIn: true,
       url: '/booking/my-bookings',
     },
@@ -54,6 +65,8 @@ async function createBookingNotification(
       entityName,
       bookingDate,
       bookingTime,
+      wifiSSID: wifi?.ssid,
+      wifiPassword: wifi?.password,
     },
   );
 
