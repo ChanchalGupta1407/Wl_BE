@@ -31,6 +31,22 @@
     </tr>
   </table>
 
+  {{#if wifiSSID}}
+  <!-- WiFi Details Box -->
+  <p style="font-size: 15px; font-weight: 600; color: #0f766e; margin-bottom: 8px;">📶 WiFi Details</p>
+  <table width="100%" cellpadding="0" cellspacing="0"
+    style="margin-bottom: 20px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; border-collapse: separate;">
+    <tr style="background: #f0fdfa;">
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569; width: 40%;">Network (SSID)</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #0d9488;">{{wifiSSID}}</td>
+    </tr>
+    <tr style="background: #f8fafc;">
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; color: #475569;">Password</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; color: #0d9488; letter-spacing: 1px;">{{wifiPassword}}</td>
+    </tr>
+  </table>
+  {{/if}}
+
   <!-- Footer Text -->
   <p style="font-size: 15px; line-height: 1.6; color: #475569;">
     We look forward to hosting you. If you need any help, feel free to reach out to us.
