@@ -1,6 +1,6 @@
 {
   "name": "restaurantbackend",
-  "version": "0.3.33",
+  "version": "0.3.35",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",

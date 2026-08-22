@@ -1,4 +1,4 @@
-const pdfParse = require('pdf-parse');
+const { PDFParse } = require('pdf-parse');
 const { PDFDocument } = require('pdf-lib');
 
 /**
@@ -7,37 +7,18 @@ const { PDFDocument } = require('pdf-lib');
  * @returns {Promise<Buffer>} Optimized PDF buffer or original if scanned.
  */
 async function optimizeMenuPdf(pdfBuffer) {
+  let parser = null;
   try {
     const pageTexts = [];
     
-    // Custom page render to capture text per page
-    function render_page(pageData) {
-      const render_options = {
-        normalizeWhitespace: true,
-        disableCombineTextItems: false
-      };
-      
-      return pageData.getTextContent(render_options).then(function(textContent) {
-        let lastY, text = '';
-        for (let item of textContent.items) {
-          if (lastY == item.transform[5] || !lastY) {
-            text += item.str;
-          } else {
-            text += '\n' + item.str;
-          }
-          lastY = item.transform[5];
-        }
-        pageTexts.push(text);
-        return text;
-      });
+    // Extract text using pdf-parse v2
+    parser = new PDFParse({ data: pdfBuffer });
+    const info = await parser.getInfo();
+    
+    for (let i = 1; i <= info.total; i++) {
+      const result = await parser.getText({ partial: [i] });
+      pageTexts.push(result.text);
     }
-
-    let options = {
-      pagerender: render_page
-    };
-
-    // Extract text
-    await pdfParse(pdfBuffer, options);
 
     // Calculate total character count to detect scanned PDFs
     const totalChars = pageTexts.reduce((acc, curr) => acc + curr.trim().length, 0);
@@ -93,8 +74,19 @@ async function optimizeMenuPdf(pdfBuffer) {
 
   } catch (error) {
     console.error('Error optimizing PDF:', error);
-    // On error, fallback to original buffer
+    if (error && error.name === 'InvalidPDFException') {
+      throw new Error('INVALID_PDF_STRUCTURE');
+    }
+    // On other errors, fallback to original buffer
     return pdfBuffer;
+  } finally {
+    if (parser) {
+      try {
+        await parser.destroy();
+      } catch (err) {
+        console.error('Error destroying parser:', err);
+      }
+    }
   }
 }
 

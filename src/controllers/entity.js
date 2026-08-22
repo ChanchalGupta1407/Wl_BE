@@ -1403,7 +1403,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   const { entityId } = req.params;
 
   const entity = await Entity.findById(entityId)
-    .select('+wifi')
+    .select('+wifi +wifi.password')
 
     .populate('address')
     .populate('amenities.amenity')
