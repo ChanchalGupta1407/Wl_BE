@@ -27,6 +27,23 @@ module.exports = function (agenda) {
     }
   });
 
+  // 1.5 Award Booking Credits
+  agenda.define('award_booking_credits', async (job) => {
+    const { bookingId } = job.attrs.data;
+    try {
+      const booking = await Booking.findById(bookingId);
+      if (booking && ['CONFIRMED', 'ACTIVE', 'COMPLETED'].includes(booking.booking_status)) {
+        const points = await awardBookingCompletionCredits(bookingId);
+        logger.info(`[Agenda] Awarded ${points} credits for booking ${bookingId} 30 mins after booking start.`);
+      } else {
+        logger.info(`[Agenda] Booking ${bookingId} was not eligible for credits (status: ${booking?.booking_status}).`);
+      }
+    } catch (error) {
+      logger.error(`[Agenda] Error awarding credits for booking ${bookingId}:`, error);
+      throw error;
+    }
+  });
+
   // 2. Booking Reminder
   agenda.define('booking_reminder', async (job) => {
     const { bookingId, reminderType } = job.attrs.data; // reminderType: 'startingSoon' or 'endingSoon'

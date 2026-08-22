@@ -13,20 +13,22 @@ const BOOKING_REWARD_SOURCES = ['BOOKING_PAYMENT', 'BOOKING'];
 const FOOD_ORDER_REWARD_SOURCE = 'FOOD_ORDER_PAYMENT';
 
 /**
- * Sum completed cash payments linked to a booking (initial + extensions).
+ * Sum completed cash payments linked to a booking (initial only, no extensions).
  */
 const getBookingEligibleCashSpend = async (booking) => {
   const txs = await PaymentTransaction.find({
     bookingId: booking._id,
     status: 'completed',
-    type: { $in: ['booking', 'extension'] },
+    type: 'booking', // Exclude 'extension'
   }).select('finalAmount');
 
   if (txs.length > 0) {
     return txs.reduce((sum, tx) => sum + Math.max(0, Number(tx.finalAmount) || 0), 0);
   }
 
-  const total = Number(booking.total_price) || 0;
+  // Fallback if no transactions found (e.g. legacy or 100% credits/sub). 
+  // Exclude extra_price which contains extension payments.
+  const total = (Number(booking.total_price) || 0) - (Number(booking.extra_price) || 0);
   const redeemInr = Number(booking.redeemPointsValue) || 0;
   return Math.max(0, total - redeemInr);
 };
@@ -37,28 +39,32 @@ const getBookingEligibleCashSpend = async (booking) => {
  */
 const awardBookingCompletionCredits = async (bookingId) => {
   const booking = await Booking.findById(bookingId);
-  if (!booking || booking.booking_status !== 'COMPLETED') return 0;
-
-  if (booking.points_earned > 0) return booking.points_earned;
-
-  const existing = await CreditPoint.findOne({
-    userId: booking.user_id,
-    $or: [{ sourceId: bookingId }, { bookingId }],
-    source: { $in: BOOKING_REWARD_SOURCES },
-    points: { $gt: 0 },
-    status: 'ACTIVE',
-  });
-  if (existing) {
-    await Booking.findByIdAndUpdate(bookingId, { points_earned: existing.points });
-    return existing.points;
-  }
+  if (!booking || !['CONFIRMED', 'ACTIVE', 'COMPLETED'].includes(booking.booking_status)) return 0;
 
   const eligibleSpend = await getBookingEligibleCashSpend(booking);
   const cashbackPercent = booking.cashback_percent ?? getRandomSpendCashbackPercent();
-  const points = calculateSpendCreditsEarned(eligibleSpend, cashbackPercent);
-  if (points <= 0) return 0;
+  const targetPoints = calculateSpendCreditsEarned(eligibleSpend, cashbackPercent);
+  
+  if (targetPoints <= 0) return 0;
 
-  const cashbackInr = creditsToInr(points);
+  const existingRecords = await CreditPoint.find({
+    userId: booking.user_id,
+    $or: [{ sourceId: bookingId }, { bookingId }],
+    source: { $in: BOOKING_REWARD_SOURCES },
+    status: 'ACTIVE',
+  });
+
+  const alreadyAwardedPoints = existingRecords.reduce((sum, cp) => sum + cp.points, 0);
+  const pointsToAward = targetPoints - alreadyAwardedPoints;
+
+  if (pointsToAward <= 0) {
+    if (booking.points_earned !== alreadyAwardedPoints) {
+      await Booking.findByIdAndUpdate(booking._id, { points_earned: alreadyAwardedPoints });
+    }
+    return alreadyAwardedPoints;
+  }
+
+  const cashbackInr = creditsToInr(pointsToAward);
   await CreditPoint.create([
     {
       userId: booking.user_id,
@@ -67,20 +73,21 @@ const awardBookingCompletionCredits = async (bookingId) => {
       sourceId: booking._id,
       onModel: 'Booking',
       amount: cashbackInr,
-      points,
+      points: pointsToAward,
       status: 'ACTIVE',
-      remarks: `${Math.round(eligibleSpend * 100) / 100} spend @ ${cashbackPercent}% → ${points} credits (₹${cashbackInr} cashback)`,
+      remarks: `${Math.round(eligibleSpend * 100) / 100} spend @ ${cashbackPercent}% → total ${targetPoints} credits (awarding ${pointsToAward} points, ₹${cashbackInr} cashback)`,
     },
   ]);
 
+  const newTotalEarned = alreadyAwardedPoints + pointsToAward;
   await Booking.findByIdAndUpdate(booking._id, {
-    points_earned: points,
+    points_earned: newTotalEarned,
     ...(booking.cashback_percent == null ? { cashback_percent: cashbackPercent } : {}),
   });
   logger.info(
-    `[CreditReward] Awarded ${points} credits to user ${booking.user_id} for completed booking ${bookingId}`,
+    `[CreditReward] Awarded ${pointsToAward} additional credits to user ${booking.user_id} for booking ${bookingId} (Total: ${newTotalEarned})`,
   );
-  return points;
+  return newTotalEarned;
 };
 
 /**
