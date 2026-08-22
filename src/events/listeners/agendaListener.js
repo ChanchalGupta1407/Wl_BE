@@ -40,6 +40,11 @@ eventBus.on('booking.completed', async ({ booking, transactionId }) => {
         reminderType: 'endingSoon',
       });
     }
+
+    // 4. Schedule credit distribution 30 mins after booking start
+    const creditAwardTime = new Date(booking.starts_at.getTime() + 30 * 60 * 1000);
+    agenda.schedule(creditAwardTime, 'award_booking_credits', { bookingId: booking._id });
+
     logger.info(`[AgendaListener] Scheduled lifecycle jobs for new booking ${booking._id}`);
   } catch (error) {
     logger.error(

@@ -997,17 +997,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     }
 
     // Compute new ends_at from the new end date/time
-    const newEndDateObj = new Date(newEndDate);
-    const [neh, nem] = newEndTime.split(':').map(Number);
-    const newEndsAt = new Date(
-      Date.UTC(
-        newEndDateObj.getUTCFullYear(),
-        newEndDateObj.getUTCMonth(),
-        newEndDateObj.getUTCDate(),
-        neh,
-        nem,
-      ),
-    );
+    // Frontend passes date/time in local time (IST), so append +05:30 for correct UTC conversion
+    const newEndsAt = new Date(`${newEndDate}T${newEndTime}:00+05:30`);
 
     // Validate extension doesn't exceed workspace working hours
     try {

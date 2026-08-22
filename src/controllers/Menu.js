@@ -317,19 +317,6 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'File must be a JPEG, PNG, WebP image or PDF.');
   }
 
-  // File size limits — AWS Bedrock (Nova Lite) rejects files above 4.5 MB.
-  const MAX_FILE_SIZE = 4.5 * 1024 * 1024;  // 4.5 MB for both PDFs and images
-  const isPdf = file.mimetype === 'application/pdf';
-  const fileTypeLabel = isPdf ? 'PDF' : 'image';
-
-  if (file.size > MAX_FILE_SIZE) {
-    return error(
-      res,
-      400,
-      `The uploaded file is too large (${(file.size / 1024 / 1024).toFixed(1)} MB). Please upload a ${fileTypeLabel} smaller than 4.5 MB. Tip: Try compressing your ${fileTypeLabel} before uploading.`
-    );
-  }
-
   try {
     const client = new BedrockRuntimeClient({
       region: process.env.AWS_REGION,
@@ -352,6 +339,19 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
         }
         throw pdfErr; // let the outer block catch anything else
       }
+    }
+
+    // File size limits - AWS Bedrock strictly rejects payloads above exactly 4.5 MB (4,500,000 bytes).
+    const MAX_FILE_SIZE = 4500000;
+    const isPdf = file.mimetype === 'application/pdf';
+    const fileTypeLabel = isPdf ? 'PDF' : 'image';
+
+    if (fileData.length > MAX_FILE_SIZE) {
+      return error(
+        res,
+        400,
+        `The uploaded file is too large (${(fileData.length / 1000 / 1000).toFixed(2)} MB). Please upload a ${fileTypeLabel} strictly smaller than 4.5 MB. Tip: Try compressing your ${fileTypeLabel} before uploading.`
+      );
     }
 
 const prompt = `Extract all food/beverage items from this menu into a JSON array of objects. To save space, ONLY output the minimum required keys:

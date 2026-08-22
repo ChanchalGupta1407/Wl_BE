@@ -67,8 +67,8 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   let originalAmount;
   let pricingResult;
 
-  // Duration from timestamps
-  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+  // Duration from timestamps (for extensions, the frontend passes the extra hours as duration)
+  const durationHours = isExtension ? Number(duration) : (endsAt - startsAt) / (1000 * 60 * 60);
 
   // Calculate DiffDays for multi-day multiplier
   const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
