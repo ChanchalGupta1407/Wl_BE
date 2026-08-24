@@ -2633,7 +2633,8 @@ exports.generateOnboardingPaymentLink = asyncErrorHandler(async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    const paymentLink = `${process.env.FRONTEND_URL || 'https://workleisure.in'}/pay-onboarding?token=${token}`;
+    const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/+$/, '');
+    const paymentLink = `${frontendBaseUrl}/pay-onboarding?token=${token}`;
 
     success(res, 200, 'Payment link generated successfully', {
       paymentLink,
