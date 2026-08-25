@@ -101,6 +101,13 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    /** Random cashback rate (1–20) locked in at payment for this booking's credit reward. */
+    cashback_percent: {
+      type: Number,
+      min: 1,
+      max: 20,
+      required: false,
+    },
     redeemPointsValue: {
       type: Number,
       default: 0,
@@ -220,30 +227,33 @@ bookingSchema.pre('save', function (next) {
   try {
     // Direction 1: starts_at/ends_at → legacy fields
     if (this.starts_at instanceof Date && this.ends_at instanceof Date) {
-      // Derive legacy date fields (UTC midnight of the date portion)
-      this.booking_start_date = new Date(
-        Date.UTC(
-          this.starts_at.getUTCFullYear(),
-          this.starts_at.getUTCMonth(),
-          this.starts_at.getUTCDate(),
-        ),
-      );
-      this.booking_end_date = new Date(
-        Date.UTC(
-          this.ends_at.getUTCFullYear(),
-          this.ends_at.getUTCMonth(),
-          this.ends_at.getUTCDate(),
-        ),
-      );
+      
+      // Helper to get IST components
+      const getIST = (d) => {
+        const ist = new Date(d.getTime() + (5 * 60 + 30) * 60000);
+        return {
+          y: ist.getUTCFullYear(),
+          m: ist.getUTCMonth(),
+          d: ist.getUTCDate(),
+          h: ist.getUTCHours(),
+          min: ist.getUTCMinutes()
+        };
+      };
 
-      // Derive legacy time strings (HH:MM in UTC)
-      this.booking_start_time = `${pad2(this.starts_at.getUTCHours())}:${pad2(this.starts_at.getUTCMinutes())}`;
-      this.booking_end_time = `${pad2(this.ends_at.getUTCHours())}:${pad2(this.ends_at.getUTCMinutes())}`;
+      const startIST = getIST(this.starts_at);
+      const endIST = getIST(this.ends_at);
+
+      // Derive legacy date fields (UTC midnight of the date portion)
+      this.booking_start_date = new Date(Date.UTC(startIST.y, startIST.m, startIST.d));
+      this.booking_end_date = new Date(Date.UTC(endIST.y, endIST.m, endIST.d));
+
+      // Derive legacy time strings (HH:MM in IST)
+      this.booking_start_time = `${pad2(startIST.h)}:${pad2(startIST.min)}`;
+      this.booking_end_time = `${pad2(endIST.h)}:${pad2(endIST.min)}`;
 
       // Derive legacy minutes
-      this.booking_start_minutes =
-        this.starts_at.getUTCHours() * 60 + this.starts_at.getUTCMinutes();
-      let endMin = this.ends_at.getUTCHours() * 60 + this.ends_at.getUTCMinutes();
+      this.booking_start_minutes = startIST.h * 60 + startIST.min;
+      let endMin = endIST.h * 60 + endIST.min;
       // Handle overnight: if end date is after start date, add 24h worth of minutes
       if (
         this.booking_end_date.getTime() > this.booking_start_date.getTime() &&
@@ -253,37 +263,38 @@ bookingSchema.pre('save', function (next) {
       }
       this.booking_end_minutes = endMin;
     }
-    // Direction 2: legacy fields → starts_at/ends_at (for migration / old callers)
-    else if (
-      this.booking_start_date instanceof Date &&
-      this.booking_start_time &&
-      this.booking_end_time
-    ) {
-      const startDate = new Date(
-        Date.UTC(
-          this.booking_start_date.getUTCFullYear(),
-          this.booking_start_date.getUTCMonth(),
-          this.booking_start_date.getUTCDate(),
-        ),
-      );
-      const endDate =
-        this.booking_end_date instanceof Date
-          ? new Date(
-              Date.UTC(
-                this.booking_end_date.getUTCFullYear(),
-                this.booking_end_date.getUTCMonth(),
-                this.booking_end_date.getUTCDate(),
-              ),
-            )
-          : startDate;
+      else if (
+        this.booking_start_date instanceof Date &&
+        this.booking_start_time &&
+        this.booking_end_time
+      ) {
+        const startDate = new Date(
+          Date.UTC(
+            this.booking_start_date.getUTCFullYear(),
+            this.booking_start_date.getUTCMonth(),
+            this.booking_start_date.getUTCDate(),
+          ),
+        );
+        const endDate =
+          this.booking_end_date instanceof Date
+            ? new Date(
+                Date.UTC(
+                  this.booking_end_date.getUTCFullYear(),
+                  this.booking_end_date.getUTCMonth(),
+                  this.booking_end_date.getUTCDate(),
+                ),
+              )
+            : startDate;
 
-      const [sh, sm] = this.booking_start_time.split(':').map(Number);
-      const [eh, em] = this.booking_end_time.split(':').map(Number);
+        const [sh, sm] = this.booking_start_time.split(':').map(Number);
+        const [eh, em] = this.booking_end_time.split(':').map(Number);
 
-      this.starts_at = new Date(startDate.getTime() + (sh * 60 + sm) * 60000);
-      this.ends_at = new Date(endDate.getTime() + (eh * 60 + em) * 60000);
+        // Treat legacy times as IST (+05:30), so subtract offset to get UTC
+        const istOffsetMs = (5 * 60 + 30) * 60000;
+        this.starts_at = new Date(startDate.getTime() + (sh * 60 + sm) * 60000 - istOffsetMs);
+        this.ends_at = new Date(endDate.getTime() + (eh * 60 + em) * 60000 - istOffsetMs);
 
-      // Ensure legacy minutes are populated
+        // Ensure legacy minutes are populated
       if (this.booking_start_minutes == null) {
         this.booking_start_minutes = sh * 60 + sm;
       }

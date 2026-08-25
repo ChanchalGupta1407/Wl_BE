@@ -3,6 +3,95 @@ const { success, error } = require('../utils/responseHandler');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const razorpayService = require('../services/razorpayService');
 const logger = require('../utils/logger');
+const { listDayPassTemplates, DAY_PASS_TEMPLATE_ORDER, DAY_PASS_PLAN_TEMPLATES } = require('../config/dayPassPlanTemplates');
+const { PLAN_CAPABILITY_KEYS, getPlanCapabilities } = require('../services/planRulesService');
+
+const NUMERIC_CONFIG_KEYS = ['includedCredits', 'maxHours', 'maxCoveredGuests'];
+
+const sanitizePlanConfig = (config = {}) => {
+  if (!config || typeof config !== 'object') return undefined;
+  const sanitized = {};
+  for (const key of PLAN_CAPABILITY_KEYS) {
+    if (typeof config[key] === 'boolean') sanitized[key] = config[key];
+  }
+  for (const key of NUMERIC_CONFIG_KEYS) {
+    if (typeof config[key] === 'number') sanitized[key] = config[key];
+  }
+  return sanitized;
+};
+
+const mergePlanConfig = (existing = {}, incoming = {}) => {
+  const merged = { ...(existing?.toObject?.() || existing || {}) };
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === null) delete merged[key];
+    else if (value !== undefined) merged[key] = value;
+  }
+  return merged;
+};
+
+// @route   GET /api/v1/admin/plans/templates/day-pass
+exports.getDayPassPlanTemplates = asyncErrorHandler(async (_req, res) => {
+  success(res, 200, 'Day pass plan templates fetched', { templates: listDayPassTemplates() });
+});
+
+// @route   POST /api/v1/admin/plans/sync-day-pass
+// @desc    Upsert Economical / Premium / VIP day pass plans from templates (keeps price & planId)
+exports.syncDayPassPlans = asyncErrorHandler(async (_req, res) => {
+  const results = [];
+
+  for (const templateId of DAY_PASS_TEMPLATE_ORDER) {
+    const template = DAY_PASS_PLAN_TEMPLATES[templateId];
+    const config = sanitizePlanConfig(template.config);
+    let plan = await Plan.findOne({ name: template.name }).setOptions({ _includeDeleted: true });
+
+    if (plan) {
+      plan.period = template.period;
+      plan.billingType = template.billingType;
+      plan.userType = template.userType;
+      plan.tier = template.tier;
+      plan.description = template.description;
+      plan.features = [...template.features];
+      plan.config = config;
+      plan.isDeleted = false;
+      plan.markModified('config');
+      plan.markModified('features');
+      await plan.save();
+      results.push({ id: templateId, action: 'updated', planId: plan.planId, name: plan.name });
+    } else {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      const suffix = templateId.toUpperCase().slice(0, 3);
+      const generatedPlanId = `PLAN-${yyyy}${mm}${dd}-${suffix}`;
+
+      plan = await Plan.create({
+        planId: generatedPlanId,
+        name: template.name,
+        userType: template.userType,
+        planPrice: 0,
+        period: template.period,
+        description: template.description,
+        features: [...template.features],
+        billingType: template.billingType,
+        tier: template.tier,
+        config,
+        isActive: false,
+      });
+      results.push({ id: templateId, action: 'created', planId: plan.planId, name: plan.name });
+    }
+  }
+
+  success(res, 200, 'Day pass plans synced from templates', { results });
+});
+
+// Enrich plan payload with effective capabilities (tier inheritance applied)
+const enrichPlanWithCapabilities = (planDoc) => {
+  if (!planDoc) return planDoc;
+  const plain = planDoc.toObject ? planDoc.toObject() : { ...planDoc };
+  plain.effectiveCapabilities = getPlanCapabilities(plain);
+  return plain;
+};
 
 // @route   POST /api/v1/admin/plans
 // @desc    Create a new subscription plan
@@ -22,6 +111,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isCustomPricing, // New field
     billingType,
     tier,
+    config,
   } = req.body;
 
   const existingPlan = await Plan.findOne({ planId });
@@ -90,10 +180,11 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     isCustomPricing, // New field
     billingType,
     tier,
+    config: sanitizePlanConfig(config),
     razorpay_plan_id: razorpayPlan ? razorpayPlan.id : undefined,
   });
 
-  success(res, 201, 'Plan created successfully', plan);
+  success(res, 201, 'Plan created successfully', enrichPlanWithCapabilities(plan));
 });
 
 // @route   GET /api/v1/admin/plans
@@ -104,7 +195,7 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skip = (page - 1) * limit;
 
-  const { userType, isActive, sortBy, sortOrder } = req.query;
+  const { userType, isActive, sortBy, sortOrder, search } = req.query;
 
   // Base filter for non-deleted plans
   const filter = { isDeleted: { $ne: true } };
@@ -115,6 +206,13 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   }
   if (isActive !== undefined) {
     filter.isActive = isActive;
+  }
+
+  // Optional search by plan name or planId. Applied to the shared `filter` so the page of
+  // results and `totalPlans` below are always counted over the same set.
+  if (search?.trim()) {
+    const searchRegex = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ name: searchRegex }, { planId: searchRegex }];
   }
 
   // Build sort object
@@ -131,7 +229,7 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   const totalPlans = await Plan.countDocuments(filter);
 
   success(res, 200, 'Plans fetched successfully', {
-    data: plans,
+    data: plans.map(enrichPlanWithCapabilities),
     currentPage: page,
     totalPages: Math.ceil(totalPlans / limit),
     totalPlans,
@@ -149,7 +247,7 @@ exports.getPlanById = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
-  success(res, 200, 'Plan fetched successfully', plan);
+  success(res, 200, 'Plan fetched successfully', enrichPlanWithCapabilities(plan));
 });
 
 // @route   PUT /api/v1/admin/plans/:id
@@ -169,6 +267,7 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     isCustomPricing,
     billingType,
     tier,
+    config,
   } = req.body;
 
   let plan = await Plan.findById(req.params.id);
@@ -243,10 +342,14 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
   plan.billingType = billingType || plan.billingType;
   if (tier !== undefined) plan.tier = tier;
+  if (config && typeof config === 'object') {
+    plan.config = sanitizePlanConfig(mergePlanConfig(plan.config, config));
+    plan.markModified('config');
+  }
 
   await plan.save();
 
-  success(res, 200, 'Plan updated successfully', plan);
+  success(res, 200, 'Plan updated successfully', enrichPlanWithCapabilities(plan));
 });
 
 // @route   DELETE /api/v1/admin/plans/:id

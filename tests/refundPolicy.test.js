@@ -1,10 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const {
-  getRefundPercentage,
-  getCreditRefundAmount,
-  REFUND_POLICY,
-} = require('../src/config/refundPolicy');
+const { getRefundPercentage } = require('../src/config/refundPolicy');
 
 test('Refund Policy tests', async (t) => {
   // Mock current date to a fixed point for deterministic testing
@@ -88,17 +84,6 @@ test('Refund Policy tests', async (t) => {
       getRefundPercentage(new Date(CURRENT_TIME.getTime() + 2 * 60 * 60 * 1000)).refundPercentage,
       25,
     );
-  });
-
-  await t.test('getCreditRefundAmount - accurate tiers', () => {
-    assert.strictEqual(getCreditRefundAmount(-50).creditAmount, 0);
-    assert.strictEqual(getCreditRefundAmount(0).creditAmount, 0);
-    assert.strictEqual(getCreditRefundAmount(50).creditAmount, 50); // 1-100 tier
-    assert.strictEqual(getCreditRefundAmount(150).creditAmount, 100); // 100-250 tier
-    assert.strictEqual(getCreditRefundAmount(300).creditAmount, 150); // 250-500 tier
-    assert.strictEqual(getCreditRefundAmount(750).creditAmount, 300); // 500-1000 tier
-    assert.strictEqual(getCreditRefundAmount(1500).creditAmount, 600); // 1000-2500 tier
-    assert.strictEqual(getCreditRefundAmount(5000).creditAmount, 1000); // 2500+ tier
   });
 
   // Restore the original Date

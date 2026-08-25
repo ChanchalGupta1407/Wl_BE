@@ -9,6 +9,14 @@ const {
   getActiveSubscriptionForBooking,
   calculatePointsEarned,
 } = require('../services/pricingService');
+const { isEligibleForFirstBookingFree } = require('../services/firstBookingService');
+const {
+  calculateRedeemValueInr,
+  calculateCreditsToRedeem,
+  maxCreditsRedeemableForAmount,
+  calculateMaxSpendCashbackInr,
+} = require('../config/creditConfig');
+const { buildPublicCreditConfig } = require('./creditConfigController');
 
 const getPrice = (
   entity,
@@ -34,6 +42,7 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     ends_at,
     promo_code,
     no_of_guests,
+    pointsToRedeem = 0,
   } = req.body;
 
   if (!entityId || !bookingType || !duration || !userId) {
@@ -58,8 +67,8 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   let originalAmount;
   let pricingResult;
 
-  // Duration from timestamps
-  const durationHours = (endsAt - startsAt) / (1000 * 60 * 60);
+  // Duration from timestamps (for extensions, the frontend passes the extra hours as duration)
+  const durationHours = isExtension ? Number(duration) : (endsAt - startsAt) / (1000 * 60 * 60);
 
   // Calculate DiffDays for multi-day multiplier
   const toDateOnly = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -158,17 +167,36 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
     };
   }
 
-  // Calculate points earned from real money paid out-of-pocket (if any)
-  const finalPayable = Math.round(Math.max(0, payableAmount));
-  const pointsEarned = calculatePointsEarned(finalPayable, durationHours);
+  // Cash payable after promo/subscription, before credit redemption
+  const payableAmountBeforeCredits = Math.round(Math.max(0, payableAmount));
+
+  const requestedCredits = Math.max(0, Number(pointsToRedeem) || 0);
+  const creditsRedeemed = calculateCreditsToRedeem(requestedCredits, payableAmountBeforeCredits);
+  const redeemPointsValueInINR = calculateRedeemValueInr(creditsRedeemed, payableAmountBeforeCredits);
+  const finalPayable = Math.max(
+    0,
+    Math.round((payableAmountBeforeCredits - redeemPointsValueInINR) * 100) / 100,
+  );
+
+  const pointsEarned = await calculatePointsEarned(userId, finalPayable, durationHours);
+  const cashbackInr = calculateMaxSpendCashbackInr(finalPayable);
+  const firstBookingEligible = await isEligibleForFirstBookingFree(userId);
 
   success(res, 200, 'Price calculated successfully', {
     payableAmount: finalPayable,
+    payableAmountBeforeCredits,
     originalAmount: Math.round(originalAmount),
+    payableHours: pricingResult?.payableHours ?? Math.ceil(durationHours),
     promoApplied,
     promoError,
     promoDiscount,
     subscriptionInfo,
     pointsEarned,
+    cashbackInr,
+    firstBookingEligible,
+    creditsRedeemed,
+    redeemPointsValueInINR,
+    maxCreditsRedeemable: maxCreditsRedeemableForAmount(payableAmountBeforeCredits),
+    creditConfig: buildPublicCreditConfig(),
   });
 });

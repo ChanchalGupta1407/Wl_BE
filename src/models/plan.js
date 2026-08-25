@@ -76,21 +76,41 @@ const planSchema = new mongoose.Schema(
     config: {
       isMultiCity: { type: Boolean, default: false },
       canAccessPremiumVenues: { type: Boolean, default: false },
+      canAccessVipVenues: { type: Boolean, default: false },
       waiveMandatoryFood: { type: Boolean, default: false },
+      /** Credits awarded when subscription activates. 0 = none; omit to use period default. */
+      includedCredits: { type: Number, min: 0, default: undefined },
+      /** Max subscription-covered booking hours per cycle. 0 = no hour quota. */
+      maxHours: { type: Number, min: 0, default: undefined },
+      /** Guests covered at subscription rates (extras pay standard). */
+      maxCoveredGuests: { type: Number, min: 0, default: undefined },
+      /** Premium+ networking hub access */
+      canAccessNetworking: { type: Boolean, default: false },
+      /** Use wallet credits when paying for F&B orders */
+      canUseCreditsForFnB: { type: Boolean, default: false },
+      /** Full venue menu browsing / ordering access */
+      canAccessMenu: { type: Boolean, default: false },
+      /** WorkLeisure events access */
+      canAccessEvents: { type: Boolean, default: false },
+      /** Show live available-hour visibility in workspace UI */
+      canSeeAvailableHours: { type: Boolean, default: false },
+      /** VIP personalized menu recommendations */
+      personalizedMenuRecommendations: { type: Boolean, default: false },
     },
     tier: {
       type: Number,
-      default: 1, // 1: Day, 2: Week, 3: Month/Year
+      default: 1, // Day pass: 1=Economical, 2=Premium, 3=VIP. Week/month/year may auto-derive.
     },
   },
   { timestamps: true },
 );
 
-// Auto-derive tier from period when not explicitly set or on creation
-const PERIOD_TIER_MAP = { day: 1, week: 2, month: 3, year: 3 };
+// Auto-derive tier from period for week/month/year plans.
+// Day passes use explicit tier (1=Economical, 2=Premium, 3=VIP) — do not override.
+const PERIOD_TIER_MAP = { week: 2, month: 3, year: 3 };
 planSchema.pre('validate', function (next) {
-  // Only auto-set when tier is still the default (1) or missing
   if (this.isNew || this.isModified('period')) {
+    if (this.period === 'day') return next();
     const derivedTier = PERIOD_TIER_MAP[this.period] || 1;
     if (!this.isModified('tier')) {
       this.tier = derivedTier;

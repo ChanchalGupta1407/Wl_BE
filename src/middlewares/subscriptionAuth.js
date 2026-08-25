@@ -1,5 +1,6 @@
 const ActiveSubscription = require('../models/activeSubscription');
 const subscriptionService = require('../services/subscriptionService');
+const { hasPlanCapability } = require('../services/planRulesService');
 const { error } = require('../utils/responseHandler');
 const logger = require('../utils/logger');
 
@@ -176,4 +177,87 @@ const gateByTierOrBooking = (minTier = 2) => {
   };
 };
 
-module.exports = { checkFeature, gateByTierOrBooking };
+/**
+ * Gate routes by a plan.config capability (e.g. canAccessNetworking).
+ * Optionally falls back to tier >= minTier, or an active in-window booking.
+ */
+const gateByPlanCapability = (capabilityKey, { minTier = null, allowActiveBooking = true } = {}) => {
+  return async (req, res, next) => {
+    const { user } = req;
+
+    if (!user) {
+      return error(res, 401, 'Authentication required.');
+    }
+
+    if (user.role === 'admin') return next();
+
+    let subscriberId;
+    let subscriberType;
+
+    if (user.role === 'professional') {
+      subscriberId = user.user_id || user._id;
+      subscriberType = 'User';
+    } else if (user.role === 'entity_manager') {
+      subscriberId = user.entity_id;
+      subscriberType = 'Entity';
+    } else if (user.role === 'organisation') {
+      subscriberId = user.organisation_id;
+      subscriberType = 'Organisation';
+    } else {
+      return error(res, 403, 'Your user role does not support these features.');
+    }
+
+    try {
+      const subscription = await subscriptionService.getActiveSubscription(
+        subscriberId,
+        subscriberType,
+      );
+
+      if (subscription?.plan) {
+        if (hasPlanCapability(subscription.plan, capabilityKey)) {
+          req.subscription = subscription;
+          return next();
+        }
+        if (minTier != null && subscription.plan.tier >= minTier) {
+          req.subscription = subscription;
+          return next();
+        }
+      }
+
+      if (allowActiveBooking && user.role === 'professional' && subscriberId) {
+        const Booking = require('../models/booking');
+        const now = new Date();
+        const gracePeriodMs = 30 * 60 * 1000;
+        const nowPlusGrace = new Date(now.getTime() + gracePeriodMs);
+
+        const query = {
+          user_id: subscriberId,
+          booking_status: { $in: ['CONFIRMED', 'ACTIVE'] },
+          starts_at: { $lte: nowPlusGrace },
+          ends_at: { $gte: now },
+        };
+
+        if (req.params.venueId) query.entity_id = req.params.venueId;
+        else if (req.params.entityId) query.entity_id = req.params.entityId;
+
+        const activeBooking = await Booking.findOne(query);
+        if (activeBooking) {
+          req.activeBooking = activeBooking;
+          return next();
+        }
+      }
+
+      return error(
+        res,
+        403,
+        'Your current subscription plan does not include this feature. Please upgrade your plan.',
+      );
+    } catch (err) {
+      return error(res, 500, 'Error verifying access privileges.', {
+        error: err.message,
+      });
+    }
+  };
+};
+
+module.exports = { checkFeature, gateByTierOrBooking, gateByPlanCapability };

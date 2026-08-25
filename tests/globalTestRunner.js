@@ -20,6 +20,11 @@ async function runTests() {
       count: 1,
       storageEngine: 'wiredTiger',
     },
+    // mongodb-memory-server defaults to a 10s launch timeout, which WiredTiger can exceed on a
+    // slow or loaded machine — the whole suite then fails before a single test runs. This only
+    // takes effect from `instanceOpts`; `replSet` does not forward it. Override with
+    // MONGOMS_LAUNCH_TIMEOUT (ms) if even this is not enough.
+    instanceOpts: [{ launchTimeout: Number(process.env.MONGOMS_LAUNCH_TIMEOUT) || 60000 }],
   });
 
   const uri = mongod.getUri();

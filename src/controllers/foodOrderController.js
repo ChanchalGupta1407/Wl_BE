@@ -12,6 +12,16 @@ const {
   notifyFoodOrderStatusUpdate,
   notifyFoodOrderCancelled,
 } = require('../helper/notificationHelper');
+const {
+  deductCreditPointsFIFO,
+  getAvailableCreditBalance,
+} = require('../helper/creditPointHelpers');
+const {
+  creditsToInr,
+  maxCreditsRedeemableForAmount,
+} = require('../config/creditConfig');
+const { refundFoodOrder, REFUND_TIMELINE } = require('../services/foodOrderRefundService');
+const { reverseCommissionAndDebitEntity } = require('../services/commissionReversalService');
 const logger = require('../utils/logger');
 
 // ─── PLACE ORDER ──────────────────────────────────────────────────────────────
@@ -165,15 +175,31 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
     });
   }
 
-  // Handle credits
+  // Handle credits — Premium/VIP plans need canUseCreditsForFnB for F&B redemption
   let creditsUsed = 0;
   let finalAmount = totalAmount;
 
   if (creditsToUse > 0 && (paymentMethod === 'credits' || paymentMethod === 'partial')) {
-    const user = await User.findById(userId);
-    const availableCredits = user?.creditPoints?.balance || 0;
-    creditsUsed = Math.min(creditsToUse, availableCredits, totalAmount);
-    finalAmount = totalAmount - creditsUsed;
+    const subscriptionService = require('../services/subscriptionService');
+    const { hasPlanCapability } = require('../services/planRulesService');
+    const activeSub = await subscriptionService.getActiveSubscription(userId, 'User');
+    const canUseCreditsForFnB = hasPlanCapability(activeSub?.plan, 'canUseCreditsForFnB');
+
+    if (!canUseCreditsForFnB) {
+      return error(
+        res,
+        403,
+        'Your current plan does not allow using credits for food & beverage orders. Upgrade to Premium or VIP.',
+      );
+    }
+
+    const availableCredits = await getAvailableCreditBalance(userId);
+    const maxCreditsForOrder = maxCreditsRedeemableForAmount(totalAmount);
+    creditsUsed = Math.min(creditsToUse, availableCredits, maxCreditsForOrder);
+    finalAmount = Math.max(
+      0,
+      Math.round((totalAmount - creditsToInr(creditsUsed)) * 100) / 100,
+    );
   }
 
   // Determine final payment method
@@ -224,9 +250,7 @@ exports.placeOrder = asyncErrorHandler(async (req, res) => {
   // Deduct credits if used AND there is no pending online payment
   // If payment is pending, we deduct credits ONLY after successful verification
   if (creditsUsed > 0 && finalAmount === 0) {
-    await User.findByIdAndUpdate(userId, {
-      $inc: { 'creditPoints.balance': -creditsUsed },
-    });
+    await deductCreditPointsFIFO(userId, creditsUsed, order._id, 'FoodOrder');
   }
 
   // If we need a razorpay checkout, stop here and return the order details + RP order
@@ -320,9 +344,7 @@ exports.verifyFoodOrderPayment = asyncErrorHandler(async (req, res) => {
 
   // Now deduct credits if this was a partial payment
   if (order.creditsUsed > 0 && order.paymentMethod === 'partial') {
-    await User.findByIdAndUpdate(userId, {
-      $inc: { 'creditPoints.balance': -order.creditsUsed },
-    });
+    await deductCreditPointsFIFO(userId, order.creditsUsed, order._id, 'FoodOrder');
   }
 
   await order.save();
@@ -458,6 +480,17 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
 
   if (!order) return error(res, 404, 'Order not found.');
 
+  // Cancelling here would skip the refund entirely — the model permits
+  // PLACED/CONFIRMED -> CANCELLED, so a paid order could be voided with the customer's
+  // money kept. Route it to the endpoint that actually refunds.
+  if (status === 'CANCELLED') {
+    return error(
+      res,
+      400,
+      'Use PUT /api/food-orders/:id/cancel to cancel an order; this endpoint does not process refunds.',
+    );
+  }
+
   // Store previous status for transition validation
   order._previousStatus = order.status;
   order.status = status;
@@ -472,6 +505,11 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
   }
 
   await order.save();
+
+  if (status === 'DELIVERED') {
+    const { awardFoodOrderCompletionCredits } = require('../services/creditRewardService');
+    await awardFoodOrderCompletionCredits(order);
+  }
 
   const populated = await FoodOrder.findById(order._id)
     .populate('customer', 'name email')
@@ -509,61 +547,59 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
     return error(res, 400, `Cannot cancel an order that is ${order.status.toLowerCase()}.`);
   }
 
+  // The entity manager's "Reject Order" button lands here too, so anything cancelled after
+  // payment owes the customer their money back.
+  const cancelledBy =
+    order.customer.toString() === req.user.user_id.toString() ? 'customer' : 'entity';
+
   order._previousStatus = order.status;
   order.status = 'CANCELLED';
   order.cancelledAt = new Date();
   order.cancellationReason = reason || '';
 
-  // Refund credits if used
-  if (order.creditsUsed > 0) {
-    await User.findByIdAndUpdate(order.customer, {
-      $inc: { 'creditPoints.balance': order.creditsUsed },
-    });
-    order.refundAmount = (order.refundAmount || 0) + order.creditsUsed;
-    order.refundStatus = 'processed';
-  }
+  const refundResult = await refundFoodOrder(order, { reason, cancelledBy });
 
-  // Refund Razorpay payment if applicable
-  if (order.paymentStatus === 'PAID' && order.finalAmount > 0 && order.paymentId) {
-    try {
-      logger.info(`[REFUND] Attempting Razorpay refund for order ${order.orderNumber}`);
-      const refund = await razorpayService.createRefund(order.paymentId, order.finalAmount, {
-        reason: reason || 'Order rejected by restaurant',
-        orderNumber: order.orderNumber,
+  // Take back the entity payout and platform commission credited when the order was paid.
+  // Food orders are all-or-nothing — there is no partial-refund tier here.
+  try {
+    if (refundResult.refundStatus === 'processed') {
+      await reverseCommissionAndDebitEntity({
+        sourceType: 'FoodOrder',
+        sourceId: order._id,
+        reversalPercentage: 100,
+        reason: 'food_order_rejected',
+        refundId: order.refundId || null,
       });
-
-      if (refund) {
-        order.refundAmount = (order.refundAmount || 0) + order.finalAmount;
-        order.refundStatus = 'processed';
-        order.paymentStatus = 'REFUNDED';
-        logger.info(`[REFUND] Razorpay refund processed: ${refund.id}`);
-      }
-    } catch (refundErr) {
-      logger.error(`[REFUND] Razorpay refund failed for order ${order.orderNumber}: %O`, refundErr);
-      order.refundStatus = 'failed';
-      // We don't block the cancellation even if refund fails, but we mark it for manual intervention
     }
+  } catch (reversalError) {
+    logger.error(
+      `[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`,
+    );
   }
-
-  await order.save();
 
   // Send cancellation notifications
   try {
     const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
     const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
     const customer = await User.findById(order.customer, 'name');
-    if (ownerId) {
-      await notifyFoodOrderCancelled(order.customer, ownerId, {
-        orderId: order._id,
-        orderNumber: order.orderNumber,
-        entityName: entityDoc?.name || 'Workspace',
-        customerName: customer?.name || 'Customer',
-        reason: reason || '',
-      });
-    }
+
+    await notifyFoodOrderCancelled(order.customer, ownerId, {
+      orderId: order._id,
+      orderNumber: order.orderNumber,
+      entityName: entityDoc?.name || 'Workspace',
+      customerName: customer?.name || 'Customer',
+      cancelledBy,
+      reason: reason || '',
+      refund: {
+        amount: refundResult.totalRefunded,
+        status: refundResult.refundStatus,
+        // Credits are usable immediately; gateway money takes the Razorpay settlement window.
+        timeline: refundResult.gatewayAmount > 0 ? REFUND_TIMELINE : 'credits',
+      },
+    });
   } catch (notifErr) {
     console.error('Food order cancellation notification error:', notifErr);
   }
 
-  success(res, 200, 'Order cancelled successfully', { order });
+  success(res, 200, 'Order cancelled successfully', { order, refund: refundResult });
 });

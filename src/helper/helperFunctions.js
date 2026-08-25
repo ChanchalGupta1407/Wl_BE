@@ -1,4 +1,5 @@
 const CreditPoint = require('../models/creditpoint');
+const { creditsToInr } = require('../config/creditConfig');
 // Helper function: Redeem points
 const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
   if (!pointsToRedeem || pointsToRedeem <= 0) return 0;
@@ -29,7 +30,7 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
     credit.redemptions.push({
       bookingId: bookingId,
       points: pointsToDeduct,
-      amount: pointsToDeduct,
+      amount: creditsToInr(pointsToDeduct),
       redeemedAt: new Date(),
     });
 
@@ -49,7 +50,7 @@ const redeemPoints = async (userId, pointsToRedeem, bookingId, session) => {
       {
         userId: userId,
         bookingId: bookingId,
-        amount: 0,
+        amount: -creditsToInr(totalRedeemed),
         points: -totalRedeemed, // Negative to indicate redemption
         redeemedPoints: totalRedeemed,
       },

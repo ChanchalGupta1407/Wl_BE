@@ -104,7 +104,7 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
 
           // Reset hour quota for the new billing cycle but carry over any excess un-used hours
-          const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+          const quota = pricingService.getQuotaForPlan(subscription.plan);
           const totalHours = quota ? quota.maxHours : 0;
           subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
 
@@ -439,11 +439,14 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
               `[Webhook] Found event_registration transaction for payment ${paymentId}. Processing fallback registration.`,
             );
             const { finalizeEventTransaction } = require('../services/eventFinalizationService');
-            const result = await finalizeEventTransaction(
-              transaction._id,
+            // Webhook authenticity is established by the webhook signature check upstream, so no
+            // client payment signature is available. The payment entity comes from Razorpay, and
+            // the finalizer still binds it to this order, amount and currency.
+            const result = await finalizeEventTransaction(transaction._id, {
               paymentId,
-              payload.payment.entity,
-            );
+              payment: payload.payment.entity,
+              skipSignatureValidation: true,
+            });
             if (result.success) {
               logger.info(
                 `[Webhook] ✅ Event registration completed successfully via fallback for transaction ${transaction._id}`,

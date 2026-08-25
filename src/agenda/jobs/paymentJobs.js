@@ -112,9 +112,18 @@ module.exports = function (agenda) {
       let result;
       if (transaction.type === 'event_registration') {
         const { finalizeEventTransaction } = require('../../services/eventFinalizationService');
-        result = await finalizeEventTransaction(transaction._id, transaction.paymentId, payment);
+        // Server-side recovery: authenticity is established by having fetched the payment from
+        // Razorpay directly, so there is no client signature to check. Amount/order/capture
+        // binding still runs inside the finalizer.
+        result = await finalizeEventTransaction(transaction._id, {
+          paymentId: transaction.paymentId,
+          payment,
+          skipSignatureValidation: true,
+        });
       } else if (transaction.type === 'extension') {
-        const { finalizeExtensionTransaction } = require('../../services/extensionFinalizationService');
+        const {
+          finalizeExtensionTransaction,
+        } = require('../../services/extensionFinalizationService');
         result = await finalizeExtensionTransaction(transaction, transaction.paymentId);
       } else {
         result = await finalizeBookingTransaction(transaction._id, {

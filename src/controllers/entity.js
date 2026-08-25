@@ -16,6 +16,13 @@ const ErrorHandler = require('../utils/errorHandler');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const nearbyConfig = require('../config/nearbyConfig');
+const {
+  getPublicWorkspaceCategories,
+  getVenueTierForCategory,
+  buildVenueTierFilterForCategory,
+  getCategoryForVenueTier,
+  isValidWorkspaceCategory,
+} = require('../config/workspaceCategoryConfig');
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
 const ServiceLocation = require('../models/serviceLocation');
@@ -327,6 +334,12 @@ const timeToMinutesExpr = (timeStrExpr) => ({
   ],
 });
 
+exports.getWorkspaceCategories = asyncErrorHandler(async function (_req, res) {
+  return success(res, 200, 'Workspace categories fetched successfully', {
+    categories: getPublicWorkspaceCategories(),
+  });
+});
+
 exports.getEntity = asyncErrorHandler(async function (req, res) {
   try {
     const page = parseInt(req.body.page) || 1;
@@ -352,6 +365,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       lat: _lat,
       lng: _lng,
       city: _city,
+      workspaceCategory: _workspaceCategory,
     } = req.body;
     const amenitiesSorted = Array.isArray(_amenities)
       ? [..._amenities].sort().join(',')
@@ -380,6 +394,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
       `_pr${_priceRange || ''}` +
       `_sd${_selDate || ''}_sf${_selFrom || ''}_sto${_selTo || ''}` +
       `_cty${_city || ''}` +
+      `_wc${_workspaceCategory || ''}` +
       `_nb${isNearby ? 1 : 0}${locBucket}`;
 
     const responseData = await getOrSetCache(entityCache, cacheKey, 60, async () => {
@@ -421,6 +436,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         selectedFrom,
         selectedTo,
         city,
+        workspaceCategory,
       } = req.body;
 
       const amenities =
@@ -443,6 +459,14 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
 
       const query = { isDeleted: { $ne: true } }; // Exclude soft-deleted entities by default
       query.audit_status = 'Approved'; // Exclude pending and rejected entities from public view by default
+
+      if (workspaceCategory && isValidWorkspaceCategory(workspaceCategory)) {
+        const tierFilter = buildVenueTierFilterForCategory(workspaceCategory);
+        if (tierFilter) {
+          query.$and = query.$and || [];
+          query.$and.push(tierFilter);
+        }
+      }
 
       if (fromDate || toDate) {
         query.createdAt = {};
@@ -889,7 +913,7 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
             },
           })
           .select(
-            'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings',
+            'name email address location opening_time closing_time status amenities spacetypes tables images optimizedImages weeklyAvailability keyHighlights mockReview pricePerHour bookings venueTier audit_status',
           )
           .sort(applyLocationFilter && !openNow ? {} : { createdAt: -1 }) // Disable sort if using $near to avoid conflict
           .skip(skip)
@@ -1041,12 +1065,18 @@ exports.getEntity = asyncErrorHandler(async function (req, res) {
         const entityLat = entity.location?.coordinates?.[1] ?? null;
         const entityLng = entity.location?.coordinates?.[0] ?? null;
 
+        const resolvedVenueTier = entity.venueTier || 'standard';
+        const categoryMeta = getCategoryForVenueTier(resolvedVenueTier);
+
         return {
           location: entity.location,
           latitude: entityLat,
           longitude: entityLng,
           _id: entity._id,
           name: entity.name,
+          venueTier: resolvedVenueTier,
+          workspaceCategory: categoryMeta.id,
+          workspaceCategoryLabel: categoryMeta.label,
           address: entity.address || { _id: null, street: '', city: '', state: '', country: '' },
           email: entity.email,
           contact_no: entity.contact_no,
@@ -1133,7 +1163,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     return error(res, 400, 'Valid Entity ID is required');
   }
 
-  const cacheKey = `entity_v2_${entityId}`;
+  const cacheKey = `entity_v3_${entityId}`;
 
   const { entity, allTablesForEntity, adminHighlights } = await getOrSetCache(
     entityCache,
@@ -1313,6 +1343,12 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     totalAvailableSeats,
     tables,
     pricePerHour: entity.pricePerHour || 0,
+    pricePerDay: entity.pricePerDay || 0,
+    pricePerMonth: entity.pricePerMonth || 0,
+    venueTier: entity.venueTier || 'standard',
+    isFoodOrderingMandatory: !!entity.isFoodOrderingMandatory,
+    minimumFoodSpend: entity.minimumFoodSpend || 0,
+    activity_status: entity.activity_status || 'Active',
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
     allowEventHosting: entity.allowEventHosting !== false,
@@ -1367,7 +1403,7 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
   const { entityId } = req.params;
 
   const entity = await Entity.findById(entityId)
-    .select('+wifi')
+    .select('+wifi +wifi.password')
 
     .populate('address')
     .populate('amenities.amenity')
@@ -1456,6 +1492,12 @@ exports.getEntityProfile = asyncErrorHandler(async function (req, res, next) {
     totalAvailableSeats,
     tables,
     pricePerHour: entity.pricePerHour || 0,
+    pricePerDay: entity.pricePerDay || 0,
+    pricePerMonth: entity.pricePerMonth || 0,
+    venueTier: entity.venueTier || 'standard',
+    isFoodOrderingMandatory: !!entity.isFoodOrderingMandatory,
+    minimumFoodSpend: entity.minimumFoodSpend || 0,
+    activity_status: entity.activity_status || 'Active',
     keyHighlights,
     weeklyAvailability: entity.weeklyAvailability,
     specialHours: entity.specialHours,
@@ -2591,7 +2633,8 @@ exports.generateOnboardingPaymentLink = asyncErrorHandler(async (req, res) => {
       { expiresIn: '7d' }
     );
 
-    const paymentLink = `${process.env.FRONTEND_URL || 'https://workleisure.in'}/pay-onboarding?token=${token}`;
+    const frontendBaseUrl = (process.env.FRONTEND_URL || 'https://workleisure.in').replace(/\/+$/, '');
+    const paymentLink = `${frontendBaseUrl}/pay-onboarding?token=${token}`;
 
     success(res, 200, 'Payment link generated successfully', {
       paymentLink,

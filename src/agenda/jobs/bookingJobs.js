@@ -2,6 +2,7 @@ const Booking = require('../../models/booking');
 const logger = require('../../utils/logger');
 const notificationHelper = require('../../helper/notificationHelper');
 const { emitBookingEvent } = require('../../utils/socketService');
+const { awardBookingCompletionCredits } = require('../../services/creditRewardService');
 
 module.exports = function (agenda) {
   // 1. Complete Booking
@@ -16,11 +17,29 @@ module.exports = function (agenda) {
 
       if (lockedBooking) {
         logger.info(`[Agenda] Booking ${bookingId} successfully marked as COMPLETED.`);
+        await awardBookingCompletionCredits(bookingId);
       } else {
         logger.info(`[Agenda] Booking ${bookingId} was not CONFIRMED or not found.`);
       }
     } catch (error) {
       logger.error(`[Agenda] Error completing booking ${bookingId}:`, error);
+      throw error;
+    }
+  });
+
+  // 1.5 Award Booking Credits
+  agenda.define('award_booking_credits', async (job) => {
+    const { bookingId } = job.attrs.data;
+    try {
+      const booking = await Booking.findById(bookingId);
+      if (booking && ['CONFIRMED', 'ACTIVE', 'COMPLETED'].includes(booking.booking_status)) {
+        const points = await awardBookingCompletionCredits(bookingId);
+        logger.info(`[Agenda] Awarded ${points} credits for booking ${bookingId} 30 mins after booking start.`);
+      } else {
+        logger.info(`[Agenda] Booking ${bookingId} was not eligible for credits (status: ${booking?.booking_status}).`);
+      }
+    } catch (error) {
+      logger.error(`[Agenda] Error awarding credits for booking ${bookingId}:`, error);
       throw error;
     }
   });

@@ -94,22 +94,47 @@ const platformRevenueTransactionSchema = new mongoose.Schema(
     // Reason when commission is skipped (e.g., partial cancellation, promo-free, no-rule)
     skipReason: {
       type: String,
-      enum: [
-        'partial_cancellation',
-        'promo_free',
-        'no_rule_found',
-        'zero_amount',
-        null,
-      ],
+      enum: ['partial_cancellation', 'promo_free', 'no_rule_found', 'zero_amount', null],
       default: null,
     },
 
     // --- Settlement ---
     status: {
       type: String,
-      enum: ['pending', 'settled'],
+      enum: ['pending', 'settled', 'partially_reversed', 'reversed'],
       default: 'pending',
       index: true,
+    },
+
+    // --- Reversal ---
+    // A refund cannot be recorded as a mirror row: {sourceType, sourceId} is unique below.
+    // So the capture-time amounts above stay immutable and the reversal is recorded here.
+    // Note this means a createdAt-ranged revenue report will not see a reversal booked in a
+    // later period — query on reversedAt for period-accurate reversal totals.
+    reversedAt: {
+      type: Date,
+      default: null,
+      index: true,
+    },
+    reversalPercentage: { type: Number, default: 0, min: 0, max: 100 },
+    // Commission handed back to the entity/customer side (paise).
+    reversedCommission: { type: Number, default: 0, min: 0 },
+    // Payout we set out to claw back from the entity wallet (paise).
+    reversedPayout: { type: Number, default: 0, min: 0 },
+    // How much of reversedPayout the wallet could actually fund (paise).
+    reversalRecovered: { type: Number, default: 0, min: 0 },
+    // reversedPayout - reversalRecovered. Non-zero means the entity had already cashed out
+    // and the platform is carrying the loss until it is recovered.
+    reversalShortfall: { type: Number, default: 0, min: 0, index: true },
+    reversalReason: {
+      type: String,
+      enum: ['booking_cancelled', 'food_order_rejected', 'admin_manual', null],
+      default: null,
+    },
+    reversalWalletTransactionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'WalletTransaction',
+      default: null,
     },
   },
   { timestamps: true },

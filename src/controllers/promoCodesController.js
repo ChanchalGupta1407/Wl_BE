@@ -4,6 +4,7 @@ const ActiveSubscription = require('../models/activeSubscription');
 const { promoCache, getOrSetCache, invalidatePromoCache } = require('../utils/cache');
 const logger = require('../utils/logger');
 const { parseEndOfDayIST } = require('../utils/eventUtils');
+const { isEligibleForFirstBookingFree } = require('../services/firstBookingService');
 
 exports.createPromoCode = async (req, res) => {
   try {
@@ -389,6 +390,17 @@ exports.validatePromoCodeForBooking = async (req, res) => {
         });
       }
     }
+    // First-booking-only — validated on backend
+    if (promo.special_promo_config?.first_booking_only) {
+      const eligible = await isEligibleForFirstBookingFree(user_id);
+      if (!eligible) {
+        return res.status(400).json({
+          success: false,
+          message: 'This offer is only valid for your first booking',
+        });
+      }
+    }
+
     // Check one-time-per-user restriction
     if (promo.special_promo_config?.one_time_per_user) {
       const hasUsed = promo.used_by_users?.some(

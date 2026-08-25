@@ -10,8 +10,14 @@ const { uploadStreamToS3 } = require('./s3Uploader');
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 
 const assertEventPricingIntegrity = async (event, transaction, bookedSeats) => {
+  // Re-price against the SAME tier the order was created for. Without this the recompute falls
+  // back to ticketTiers[0], so every purchase of a non-first tier is rejected here — after
+  // Razorpay has already captured the money, inside the transaction, leaving no registration
+  // and no refund.
   const expectedPricing = await calculateEventPrice(event, bookedSeats, {
     couponCode: transaction?.metadata?.couponCode || '',
+    ticketTierId: transaction?.metadata?.ticketTierId || null,
+    ticketCategory: transaction?.metadata?.ticketCategory || null,
   });
 
   if (toPaise(expectedPricing.amount) !== toPaise(transaction?.amount)) {

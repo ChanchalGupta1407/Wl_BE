@@ -16,37 +16,82 @@ const normalizeCouponCode = (couponCode) =>
 
 const parseDateOnly = (value) => parseEndOfDayIST(value);
 
-const getGroupSeatPrice = (event, normalizedBookedSeats, ticketCategory) => {
-  let baseSeatPrice = Number(event.price || 0);
-  let offers = Array.isArray(event.groupingOffers) ? event.groupingOffers : [];
-  
-  // If ticketTiers are defined, use the selected tier
-  if (Array.isArray(event.ticketTiers) && event.ticketTiers.length > 0) {
-    const tier = ticketCategory 
-      ? event.ticketTiers.find(t => t.categoryName === ticketCategory)
-      : event.ticketTiers[0];
-      
-    if (tier) {
-      baseSeatPrice = Number(tier.price || 0);
-      offers = Array.isArray(tier.groupingOffers) ? tier.groupingOffers : [];
-    }
+/**
+ * Collapses a category name for comparison: trims, lowercases, and flattens separators and
+ * runs of whitespace. Exact string matching let 'VIP' / 'vip' / 'VIP ' all miss the tier and
+ * silently fall back to the legacy event.price.
+ */
+const normalizeCategoryName = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[._\-/]+/g, ' ')
+    .replace(/\s+/g, ' ');
+
+/**
+ * Resolves which ticket tier a request refers to.
+ *
+ * Resolution is id-first because `categoryName` is a mutable display label — a host renaming a
+ * tier must not re-price an in-flight checkout. The name path is kept for clients that predate
+ * `ticketTierId` and is matched case/whitespace-insensitively.
+ *
+ * @returns {{tier: object|null, requested: boolean}} `requested` is true when the caller asked
+ *   for a specific tier, which lets the caller distinguish "no selection" from "bad selection".
+ */
+const resolveEventTier = (event, { ticketTierId = null, ticketCategory = '' } = {}) => {
+  const tiers = Array.isArray(event.ticketTiers) ? event.ticketTiers : [];
+  const requested = Boolean(ticketTierId || String(ticketCategory || '').trim());
+
+  if (tiers.length === 0) return { tier: null, requested };
+
+  if (ticketTierId) {
+    const byId = tiers.find((t) => String(t._id) === String(ticketTierId));
+    if (byId) return { tier: byId, requested };
   }
 
-  if (event.visibility === 'invite_only') {
-    return { seatPrice: baseSeatPrice, groupOfferPeople: null };
+  const wanted = normalizeCategoryName(ticketCategory);
+  if (wanted) {
+    const byName = tiers.find((t) => normalizeCategoryName(t.categoryName) === wanted);
+    if (byName) return { tier: byName, requested };
   }
-  
+
+  // Nothing requested -> the first tier remains the default, as before.
+  if (!requested) return { tier: tiers[0], requested };
+
+  return { tier: null, requested };
+};
+
+const getGroupSeatPrice = (event, normalizedBookedSeats, tierSelection = {}) => {
+  let baseSeatPrice = Number(event.price || 0);
+  let offers = Array.isArray(event.groupingOffers) ? event.groupingOffers : [];
+
+  const { tier } = resolveEventTier(event, tierSelection);
+  if (tier) {
+    baseSeatPrice = Number(tier.price || 0);
+    offers = Array.isArray(tier.groupingOffers) ? tier.groupingOffers : [];
+  }
+
+  const identity = {
+    ticketTierId: tier?._id ? String(tier._id) : null,
+    ticketCategory: tier?.categoryName || '',
+  };
+
+  if (event.visibility === 'invite_only') {
+    return { seatPrice: baseSeatPrice, groupOfferPeople: null, ...identity };
+  }
+
   const applicableOffer = offers
     .filter((offer) => normalizedBookedSeats >= Number(offer.people || 0))
     .sort((a, b) => Number(b.people || 0) - Number(a.people || 0))[0];
 
   if (!applicableOffer) {
-    return { seatPrice: baseSeatPrice, groupOfferPeople: null };
+    return { seatPrice: baseSeatPrice, groupOfferPeople: null, ...identity };
   }
 
   return {
     seatPrice: Number(applicableOffer.price || 0),
     groupOfferPeople: Number(applicableOffer.people || 0),
+    ...identity,
   };
 };
 
@@ -108,7 +153,17 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
   const normalizedBookedSeats = normalizeBookedSeats(bookedSeats);
   const pricingType = String(event.pricingType || 'Free');
 
+  const {
+    couponCode = '',
+    session = null,
+    userId = null,
+    ticketCategory = null,
+    ticketTierId = null,
+  } = options;
+
   if (pricingType !== 'Paid') {
+    // Free events still resolve the tier so the registration records which category was chosen.
+    const { tier } = resolveEventTier(event, { ticketTierId, ticketCategory });
     return {
       bookedSeats: normalizedBookedSeats,
       seatPrice: 0,
@@ -118,11 +173,15 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
       couponDetails: null,
       amount: 0,
       groupOfferPeople: null,
+      ticketTierId: tier?._id ? String(tier._id) : null,
+      ticketCategory: tier?.categoryName || '',
     };
   }
 
-  const { couponCode = '', session = null, userId = null, ticketCategory = null } = options;
-  const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats, ticketCategory);
+  const groupPricing = getGroupSeatPrice(event, normalizedBookedSeats, {
+    ticketTierId,
+    ticketCategory,
+  });
 
   if (couponCode && groupPricing.groupOfferPeople !== null) {
     throw new Error('Promo codes cannot be combined with group discounts');
@@ -141,10 +200,16 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
     couponDetails: coupon.couponDetails || null,
     amount,
     groupOfferPeople: groupPricing.groupOfferPeople,
+    // The tier this price was actually derived from. Callers must persist THIS rather than the
+    // requested value, so the stored category can never disagree with the amount charged.
+    ticketTierId: groupPricing.ticketTierId,
+    ticketCategory: groupPricing.ticketCategory,
   };
 };
 
 module.exports = {
   calculateEventPrice,
   normalizeBookedSeats,
+  normalizeCategoryName,
+  resolveEventTier,
 };

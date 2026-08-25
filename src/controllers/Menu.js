@@ -331,17 +331,38 @@ exports.uploadAndExtractMenu = asyncErrorHandler(async (req, res) => {
 
     // Filter PDF to remove blank/cover pages
     if (mimeType === 'application/pdf') {
-      fileData = await optimizeMenuPdf(fileData);
+      try {
+        fileData = await optimizeMenuPdf(fileData);
+      } catch (pdfErr) {
+        if (pdfErr.message === 'INVALID_PDF_STRUCTURE') {
+          return error(res, 400, 'The uploaded PDF file is invalid or corrupted. Please ensure it is a valid PDF document or upload an image instead.');
+        }
+        throw pdfErr; // let the outer block catch anything else
+      }
     }
 
-    const prompt = `Extract all food/beverage items from this menu into a JSON array of objects:
-[{"name":"str","description":"str(extract from menu, or if none exists, creatively generate a short appetizing 1-sentence description based on the name)","price":num(INR, 0 if hidden),"category":"str(e.g. Starters, Beverages)","foodType":"veg|non-veg|egg|vegan(default veg)","iconName":"str(guess the best standard food emoji shortcode. Choices: hamburger, pizza, french-fries, green-salad, steaming-bowl, curry-rice, shallow-pan-of-food, pot-of-food, bowl-with-spoon, poultry-leg, cut-of-meat, hot-beverage, tropical-drink, shortcake, pretzel, taco, burrito, sushi, bento-box, spaghetti, bread, flatbread, sandwich, dumpling, croissant, pancakes, ice-cream, cookie, cup-with-straw, cocktail-glass, beer-mug. Default to shallow-pan-of-food if unsure. SPECIAL RULES: 1. Fast Food: Burgers->hamburger, Pizzas->pizza, Sandwiches/Panini->sandwich, Wraps/Rolls/Shawarma->burrito. 2. Snacks/Sides: Fries/Nachos/Chips->french-fries, Momos/Dumplings->dumpling, Puffs/Patties->croissant. 3. Pasta/Noodles: Pasta/Maggi/Chowmein->spaghetti, Soupy noodles/Ramen->steaming-bowl. 4. Breads: Garlic Bread/Pav/Toast->bread, Naan/Roti/Paratha->flatbread. 5. Indian/Mains: Dal/Soups/Gravies->pot-of-food, Biryani/Rice bowls/South Indian->curry-rice, Thali/Combos->bento-box. 6. Breakfast: Poha/Upma/Oats->bowl-with-spoon, Salads->green-salad. 7. Desserts: Cakes/Brownies->shortcake, Waffles/Pancakes->pancakes, Ice Cream->ice-cream. 8. Beverages: Chai/Coffee (Hot)->hot-beverage, Cold Coffee/Shakes/Smoothies->cup-with-straw, Juices/Mocktails->tropical-drink)","customizations":[{"name":"str","isRequired":bool,"minSelections":num,"maxSelections":num,"options":[{"label":"str","extraPrice":num(default 0)}]}]}]
+    // File size limits - AWS Bedrock strictly rejects payloads above exactly 4.5 MB (4,500,000 bytes).
+    const MAX_FILE_SIZE = 4500000;
+    const isPdf = file.mimetype === 'application/pdf';
+    const fileTypeLabel = isPdf ? 'PDF' : 'image';
+
+    if (fileData.length > MAX_FILE_SIZE) {
+      return error(
+        res,
+        400,
+        `The uploaded file is too large (${(fileData.length / 1000 / 1000).toFixed(2)} MB). Please upload a ${fileTypeLabel} strictly smaller than 4.5 MB. Tip: Try compressing your ${fileTypeLabel} before uploading.`
+      );
+    }
+
+const prompt = `Extract all food/beverage items from this menu into a JSON array of objects. To save space, ONLY output the minimum required keys:
+[{"name":"str","price":num,"category":"str"}]
 
 Rules:
 1. ONLY output the JSON array, no other text.
 2. Group similar items under logical categories.
-3. If the menu has no descriptions, creatively generate a short appetizing 1-sentence description for each item based on its name.
-4. Return [] if image is not a menu.`;
+3. OMIT descriptions, iconName, foodType, and customizations entirely from the JSON objects. Keep the JSON as tiny as possible. This is CRITICAL.
+4. Return [] if image is not a menu.
+5. EXHAUSTIVE EXTRACTION (CRITICAL): You MUST extract EVERY SINGLE item present on the menu. Menus can have 150-200+ items. You must NOT skip, summarize, or omit any items under any circumstances. Take your time and be absolutely exhaustive.`;
 
     const content = [{ text: prompt }];
 
@@ -364,7 +385,7 @@ Rules:
     }
 
     const command = new ConverseCommand({
-      modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-sonnet-20240229-v1:0',
+      modelId: process.env.BEDROCK_VISION_MODEL_ID || 'anthropic.claude-3-5-sonnet-20240620-v1:0',
       messages: [{ role: 'user', content }],
       inferenceConfig: { maxTokens: 8192, temperature: 0.2 },
     });

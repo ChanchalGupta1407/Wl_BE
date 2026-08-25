@@ -200,6 +200,7 @@ exports.verifyOtp = asyncErrorHandler(async (req, res) => {
   });
 
   user.refreshToken = refreshToken;
+  user.lastLogin = new Date();
   await user.save();
 
   const responseData = {

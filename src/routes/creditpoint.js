@@ -5,8 +5,16 @@ const {
   getUserCreditBalance, // Renamed from getUserCreditPoints
   getUserCreditHistory, // Added
 } = require('../controllers/creditpoint');
+const {
+  getPublicCreditConfig,
+  previewCreditRedemption,
+} = require('../controllers/creditConfigController');
 const { isAdmin } = require('../middlewares/adminAuth');
 const { authorize } = require('../middlewares/auth');
+
+// Public credit rules — no auth required
+router.get('/config', getPublicCreditConfig);
+router.post('/preview-redeem', previewCreditRedemption);
 
 /**
  * @swagger

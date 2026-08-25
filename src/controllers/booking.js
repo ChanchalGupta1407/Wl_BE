@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const {
   createBookingNotification,
   notifyBookingStatusChange,
+  notifyWaiterCalled,
 } = require('../helper/notificationHelper');
 const { formatTimeIST, formatDateIST } = require('../utils/dateFormatters');
 const { emitBookingEvent } = require('../utils/socketService');
@@ -23,17 +24,26 @@ const Feedback = require('../models/feedback');
 const dotenv = require('dotenv');
 const logger = require('../utils/logger');
 dotenv.config();
-const { entityCache } = require('../utils/cache');
+const { invalidateEntityCache } = require('../utils/cache');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const { validateRequiredFields, checkRole } = require('../utils/validationHelpers');
 const ErrorHandler = require('../utils/errorHandler');
 const razorpayService = require('../services/razorpayService');
-const { getRefundPercentage, getCreditRefundAmount } = require('../config/refundPolicy');
+const { getRefundPercentage } = require('../config/refundPolicy');
+const { restoreRedeemedCredits } = require('../helper/creditPointHelpers');
+const { reverseCommissionAndDebitEntity } = require('../services/commissionReversalService');
 const PaymentTransaction = require('../models/paymentTransaction');
-const { calculateFinalBookingPrice, calculatePointsEarned } = require('../services/pricingService');
+const { calculateFinalBookingPrice } = require('../services/pricingService');
+const { hasUserConsumedFirstBookingOffer } = require('../services/firstBookingService');
+const {
+  calculateRedeemValueInr,
+  calculateCreditsToRedeem,
+  creditsToInr,
+} = require('../config/creditConfig');
 const { getDaySchedule } = require('../utils/availabilityUtils');
 const { validateBookingTimes } = require('../utils/bookingValidator');
+const { hasPlanCapability } = require('../services/planRulesService');
 
 /**
  * @description Creates a new booking for a professional user. It includes comprehensive validation for booking type, dates, times, and payment.
@@ -51,7 +61,20 @@ const updateExpiredBookings = async (filter = {}) => {
     ends_at: { $lt: now },
   };
 
-  await Booking.updateMany(query, { booking_status: 'COMPLETED' });
+  const expired = await Booking.find(query).select('_id');
+  if (expired.length === 0) return;
+
+  await Booking.updateMany(
+    { _id: { $in: expired.map((b) => b._id) } },
+    { booking_status: 'COMPLETED' },
+  );
+
+  const { awardBookingCompletionCredits } = require('../services/creditRewardService');
+  for (const booking of expired) {
+    await awardBookingCompletionCredits(booking._id).catch((err) =>
+      logger.error(`[updateExpiredBookings] Credit award failed for ${booking._id}: ${err.message}`),
+    );
+  }
 };
 
 exports.addBooking = asyncErrorHandler(async function (req, res) {
@@ -146,13 +169,24 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
     entity.address?.city, // Pass the entity's city for subscription cityLock validation
   );
 
+  if (promo_code && pricingResult.promoError) {
+    return error(res, 400, pricingResult.promoError);
+  }
+
   finalAmount = pricingResult.finalAmount;
   let activeSub = pricingResult.activeSubscription;
 
-  // --- Premium Venue Check ---
-  if (entity.venueTier === 'premium') {
-    const canAccessPremium = activeSub?.plan?.config?.canAccessPremiumVenues === true;
-    if (!canAccessPremium) {
+  // --- Tiered Venue Access Check (uses tier inheritance from planRulesService) ---
+  if (entity.venueTier === 'vip') {
+    if (!hasPlanCapability(activeSub?.plan, 'canAccessVipVenues')) {
+      return error(
+        res,
+        403,
+        'Your current subscription plan does not grant access to VIP venues.',
+      );
+    }
+  } else if (entity.venueTier === 'premium') {
+    if (!hasPlanCapability(activeSub?.plan, 'canAccessPremiumVenues')) {
       return error(
         res,
         403,
@@ -162,7 +196,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
   }
 
   // --- Mandatory Food Ordering Check ---
-  const waiveFood = activeSub?.plan?.config?.waiveMandatoryFood === true;
+  const waiveFood = hasPlanCapability(activeSub?.plan, 'waiveMandatoryFood');
   const requiresFoodOrder = entity.isFoodOrderingMandatory && !waiveFood;
 
   // Handle multi-day 'Day' bookings
@@ -194,7 +228,9 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // Validate Razorpay payment ID format (Skip if wallet completely covers the cost)
   const razorpayPaymentIdRegex = /^pay_[a-zA-Z0-9]{14}$/;
-  const amountToPay = Math.max(0, finalAmount - (points_redeemed || 0));
+  const creditsRedeemed = calculateCreditsToRedeem(points_redeemed || 0, finalAmount);
+  const redeemValueInr = calculateRedeemValueInr(creditsRedeemed, finalAmount);
+  const amountToPay = Math.max(0, finalAmount - redeemValueInr);
   if (amountToPay > 0 && !razorpayPaymentIdRegex.test(finalPaymentId)) {
     return error(
       res,
@@ -249,6 +285,16 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         const promoId = pricingResult.promoApplied.promo_id;
         const promoObj = pricingResult.promoApplied.promo_obj;
 
+        if (promoObj.special_promo_config?.first_booking_only) {
+          const existingFirstBooking = await Booking.findOne({
+            user_id,
+            booking_status: { $in: ['CONFIRMED', 'ACTIVE', 'COMPLETED'] },
+          }).session(session);
+          if (existingFirstBooking) {
+            throw new ErrorHandler('This offer is only valid for your first booking', 400);
+          }
+        }
+
         const updateQuery = {
           _id: promoId,
           $or: [{ max_uses: 0 }, { $expr: { $lt: ['$current_uses', '$max_uses'] } }],
@@ -290,7 +336,8 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         booking_status: 'CONFIRMED',
         original_amount: original_total_price,
         total_price: finalAmount,
-        points_redeemed,
+        points_redeemed: creditsRedeemed,
+        redeemPointsValue: redeemValueInr,
         extra_price: 0,
         extended_hours: 0,
         payment_status: finalPaymentStatus,
@@ -304,13 +351,12 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         requires_food_order: requiresFoodOrder,
       });
 
-
       await newBooking.save({ session });
 
       // Deduct credit points if redeemed
-      if (points_redeemed > 0) {
+      if (creditsRedeemed > 0) {
         const { deductCreditPointsFIFO } = require('../helper/creditPointHelpers');
-        await deductCreditPointsFIFO(user_id, points_redeemed, newBooking._id, 'Booking', session);
+        await deductCreditPointsFIFO(user_id, creditsRedeemed, newBooking._id, 'Booking', session);
       }
 
       // Debit subscription quota hours atomically
@@ -322,35 +368,13 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
         );
       }
 
-      // ─── Credit Reward Rules ───
-      // Only real money (Razorpay) counts for credit rewards.
-      // finalAmount is already the Razorpay-paid portion (subscription/credits deducted by pricingService).
-      const pointsToAward = calculatePointsEarned(finalAmount, durationHours);
-
-      if (pointsToAward > 0) {
-        await CreditPoint.create(
-          [
-            {
-              userId: user_id,
-              bookingId: newBooking._id,
-              source: 'BOOKING',
-              sourceId: newBooking._id,
-              onModel: 'Booking',
-              amount: finalAmount,
-              points: pointsToAward,
-              status: 'ACTIVE',
-            },
-          ],
-          { session },
-        );
-      }
+      // Credits are awarded when booking_status becomes COMPLETED (creditRewardService)
 
       await session.commitTransaction();
       session.endSession();
 
       // Invalidate entity cache for availability calculation
-      const cacheKey = `entity_v2_${entity_id}`;
-      entityCache.del(cacheKey);
+      invalidateEntityCache(entity_id);
 
       const entityOwner = await Entity.findById(entity_id)
         .select('owner name business_name')
@@ -770,15 +794,39 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   const { status, extendedHours } = req.body;
 
   // --- Status transition validation
+  // CANCELLED is deliberately absent: this endpoint only flips a status field. Cancelling
+  // through here skipped the refund, the subscription-hour return, the credit
+  // restore/revoke, the table release and the Agenda sync — a paid booking would be voided
+  // with the customer getting nothing back.
   const VALID_TRANSITIONS = {
-    PENDING: ['CONFIRMED', 'CANCELLED'],
-    CONFIRMED: ['COMPLETED', 'CANCELLED'],
+    PENDING: ['CONFIRMED'],
+    CONFIRMED: ['COMPLETED'],
     COMPLETED: [],
     CANCELLED: [],
   };
 
+  if (status === 'CANCELLED') {
+    return error(
+      res,
+      400,
+      'Use PUT /api/cancel/:bookingId to cancel a booking; this endpoint does not process refunds.',
+    );
+  }
+
   const booking = await Booking.findById(bookingId).populate('user_id').populate('entity_id');
   if (!booking) {
+    return error(res, 404, 'Booking not found');
+  }
+
+  // Ownership check. Without it any authenticated user could flip a stranger's booking by
+  // guessing its id — completing someone else's session early, killing its Agenda job.
+  // A scope miss is reported as 404 so booking ids cannot be probed.
+  const actorId = req.user.user_id?.toString();
+  const isAdminActor = req.user.role === 'admin';
+  const ownsBooking = booking.user_id?._id?.toString() === actorId;
+  const ownsEntity = booking.entity_id?.owner?.toString() === actorId;
+
+  if (!isAdminActor && !ownsBooking && !ownsEntity) {
     return error(res, 404, 'Booking not found');
   }
 
@@ -807,6 +855,11 @@ exports.updateBookingStatus = asyncErrorHandler(async (req, res) => {
   }
 
   await booking.save();
+
+  if (status === 'COMPLETED' && oldStatus !== 'COMPLETED') {
+    const { awardBookingCompletionCredits } = require('../services/creditRewardService');
+    await awardBookingCompletionCredits(booking._id);
+  }
 
   // Send notifications
   if (booking.user_id) {
@@ -944,17 +997,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
     }
 
     // Compute new ends_at from the new end date/time
-    const newEndDateObj = new Date(newEndDate);
-    const [neh, nem] = newEndTime.split(':').map(Number);
-    const newEndsAt = new Date(
-      Date.UTC(
-        newEndDateObj.getUTCFullYear(),
-        newEndDateObj.getUTCMonth(),
-        newEndDateObj.getUTCDate(),
-        neh,
-        nem,
-      ),
-    );
+    // Frontend passes date/time in local time (IST), so append +05:30 for correct UTC conversion
+    const newEndsAt = new Date(`${newEndDate}T${newEndTime}:00+05:30`);
 
     // Validate extension doesn't exceed workspace working hours
     try {
@@ -1001,8 +1045,8 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
     // Primarily rely on the true paid_amount passed from frontend payment completion.
     if (paid_amount !== undefined && paid_amount !== null) {
-      // The true cost of the extension is the cash paid PLUS the points redeemed
-      extraPrice = Number(paid_amount) + pointsToDeduct;
+      // The true cost of the extension is the cash paid PLUS the INR value of credits redeemed
+      extraPrice = Number(paid_amount) + creditsToInr(pointsToDeduct);
     } else {
       // Safe fallback: check active subs properly.
       const {
@@ -1020,7 +1064,7 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       extensionHoursDebited = 0;
 
       if (activeSub && activeSub.plan) {
-        const quota = getQuotaForPlan(activeSub.plan.period);
+        const quota = getQuotaForPlan(activeSub.plan);
         if (quota) {
           const remainingHours = Math.max(0, quota.maxHours - (activeSub.usedHours || 0));
           const freeExtensionHours = Math.min(hours, remainingHours);
@@ -1089,37 +1133,20 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
       );
 
       booking.points_redeemed = (booking.points_redeemed || 0) + pointsToDeduct;
+      booking.redeemPointsValue =
+        (booking.redeemPointsValue || 0) + creditsToInr(pointsToDeduct);
     }
 
     await booking.save({ session });
 
-    // Create CreditPoint entry ONLY for actual monetary expenditure
-    const actualPaidAmount = extraPrice - pointsToDeduct;
-    if (actualPaidAmount > 0) {
-      await CreditPoint.create(
-        [
-          {
-            userId: booking.user_id,
-            bookingId: booking._id,
-            source: 'BOOKING_EXTENSION',
-            sourceId: booking._id,
-            onModel: 'Booking',
-            amount: actualPaidAmount,
-            points: Math.floor(actualPaidAmount), // Earning points
-            status: 'ACTIVE',
-            remarks: `Extended booking by ${hours} hours`,
-          },
-        ],
-        { session },
-      );
-    }
+    // Extension credits are awarded when the booking is COMPLETED (creditRewardService)
 
     await session.commitTransaction();
     session.endSession();
 
     // Invalidate entity cache for availability calculation
     if (booking.entity_id) {
-      entityCache.del(`entity_v2_${booking.entity_id}`);
+      invalidateEntityCache(booking.entity_id);
     }
 
     logger.info(
@@ -1188,7 +1215,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         throw new Error('Booking not found or not owned by this user');
       }
 
-      if (booking.booking_status.toLowerCase() === 'cancelled') {
+      if (booking.booking_status === 'CANCELLED') {
         throw new Error('Booking is already canceled');
       }
 
@@ -1199,8 +1226,12 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         hoursBefore,
       } = getRefundPercentage(booking.starts_at);
 
-      // The paid amount is total_price minus any points redeemed value
-      const paidAmount = Math.max(0, booking.total_price - (booking.points_redeemed || 0));
+      const paidAmount = Math.max(
+        0,
+        booking.total_price -
+          (booking.redeemPointsValue ||
+            calculateRedeemValueInr(booking.points_redeemed, booking.total_price)),
+      );
       const refundAmount = Math.round((paidAmount * refundPercentage) / 100);
 
       booking.booking_status = 'CANCELLED';
@@ -1215,7 +1246,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
 
       // Invalidate entity cache for availability calculation
       if (booking.entity_id) {
-        entityCache.del(`entity_v2_${booking.entity_id._id || booking.entity_id}`);
+        invalidateEntityCache(booking.entity_id._id || booking.entity_id);
       }
 
       // Return subscription hours to quota
@@ -1238,67 +1269,36 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       }
 
       // --- Process Credit Refund (If applicable) ---
+      // Credits are worth exactly what the refund policy awards — the same figure the
+      // payment_method branch sends to Razorpay. Do not reintroduce a separate credit
+      // schedule here; the two channels must agree or the confirmation message lies.
       if (refundAmount > 0 && refund_type === 'credits') {
-        const creditTier = getCreditRefundAmount(paidAmount);
+        // Same cancel rule as before: ₹N refund → N credits.
+        // With 1 credit = ₹0.50, redeemable value is half — conversion rate only, not cancel %.
         await CreditPoint.create(
           [
             {
               userId: req.user.user_id,
-              points: creditTier.creditAmount,
-              amount: creditTier.creditAmount,
+              points: refundAmount,
+              amount: creditsToInr(refundAmount),
               source: 'CANCELLATION_REFUND',
               sourceId: booking._id,
               onModel: 'Booking',
-              remarks: `Refund of ₹${creditTier.creditAmount} as credits (${creditTier.label})`,
+              remarks: `Refund of ₹${refundAmount} as ${refundAmount} credits (${refundLabel})`,
               status: 'ACTIVE',
             },
           ],
           { session },
         );
-        booking.refund_amount = creditTier.creditAmount;
         booking.refund_status = 'processed';
         await booking.save({ session });
       }
 
       // 1. Return redeemed points to the user
-      const redeemedEntries = await CreditPoint.find({
-        'redemptions.bookingId': bookingId,
-      }).session(session);
-
-      for (const entry of redeemedEntries) {
-        const redemptionIndex = entry.redemptions.findIndex(
-          (r) => r.bookingId.toString() === bookingId.toString(),
-        );
-        if (redemptionIndex > -1) {
-          const redeemedAmount = entry.redemptions[redemptionIndex].points;
-          entry.redeemedPoints -= redeemedAmount;
-          entry.redemptions.splice(redemptionIndex, 1);
-
-          if (entry.status === 'REDEEMED') {
-            entry.status = 'ACTIVE';
-          }
-
-          // 3-day grace period if expired
-          if (entry.expiryDate && entry.expiryDate <= new Date()) {
-            entry.expiryDate = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // 3 days
-            entry.remarks =
-              (entry.remarks ? entry.remarks + ' | ' : '') +
-              'Expiry extended by 3 days due to refund';
-          }
-
-          await entry.save({ session });
-        }
-      }
-
-      await CreditPoint.updateMany(
-        {
-          userId: req.user.user_id,
-          sourceId: bookingId,
-          points: { $lt: 0 },
-        },
-        { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Redemption Reverted' } },
-        { session },
-      );
+      const creditsRestored = await restoreRedeemedCredits(req.user.user_id, bookingId, {
+        reason: 'Booking Cancelled - Redemption Reverted',
+        session,
+      });
 
       // 2. Mark credit points earned from this booking as INACTIVE
       await CreditPoint.updateMany(
@@ -1329,6 +1329,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         policy: refundLabel,
         hoursBefore: hoursBefore,
         paidAmount: paidAmount,
+        creditsRestored: creditsRestored || 0,
       };
     });
   } catch (error) {
@@ -1359,25 +1360,33 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         await bookingToReturn.save();
         refundDetails.status = 'processed';
       } else {
-        // Fallback to credits if no valid Razorpay payment found
-        const fallbackCredit = getCreditRefundAmount(refundDetails.paidAmount);
-        await CreditPoint.create({
+        // Fallback to credits if no valid Razorpay payment found. This runs outside the
+        // transaction, so guard against a retry minting a second refund for the same booking.
+        const alreadyRefunded = await CreditPoint.findOne({
           userId: req.user.user_id,
-          points: fallbackCredit.creditAmount,
-          amount: fallbackCredit.creditAmount,
-          source: 'CANCELLATION_REFUND',
           sourceId: bookingToReturn._id,
-          onModel: 'Booking',
-          remarks: `Refund of ₹${fallbackCredit.creditAmount} as credits (${fallbackCredit.label})`,
-          status: 'ACTIVE',
-        });
+          source: 'CANCELLATION_REFUND',
+        }).select('_id');
+
+        if (!alreadyRefunded) {
+          // Same cancel rule: ₹N → N credits (value at redeem time is half via 1 credit = ₹0.50)
+          await CreditPoint.create({
+            userId: req.user.user_id,
+            points: refundDetails.amount,
+            amount: creditsToInr(refundDetails.amount),
+            source: 'CANCELLATION_REFUND',
+            sourceId: bookingToReturn._id,
+            onModel: 'Booking',
+            remarks: `Refund of ₹${refundDetails.amount} as ${refundDetails.amount} credits (${refundDetails.policy})`,
+            status: 'ACTIVE',
+          });
+        }
+
         bookingToReturn.refund_type = 'credits';
-        bookingToReturn.refund_amount = fallbackCredit.creditAmount;
         bookingToReturn.refund_status = 'processed';
         await bookingToReturn.save();
 
         refundDetails.type = 'credits';
-        refundDetails.amount = fallbackCredit.creditAmount;
         refundDetails.status = 'processed';
       }
     } catch (refundError) {
@@ -1386,6 +1395,30 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       await bookingToReturn.save();
       refundDetails.status = 'failed';
     }
+  }
+
+  // --- Reverse the entity payout and platform commission ---
+  // Runs here, after the Razorpay leg, because refund_status is only final at this point.
+  // Never claw back while the customer's refund is still failed or pending — that would
+  // just move the loss around. Subscription-covered bookings still reverse their subsidy
+  // even at a 0% cash tier, because the hours went back to the user's quota in full.
+  try {
+    const refundSettled =
+      bookingToReturn.refund_status === 'processed' || bookingToReturn.subscription_hours_used > 0;
+
+    if (refundSettled) {
+      await reverseCommissionAndDebitEntity({
+        sourceType: 'Booking',
+        sourceId: bookingToReturn._id,
+        reversalPercentage: bookingToReturn.refund_percentage || 0,
+        reason: 'booking_cancelled',
+        refundId: bookingToReturn.refund_id || null,
+      });
+    }
+  } catch (reversalError) {
+    logger.error(
+      `[COMMISSION-REVERSAL] Booking ${bookingId} payout reversal failed: ${reversalError.message}`,
+    );
   }
 
   // Notify entity owner about the cancellation
@@ -1405,10 +1438,19 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
 
   // Notify the user who cancelled the booking (confirmation)
   try {
-    const refundMsg =
-      refundDetails.amount > 0
-        ? ` A refund of ₹${refundDetails.amount} (${refundDetails.percentage}%) will be ${refundDetails.type === 'payment_method' ? 'returned to your payment method' : 'added as credits'}.`
-        : ' No refund is applicable for this cancellation.';
+    let refundMsg = ' No refund is applicable for this cancellation.';
+    if (refundDetails.amount > 0 || refundDetails.creditsRestored > 0) {
+      const parts = [];
+      if (refundDetails.amount > 0) {
+        parts.push(`₹${refundDetails.amount} (${refundDetails.percentage}%) to your ${refundDetails.type === 'payment_method' ? 'payment method' : 'credits'}`);
+      }
+      if (refundDetails.creditsRestored > 0) {
+        parts.push(
+          `₹${creditsToInr(refundDetails.creditsRestored)} (${refundDetails.creditsRestored} credits restored from redemption)`,
+        );
+      }
+      refundMsg = ` A refund of ${parts.join(' and ')} will be processed.`;
+    }
 
     await createAndQueueNotification(
       req.user.user_id,
@@ -1455,6 +1497,7 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         refundAmount: refundDetails.amount,
         refundPercentage: refundDetails.percentage,
         refundType: refundDetails.type,
+        creditsRestored: refundDetails.creditsRestored,
       },
     });
   }
@@ -1621,6 +1664,8 @@ exports.getConfirmedBookingsForEntity = asyncErrorHandler(async (req, res) => {
  * @param {object} req - The request object.
  * @param {object} res - The response object.
  */
+const WAITER_CALL_COOLDOWN_MS = 2 * 60 * 1000;
+
 exports.callWaiter = asyncErrorHandler(async (req, res) => {
   const { bookingId } = req.params;
   const userId = req.user.user_id;
@@ -1639,41 +1684,61 @@ exports.callWaiter = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Waiter can only be called for active confirmed bookings');
   }
 
-  // Cooldown check (2 minutes)
-  const COOLDOWN_MS = 2 * 60 * 1000;
-  if (booking.lastWaiterCalledAt && (now - new Date(booking.lastWaiterCalledAt)) < COOLDOWN_MS) {
-    const remainingSeconds = Math.ceil((COOLDOWN_MS - (now - new Date(booking.lastWaiterCalledAt))) / 1000);
-    return error(res, 429, `Please wait ${remainingSeconds} seconds before calling the waiter again`);
+  // Cooldown check (2 minutes). Only ever stamped after a call was successfully queued, so a
+  // delivery failure never strands the customer here.
+  const lastCalledAt = booking.lastWaiterCalledAt ? new Date(booking.lastWaiterCalledAt) : null;
+  if (lastCalledAt && now - lastCalledAt < WAITER_CALL_COOLDOWN_MS) {
+    const retryAfterSeconds = Math.ceil((WAITER_CALL_COOLDOWN_MS - (now - lastCalledAt)) / 1000);
+    return error(
+      res,
+      429,
+      `You've already called a waiter. You can call again in ${retryAfterSeconds} seconds.`,
+      { retryAfterSeconds, lastWaiterCalledAt: lastCalledAt },
+    );
   }
 
-  const entityOwner = await Entity.findById(booking.entity_id).select('owner').lean();
-  if (!entityOwner || !entityOwner.owner) {
-    return error(res, 404, 'Entity owner not found');
+  const entity = await Entity.findById(booking.entity_id).select('owner business_name name').lean();
+  if (!entity) {
+    return error(res, 404, 'Workspace not found');
+  }
+  // `owner` is optional on Entity and is only set when the venue was onboarded by an
+  // entity_manager — referral-partner-onboarded venues have none, so there is nobody to alert.
+  if (!entity.owner) {
+    return error(
+      res,
+      409,
+      'This workspace has not set up waiter calls yet. Please ask a staff member directly.',
+    );
   }
 
-  const tableNo = booking.table_no && booking.table_no.length > 0
-    ? booking.table_no.map(t => t.table_no).join(', ')
-    : 'Unknown Table';
+  const tableNo =
+    booking.table_no && booking.table_no.length > 0
+      ? booking.table_no.map((t) => t.table_no).join(', ')
+      : '';
 
-  const customerName = booking.user_id?.name || 'A customer';
-
-  // Create notification
-  const notificationData = {
-    title: NOTIFICATION_TITLES.CALL_WAITER || 'Waiter Called',
-    message: `${customerName} at Table ${tableNo} is calling a waiter.`,
-    type: NOTIFICATION_TYPES.CALL_WAITER || 'CALL_WAITER',
-    data: {
+  try {
+    await notifyWaiterCalled(entity.owner, {
       bookingId: booking._id,
       entityId: booking.entity_id,
-      tableNo: tableNo,
-    }
-  };
+      customerName: booking.user_id?.name || 'A customer',
+      tableNo,
+      entityName: entity.business_name || entity.name || 'your workspace',
+    });
+  } catch (notifyError) {
+    logger.error('callWaiter: failed to queue waiter notification', notifyError);
+    return error(
+      res,
+      502,
+      'We could not reach the workspace right now. Please try again or ask a staff member directly.',
+    );
+  }
 
-  await createAndQueueNotification(entityOwner.owner, notificationData, 'ENTITY');
-
-  // Update cooldown timestamp
+  // Stamp the cooldown only once the alert is durably queued.
   booking.lastWaiterCalledAt = now;
   await booking.save();
 
-  success(res, 200, 'Waiter called successfully');
+  success(res, 200, 'Waiter called successfully', {
+    calledAt: now,
+    nextCallAllowedAt: new Date(now.getTime() + WAITER_CALL_COOLDOWN_MS),
+  });
 });

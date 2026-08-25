@@ -12,6 +12,7 @@ const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
+const { getPlanCapabilities } = require('../services/planRulesService');
 const emailService = require('../helper/emailService');
 const PaymentTransaction = require('../models/paymentTransaction');
 const {
@@ -185,7 +186,7 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
   let remainingHours = null;
 
   if (subscription.plan && subscription.plan.period) {
-    const quota = pricingService.getQuotaForPlan(subscription.plan.period);
+    const quota = pricingService.getQuotaForPlan(subscription.plan);
     if (quota) {
       totalHours = quota.maxHours;
       remainingHours = totalHours - (subscription.usedHours || 0);
@@ -197,6 +198,7 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
       ...subscription,
       totalHours,
       remainingHours,
+      planCapabilities: subscription.plan ? getPlanCapabilities(subscription.plan) : {},
     },
   });
 });

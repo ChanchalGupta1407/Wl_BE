@@ -114,6 +114,9 @@ const foodOrderSchema = new mongoose.Schema(
       enum: ['none', 'pending', 'processed', 'failed'],
       default: 'none',
     },
+    // Razorpay refund id — without this a gateway refund cannot be reconciled from the DB.
+    refundId: { type: String, default: null },
+    refundInitiatedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
@@ -136,10 +139,13 @@ foodOrderSchema.pre('validate', async function (next) {
 // Status transition validation
 foodOrderSchema.pre('save', function (next) {
   if (this.isModified('status') && !this.isNew) {
+    // PREPARING -> CANCELLED is permitted because cancelOrder allows rejecting an order
+    // that is already being prepared. When the two disagreed, the refund fired and the
+    // subsequent save() threw, leaving the money refunded at the gateway and unrecorded here.
     const validTransitions = {
       PLACED: ['CONFIRMED', 'CANCELLED'],
       CONFIRMED: ['PREPARING', 'CANCELLED'],
-      PREPARING: ['READY'],
+      PREPARING: ['READY', 'CANCELLED'],
       READY: ['DELIVERED'],
       DELIVERED: [],
       CANCELLED: [],
