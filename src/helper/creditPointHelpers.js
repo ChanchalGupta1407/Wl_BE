@@ -184,9 +184,29 @@ const restoreRedeemedCredits = async (userId, referenceId, options = {}) => {
 
   await CreditPoint.updateMany(
     { userId, sourceId: referenceId, points: { $lt: 0 } },
-    { $set: { status: 'INACTIVE', remarks: reason } },
+    { $set: { status: 'REVERTED', remarks: reason } },
     { session },
   );
+
+  if (totalRestored > 0) {
+    const venueText = options.venueName ? ` (${options.venueName})` : '';
+    await CreditPoint.create(
+      [
+        {
+          userId: userId,
+          points: totalRestored,
+          amount: creditsToInr(totalRestored),
+          source: 'CANCELLATION_CREDIT_RESTORE',
+          sourceId: referenceId,
+          bookingId: referenceId,
+          onModel: 'Booking',
+          remarks: `Restored ${totalRestored} redeemed points for cancelled booking${venueText}`,
+          status: 'ACTIVE',
+        },
+      ],
+      { session },
+    );
+  }
 
   return totalRestored;
 };

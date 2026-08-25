@@ -16,20 +16,20 @@ test('credit reward — variable spend cashback config', () => {
   assert.strictEqual(SPEND_CASHBACK_PERCENT_MAX, 20);
 });
 
-test('getRandomSpendCashbackPercent — within 1–20 band', () => {
+test('getRandomSpendCashbackPercent — within 1–15 actual band', () => {
   for (let i = 0; i < 50; i += 1) {
     const pct = getRandomSpendCashbackPercent();
-    assert.ok(pct >= 1 && pct <= 20, `expected 1–20, got ${pct}`);
+    assert.ok(pct >= 1 && pct <= 15, `expected 1–15, got ${pct}`);
   }
 });
 
-test('calculateSpendCreditsEarned — fixed percent', () => {
-  assert.strictEqual(calculateSpendCashbackInr(500, 20), 100);
-  assert.strictEqual(calculateSpendCreditsEarned(500, 20), 200); // ₹100 → 200 credits
-  assert.strictEqual(calculateSpendCreditsEarned(500, 10), 100); // ₹50 → 100 credits
+test('calculateSpendCreditsEarned — fixed percent capped at 15%', () => {
+  assert.strictEqual(calculateSpendCashbackInr(500, 20), 75); // Capped at 15% of ₹500 = ₹75
+  assert.strictEqual(calculateSpendCreditsEarned(500, 20), 150); // ₹75 → 150 credits
+  assert.strictEqual(calculateSpendCreditsEarned(500, 10), 100); // 10% of ₹500 = ₹50 → 100 credits
   assert.strictEqual(calculateSpendCreditsEarned(0, 20), 0);
 });
 
-test('calculateMaxSpendCreditsEarned — preview uses max rate', () => {
-  assert.strictEqual(calculateMaxSpendCreditsEarned(100), 40); // 20% of ₹100
+test('calculateMaxSpendCreditsEarned — preview uses max achievable 15% rate', () => {
+  assert.strictEqual(calculateMaxSpendCreditsEarned(100), 30); // 15% of ₹100 = ₹15 → 30 credits
 });
