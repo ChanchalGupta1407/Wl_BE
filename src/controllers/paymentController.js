@@ -691,6 +691,10 @@ exports.handleRazorpayCallback = asyncErrorHandler(async (req, res) => {
     logger.error(`[Callback] Error processing callback: ${error.message}`);
   }
 
+  if (req.headers.accept && req.headers.accept.includes('application/json')) {
+    return res.json({ success: true, message: 'Payment callback processed successfully' });
+  }
+
   // Always redirect the user back to the frontend
   return res.redirect(redirect_url);
 });
