@@ -198,7 +198,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // --- Mandatory Food Ordering Check ---
   const waiveFood = hasPlanCapability(activeSub?.plan, 'waiveMandatoryFood');
-  const requiresFoodOrder = entity.isFoodOrderingMandatory && !waiveFood;
+  const requiresFoodOrder = (entity.isFoodOrderingMandatory || Boolean(activeSub?.plan)) && !waiveFood;
 
   // Handle multi-day 'Day' bookings
   if (booking_type === 'Day' && diffDays > 1) {

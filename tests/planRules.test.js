@@ -24,6 +24,7 @@ test('day pass templates — exact feature lists from product spec', () => {
     'Max 1 Person per Booking',
     'Plan valid for 24 hours',
     'Can see available hours',
+    'Food ordering is compulsory',
   ]);
 
   assert.deepStrictEqual(PREMIUM_DAY_PASS.features, [
@@ -31,6 +32,7 @@ test('day pass templates — exact feature lists from product spec', () => {
     'Credits utilization for F&B at multiple venues',
     'Networking feature enabled',
     'Available menu access',
+    'Food ordering is compulsory',
   ]);
 
   assert.deepStrictEqual(VIP_DAY_PASS.features, [

@@ -67,6 +67,9 @@ async function createBookingNotification(
       bookingTime,
       wifiSSID: wifi?.ssid,
       wifiPassword: wifi?.password,
+      guests,
+      bookingType,
+      amount,
     },
   );
 

@@ -538,7 +538,7 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
 // ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
 
 exports.cancelOrder = asyncErrorHandler(async (req, res) => {
-  const { reason } = req.body;
+  const { reason, refundMode } = req.body;
   const order = await FoodOrder.findById(req.params.id);
 
   if (!order) return error(res, 404, 'Order not found.');
@@ -556,8 +556,9 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
   order.status = 'CANCELLED';
   order.cancelledAt = new Date();
   order.cancellationReason = reason || '';
+  order.refundMode = refundMode || 'original';
 
-  const refundResult = await refundFoodOrder(order, { reason, cancelledBy });
+  const refundResult = await refundFoodOrder(order, { reason, cancelledBy, refundMode });
 
   // Take back the entity payout and platform commission credited when the order was paid.
   // Food orders are all-or-nothing — there is no partial-refund tier here.

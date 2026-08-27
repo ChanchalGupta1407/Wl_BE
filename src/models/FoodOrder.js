@@ -114,6 +114,11 @@ const foodOrderSchema = new mongoose.Schema(
       enum: ['none', 'pending', 'processed', 'failed'],
       default: 'none',
     },
+    refundMode: {
+      type: String,
+      enum: ['original', 'credits', null],
+      default: null,
+    },
     // Razorpay refund id — without this a gateway refund cannot be reconciled from the DB.
     refundId: { type: String, default: null },
     refundInitiatedAt: { type: Date, default: null },
