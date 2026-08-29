@@ -10,6 +10,7 @@ const {
   calculatePointsEarned,
 } = require('../services/pricingService');
 const { isEligibleForFirstBookingFree } = require('../services/firstBookingService');
+const { hasPlanCapability } = require('../services/planRulesService');
 const {
   calculateRedeemValueInr,
   calculateCreditsToRedeem,
@@ -169,6 +170,10 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
       totalGuests: guests,
       excessHoursCharged: Math.max(0, totalBookingHours - (pricingResult.remainingHours || 0)),
       savedAmount: savedAmount,
+
+      // Food ordering rule from subscription plan
+      waiveMandatoryFood: hasPlanCapability(plan, 'waiveMandatoryFood'),
+      isFoodOrderingMandatory: !hasPlanCapability(plan, 'waiveMandatoryFood'),
     };
   }
 
