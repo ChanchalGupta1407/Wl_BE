@@ -1,5 +1,6 @@
 const ActiveSubscription = require('../models/activeSubscription');
 const PromoCode = require('../models/promoCodes');
+const Entity = require('../models/entity');
 const { calculateValidHours } = require('../utils/availabilityUtils');
 const { isEligibleForFirstBookingFree } = require('./firstBookingService');
 const { getQuotaForPlan: resolvePlanQuota } = require('./planRulesService');
@@ -11,8 +12,12 @@ const { getQuotaForPlan: resolvePlanQuota } = require('./planRulesService');
  * 6 hours: 250 flat
  * > 6 hours: 250 + (hours-6)*49
  */
-const calculateStandardPrice = (hours) => {
+const calculateStandardPrice = (hours, pricePerHour = 150) => {
   const payableHours = Math.ceil(hours);
+  // Special pricing overrides
+  if (pricePerHour !== 150) {
+    return payableHours * pricePerHour;
+  }
   if (payableHours < 3) return payableHours * 149;
   if (payableHours < 6) return payableHours * 49;
   if (payableHours === 6) return 250;
@@ -136,6 +141,17 @@ const calculateFinalBookingPrice = async (
 
   const guests = resultGuests || 1;
 
+  // Fetch entity to check for special pricing
+  let entityPricePerHour = 150;
+  if (entityId) {
+    const entity = await Entity.findById(entityId).select('pricePerHour');
+    if (entity && entity.pricePerHour !== undefined) {
+      entityPricePerHour = entity.pricePerHour;
+    }
+  }
+
+  const isSpecialPrice = entityPricePerHour !== 150;
+
   // For Weekly/Monthly, compute actual valid hours (only open days)
   let effectiveHours = durationHours;
   if ((bookingType === 'Weekly' || bookingType === 'Monthly') && weeklyAvailability) {
@@ -151,20 +167,23 @@ const calculateFinalBookingPrice = async (
   // 1. Get Base Price (as if no subscription)
   let basePrice = 0;
   if (bookingType === 'Day') {
-    basePrice = calculateStandardPrice(durationHours) * guests;
+    basePrice = calculateStandardPrice(durationHours, entityPricePerHour) * guests;
   } else if (bookingType === 'Weekly') {
-    basePrice = 1250 * guests;
+    basePrice = (isSpecialPrice ? calculateStandardPrice(effectiveHours, entityPricePerHour) : 1250) * guests;
   } else if (bookingType === 'Monthly') {
-    basePrice = 4500 * guests;
+    basePrice = (isSpecialPrice ? calculateStandardPrice(effectiveHours, entityPricePerHour) : 4500) * guests;
   }
 
   // 2. Check Subscription
-  const activeSub = await getActiveSubscriptionForBooking(
-    userId,
-    bookingStartFull,
-    bookingEndFull,
-    entityCity,
-  );
+  let activeSub = null;
+  if (!isSpecialPrice) {
+    activeSub = await getActiveSubscriptionForBooking(
+      userId,
+      bookingStartFull,
+      bookingEndFull,
+      entityCity,
+    );
+  }
 
   // Default return values for quota tracking
   let hoursToDebit = 0;

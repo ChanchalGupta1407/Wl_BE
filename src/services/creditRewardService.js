@@ -135,16 +135,38 @@ const awardFoodOrderCompletionCredits = async (order) => {
  * Revoke earned credits for a cancelled/refunded booking or order.
  */
 const revokeEarnedCredits = async (userId, sourceId, reason) => {
-  await CreditPoint.updateMany(
-    {
+  const activeRecords = await CreditPoint.find({
+    userId,
+    $or: [{ sourceId }, { bookingId: sourceId }],
+    points: { $gt: 0 },
+    source: { $ne: 'CANCELLATION_REFUND' },
+    status: 'ACTIVE',
+  });
+
+  let totalRevoked = 0;
+  for (const rec of activeRecords) {
+    const available = rec.points - (rec.redeemedPoints || 0);
+    if (available > 0) {
+      totalRevoked += available;
+    }
+    rec.status = 'REVOKED';
+    rec.remarks = reason || 'Booking/Order Cancelled - Points Revoked';
+    await rec.save();
+  }
+
+  if (totalRevoked > 0) {
+    await CreditPoint.create({
       userId,
-      $or: [{ sourceId }, { bookingId: sourceId }],
-      points: { $gt: 0 },
-      source: { $ne: 'CANCELLATION_REFUND' },
-      status: 'ACTIVE',
-    },
-    { $set: { status: 'INACTIVE', remarks: reason } },
-  );
+      points: -totalRevoked,
+      amount: -creditsToInr(totalRevoked),
+      source: 'CANCELLATION_POINTS_REVOKED',
+      sourceId,
+      bookingId: sourceId,
+      onModel: 'Booking',
+      remarks: reason || `Revoked ${totalRevoked} earned points due to cancellation/refund`,
+      status: 'REVOKED',
+    });
+  }
 
   await Booking.updateOne({ _id: sourceId }, { $set: { points_earned: 0 } }).catch(() => {});
 };

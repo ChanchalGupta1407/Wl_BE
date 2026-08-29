@@ -1610,8 +1610,18 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
         .join(', ');
     }
 
+    let targetAddressId = addrData._id;
+    if (!targetAddressId || !mongoose.Types.ObjectId.isValid(String(targetAddressId))) {
+      const existingEntity = await Entity.findById(id).select('address');
+      if (existingEntity && existingEntity.address) {
+        targetAddressId = existingEntity.address;
+      } else {
+        targetAddressId = new mongoose.Types.ObjectId();
+      }
+    }
+
     let addressDoc = await Address.findOneAndUpdate(
-      { _id: addrData._id || new mongoose.Types.ObjectId() },
+      { _id: targetAddressId },
       addrData,
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );

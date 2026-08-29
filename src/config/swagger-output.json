@@ -24768,6 +24768,15 @@
                   }
                 }
               },
+              "refundMode": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "refundId": {
                 "type": "object",
                 "properties": {

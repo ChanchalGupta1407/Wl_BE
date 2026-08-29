@@ -52,7 +52,7 @@ const paymentTransactionSchema = new mongoose.Schema(
       type: String,
       // 'extension' is written by paymentController when a booking is extended; without it here
       // strict mode rejects the document at create() time.
-      enum: ['subscription', 'event_registration', 'wallet_topup', 'booking', 'extension', 'other'],
+      enum: ['subscription', 'event_registration', 'wallet_topup', 'booking', 'extension', 'cancellation_refund', 'refund', 'other'],
       default: 'booking',
     },
     timestamp: {

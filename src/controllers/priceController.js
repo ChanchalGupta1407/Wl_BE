@@ -10,6 +10,7 @@ const {
   calculatePointsEarned,
 } = require('../services/pricingService');
 const { isEligibleForFirstBookingFree } = require('../services/firstBookingService');
+const { hasPlanCapability } = require('../services/planRulesService');
 const {
   calculateRedeemValueInr,
   calculateCreditsToRedeem,
@@ -104,11 +105,16 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
   // Warning: Extensions are often calculated differently (e.g., entity.pricePerHour vs 150).
   // If the standard calculation is fine, we just use it.
   if (isExtension) {
-    const pricePerHour = entity.pricePerHour || 150;
-    const ratio = pricePerHour / 150;
+    const pricePerHour = entity.pricePerHour !== undefined && entity.pricePerHour !== null ? entity.pricePerHour : 150;
+    const isSpecialPrice = pricePerHour !== 150;
 
-    // Override base Amount for extension display
-    baseAmount = Math.round(Math.ceil(durationHours) * 49 * ratio);
+    if (isSpecialPrice) {
+      baseAmount = Math.ceil(durationHours) * pricePerHour;
+    } else {
+      const ratio = pricePerHour / 150;
+      // Override base Amount for extension display
+      baseAmount = Math.round(Math.ceil(durationHours) * 49 * ratio);
+    }
 
     // If not covered by subscription, update payable
     if (pricingResult.finalAmount > 0) {
@@ -164,6 +170,10 @@ exports.calculateBookingPrice = asyncErrorHandler(async (req, res) => {
       totalGuests: guests,
       excessHoursCharged: Math.max(0, totalBookingHours - (pricingResult.remainingHours || 0)),
       savedAmount: savedAmount,
+
+      // Food ordering rule from subscription plan
+      waiveMandatoryFood: hasPlanCapability(plan, 'waiveMandatoryFood'),
+      isFoodOrderingMandatory: !hasPlanCapability(plan, 'waiveMandatoryFood'),
     };
   }
 
