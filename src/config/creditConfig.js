@@ -13,6 +13,7 @@
 const CREDIT_VALUE_INR = 0.5;
 const CREDIT_VALUE_PAISE = 50; // 1 credit in paise
 const CREDITS_PER_INR = 2; // 2 credits = ₹1
+const CREDIT_EXPIRY_DAYS = 7;
 
 /** Variable cashback band — marketing displays up to 20%, actual awarded rate per transaction is random 1%–15%. */
 const SPEND_CASHBACK_PERCENT_MIN = 1;
@@ -136,6 +137,7 @@ module.exports = {
   CREDIT_VALUE_INR,
   CREDIT_VALUE_PAISE,
   CREDITS_PER_INR,
+  CREDIT_EXPIRY_DAYS,
   SPEND_CASHBACK_PERCENT,
   SPEND_CASHBACK_PERCENT_MIN,
   SPEND_CASHBACK_PERCENT_MAX,

@@ -30,16 +30,21 @@ const createCreditPointEntry = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Invalid Source ID.');
   }
 
-  const newCreditEntry = await CreditPoint.create({
+  const payload = {
     userId,
-    points, // Can be positive for earning, negative for spending
+    points,
     source,
     sourceId,
     onModel,
     remarks,
-    expiryDate: expiryDate || null,
-    status: 'ACTIVE', // All new entries are active by default
-  });
+    status: 'ACTIVE',
+  };
+  
+  if (expiryDate) {
+    payload.expiryDate = expiryDate;
+  }
+
+  const newCreditEntry = await CreditPoint.create(payload);
 
   success(res, 201, 'Credit point entry created successfully', { data: newCreditEntry });
 });

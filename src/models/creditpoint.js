@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { CREDIT_EXPIRY_DAYS } = require('../config/creditConfig');
 
 const creditPointSchema = new mongoose.Schema(
   {
@@ -58,7 +59,7 @@ const creditPointSchema = new mongoose.Schema(
       type: Date,
       required: false,
       index: true,
-      default: () => new Date(new Date().setDate(new Date().getDate() + 7)),
+      default: () => new Date(new Date().setDate(new Date().getDate() + (CREDIT_EXPIRY_DAYS || 7))),
     },
     expiryWarningSent: {
       type: Boolean,

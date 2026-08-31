@@ -21538,6 +21538,15 @@
                   }
                 }
               },
+              "description": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "date": {
                 "type": "object",
                 "properties": {
@@ -28980,6 +28989,24 @@
                 }
               },
               "spaceType": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "description": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "price": {
                 "type": "object",
                 "properties": {
                   "type": {
