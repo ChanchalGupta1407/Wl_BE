@@ -10,6 +10,7 @@ const entitySchema = new mongoose.Schema(
     },
     email: { type: String, trim: true },
     contact_no: { type: String, trim: true },
+    description: { type: String, trim: true, default: '' },
     date: { type: Date },
     termsAccepted: { type: Boolean, default: false },
     termsAcceptedAt: { type: Date, default: null },
