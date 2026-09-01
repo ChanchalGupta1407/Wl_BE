@@ -25,7 +25,7 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
   const savedTables = [];
 
   for (let i = 0; i < tablesData.length; i++) {
-    const { table_no, occupancy, isAvailable, spaceType } = tablesData[i];
+    const { table_no, occupancy, isAvailable, spaceType, description, price } = tablesData[i];
 
     //VALIDATIONS
     if (!table_no || typeof table_no !== 'string' || !table_no.trim()) {
@@ -46,6 +46,8 @@ exports.addTables = asyncErrorHandler(async (req, res) => {
       occupancy: Number(occupancy),
       isAvailable: isAvailable !== undefined ? isAvailable : true,
       spaceType: spaceType || null,
+      description: description ? description.trim() : '',
+      price: price ? Number(price) : 0,
       entity: entity_id,
     });
 
