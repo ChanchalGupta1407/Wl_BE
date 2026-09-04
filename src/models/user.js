@@ -259,6 +259,30 @@ const UserSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    walletBalance: {
+      type: Number, // Storing in smallest currency unit (e.g., paise)
+      default: 0,
+      min: 0,
+      validate: {
+        validator: Number.isInteger,
+        message: '{VALUE} is not an integer. walletBalance must be an integer (in paise).',
+      },
+    },
+    bankDetails: {
+      accountNumber: { type: String, trim: true },
+      ifsc: { type: String, trim: true },
+      beneficiaryName: { type: String, trim: true },
+    },
+    razorpayAccount: {
+      contactId: { type: String, trim: true },
+      fundAccountId: { type: String, trim: true },
+    },
+    cashoutFrequency: {
+      type: String,
+      enum: ['Manual', 'Weekly', 'Biweekly', 'Monthly'],
+      default: 'Manual',
+    },
+    lastCashoutDate: { type: Date, default: null },
     isDeleted: {
       // ✅ Added for soft delete
       type: Boolean,

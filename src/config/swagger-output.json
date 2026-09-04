@@ -22864,6 +22864,24 @@
                   }
                 }
               },
+              "termsAccepted": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "platformFeePaymentId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "venueApprovalStatus": {
                 "type": "object",
                 "properties": {
@@ -23646,6 +23664,7 @@
               "endDateTime",
               "capacity",
               "remainingSeats",
+              "termsAccepted",
               "hostId",
               "createdBy"
             ],
@@ -27728,6 +27747,15 @@
                   }
                 }
               },
+              "professionalId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "entityId": {
                 "type": "object",
                 "properties": {
@@ -27964,7 +27992,6 @@
             "example": [
               "sourceType",
               "sourceId",
-              "entityId",
               "grossAmount",
               "baseAmount",
               "platformCommission",
@@ -29793,6 +29820,78 @@
                   }
                 }
               },
+              "walletBalance": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.accountNumber": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.ifsc": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.beneficiaryName": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "razorpayAccount.contactId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "razorpayAccount.fundAccountId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "cashoutFrequency": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "lastCashoutDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "isDeleted": {
                 "type": "object",
                 "properties": {
@@ -30149,6 +30248,24 @@
                   }
                 }
               },
+              "eventId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "lockedUntil": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "amount": {
                 "type": "object",
                 "properties": {
@@ -30311,7 +30428,6 @@
           "required": {
             "type": "array",
             "example": [
-              "entityId",
               "amount",
               "type"
             ],
