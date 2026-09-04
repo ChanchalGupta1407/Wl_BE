@@ -19,6 +19,15 @@ const tableSchema = new mongoose.Schema(
       ref: 'MasterData',
       required: false,
     },
+    description: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    price: {
+      type: Number,
+      default: 0,
+    },
     entity: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',

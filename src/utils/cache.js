@@ -78,6 +78,8 @@ const invalidateEntityCache = (entityId) => {
     caches.entity.del(`entity_v2_${entityId}`);
     logger.info(`[CACHE] Invalidated cache for entity: ${entityId}`);
   }
+  // Flush all entity list and address cache keys so search and workspace pages reflect updates immediately
+  caches.entity.flushAll();
   notifyWorker('entity', { id: entityId });
 };
 

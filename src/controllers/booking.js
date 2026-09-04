@@ -40,6 +40,7 @@ const {
   calculateRedeemValueInr,
   calculateCreditsToRedeem,
   creditsToInr,
+  inrToCredits,
 } = require('../config/creditConfig');
 const { getDaySchedule } = require('../utils/availabilityUtils');
 const { validateBookingTimes } = require('../utils/bookingValidator');
@@ -197,7 +198,7 @@ exports.addBooking = asyncErrorHandler(async function (req, res) {
 
   // --- Mandatory Food Ordering Check ---
   const waiveFood = hasPlanCapability(activeSub?.plan, 'waiveMandatoryFood');
-  const requiresFoodOrder = entity.isFoodOrderingMandatory && !waiveFood;
+  const requiresFoodOrder = (entity.isFoodOrderingMandatory || Boolean(activeSub?.plan)) && !waiveFood;
 
   // Handle multi-day 'Day' bookings
   if (booking_type === 'Day' && diffDays > 1) {
@@ -1055,11 +1056,17 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
         calculateStandardPrice,
       } = require('../services/pricingService');
 
-      const activeSub = await getActiveSubscriptionForBooking(
-        booking.user_id._id,
-        booking.starts_at,
-        newEndsAt,
-      );
+      const entityPricePerHour = booking.entity_id.pricePerHour !== undefined ? booking.entity_id.pricePerHour : 150;
+      const isSpecialPrice = entityPricePerHour !== 150;
+
+      let activeSub = null;
+      if (!isSpecialPrice) {
+        activeSub = await getActiveSubscriptionForBooking(
+          booking.user_id._id,
+          booking.starts_at,
+          newEndsAt,
+        );
+      }
 
       extensionHoursDebited = 0;
 
@@ -1074,16 +1081,16 @@ exports.extendBookingHours = asyncErrorHandler(async (req, res) => {
 
           let coveredCost =
             excessExtensionHours > 0
-              ? calculateStandardPrice(excessExtensionHours) * coveredGuests
+              ? calculateStandardPrice(excessExtensionHours, entityPricePerHour) * coveredGuests
               : 0;
-          let extraCost = extraGuests > 0 ? calculateStandardPrice(hours) * extraGuests : 0;
+          let extraCost = extraGuests > 0 ? calculateStandardPrice(hours, entityPricePerHour) * extraGuests : 0;
           extraPrice = coveredCost + extraCost;
           extensionHoursDebited = freeExtensionHours;
         } else {
-          extraPrice = calculateStandardPrice(hours);
+          extraPrice = calculateStandardPrice(hours, entityPricePerHour);
         }
       } else {
-        extraPrice = calculateStandardPrice(hours);
+        extraPrice = calculateStandardPrice(hours, entityPricePerHour);
       }
 
       // Debit extension hours from subscription quota
@@ -1273,18 +1280,19 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       // payment_method branch sends to Razorpay. Do not reintroduce a separate credit
       // schedule here; the two channels must agree or the confirmation message lies.
       if (refundAmount > 0 && refund_type === 'credits') {
-        // Same cancel rule as before: ₹N refund → N credits.
-        // With 1 credit = ₹0.50, redeemable value is half — conversion rate only, not cancel %.
+        // Convert ₹ refund amount to credits: ₹N → N / 0.50 credits so the
+        // redeemable value of the awarded credits equals the full refund amount.
+        const refundCredits = inrToCredits(refundAmount);
         await CreditPoint.create(
           [
             {
               userId: req.user.user_id,
-              points: refundAmount,
-              amount: creditsToInr(refundAmount),
+              points: refundCredits,
+              amount: refundAmount,
               source: 'CANCELLATION_REFUND',
               sourceId: booking._id,
               onModel: 'Booking',
-              remarks: `Refund of ₹${refundAmount} as ${refundAmount} credits (${refundLabel})`,
+              remarks: `Refund of ₹${refundAmount} as ${refundCredits} credits (${refundLabel})`,
               status: 'ACTIVE',
             },
           ],
@@ -1294,23 +1302,50 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         await booking.save({ session });
       }
 
-      // 1. Return redeemed points to the user
+      // 1. Return redeemed points to the user & log explicit restoration entry
       const creditsRestored = await restoreRedeemedCredits(req.user.user_id, bookingId, {
         reason: 'Booking Cancelled - Redemption Reverted',
+        venueName: booking.entity_id?.name,
         session,
       });
 
-      // 2. Mark credit points earned from this booking as INACTIVE
-      await CreditPoint.updateMany(
-        {
-          userId: req.user.user_id,
-          $or: [{ bookingId: bookingId }, { sourceId: bookingId }],
-          points: { $gt: 0 },
-          source: { $ne: 'CANCELLATION_REFUND' },
-        },
-        { $set: { status: 'INACTIVE', remarks: 'Booking Cancelled - Points Revoked' } },
-        { session },
-      );
+      // 2. Revoke credit points earned from this booking & log explicit revocation entry
+      const earnedEntries = await CreditPoint.find({
+        userId: req.user.user_id,
+        $or: [{ bookingId: bookingId }, { sourceId: bookingId }],
+        points: { $gt: 0 },
+        source: { $ne: 'CANCELLATION_REFUND' },
+        status: 'ACTIVE',
+      }).session(session);
+
+      let totalRevoked = 0;
+      for (const entry of earnedEntries) {
+        const avail = entry.points - (entry.redeemedPoints || 0);
+        if (avail > 0) totalRevoked += avail;
+        entry.status = 'REVOKED';
+        entry.remarks = 'Booking Cancelled - Points Revoked';
+        await entry.save({ session });
+      }
+
+      if (totalRevoked > 0) {
+        const venueText = booking.entity_id?.name ? ` (${booking.entity_id.name})` : '';
+        await CreditPoint.create(
+          [
+            {
+              userId: req.user.user_id,
+              points: -totalRevoked,
+              amount: -creditsToInr(totalRevoked),
+              source: 'CANCELLATION_POINTS_REVOKED',
+              sourceId: booking._id,
+              bookingId: booking._id,
+              onModel: 'Booking',
+              remarks: `Revoked ${totalRevoked} earned points for cancelled booking${venueText}`,
+              status: 'REVOKED',
+            },
+          ],
+          { session },
+        );
+      }
 
       // 3. Update table availability
       if (booking.table_no && booking.table_no.length > 0) {
@@ -1369,15 +1404,16 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
         }).select('_id');
 
         if (!alreadyRefunded) {
-          // Same cancel rule: ₹N → N credits (value at redeem time is half via 1 credit = ₹0.50)
+          // Convert ₹ refund amount to credits so redeemable value equals full refund.
+          const fallbackRefundCredits = inrToCredits(refundDetails.amount);
           await CreditPoint.create({
             userId: req.user.user_id,
-            points: refundDetails.amount,
-            amount: creditsToInr(refundDetails.amount),
+            points: fallbackRefundCredits,
+            amount: refundDetails.amount,
             source: 'CANCELLATION_REFUND',
             sourceId: bookingToReturn._id,
             onModel: 'Booking',
-            remarks: `Refund of ₹${refundDetails.amount} as ${refundDetails.amount} credits (${refundDetails.policy})`,
+            remarks: `Refund of ₹${refundDetails.amount} as ${fallbackRefundCredits} credits (${refundDetails.policy})`,
             status: 'ACTIVE',
           });
         }
@@ -1394,6 +1430,37 @@ exports.cancelBooking = asyncErrorHandler(async (req, res) => {
       bookingToReturn.refund_status = 'failed';
       await bookingToReturn.save();
       refundDetails.status = 'failed';
+    }
+  }
+
+  // --- Create explicit PaymentTransaction record for Cancellation Refund ---
+  if (refundDetails.amount > 0 && refundDetails.status === 'processed' && bookingToReturn) {
+    try {
+      const existingRefundTx = await PaymentTransaction.findOne({
+        user: req.user.user_id,
+        bookingId: bookingToReturn._id,
+        type: 'cancellation_refund',
+      });
+
+      if (!existingRefundTx) {
+        await PaymentTransaction.create({
+          user: req.user.user_id,
+          bookingId: bookingToReturn._id,
+          orderId: `refund_${bookingToReturn._id}`,
+          paymentId: bookingToReturn.refund_id || `REFUND_${bookingToReturn._id}`,
+          amount: refundDetails.amount,
+          finalAmount: refundDetails.amount,
+          currency: 'INR',
+          status: 'refunded',
+          type: 'cancellation_refund',
+          workspace: bookingToReturn.entity_id?.name || 'Workspace',
+          bookingType: bookingToReturn.booking_type,
+          durationType: bookingToReturn.durationType,
+          remarks: `Refund of ₹${refundDetails.amount} for cancelled booking (${refundDetails.policy})`,
+        });
+      }
+    } catch (txErr) {
+      console.error('Error creating refund payment transaction:', txErr);
     }
   }
 

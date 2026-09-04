@@ -377,6 +377,7 @@ exports.getTransactionHistory = async (req, res) => {
     const limitNum = parseInt(limit, 10);
 
     const mongoose = require('mongoose');
+    const FoodOrder = require('../models/FoodOrder');
 
     const transactions = await PaymentTransaction.aggregate([
       { $match: { user: new mongoose.Types.ObjectId(userId), status: { $ne: 'failed' } } },
@@ -395,6 +396,36 @@ exports.getTransactionHistory = async (req, res) => {
                 user: '$professionalId',
                 isWalletTransaction: true,
                 amount: { $divide: ['$amount', 100] },
+              },
+            },
+          ],
+        },
+      },
+      {
+        $unionWith: {
+          coll: 'foodorders',
+          pipeline: [
+            {
+              $match: {
+                customer: new mongoose.Types.ObjectId(userId),
+                paymentStatus: { $in: ['PAID', 'REFUNDED'] },
+              },
+            },
+            {
+              $addFields: {
+                user: '$customer',
+                isFoodOrder: true,
+                type: 'food_order',
+                amount: '$totalAmount',
+                finalAmount: '$finalAmount',
+                status: {
+                  $switch: {
+                    branches: [
+                      { case: { $eq: ['$paymentStatus', 'REFUNDED'] }, then: 'refunded' },
+                    ],
+                    default: 'completed',
+                  },
+                },
               },
             },
           ],
@@ -420,7 +451,16 @@ exports.getTransactionHistory = async (req, res) => {
           as: 'entityId',
         },
       },
+      {
+        $lookup: {
+          from: 'entities',
+          localField: 'entity',
+          foreignField: '_id',
+          as: 'foodEntity',
+        },
+      },
       { $unwind: { path: '$entityId', preserveNullAndEmptyArrays: true } },
+      { $unwind: { path: '$foodEntity', preserveNullAndEmptyArrays: true } },
       {
         $lookup: {
           from: 'users',
@@ -441,7 +481,7 @@ exports.getTransactionHistory = async (req, res) => {
       },
     ]);
 
-    // To get the total count for pagination, we need to count both collections
+    // To get the total count for pagination, we need to count all three collections
     const WalletTransaction = require('../models/walletTransaction');
     const countPayment = await PaymentTransaction.countDocuments({
       user: userId,
@@ -451,7 +491,11 @@ exports.getTransactionHistory = async (req, res) => {
       professionalId: userId,
       status: { $ne: 'failed' },
     });
-    const count = countPayment + countWallet;
+    const countFoodOrders = await FoodOrder.countDocuments({
+      customer: userId,
+      paymentStatus: { $in: ['PAID', 'REFUNDED'] },
+    });
+    const count = countPayment + countWallet + countFoodOrders;
 
     res.json({
       success: true,

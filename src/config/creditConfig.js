@@ -13,19 +13,21 @@
 const CREDIT_VALUE_INR = 0.5;
 const CREDIT_VALUE_PAISE = 50; // 1 credit in paise
 const CREDITS_PER_INR = 2; // 2 credits = ₹1
+const CREDIT_EXPIRY_DAYS = 7;
 
-/** Variable cashback band — actual rate per transaction is random within this range. */
+/** Variable cashback band — marketing displays up to 20%, actual awarded rate per transaction is random 1%–15%. */
 const SPEND_CASHBACK_PERCENT_MIN = 1;
-const SPEND_CASHBACK_PERCENT_MAX = 20;
+const SPEND_CASHBACK_PERCENT_MAX = 20; // Marketing / UI display ceiling
+const SPEND_CASHBACK_ACTUAL_MAX = 15;  // Actual maximum cashback percentage given to user (15% cap)
 
 /** @deprecated Alias for SPEND_CASHBACK_PERCENT_MAX — kept for legacy imports / UI copy. */
 const SPEND_CASHBACK_PERCENT = SPEND_CASHBACK_PERCENT_MAX;
 const SPEND_CASHBACK_RATE = SPEND_CASHBACK_PERCENT_MAX / 100;
 
-/** Random integer cashback percent for a single earn event (1–20 inclusive). */
+/** Random integer cashback percent for a single earn event (1–15 inclusive). */
 const getRandomSpendCashbackPercent = () =>
   Math.floor(
-    Math.random() * (SPEND_CASHBACK_PERCENT_MAX - SPEND_CASHBACK_PERCENT_MIN + 1),
+    Math.random() * (SPEND_CASHBACK_ACTUAL_MAX - SPEND_CASHBACK_PERCENT_MIN + 1),
   ) + SPEND_CASHBACK_PERCENT_MIN;
 
 /** @deprecated Use SPEND_CASHBACK_PERCENT — kept for legacy imports only. */
@@ -86,14 +88,16 @@ const calculateCreditsToRedeem = (requestedCredits, maxAmountInr) => {
 /**
  * INR cashback from eligible cash spend (before credit conversion).
  * @param {number} eligibleSpendInr - Real money paid (after credits/promo discounts)
- * @param {number} cashbackPercent - Cashback rate to apply (1–20). Defaults to max for previews.
+ * @param {number} [cashbackPercent] - Cashback rate to apply. Capped at actual max (15%).
  */
-const calculateSpendCashbackInr = (eligibleSpendInr, cashbackPercent = SPEND_CASHBACK_PERCENT_MAX) => {
+const calculateSpendCashbackInr = (eligibleSpendInr, cashbackPercent) => {
   const spend = Number(eligibleSpendInr) || 0;
   if (spend <= 0) return 0;
+  const targetPercent =
+    cashbackPercent != null ? Number(cashbackPercent) : getRandomSpendCashbackPercent();
   const rate = Math.min(
-    SPEND_CASHBACK_PERCENT_MAX,
-    Math.max(SPEND_CASHBACK_PERCENT_MIN, Number(cashbackPercent) || SPEND_CASHBACK_PERCENT_MAX),
+    SPEND_CASHBACK_ACTUAL_MAX,
+    Math.max(SPEND_CASHBACK_PERCENT_MIN, targetPercent),
   ) / 100;
   return Math.round(spend * rate * 100) / 100;
 };
@@ -102,7 +106,7 @@ const calculateSpendCashbackInr = (eligibleSpendInr, cashbackPercent = SPEND_CAS
  * Credits earned from eligible cash spend at the given cashback percent.
  * Only real money counts — not credits redeemed, promo-free, or failed payments.
  * @param {number} eligibleSpendInr
- * @param {number} [cashbackPercent] - When omitted, rolls a random 1–20% rate for this earn event.
+ * @param {number} [cashbackPercent] - When omitted, rolls a random 1–15% rate for this earn event.
  */
 const calculateSpendCreditsEarned = (eligibleSpendInr, cashbackPercent) => {
   const percent =
@@ -111,12 +115,12 @@ const calculateSpendCreditsEarned = (eligibleSpendInr, cashbackPercent) => {
   return inrToCredits(cashbackInr);
 };
 
-/** Upper-bound preview — what the user could earn at the max 20% rate. */
+/** Upper-bound preview — max achievable cashback rate for user is 15%. */
 const calculateMaxSpendCreditsEarned = (eligibleSpendInr) =>
-  calculateSpendCreditsEarned(eligibleSpendInr, SPEND_CASHBACK_PERCENT_MAX);
+  calculateSpendCreditsEarned(eligibleSpendInr, SPEND_CASHBACK_ACTUAL_MAX);
 
 const calculateMaxSpendCashbackInr = (eligibleSpendInr) =>
-  calculateSpendCashbackInr(eligibleSpendInr, SPEND_CASHBACK_PERCENT_MAX);
+  calculateSpendCashbackInr(eligibleSpendInr, SPEND_CASHBACK_ACTUAL_MAX);
 
 /** @deprecated Alias — use calculateSpendCreditsEarned. Duration is ignored. */
 const calculateBookingCreditsEarned = (realMoneyPaid, _durationHours) => {
@@ -133,6 +137,7 @@ module.exports = {
   CREDIT_VALUE_INR,
   CREDIT_VALUE_PAISE,
   CREDITS_PER_INR,
+  CREDIT_EXPIRY_DAYS,
   SPEND_CASHBACK_PERCENT,
   SPEND_CASHBACK_PERCENT_MIN,
   SPEND_CASHBACK_PERCENT_MAX,
