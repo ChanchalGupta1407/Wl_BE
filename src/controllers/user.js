@@ -271,6 +271,23 @@ exports.updateUserDetails = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  // Handle Bank Details
+  if (req.body.bankDetails) {
+    if (req.body.bankDetails.accountNumber !== undefined) {
+      updateData['bankDetails.accountNumber'] = req.body.bankDetails.accountNumber;
+    }
+    if (req.body.bankDetails.ifsc !== undefined) {
+      updateData['bankDetails.ifsc'] = req.body.bankDetails.ifsc;
+    }
+    if (req.body.bankDetails.beneficiaryName !== undefined) {
+      updateData['bankDetails.beneficiaryName'] = req.body.bankDetails.beneficiaryName;
+    }
+  }
+
+  if (req.body.cashoutFrequency !== undefined) {
+    updateData.cashoutFrequency = req.body.cashoutFrequency;
+  }
+
   if (password) {
     const saltRounds = 10;
     updateData.password = await bcrypt.hash(password, saltRounds);

@@ -125,7 +125,33 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
     coupons,
     highlights,
     visibility,
+    termsAccepted,
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature,
   } = req.body || {};
+
+  if (termsAccepted !== true && termsAccepted !== 'true') {
+    return sendError(res, 400, 'You must accept the Terms and Conditions to host an event.');
+  }
+
+  if (req.user?.role !== 'admin') {
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      // Allow free orders if order id starts with free_event_order
+      if (!razorpay_order_id || !razorpay_order_id.startsWith('free_event_order_')) {
+        return sendError(res, 400, 'Payment details are required to create an event.');
+      }
+    } else {
+      const isValid = razorpayService.verifyPaymentSignature(
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+      );
+      if (!isValid) {
+        return sendError(res, 400, 'Invalid payment signature.');
+      }
+    }
+  }
 
   const normalizedData = normalizeEventPayload(req.body || {});
 
@@ -160,6 +186,8 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
     createdBy: hostId,
     remainingSeats: normalizedData.capacity,
     status: req.user?.role === 'admin' ? 'Approved' : 'Pending Approval',
+    termsAccepted: true,
+    platformFeePaymentId: razorpay_payment_id || null,
     venueApprovalStatus: req.user?.role === 'admin' ? 'Approved' : 'Pending',
     internalNotes: getStringOrDefault(internalNotes),
     adminNotes: getStringOrDefault(adminNotes),
