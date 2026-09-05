@@ -7,6 +7,9 @@ const emailService = require('../../helper/emailService');
 const logger = require('../../utils/logger');
 const { finalizeBookingTransaction } = require('../../services/bookingFinalizationService');
 const { finalizeWalletTransaction } = require('../../services/walletFinalizationService');
+const FoodOrder = require('../../models/FoodOrder');
+const { refundFoodOrder } = require('../../services/foodOrderRefundService');
+const { reverseCommissionAndDebitEntity } = require('../../services/bookingFinalizationService');
 
 const MAX_RECOVERY_ATTEMPTS = 3;
 
@@ -309,7 +312,50 @@ module.exports = function (agenda) {
         await transaction.save();
       }
     } catch (err) {
+    } catch (err) {
       logger.error(`[Agenda] Error in expire_wallet_transaction:`, err);
+    }
+  });
+
+  agenda.define('process_expired_food_order_refunds', async (job) => {
+    try {
+      const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const expiredOrders = await FoodOrder.find({
+        status: 'REJECTED',
+        refundStatus: 'pending_user_choice',
+        updatedAt: { $lt: twentyFourHoursAgo }
+      });
+
+      if (!expiredOrders.length) return;
+
+      logger.info(`[Agenda] Found ${expiredOrders.length} expired food order refunds to process.`);
+
+      for (const order of expiredOrders) {
+        order.refundMode = 'original';
+        
+        const refundResult = await refundFoodOrder(order, { 
+          reason: order.cancellationReason || 'Order rejected by entity (Auto-fallback to original payment)', 
+          cancelledBy: 'entity', 
+          refundMode: 'original',
+          refundPercentage: 100 
+        });
+
+        try {
+          if (refundResult.refundStatus === 'processed') {
+            await reverseCommissionAndDebitEntity({
+              sourceType: 'FoodOrder',
+              sourceId: order._id,
+              reversalPercentage: 100,
+              reason: 'food_order_rejected_auto',
+              refundId: order.refundId || null,
+            });
+          }
+        } catch (reversalError) {
+          logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`);
+        }
+      }
+    } catch (err) {
+      logger.error(`[Agenda] Error in process_expired_food_order_refunds:`, err);
     }
   });
 };

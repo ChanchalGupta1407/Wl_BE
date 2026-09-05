@@ -1,0 +1,60 @@
+<div style="text-align: left; font-family: Arial, sans-serif; color: #333333; padding: 10px 0;">
+  <!-- Title / Alert Banner -->
+  <div style="background: #f0fdfa; border-left: 4px solid #0d9488; padding: 16px; margin-bottom: 25px; border-radius: 4px;">
+    {{#if isScheduled}}
+      <h2 style="margin: 0; font-size: 18px; color: #0d9488; font-weight: 600;">Scheduled Food Order 📅</h2>
+      <p style="margin: 4px 0 0 0; font-size: 14px; color: #0f766e;">A customer has pre-ordered food for an upcoming booking</p>
+    {{else}}
+      <h2 style="margin: 0; font-size: 18px; color: #0d9488; font-weight: 600;">New Food Order! 🍔</h2>
+      <p style="margin: 4px 0 0 0; font-size: 14px; color: #0f766e;">A customer has placed a new food order</p>
+    {{/if}}
+  </div>
+
+  <p style="font-size: 16px; margin-top: 0; color: #1e293b;">
+    Hello <strong style="font-weight: 600;">{{ownerName}}</strong>,
+  </p>
+
+  <p style="font-size: 15px; line-height: 1.6; color: #334155;">
+    You have received a new food order at your workspace. Here are the details:
+  </p>
+
+  <!-- Order Details Box -->
+  <table width="100%" cellpadding="0" cellspacing="0"
+    style="margin: 20px 0; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; border-collapse: separate;">
+    <tr style="background: #f8fafc;">
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569;">Customer</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #0d9488;">{{customerName}}</td>
+    </tr>
+    <tr>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569;">Workspace</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #0d9488;">{{entityName}}</td>
+    </tr>
+    <tr style="background: #f8fafc;">
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569;">Order ID</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b;">#{{orderNumber}}</td>
+    </tr>
+    <tr>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569;">Items Ordered</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b;">{{itemCount}}</td>
+    </tr>
+    <tr style="background: #f8fafc;">
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #475569;">Total Amount</td>
+      <td style="padding: 14px; font-weight: 900; font-size: 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b;">₹{{totalAmount}}</td>
+    </tr>
+    {{#if isScheduled}}
+    <tr>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; color: #475569;">Prepare By</td>
+      <td style="padding: 14px; font-weight: 600; font-size: 14px; color: #ef4444;">{{scheduledFor}}</td>
+    </tr>
+    {{/if}}
+  </table>
+
+  <p style="font-size: 15px; line-height: 1.6; color: #475569;">
+    Please view your entity dashboard to manage the order and update its status.
+  </p>
+
+  <p style="margin-top: 30px; font-size: 15px; line-height: 1.6; color: #1e293b;">
+    Thank you,<br />
+    <strong style="color: #0d9488;">WorkLeisure Team</strong>
+  </p>
+</div>

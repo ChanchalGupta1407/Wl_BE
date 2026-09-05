@@ -395,6 +395,14 @@ const sendEventUpdatedNotifications = async (eventId) => {
       });
     }
 
+    if (populated.venue?.email && String(populated.venue.email).includes('@')) {
+      recipients.push({
+        email: populated.venue.email,
+        name: populated.venue.name || 'there',
+        audience: 'entity',
+      });
+    }
+
     registrations.forEach((registration) => {
       const user = registration.user;
       if (!user?.email) return;

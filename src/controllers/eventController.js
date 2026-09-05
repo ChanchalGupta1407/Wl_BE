@@ -56,6 +56,7 @@ const {
   sendEventInviteRequestNotifyHost,
   sendEventInviteRequestRejected,
   sendEventInviteApprovedEmail,
+  sendEventUpdatedNotifications,
 } = require('../helper/eventEmailHelper');
 const User = require('../models/user');
 const { createAndQueueNotification } = require('../services/notificationService');
@@ -394,9 +395,6 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
   }
 
   if (isHost) {
-    if (!['Pending Approval', 'Rejected'].includes(event.status)) {
-      return sendError(res, 403, `Event cannot be edited while status is ${event.status}`);
-    }
 
     const {
       status: _ignoredStatus,
@@ -413,8 +411,6 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
 
     const nextEventPatch = {
       ...hostEditable,
-      status: 'Pending Approval',
-      venueApprovalStatus: 'Pending',
       visibility: hostEditable?.visibility || event.visibility || 'public',
     };
 
@@ -442,12 +438,14 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
     }
 
     if (hostCapacity !== undefined) {
-      const registrationsCount = await EventRegistration.countDocuments({ eventId: id });
-      if (registrationsCount > 0) {
-        return sendError(res, 403, 'Capacity cannot be changed after registrations have been made');
+      if (hostCapacity !== event.capacity) {
+        const bookedSeats = await getConfirmedBookedSeats(id);
+        if (hostCapacity < bookedSeats) {
+          return sendError(res, 400, `Capacity cannot be reduced below the number of currently booked seats (${bookedSeats}).`);
+        }
+        nextEventPatch.capacity = hostCapacity;
+        nextEventPatch.remainingSeats = hostCapacity - bookedSeats;
       }
-      nextEventPatch.capacity = hostCapacity;
-      nextEventPatch.remainingSeats = hostCapacity;
     }
 
     // Admin can update any field (including moderation state/internal notes) via this route.
@@ -463,11 +461,14 @@ exports.updateEvent = asyncErrorHandler(async (req, res) => {
       await syncEventPromoCodes(id, req.body.coupons);
     }
 
+    // Notify attendees and host about the update
+    void sendEventUpdatedNotifications(id);
+
     invalidateEventCache();
     return success(
       res,
       200,
-      'Event updated and resubmitted for approval',
+      'Event updated successfully',
       formatEventForClient(updatedEvent, { includeHiddenCoupons: true }),
     );
   }

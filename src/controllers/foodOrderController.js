@@ -535,7 +535,7 @@ exports.updateOrderStatus = asyncErrorHandler(async (req, res) => {
   success(res, 200, `Order status updated to ${status}`, { order: populated });
 });
 
-// ─── CANCEL ORDER ─────────────────────────────────────────────────────────────
+// ─── CANCEL OR REJECT ORDER ─────────────────────────────────────────────────────────────
 
 exports.cancelOrder = asyncErrorHandler(async (req, res) => {
   const { reason, refundMode } = req.body;
@@ -543,25 +543,154 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
 
   if (!order) return error(res, 404, 'Order not found.');
 
-  if (['READY', 'DELIVERED', 'CANCELLED'].includes(order.status)) {
-    return error(res, 400, `Cannot cancel an order that is ${order.status.toLowerCase()}.`);
+  if (['READY', 'DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status)) {
+    return error(res, 400, `Cannot modify an order that is ${order.status.toLowerCase()}.`);
   }
 
-  // The entity manager's "Reject Order" button lands here too, so anything cancelled after
-  // payment owes the customer their money back.
   const cancelledBy =
     order.customer.toString() === req.user.user_id.toString() ? 'customer' : 'entity';
 
   order._previousStatus = order.status;
-  order.status = 'CANCELLED';
-  order.cancelledAt = new Date();
-  order.cancellationReason = reason || '';
-  order.refundMode = refundMode || 'original';
+  
+  if (cancelledBy === 'customer') {
+    order.status = 'CANCELLED';
+    order.cancelledAt = new Date();
+    order.cancellationReason = reason || '';
+    order.refundMode = 'credits'; // Enforce credits for user cancellation
 
-  const refundResult = await refundFoodOrder(order, { reason, cancelledBy, refundMode });
+    const refundResult = await refundFoodOrder(order, { 
+      reason, 
+      cancelledBy, 
+      refundMode: 'credits',
+      refundPercentage: 50 // 50% penalty
+    });
 
-  // Take back the entity payout and platform commission credited when the order was paid.
-  // Food orders are all-or-nothing — there is no partial-refund tier here.
+    try {
+      if (refundResult.refundStatus === 'processed') {
+        await reverseCommissionAndDebitEntity({
+          sourceType: 'FoodOrder',
+          sourceId: order._id,
+          reversalPercentage: 100, // Still reverse 100% of entity payout since order is cancelled
+          reason: 'food_order_cancelled',
+          refundId: order.refundId || null,
+        });
+      }
+    } catch (reversalError) {
+      logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`);
+    }
+
+    try {
+      const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
+      const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
+      const customer = await User.findById(order.customer, 'name');
+
+      await notifyFoodOrderCancelled(order.customer, ownerId, {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        entityName: entityDoc?.name || 'Workspace',
+        customerName: customer?.name || 'Customer',
+        cancelledBy,
+        reason: reason || '',
+        refund: {
+          amount: refundResult.totalRefunded,
+          status: refundResult.refundStatus,
+          timeline: 'credits',
+        },
+      });
+    } catch (notifErr) {
+      console.error('Food order cancellation notification error:', notifErr);
+    }
+
+    return success(res, 200, 'Order cancelled successfully', { order, refund: refundResult });
+
+  } else {
+    // Entity Rejection
+    order.status = 'REJECTED';
+    order.cancelledAt = new Date();
+    order.cancellationReason = reason || '';
+    
+    const hasGatewayPortion = order.paymentStatus === 'PAID' && order.finalAmount > 0;
+    const hasCreditPortion = order.creditsUsed > 0;
+    
+    if (hasGatewayPortion) {
+      order.refundStatus = 'pending_user_choice';
+    } else if (hasCreditPortion) {
+      // If only paid in credits, refund immediately since there is no gateway choice
+      const refundResult = await refundFoodOrder(order, { reason, cancelledBy, refundMode: 'credits', refundPercentage: 100 });
+      try {
+        if (refundResult.refundStatus === 'processed') {
+          await reverseCommissionAndDebitEntity({
+            sourceType: 'FoodOrder',
+            sourceId: order._id,
+            reversalPercentage: 100,
+            reason: 'food_order_rejected',
+            refundId: null,
+          });
+        }
+      } catch (err) {
+        logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${err.message}`);
+      }
+    } else {
+      order.refundStatus = 'none';
+    }
+
+    await order.save();
+
+    try {
+      const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
+      const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
+      const customer = await User.findById(order.customer, 'name');
+
+      await notifyFoodOrderCancelled(order.customer, ownerId, {
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        entityName: entityDoc?.name || 'Workspace',
+        customerName: customer?.name || 'Customer',
+        cancelledBy,
+        reason: reason || '',
+        refund: {
+          amount: order.finalAmount,
+          status: order.refundStatus,
+          timeline: 'pending_user_choice',
+        },
+      });
+    } catch (notifErr) {
+      console.error('Food order rejection notification error:', notifErr);
+    }
+
+    return success(res, 200, 'Order rejected successfully. User notified to claim refund.', { order });
+  }
+});
+
+// ─── CLAIM REFUND ─────────────────────────────────────────────────────────────
+
+exports.claimRefund = asyncErrorHandler(async (req, res) => {
+  const { refundMode } = req.body;
+  const order = await FoodOrder.findById(req.params.id);
+
+  if (!order) return error(res, 404, 'Order not found.');
+
+  if (order.customer.toString() !== req.user.user_id.toString()) {
+    return error(res, 403, 'Unauthorized.');
+  }
+
+  if (order.status !== 'REJECTED' || order.refundStatus !== 'pending_user_choice') {
+    return error(res, 400, 'Refund cannot be claimed for this order state.');
+  }
+
+  if (!['credits', 'original'].includes(refundMode)) {
+    return error(res, 400, 'Invalid refund mode.');
+  }
+
+  order.refundMode = refundMode;
+  
+  const refundResult = await refundFoodOrder(order, { 
+    reason: order.cancellationReason || 'Order rejected by entity', 
+    cancelledBy: 'entity', 
+    refundMode,
+    refundPercentage: 100 
+  });
+
   try {
     if (refundResult.refundStatus === 'processed') {
       await reverseCommissionAndDebitEntity({
@@ -573,34 +702,9 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
       });
     }
   } catch (reversalError) {
-    logger.error(
-      `[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`,
-    );
+    logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`);
   }
 
-  // Send cancellation notifications
-  try {
-    const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
-    const ownerId = entityDoc?.owner?._id || entityDoc?.owner;
-    const customer = await User.findById(order.customer, 'name');
-
-    await notifyFoodOrderCancelled(order.customer, ownerId, {
-      orderId: order._id,
-      orderNumber: order.orderNumber,
-      entityName: entityDoc?.name || 'Workspace',
-      customerName: customer?.name || 'Customer',
-      cancelledBy,
-      reason: reason || '',
-      refund: {
-        amount: refundResult.totalRefunded,
-        status: refundResult.refundStatus,
-        // Credits are usable immediately; gateway money takes the Razorpay settlement window.
-        timeline: refundResult.gatewayAmount > 0 ? REFUND_TIMELINE : 'credits',
-      },
-    });
-  } catch (notifErr) {
-    console.error('Food order cancellation notification error:', notifErr);
-  }
-
-  success(res, 200, 'Order cancelled successfully', { order, refund: refundResult });
+  return success(res, 200, 'Refund processed successfully.', { order, refund: refundResult });
 });
+
