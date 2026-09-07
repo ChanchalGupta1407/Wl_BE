@@ -164,7 +164,7 @@ router.post('/send-money/verify', verifySendMoneyPayment);
  *       201:
  *         description: Cashout request created
  */
-router.post('/cashout-request', authorize(['entity_manager']), createCashoutRequest);
+router.post('/cashout-request', authorize(['entity_manager', 'professional']), createCashoutRequest);
 
 /**
  * @swagger
@@ -329,7 +329,7 @@ router.get('/transactions', getWalletTransactions);
  *       200:
  *         description: List of entity transactions
  */
-router.get('/entity/transactions', authorize(['entity_manager']), getEntityWalletTransactions);
+router.get('/entity/transactions', authorize(['entity_manager', 'professional']), getEntityWalletTransactions);
 
 /**
  * @swagger

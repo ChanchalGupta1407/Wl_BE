@@ -11,10 +11,10 @@ const mongoose = require('mongoose');
  */
 const platformRevenueTransactionSchema = new mongoose.Schema(
   {
-    // --- Source ---
+    // --- Source --- 
     sourceType: {
       type: String,
-      enum: ['Booking', 'FoodOrder', 'QRPayment'],
+      enum: ['Booking', 'FoodOrder', 'QRPayment', 'EventTicket'],
       required: true,
     },
     sourceId: {
@@ -29,10 +29,16 @@ const platformRevenueTransactionSchema = new mongoose.Schema(
     },
 
     // --- Party ---
+    professionalId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: false,
+      index: true,
+    },
     entityId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',
-      required: true,
+      required: false,
       index: true,
     },
 

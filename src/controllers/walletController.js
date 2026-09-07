@@ -369,73 +369,87 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
   const amountInPaise = Math.round(amount * 100); // Convert to cents
 
   let entityId = req.user.entity_id;
-
-  logger.info(
-    `[TRANSACTION] [${new Date().toISOString()}] Action: createCashoutRequest | User: ${req.user.user_id} | Details: Requesting cashout ${amountInPaise}`,
-  );
+  const userId = req.user.user_id;
 
   if (!entityId) {
-    const userId = req.user.user_id;
     const entity = await Entity.findOne({ owner: userId });
     if (entity) {
       entityId = entity._id;
     }
   }
 
-  if (!entityId || !amountInPaise || amountInPaise <= 0) {
-    return next(new ErrorHandler('Please provide valid entityId and amount', 400));
+  const isUserCashout = !entityId;
+  const targetId = isUserCashout ? userId : entityId;
+  const TargetModel = isUserCashout ? User : Entity;
+
+  if (!targetId || !amountInPaise || amountInPaise <= 0) {
+    return next(new ErrorHandler('Please provide valid amount and account details', 400));
   }
 
   const session = await mongoose.startSession();
 
   try {
     const walletTransaction = await session.withTransaction(async (session) => {
-      // Pessimistic lock on the Entity to serialize concurrent cashout requests
-      const entity = await Entity.findOneAndUpdate(
-        { _id: entityId },
+      // Pessimistic lock to serialize concurrent cashout requests
+      const target = await TargetModel.findOneAndUpdate(
+        { _id: targetId },
         { $set: { updatedAt: new Date() } },
         { new: true, session },
       );
 
-      if (!entity) {
-        throw new Error('Entity not found');
+      if (!target) {
+        throw new Error(isUserCashout ? 'User not found' : 'Entity not found');
       }
 
-      if (entity.walletBalance < amountInPaise) {
+      if (target.walletBalance < amountInPaise) {
         throw new Error('Insufficient wallet balance for cashout');
       }
 
-      // Check if entity has bank details
-      if (!entity.bankDetails || !entity.bankDetails.accountNumber || !entity.bankDetails.ifsc) {
-        throw new Error('Please add bank details to your entity profile before requesting cashout');
+      // Check if target has bank details
+      if (!target.bankDetails || !target.bankDetails.accountNumber || !target.bankDetails.ifsc) {
+        throw new Error('Please add bank details to your profile before requesting cashout');
       }
 
       // Frequency Validation
-      if (entity.cashoutFrequency && entity.cashoutFrequency !== 'Manual') {
-        if (entity.lastCashoutDate) {
+      if (target.cashoutFrequency && target.cashoutFrequency !== 'Manual') {
+        if (target.lastCashoutDate) {
           const now = new Date();
-          const lastDate = new Date(entity.lastCashoutDate);
+          const lastDate = new Date(target.lastCashoutDate);
           const diffTime = Math.abs(now - lastDate);
           const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
           let requiredDays = 0;
-          if (entity.cashoutFrequency === 'Weekly') requiredDays = 7;
-          else if (entity.cashoutFrequency === 'Biweekly') requiredDays = 14;
-          else if (entity.cashoutFrequency === 'Monthly') requiredDays = 30;
+          if (target.cashoutFrequency === 'Weekly') requiredDays = 7;
+          else if (target.cashoutFrequency === 'Biweekly') requiredDays = 14;
+          else if (target.cashoutFrequency === 'Monthly') requiredDays = 30;
 
           if (diffDays < requiredDays) {
             throw new Error(
-              `You can only cashout ${entity.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
+              `You can only cashout ${target.cashoutFrequency}. Next cashout available in ${requiredDays - diffDays} days.`,
             );
           }
         }
       }
 
+      // Calculate Locked Funds (Funds from events that are not yet T+7)
+      const lockedFundsAgg = await WalletTransaction.aggregate([
+        {
+          $match: {
+            ...(isUserCashout ? { professionalId: new mongoose.Types.ObjectId(targetId) } : { entityId: new mongoose.Types.ObjectId(targetId) }),
+            type: 'event_ticket',
+            lockedUntil: { $gt: new Date() },
+          },
+        },
+        { $group: { _id: null, totalLocked: { $sum: '$amount' } } },
+      ]).session(session);
+
+      const totalLockedAmount = lockedFundsAgg.length > 0 ? lockedFundsAgg[0].totalLocked : 0;
+
       // Pending Balance Validation
       const pendingRequests = await WalletTransaction.aggregate([
         {
           $match: {
-            entityId: new mongoose.Types.ObjectId(entityId),
+            ...(isUserCashout ? { professionalId: new mongoose.Types.ObjectId(targetId), entityId: null } : { entityId: new mongoose.Types.ObjectId(targetId) }),
             type: 'cashout-request',
             status: 'pending',
           },
@@ -445,15 +459,16 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
 
       const totalPendingAmount = pendingRequests.length > 0 ? pendingRequests[0].totalPending : 0;
 
-      if (entity.walletBalance - totalPendingAmount < amountInPaise) {
-        throw new Error('Insufficient wallet balance considering your pending cashout requests');
+      const availableBalance = target.walletBalance - totalLockedAmount - totalPendingAmount;
+      if (availableBalance < amountInPaise) {
+        throw new Error('Insufficient available balance (some funds may be locked or pending)');
       }
 
       const newTransaction = await WalletTransaction.create(
         [
           {
-            professionalId: null,
-            entityId,
+            professionalId: isUserCashout ? targetId : null,
+            entityId: !isUserCashout ? targetId : null,
             amount: amountInPaise, // Store in paise
             type: 'cashout-request',
             status: 'pending',
@@ -470,21 +485,24 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
     );
 
     try {
-      const entityDoc = await Entity.findById(entityId).select('name');
+      const targetName = isUserCashout 
+        ? (await User.findById(targetId).select('name'))?.name 
+        : (await Entity.findById(targetId).select('name'))?.name;
+        
       const admins = await User.find({ role: 'admin' });
       for (const admin of admins) {
         await createAndQueueNotification(
           admin._id,
           NOTIFICATION_TYPES.GENERAL,
           'cashout_request_admin',
-          { entityName: entityDoc?.name || 'A workspace', amount: amountInPaise / 100 },
+          { entityName: targetName || 'A user/workspace', amount: amountInPaise / 100 },
           'New Cashout Request',
-          `${entityDoc?.name || 'A workspace'} requested a cashout of ₹${amountInPaise / 100}`,
+          `${targetName || 'A user/workspace'} requested a cashout of ₹${amountInPaise / 100}`,
           { url: '/admin/finance/cashout' },
           null,
           'New Cashout Request Received',
           'cashout_request_admin_email',
-          { entityName: entityDoc?.name || 'A workspace', amount: amountInPaise / 100 },
+          { entityName: targetName || 'A user/workspace', amount: amountInPaise / 100 },
         );
       }
     } catch (notifErr) {
@@ -512,18 +530,28 @@ const createCashoutRequest = asyncHandler(async (req, res, next) => {
 const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
   const userId = req.user.user_id;
 
-  // Find entity owned by this user
   let entityId = req.user.entity_id;
   if (!entityId) {
     const entity = await Entity.findOne({ owner: userId });
-    if (!entity) {
-      return error(res, 404, 'Entity not found for this user');
+    if (entity) {
+      entityId = entity._id;
     }
-    entityId = entity._id;
   }
 
-  const transactions = await WalletTransaction.find({ entityId })
+  const isUserCashout = !entityId;
+  const targetId = isUserCashout ? userId : entityId;
+  const TargetModel = isUserCashout ? User : Entity;
+
+  const target = await TargetModel.findById(targetId);
+  if (!target) {
+    return error(res, 404, isUserCashout ? 'User not found' : 'Entity not found');
+  }
+
+  const query = isUserCashout ? { professionalId: targetId } : { entityId: targetId };
+
+  const transactions = await WalletTransaction.find(query)
     .populate('professionalId', 'name email')
+    .populate('eventId', 'title startDateTime endDateTime status')
     .populate({
       path: 'platformRevenueTransactionId',
       populate: {
@@ -534,7 +562,23 @@ const getEntityWalletTransactions = asyncHandler(async (req, res, next) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  success(res, 200, 'Entity wallet transactions fetched successfully', { data: transactions });
+  const now = new Date();
+  let lockedBalance = 0;
+  
+  transactions.forEach(tx => {
+    if (tx.type === 'event_ticket' && tx.lockedUntil && new Date(tx.lockedUntil) > now) {
+      lockedBalance += tx.amount;
+    }
+  });
+
+  const availableBalance = Math.max(0, target.walletBalance - lockedBalance);
+
+  success(res, 200, 'Wallet transactions fetched successfully', { 
+    data: transactions,
+    walletBalance: target.walletBalance,
+    lockedBalance,
+    availableBalance
+  });
 });
 
 const completeCashout = asyncHandler(async (req, res, next) => {
@@ -563,22 +607,26 @@ const completeCashout = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Invalid transaction for cashout completion', 400);
     }
 
-    entity = await Entity.findById(walletTransaction.entityId).session(session);
-    if (!entity) {
-      throw new ErrorHandler('Entity not found', 404);
+    const isUserCashout = !walletTransaction.entityId;
+    const targetId = isUserCashout ? walletTransaction.professionalId : walletTransaction.entityId;
+    const TargetModel = isUserCashout ? User : Entity;
+
+    const target = await TargetModel.findById(targetId).session(session);
+    if (!target) {
+      throw new ErrorHandler(isUserCashout ? 'User not found' : 'Entity not found', 404);
     }
 
     // Double check balance
-    if (entity.walletBalance < walletTransaction.amount) {
+    if (target.walletBalance < walletTransaction.amount) {
       throw new ErrorHandler('Insufficient wallet balance', 400);
     }
 
     walletTransaction.status = 'processing'; // Set to processing initially
     await walletTransaction.save({ session });
 
-    // Decrement entity's walletBalance atomically and update lastCashoutDate
-    await Entity.findByIdAndUpdate(
-      walletTransaction.entityId,
+    // Decrement walletBalance atomically and update lastCashoutDate
+    await TargetModel.findByIdAndUpdate(
+      targetId,
       {
         $inc: { walletBalance: -walletTransaction.amount },
         $set: { lastCashoutDate: new Date() },
@@ -596,37 +644,42 @@ const completeCashout = asyncHandler(async (req, res, next) => {
 
   // --- OUTSIDE TRANSACTION: External Razorpay calls ---
   try {
+    const isUserCashout = !walletTransaction.entityId;
+    const targetId = isUserCashout ? walletTransaction.professionalId : walletTransaction.entityId;
+    const TargetModel = isUserCashout ? User : Entity;
+    const target = await TargetModel.findById(targetId);
+
     // 1. Create/Get Contact
-    let contactId = entity.razorpayAccount?.contactId;
+    let contactId = target.razorpayAccount?.contactId;
     if (!contactId) {
       const contactResponse = await razorpayService.createContact(
-        entity.name,
-        entity.email,
-        entity.contact_no,
+        target.name,
+        target.email,
+        target.contact_no || target.phone, // users might have phone instead of contact_no
         'vendor',
-        entity._id.toString(),
+        target._id.toString(),
       );
       contactId = contactResponse.id;
 
-      // Update Entity with Contact ID
-      await Entity.findByIdAndUpdate(entity._id, { 'razorpayAccount.contactId': contactId });
+      // Update Target with Contact ID
+      await TargetModel.findByIdAndUpdate(target._id, { 'razorpayAccount.contactId': contactId });
     }
 
     // 2. Create/Get Fund Account
-    let fundAccountId = entity.razorpayAccount?.fundAccountId;
+    let fundAccountId = target.razorpayAccount?.fundAccountId;
     if (!fundAccountId) {
       const fundAccountResponse = await razorpayService.createFundAccount(
         contactId,
         'bank_account',
         {
-          name: entity.bankDetails.beneficiaryName || entity.name,
-          ifsc: entity.bankDetails.ifsc,
-          account_number: entity.bankDetails.accountNumber,
+          name: target.bankDetails.beneficiaryName || target.name,
+          ifsc: target.bankDetails.ifsc,
+          account_number: target.bankDetails.accountNumber,
         },
       );
       fundAccountId = fundAccountResponse.id;
 
-      await Entity.findByIdAndUpdate(entity._id, {
+      await TargetModel.findByIdAndUpdate(target._id, {
         'razorpayAccount.fundAccountId': fundAccountId,
       });
     }
@@ -668,9 +721,13 @@ const completeCashout = asyncHandler(async (req, res, next) => {
           typeof error.message === 'string' ? error.message.substring(0, 200) : 'Razorpay error';
         await walletTransaction.save({ session });
 
-        // Refund the entity
-        await Entity.findByIdAndUpdate(
-          walletTransaction.entityId,
+        // Refund the target
+        const isUserCashout = !walletTransaction.entityId;
+        const TargetModel = isUserCashout ? User : Entity;
+        const targetId = isUserCashout ? walletTransaction.professionalId : walletTransaction.entityId;
+
+        await TargetModel.findByIdAndUpdate(
+          targetId,
           { $inc: { walletBalance: walletTransaction.amount } },
           { session, new: true },
         );
@@ -706,7 +763,7 @@ const manualSettleCashout = asyncHandler(async (req, res, next) => {
   const session = await mongoose.startSession();
   session.startTransaction();
 
-  let entity;
+  let target;
   let walletTransaction;
   try {
     walletTransaction = await WalletTransaction.findById(transactionId).session(session);
@@ -718,12 +775,6 @@ const manualSettleCashout = asyncHandler(async (req, res, next) => {
       throw new ErrorHandler('Invalid transaction for manual settlement', 400);
     }
 
-    entity = await Entity.findById(walletTransaction.entityId).session(session);
-    if (!entity) {
-      throw new ErrorHandler('Entity not found', 404);
-    }
-
-    // Double check balance
     if (entity.walletBalance < walletTransaction.amount) {
       throw new ErrorHandler('Insufficient wallet balance', 400);
     }

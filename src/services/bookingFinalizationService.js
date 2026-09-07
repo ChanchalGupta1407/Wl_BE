@@ -390,12 +390,15 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
       // 2. Handle Cash Portion (if any actual money was paid or promo/credits applied)
       const creditDiscountPaise = Math.round((redeemPointsValue || 0) * 100);
       if (finalAmountPaise > 0 || promoDiscountPaise > 0 || creditDiscountPaise > 0) {
-        // Gross = cash + promo + credits so entity accounting matches QR/wallet path
+        // Commission is calculated only on the actual amount paid by the customer (cash + points).
+        // Promo discounts (like first free booking) are completely excluded from the entity's earning base.
+        const baseAmountForCommission = finalAmountPaise + creditDiscountPaise;
+
         const cashCommissionResult = await calculateCommission({
           entityId: bookingData.entity_id,
           systemType: 'Booking',
-          grossAmount: finalAmountPaise + promoDiscountPaise + creditDiscountPaise,
-          discountAmount: promoDiscountPaise + creditDiscountPaise,
+          grossAmount: baseAmountForCommission,
+          discountAmount: creditDiscountPaise,
           pgFee: 0,
         });
 
@@ -405,7 +408,7 @@ const finalizeBookingTransaction = async (transactionId, options = {}) => {
           paymentTransactionId: transaction._id,
           entityId: bookingData.entity_id,
           commissionResult: cashCommissionResult,
-          grossAmount: finalAmountPaise + promoDiscountPaise + creditDiscountPaise,
+          grossAmount: baseAmountForCommission,
           isSubsidyPayment: false,
           skipReason: cashCommissionResult.skipReason,
           session: txSession,

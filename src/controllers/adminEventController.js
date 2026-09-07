@@ -13,7 +13,7 @@
 const Event = require('../models/event');
 const User = require('../models/user');
 const { formatEventForClient, isEventPast } = require('../utils/eventUtils');
-const { syncEventRemainingSeats } = require('../utils/eventSeatUtils');
+const { syncEventRemainingSeats, getConfirmedBookedSeats } = require('../utils/eventSeatUtils');
 const {
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
@@ -412,6 +412,15 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   for (const protectedField of ADMIN_EVENT_PROTECTED_FIELDS) {
     delete updateData[protectedField];
   }
+
+  if (updateData.capacity !== undefined && updateData.capacity !== existingEvent.capacity) {
+    const bookedSeats = await getConfirmedBookedSeats(eventId);
+    if (updateData.capacity < bookedSeats) {
+      return sendError(res, 400, `Capacity cannot be reduced below the number of currently booked seats (${bookedSeats}).`);
+    }
+    updateData.remainingSeats = updateData.capacity - bookedSeats;
+  }
+
 
   if (Object.prototype.hasOwnProperty.call(updateData, 'venueId')) {
     const venueResolution = await resolveEventVenueLink({

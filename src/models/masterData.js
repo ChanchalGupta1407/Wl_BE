@@ -42,4 +42,4 @@ const masterDataSchema = new mongoose.Schema({
 
 masterDataSchema.index({ type: 1, value: 1 }, { unique: true });
 
-module.exports = mongoose.model('MasterData', masterDataSchema);
+module.exports = mongoose.models.MasterData || mongoose.model('MasterData', masterDataSchema);
