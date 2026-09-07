@@ -9,6 +9,7 @@ const {
   updateOrderStatus,
   cancelOrder,
   verifyFoodOrderPayment,
+  claimRefund,
 } = require('../controllers/foodOrderController');
 
 // ─── Customer Endpoints ───────────────────────────────────────────────────────
@@ -157,6 +158,7 @@ router.get('/food-orders/:id', getOrderById);
  */
 // Cancel an order
 router.put('/food-orders/:id/cancel', cancelOrder);
+router.post('/food-orders/:id/claim-refund', claimRefund);
 
 // ─── Entity Manager Endpoints ─────────────────────────────────────────────────
 

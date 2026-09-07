@@ -115,13 +115,19 @@ exports.updateRule = asyncErrorHandler(async (req, res) => {
     'subscriptionSubsidyRate',
     'isActive',
     'notes',
-    // Scope fields: ruleType, venueTier, entityId, systemType intentionally excluded
-    // to avoid retroactive conflicts — create a new rule if scope needs to change.
+    'ruleType',
+    'venueTier',
+    'entityId',
+    'systemType',
   ];
 
   allowedFields.forEach((field) => {
     if (req.body[field] !== undefined) {
-      rule[field] = req.body[field];
+      if (req.body[field] === '' && (field === 'entityId' || field === 'venueTier')) {
+        rule[field] = null;
+      } else {
+        rule[field] = req.body[field];
+      }
     }
   });
 
