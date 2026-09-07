@@ -312,7 +312,6 @@ module.exports = function (agenda) {
         await transaction.save();
       }
     } catch (err) {
-    } catch (err) {
       logger.error(`[Agenda] Error in expire_wallet_transaction:`, err);
     }
   });
