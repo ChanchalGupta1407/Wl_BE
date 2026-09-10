@@ -60,6 +60,21 @@ const planSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    pricingOptions: [
+      {
+        duration: { type: String, trim: true }, // custom duration strings allowed
+        label: { type: String, trim: true },
+        price: { type: Number, min: 0 },
+        expiryDate: { type: Date }, // Exact calendar date for expiry
+      }
+    ],
+    hasFreeTrial: {
+      type: Boolean,
+      default: false,
+    },
+    freeTrialUntil: {
+      type: Date,
+    },
     billingType: {
       type: String,
       enum: ['recurring', 'one_time'],
