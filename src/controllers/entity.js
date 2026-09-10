@@ -3,6 +3,7 @@ const Menu = require('../models/Menu');
 const MasterData = require('../models/masterData');
 const User = require('../models/user');
 const Entity = require('../models/entity');
+const Plan = require('../models/plan');
 const KeyHighlight = require('../models/keyhiglights');
 const Table = require('../models/tables');
 const Address = require('../models/address');
@@ -2632,9 +2633,7 @@ exports.generateOnboardingPaymentLink = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Entity not found');
   }
 
-  if (entity.onboardingPayment?.status === 'completed' || entity.onboardingPayment?.status === 'waived') {
-    return error(res, 400, 'Payment already completed or waived');
-  }
+  // Allow generating link even if completed, so users can upgrade their plan.
 
   const amount = entity.onboardingPayment?.amount || 1000;
   
@@ -2701,9 +2700,60 @@ exports.getOnboardingPaymentDetailsViaToken = asyncErrorHandler(async (req, res)
  * @access Public
  */
 exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res) => {
-  const { token } = req.body;
+  const { token, planId, selectedDuration } = req.body;
   if (!token) {
     return error(res, 400, 'Token is required');
+  }
+
+  // Backwards compatibility for hardcoded logic (optional)
+  const { plan, duration } = req.body;
+
+  let selectedPlan;
+  let onboardingFee = 0;
+  let isTrial = false;
+  let planDuration = 'month';
+  let planName = 'Custom Plan';
+  let exactExpiryDate = null;
+  
+  if (planId) {
+    selectedPlan = await Plan.findById(planId);
+    if (!selectedPlan) {
+      return error(res, 400, 'Invalid plan selected');
+    }
+
+    let chosenOption = null;
+    if (selectedDuration && selectedPlan.pricingOptions && selectedPlan.pricingOptions.length > 0) {
+      chosenOption = selectedPlan.pricingOptions.find(o => o.duration === selectedDuration);
+    }
+    
+    if (chosenOption) {
+      onboardingFee = chosenOption.price;
+      planDuration = chosenOption.duration;
+      planName = `${selectedPlan.name} (${chosenOption.label})`;
+      isTrial = chosenOption.price === 0;
+      exactExpiryDate = chosenOption.expiryDate || null;
+    } else {
+      onboardingFee = selectedPlan.planPrice || 0;
+      isTrial = selectedPlan.hasFreeTrial;
+      planDuration = selectedPlan.period || 'month';
+      planName = selectedPlan.name || 'Custom Plan';
+    }
+  } else if (plan && duration) {
+    // Old legacy logic
+    const PRICING = {
+      ECONOMICAL: { '1_month': 0, '3_months': 1000, '1_year': 5000 },
+      PREMIUM: { '3_months': 2500, '1_year': 10000 },
+      VIP: { '3_months': 5000, '1_year': 15000 }
+    };
+    if (!PRICING[plan] || PRICING[plan][duration] === undefined) {
+      return error(res, 400, 'Invalid plan or duration selected');
+    }
+    onboardingFee = PRICING[plan][duration];
+    isTrial = duration === '1_month' || duration === '3_months';
+    planDuration = duration;
+    planName = plan;
+  } else {
+    return error(res, 400, 'Plan selection is required');
   }
 
   let decoded;
@@ -2721,13 +2771,61 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
     return error(res, 404, 'Entity not found');
   }
 
-  if (entity.onboardingPayment?.status === 'completed' || entity.onboardingPayment?.status === 'waived') {
-    return error(res, 400, 'Payment already completed or waived');
-  }
-
-  const onboardingFee = entity.onboardingPayment?.amount || 5000;
+  // Allow order creation even if completed, so users can upgrade their plan.
 
   try {
+    if (onboardingFee === 0) {
+      // Handle free trial immediately without Razorpay
+      const getExpiryDate = (startDate, dur) => {
+        const d = new Date(startDate);
+        const lowerDur = (dur || '').toLowerCase();
+        
+        if (lowerDur === 'day') d.setDate(d.getDate() + 1);
+        else if (lowerDur === 'week') d.setDate(d.getDate() + 7);
+        else if (lowerDur === 'month' || lowerDur === '1_month') d.setMonth(d.getMonth() + 1);
+        else if (lowerDur === 'year' || lowerDur === '1_year') d.setFullYear(d.getFullYear() + 1);
+        else {
+          const match = lowerDur.match(/^(\d+)_([a-z]+)s?$/);
+          if (match) {
+            const num = parseInt(match[1], 10);
+            const unit = match[2];
+            if (unit.includes('day')) d.setDate(d.getDate() + num);
+            else if (unit.includes('week')) d.setDate(d.getDate() + (num * 7));
+            else if (unit.includes('month')) d.setMonth(d.getMonth() + num);
+            else if (unit.includes('year')) d.setFullYear(d.getFullYear() + num);
+          } else {
+            // Default fallback
+            d.setMonth(d.getMonth() + 1);
+          }
+        }
+        return d;
+      };
+
+      const startDate = new Date();
+      entity.onboardingPayment = {
+        ...entity.onboardingPayment,
+        status: 'completed',
+        amount: 0,
+        paidAt: startDate,
+        plan: planName,
+        planId: selectedPlan ? selectedPlan._id : undefined,
+        duration: planDuration,
+        isTrial,
+        exactExpiryDate: exactExpiryDate || null,
+        subscriptionStartDate: startDate,
+        subscriptionExpiryDate: exactExpiryDate ? new Date(exactExpiryDate) : getExpiryDate(startDate, planDuration),
+      };
+      await entity.save();
+      invalidateEntityCache(entity._id);
+
+      const User = require('../models/user');
+      await User.findByIdAndUpdate(entity.owner || decoded.entityId, { isNewUser: false });
+
+      return success(res, 200, 'Free plan activated successfully', {
+        data: { isFree: true }
+      });
+    }
+
     const order = await razorpayService.createRazorpayOrder(onboardingFee, 'INR');
 
     entity.onboardingPayment = {
@@ -2735,6 +2833,11 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       status: 'pending',
       orderId: order.id,
       amount: onboardingFee,
+      plan: planName,
+      planId: selectedPlan ? selectedPlan._id : undefined,
+      duration: planDuration,
+      isTrial,
+      exactExpiryDate: exactExpiryDate || null,
     };
     await entity.save();
     invalidateEntityCache(entity._id);
@@ -2743,6 +2846,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       data: {
         orderId: order.id,
         amount: onboardingFee,
+        isFree: false
       }
     });
   } catch (err) {
