@@ -310,7 +310,7 @@ exports.createEventCreationOrder = asyncErrorHandler(async (req, res) => {
   const userId = req.user.user_id;
 
   // Retrieve platform fee config or default to 99
-  const MasterData = require('../models/masterdata');
+  const MasterData = require('../models/masterData');
   const feeConfig = await MasterData.findOne({ type: 'Config', value: 'EVENT_CREATION_FEE_INR' });
   const platformFee = feeConfig && !isNaN(Number(feeConfig.description)) ? Number(feeConfig.description) : 99;
 
