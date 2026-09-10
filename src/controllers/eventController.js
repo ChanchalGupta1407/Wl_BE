@@ -1245,7 +1245,10 @@ exports.broadcastEvent = asyncErrorHandler(async (req, res) => {
 
   const usersToBroadcast = await User.find({
     _id: { $in: pastUserIds },
-    'notificationPreferences.notificationTypes.eventBroadcasts': true,
+    $or: [
+      { 'notificationPreferences.notificationTypes.eventBroadcasts': true },
+      { 'notificationPreferences.notificationTypes.eventBroadcasts': { $exists: false } }
+    ],
   });
 
   const msg = `New Event: ${event.title} is happening soon!`;
