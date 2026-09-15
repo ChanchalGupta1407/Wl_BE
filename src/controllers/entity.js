@@ -2624,8 +2624,12 @@ exports.updateOnboardingFee = asyncErrorHandler(async (req, res) => {
 exports.generateOnboardingPaymentLink = asyncErrorHandler(async (req, res) => {
   const { entityId } = req.params;
 
-  if (req.user.role !== 'admin') {
-    return error(res, 403, 'Only admins can generate payment links');
+  // Allow admins and the entity manager who owns the entity
+  const isEntityOwner = req.user.role === 'entity_manager' && req.user.entity_id && req.user.entity_id.toString() === entityId;
+  const isAdmin = req.user.role === 'admin';
+
+  if (!isAdmin && !isEntityOwner) {
+    return error(res, 403, 'Unauthorized to generate payment links');
   }
 
   const entity = await Entity.findById(entityId);
