@@ -204,6 +204,33 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
 
   await newEvent.save();
 
+  if (razorpay_order_id) {
+    try {
+      const MasterData = require('../models/masterData');
+      const feeConfig = await MasterData.findOne({ type: 'Config', value: 'EVENT_CREATION_FEE_INR' });
+      const platformFee = feeConfig && !isNaN(Number(feeConfig.description)) ? Number(feeConfig.description) : 99;
+      
+      const PaymentTransaction = require('../models/paymentTransaction');
+      const transactionStatus = (razorpay_order_id.startsWith('free_event_order_') || razorpay_payment_id) ? 'completed' : 'pending';
+
+      await PaymentTransaction.create({
+        user: hostId,
+        amount: platformFee,
+        finalAmount: platformFee,
+        currency: 'INR',
+        orderId: razorpay_order_id,
+        paymentId: razorpay_payment_id || (razorpay_order_id.startsWith('free_event_order_') ? 'CREDIT_ONLY' : null),
+        status: transactionStatus,
+        type: 'event_creation',
+        metadata: {
+          eventId: newEvent._id,
+        },
+      });
+    } catch (err) {
+      logger.error(`Error saving event_creation payment transaction for event ${newEvent._id}:`, err);
+    }
+  }
+
   if (Array.isArray(req.body.coupons)) {
     await syncEventPromoCodes(newEvent._id, req.body.coupons);
   }
