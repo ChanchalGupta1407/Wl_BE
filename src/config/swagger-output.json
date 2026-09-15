@@ -18510,6 +18510,15 @@
                   }
                 }
               },
+              "pricingOptionId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "subscriber": {
                 "type": "object",
                 "properties": {

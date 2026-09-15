@@ -122,6 +122,14 @@ const finalizeSubscription = async ({
   const subscriber = await subscriberModel.findById(subscription.subscriber).session(session);
   if (subscriber) {
     subscriber.activeSubscription = subscription._id;
+
+    if (subscription.subscriberType === 'Entity') {
+      subscriber.onboardingPayment = subscriber.onboardingPayment || {};
+      subscriber.onboardingPayment.status = 'completed';
+      subscriber.onboardingPayment.plan = plan.name;
+      subscriber.onboardingPayment.subscriptionExpiryDate = endDate;
+    }
+
     await subscriber.save({ session });
   }
 

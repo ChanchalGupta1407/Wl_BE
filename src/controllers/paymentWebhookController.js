@@ -370,9 +370,18 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
           const { finalizeSubscription } = require('../services/subscriptionFinalizationService');
           const paymentEntity = payload.payment.entity;
 
+          let plan = subscription.plan;
+          if (subscription.pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
+            const selectedOption = plan.pricingOptions.id(subscription.pricingOptionId);
+            if (selectedOption) {
+              plan = { ...plan.toObject() };
+              plan.period = selectedOption.durationMonths + ' months';
+            }
+          }
+
           await finalizeSubscription({
             subscription,
-            plan: subscription.plan,
+            plan,
             paymentDetails: {
               paymentId: paymentEntity.id,
               orderId: paymentEntity.order_id,

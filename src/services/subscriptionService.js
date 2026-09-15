@@ -8,7 +8,7 @@ const mongoose = require('mongoose');
 const razorpayService = require('./razorpayService');
 const { agenda } = require('../agenda/agendaManager');
 const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
-const { finalizeSubscription } = require('./subscriptionFinalizationService');
+const { finalizeSubscription, calculateEndDate } = require('./subscriptionFinalizationService');
 
 class SubscriptionService {
   /**
@@ -27,7 +27,7 @@ class SubscriptionService {
     }).populate('plan');
   }
 
-  async createSubscription(planId, user) {
+  async createSubscription(planId, user, pricingOptionId = null) {
     const plan = await Plan.findById(planId);
     if (!plan || !plan.isActive) {
       throw new Error('Plan not found or is not active.');
@@ -54,8 +54,16 @@ class SubscriptionService {
       throw new Error('Invalid plan user type.');
     }
 
-    // Only check for Razorpay plan ID if the plan is not free and is recurring
-    if (plan.planPrice > 0 && plan.billingType === 'recurring' && !plan.razorpay_plan_id) {
+    let selectedPricingOption = null;
+    if (pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
+      selectedPricingOption = plan.pricingOptions.id(pricingOptionId);
+      if (!selectedPricingOption) {
+        throw new Error('Invalid pricing option selected.');
+      }
+    }
+
+    // Only check for Razorpay plan ID if the plan is not free and is recurring and no custom pricing option is selected
+    if (plan.planPrice > 0 && plan.billingType === 'recurring' && !selectedPricingOption && !plan.razorpay_plan_id) {
       throw new Error(
         'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
       );
@@ -82,11 +90,13 @@ class SubscriptionService {
       return { subscription: newActiveSubscription, plan: plan };
     }
 
-    if (plan.billingType === 'one_time') {
-      const razorpayOrder = await razorpayService.createRazorpayOrder(plan.planPrice);
+    if (plan.billingType === 'one_time' || selectedPricingOption) {
+      const priceToCharge = selectedPricingOption ? selectedPricingOption.price : plan.planPrice;
+      const razorpayOrder = await razorpayService.createRazorpayOrder(priceToCharge);
 
       const newActiveSubscription = new ActiveSubscription({
         plan: planId,
+        pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
         subscriber: subscriberId,
         subscriberType: subscriberType,
         status: 'pending_payment',
@@ -185,7 +195,7 @@ class SubscriptionService {
     return subscription;
   }
 
-  async changeSubscription(subscriptionId, newPlanId, user) {
+  async changeSubscription(subscriptionId, newPlanId, user, pricingOptionId = null) {
     let subscription = await ActiveSubscription.findById(subscriptionId).populate('plan');
 
     if (!subscription) {
@@ -239,13 +249,27 @@ class SubscriptionService {
       throw new Error('New plan not found or is not active.');
     }
 
+    let selectedPricingOption = null;
+    if (pricingOptionId && newPlan.pricingOptions && newPlan.pricingOptions.length > 0) {
+      selectedPricingOption = newPlan.pricingOptions.id(pricingOptionId);
+      if (!selectedPricingOption) {
+        throw new Error('Invalid pricing option selected.');
+      }
+    }
+
     // --- Proration Calculation ---
     const oldPlan = subscription.plan; // Already populated
+    let customProrationPlan = { ...newPlan.toObject() };
+    if (selectedPricingOption) {
+      customProrationPlan.planPrice = selectedPricingOption.price;
+      customProrationPlan.period = selectedPricingOption.durationMonths + ' months';
+    }
+
     const { proratedCredit, remainingDays, effectivePrice } = calculateSubscriptionProration({
       startDate: subscription.startDate,
       endDate: subscription.endDate,
       oldPlan,
-      newPlan,
+      newPlan: customProrationPlan,
     });
 
     // Do NOT cancel the old subscription on Razorpay here.
@@ -254,15 +278,16 @@ class SubscriptionService {
     let newPaymentGatewaySubscriptionId;
     let razorpayOrder = null;
     let razorpaySubscription = null;
-    const useOneTimeCheckout = newPlan.billingType === 'one_time' || proratedCredit > 0;
+    const useOneTimeCheckout = newPlan.billingType === 'one_time' || selectedPricingOption || proratedCredit > 0;
 
     if (effectivePrice === 0) {
       const newActiveSubscription = new ActiveSubscription({
         plan: newPlanId,
+        pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
         subscriber: subscription.subscriber._id,
         subscriberType: subscription.subscriberType,
         status: 'pending_payment',
-        billingType: newPlan.billingType,
+        billingType: selectedPricingOption ? 'one_time' : newPlan.billingType,
         previousPlan: oldPlan._id,
       });
 
@@ -328,10 +353,11 @@ class SubscriptionService {
     // Create a NEW subscription in the local database for the upgrade
     const newActiveSubscription = new ActiveSubscription({
       plan: newPlanId,
+      pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
       subscriber: subscription.subscriber._id,
       subscriberType: subscription.subscriberType,
       status: 'pending_payment',
-      billingType: newPlan.billingType,
+      billingType: selectedPricingOption ? 'one_time' : newPlan.billingType,
       previousPlan: oldPlan._id,
     });
 
