@@ -113,6 +113,13 @@ const finalizeSubscription = async ({
       ],
       { session },
     );
+
+    // Persist the last payment so the subscription page can display the real amount paid
+    subscription.lastPayment = {
+      paymentId: paymentDetails.paymentId,
+      amount: paymentDetails.amount,
+      date: paymentDetails.created_at || now,
+    };
   }
 
   await subscription.save({ session });
