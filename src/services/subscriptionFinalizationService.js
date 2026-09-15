@@ -128,6 +128,14 @@ const finalizeSubscription = async ({
       subscriber.onboardingPayment.status = 'completed';
       subscriber.onboardingPayment.plan = plan.name;
       subscriber.onboardingPayment.subscriptionExpiryDate = endDate;
+
+      // Mark the entity owner as no longer a new user
+      if (subscriber.owner) {
+        await User.findByIdAndUpdate(subscriber.owner, { isNewUser: false }).session(session);
+      }
+    } else if (subscription.subscriberType === 'User') {
+      // Mark the user as no longer a new user
+      subscriber.isNewUser = false;
     }
 
     await subscriber.save({ session });
