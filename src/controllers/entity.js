@@ -7,6 +7,7 @@ const Plan = require('../models/plan');
 const KeyHighlight = require('../models/keyhiglights');
 const Table = require('../models/tables');
 const Address = require('../models/address');
+const ActiveSubscription = require('../models/activeSubscription');
 const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const { uploadFileToS3 } = require('../utils/s3Uploader');
@@ -1323,6 +1324,11 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
   };
 
   // Final response
+  const activeSubscription = await ActiveSubscription.findOne({
+    subscriber: entityId,
+    subscriberType: 'Entity',
+  }).sort({ createdAt: -1 }).populate('plan').lean();
+
   const baseResponse = {
     _id: entity._id,
     entity_id: entity._id,
@@ -1395,6 +1401,7 @@ exports.getEntityById = asyncErrorHandler(async function (req, res) {
     isOpenNow: getEntityTimeStatus(entity) === 'Open',
     bankDetails: entity.bankDetails,
     onboardingPayment: entity.onboardingPayment,
+    subscription: activeSubscription,
     wifi: entity.wifi ? { ssid: entity.wifi.ssid, password: entity.wifi.password } : null,
   };
 
