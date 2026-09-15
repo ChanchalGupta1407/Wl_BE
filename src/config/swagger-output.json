@@ -6790,6 +6790,34 @@
         }
       }
     },
+    "/entity/{entityId}/onboarding-payment/link": {
+      "post": {
+        "summary": "Generate a 1-time payment link for onboarding fee",
+        "tags": [
+          "Entity"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link generated"
+          }
+        }
+      }
+    },
     "/admin/entity/{entityId}": {
       "delete": {
         "summary": "Delete an entity (Admin only)",
@@ -18482,6 +18510,15 @@
                   }
                 }
               },
+              "pricingOptionId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "subscriber": {
                 "type": "object",
                 "properties": {
@@ -22649,6 +22686,60 @@
                 }
               },
               "onboardingPayment.paidAt": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.plan": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.duration": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.exactExpiryDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.subscriptionStartDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.subscriptionExpiryDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.isTrial": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -27492,6 +27583,96 @@
                 }
               },
               "isCustomPricing": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "pricingOptions": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "properties": {
+                      "duration": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "label": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "price": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "expiryDate": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "_id": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "string"
+                          },
+                          "format": {
+                            "type": "string",
+                            "example": "uuid"
+                          }
+                        }
+                      },
+                      "__v": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "hasFreeTrial": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "freeTrialUntil": {
                 "type": "object",
                 "properties": {
                   "type": {

@@ -113,6 +113,13 @@ const finalizeSubscription = async ({
       ],
       { session },
     );
+
+    // Persist the last payment so the subscription page can display the real amount paid
+    subscription.lastPayment = {
+      paymentId: paymentDetails.paymentId,
+      amount: paymentDetails.amount,
+      date: paymentDetails.created_at || now,
+    };
   }
 
   await subscription.save({ session });
@@ -122,6 +129,22 @@ const finalizeSubscription = async ({
   const subscriber = await subscriberModel.findById(subscription.subscriber).session(session);
   if (subscriber) {
     subscriber.activeSubscription = subscription._id;
+
+    if (subscription.subscriberType === 'Entity') {
+      subscriber.onboardingPayment = subscriber.onboardingPayment || {};
+      subscriber.onboardingPayment.status = 'completed';
+      subscriber.onboardingPayment.plan = plan.name;
+      subscriber.onboardingPayment.subscriptionExpiryDate = endDate;
+
+      // Mark the entity owner as no longer a new user
+      if (subscriber.owner) {
+        await User.findByIdAndUpdate(subscriber.owner, { isNewUser: false }).session(session);
+      }
+    } else if (subscription.subscriberType === 'User') {
+      // Mark the user as no longer a new user
+      subscriber.isNewUser = false;
+    }
+
     await subscriber.save({ session });
   }
 

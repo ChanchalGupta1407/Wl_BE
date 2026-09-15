@@ -22,12 +22,16 @@ const getAllPaymentTransactions = asyncHandler(async (req, res) => {
     search, // Search by orderId or paymentId
     sortBy = 'createdAt',
     sortOrder = 'desc',
+    type,
   } = req.query;
 
   const filter = {};
 
   if (status) {
     filter.status = status;
+  }
+  if (type) {
+    filter.type = type;
   }
   if (userId) {
     filter.user = userId;

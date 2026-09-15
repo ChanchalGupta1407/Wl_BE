@@ -47,7 +47,7 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
  * @access Private (Authenticated User/Entity/Org)
  */
 exports.createSubscription = asyncErrorHandler(async (req, res) => {
-  const { planId } = req.body;
+  const { planId, pricingOptionId } = req.body;
   const user = req.user;
 
   logger.info(
@@ -55,7 +55,7 @@ exports.createSubscription = asyncErrorHandler(async (req, res) => {
   );
 
   try {
-    const result = await subscriptionService.createSubscription(planId, user);
+    const result = await subscriptionService.createSubscription(planId, user, pricingOptionId);
     logger.info(
       `[TRANSACTION] [${new Date().toISOString()}] Action: createSubscription | User: ${user?.user_id || 'unknown'} | Status: Success | Details: Subscription initiated`,
     );
@@ -103,7 +103,7 @@ exports.cancelSubscription = asyncErrorHandler(async (req, res) => {
  */
 exports.changeSubscription = asyncErrorHandler(async (req, res) => {
   const { subscriptionId } = req.params;
-  const { newPlanId } = req.body;
+  const { newPlanId, pricingOptionId } = req.body;
   const user = req.user;
 
   try {
@@ -111,6 +111,7 @@ exports.changeSubscription = asyncErrorHandler(async (req, res) => {
       subscriptionId,
       newPlanId,
       user,
+      pricingOptionId,
     );
     success(res, 200, 'Subscription changed successfully', {
       data: updatedSubscription,
@@ -453,9 +454,17 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     }
 
     // Calculate end date based on plan period
-    const plan = await Plan.findById(subscription.plan).session(session);
+    let plan = await Plan.findById(subscription.plan).session(session);
     if (!plan) {
       throw new ErrorHandler('Associated plan not found.', 404);
+    }
+
+    if (subscription.pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
+      const selectedOption = plan.pricingOptions.id(subscription.pricingOptionId);
+      if (selectedOption) {
+        plan = { ...plan.toObject() };
+        plan.period = selectedOption.durationMonths + ' months';
+      }
     }
 
     await finalizeSubscription({

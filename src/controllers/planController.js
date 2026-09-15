@@ -109,6 +109,9 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
+    pricingOptions,
+    hasFreeTrial,
+    freeTrialUntil,
     billingType,
     tier,
     config,
@@ -178,6 +181,9 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
+    pricingOptions,
+    hasFreeTrial,
+    freeTrialUntil,
     billingType,
     tier,
     config: sanitizePlanConfig(config),
@@ -265,6 +271,9 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing,
+    pricingOptions,
+    hasFreeTrial,
+    freeTrialUntil,
     billingType,
     tier,
     config,
@@ -340,6 +349,9 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   plan.displayColor = displayColor || plan.displayColor;
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
   plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
+  plan.pricingOptions = pricingOptions || plan.pricingOptions;
+  plan.hasFreeTrial = hasFreeTrial !== undefined ? hasFreeTrial : plan.hasFreeTrial;
+  if (freeTrialUntil !== undefined) plan.freeTrialUntil = freeTrialUntil;
   plan.billingType = billingType || plan.billingType;
   if (tier !== undefined) plan.tier = tier;
   if (config && typeof config === 'object') {

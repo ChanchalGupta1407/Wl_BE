@@ -11,6 +11,9 @@ const activeSubscriptionSchema = new mongoose.Schema(
       ref: 'Plan',
       required: true,
     },
+    pricingOptionId: {
+      type: mongoose.Schema.Types.ObjectId,
+    },
     // The entity that is subscribed
     subscriber: {
       type: mongoose.Schema.Types.ObjectId,
