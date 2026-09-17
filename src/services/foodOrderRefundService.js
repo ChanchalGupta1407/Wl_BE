@@ -83,6 +83,7 @@ const refundFoodOrder = async (order, options = {}) => {
     try {
       result.creditsRestored = await restoreRedeemedCredits(order.customer, order._id, {
         reason: `Food order ${order.orderNumber} cancelled - credits returned`,
+        onModel: 'FoodOrder',
       });
       // refundAmount is INR; creditsRestored is points — convert before summing
       order.refundAmount = (order.refundAmount || 0) + creditsToInr(result.creditsRestored);
@@ -114,7 +115,7 @@ const refundFoodOrder = async (order, options = {}) => {
           points: pointsForGateway,
           amount: refundableGatewayAmount,
           redeemedPoints: 0,
-          source: 'ADMIN_GRANT',
+          source: 'CANCELLATION_REFUND',
           sourceId: order._id,
           status: 'ACTIVE',
           expiryDate,
