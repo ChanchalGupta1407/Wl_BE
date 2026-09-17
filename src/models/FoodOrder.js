@@ -76,7 +76,7 @@ const foodOrderSchema = new mongoose.Schema(
     // Order lifecycle
     status: {
       type: String,
-      enum: ['PLACED', 'CONFIRMED', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED'],
+      enum: ['PLACED', 'CONFIRMED', 'PREPARING', 'READY', 'DELIVERED', 'CANCELLED', 'REJECTED'],
       default: 'PLACED',
     },
 
@@ -111,7 +111,7 @@ const foodOrderSchema = new mongoose.Schema(
     refundAmount: { type: Number, default: 0 },
     refundStatus: {
       type: String,
-      enum: ['none', 'pending', 'processed', 'failed'],
+      enum: ['none', 'pending', 'processed', 'failed', 'pending_user_choice'],
       default: 'none',
     },
     refundMode: {
@@ -148,12 +148,13 @@ foodOrderSchema.pre('save', function (next) {
     // that is already being prepared. When the two disagreed, the refund fired and the
     // subsequent save() threw, leaving the money refunded at the gateway and unrecorded here.
     const validTransitions = {
-      PLACED: ['CONFIRMED', 'CANCELLED'],
-      CONFIRMED: ['PREPARING', 'CANCELLED'],
-      PREPARING: ['READY', 'CANCELLED'],
+      PLACED: ['CONFIRMED', 'CANCELLED', 'REJECTED'],
+      CONFIRMED: ['PREPARING', 'CANCELLED', 'REJECTED'],
+      PREPARING: ['READY', 'CANCELLED', 'REJECTED'],
       READY: ['DELIVERED'],
       DELIVERED: [],
       CANCELLED: [],
+      REJECTED: [],
     };
 
     const previousStatus = this._previousStatus;

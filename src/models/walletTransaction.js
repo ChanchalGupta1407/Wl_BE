@@ -10,7 +10,16 @@ const walletTransactionSchema = new mongoose.Schema(
     entityId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Entity',
-      required: true,
+      required: false,
+    },
+    eventId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Event',
+      required: false,
+    },
+    lockedUntil: {
+      type: Date,
+      default: null,
     },
     amount: {
       type: Number, // Storing in smallest currency unit (paise)
@@ -30,7 +39,7 @@ const walletTransactionSchema = new mongoose.Schema(
       // 'reversal' is a debit: the entity payout being clawed back after the customer was
       // refunded. `amount` stays positive (schema enforces min 0) — the type carries the
       // direction. Reporting aggregations that sum money must exclude or negate it.
-      enum: ['purchase', 'cashout-request', 'cashout-complete', 'cashout-reject', 'reversal'],
+      enum: ['purchase', 'cashout-request', 'cashout-complete', 'cashout-reject', 'reversal', 'event_ticket'],
       required: true,
     },
     status: {

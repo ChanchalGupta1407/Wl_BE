@@ -253,6 +253,64 @@ const finalizeEventTransaction = async (transactionId, options = {}) => {
       t.completedAt = new Date();
       await t.save({ session: txSession });
 
+      if (t.amount > 0) {
+        const PlatformRevenueTransaction = require('../models/platformRevenueTransaction');
+        const WalletTransaction = require('../models/walletTransaction');
+        const User = require('../models/user');
+
+        const amountPaise = Math.round(t.amount * 100);
+        const commissionPaise = Math.round(amountPaise * 0.10);
+        const hostPayoutPaise = amountPaise - commissionPaise;
+
+        const Entity = require('../models/entity');
+        
+        const hostEntity = await Entity.findOne({ owner: event.hostId }).session(txSession);
+        
+        const revenueTx = new PlatformRevenueTransaction({
+          sourceType: 'EventTicket',
+          sourceId: registration._id,
+          paymentTransactionId: t._id,
+          ...(hostEntity ? { entityId: hostEntity._id } : { professionalId: event.hostId }),
+          grossAmount: amountPaise,
+          baseAmount: amountPaise,
+          platformCommission: commissionPaise,
+          entityPayout: hostPayoutPaise,
+          calculationType: 'percentage',
+          baseVariable: 'gross_total',
+          percentageApplied: 10,
+          status: 'settled',
+        });
+        await revenueTx.save({ session: txSession });
+
+        const lockedUntilDate = new Date(event.endDateTime || event.startDateTime);
+        lockedUntilDate.setDate(lockedUntilDate.getDate() + 7);
+
+        const walletTx = new WalletTransaction({
+          ...(hostEntity ? { entityId: hostEntity._id } : { professionalId: event.hostId }),
+          eventId: event._id,
+          amount: hostPayoutPaise,
+          type: 'event_ticket',
+          status: 'completed',
+          lockedUntil: lockedUntilDate,
+          platformRevenueTransactionId: revenueTx._id,
+        });
+        await walletTx.save({ session: txSession });
+
+        if (hostEntity) {
+          await Entity.findByIdAndUpdate(
+            hostEntity._id,
+            { $inc: { walletBalance: hostPayoutPaise } },
+            { session: txSession },
+          );
+        } else {
+          await User.findByIdAndUpdate(
+            event.hostId,
+            { $inc: { walletBalance: hostPayoutPaise } },
+            { session: txSession },
+          );
+        }
+      }
+
       logger.info(
         `[EventFinalization] Registered user ${userId} for event ${eventId} | seats=${bookedSeats} | tier=${registration.ticketCategory}`,
       );

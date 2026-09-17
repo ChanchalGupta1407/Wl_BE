@@ -1154,10 +1154,6 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
         user.photoURL = photoURL;
       }
 
-      // Mark as returning user
-      if (user.isNewUser) {
-        user.isNewUser = false;
-      }
     }
 
     // Handle FCM token — register in devices[] array

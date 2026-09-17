@@ -284,6 +284,16 @@ const entitySchema = new mongoose.Schema(
       paymentId: { type: String }, // Razorpay payment ID
       amount: { type: Number, default: 1000 }, // Amount in INR
       paidAt: { type: Date },
+      plan: {
+        type: String, // Dynamic now
+      },
+      duration: {
+        type: String, // Dynamic now
+      },
+      exactExpiryDate: { type: Date },
+      subscriptionStartDate: { type: Date },
+      subscriptionExpiryDate: { type: Date },
+      isTrial: { type: Boolean, default: false },
     },
 
     kitchenStatus: {

@@ -425,7 +425,7 @@ async function notifyFoodOrderPlaced(entityOwnerId, orderDetails = {}) {
       totalAmount,
       entityName,
       isScheduled,
-      scheduledFor: scheduledFor?.toISOString() || '',
+      scheduledFor: scheduledFor ? new Date(scheduledFor).toLocaleString('en-IN') : '',
     },
   );
 }
@@ -535,7 +535,19 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
   // by when is the whole point. Email args (9-11) are what unlock the refundNotification
   // template — without them src/utils/queue.js skips email entirely.
   const emailArgs =
-    refund?.amount > 0 ? buildRefundEmailArgs({ ...refund, customerName, headline, reason }) : [];
+    refund?.amount > 0
+      ? buildRefundEmailArgs({ ...refund, customerName, headline, reason })
+      : [
+          'Food Order Cancelled - WorkLeisure',
+          'food_order_cancelled_customer_email',
+          {
+            customerName: customerName || 'Customer',
+            entityName: entityName || 'Workspace',
+            orderNumber: orderNumber,
+            headline: headline,
+            reason: reason,
+          },
+        ];
 
   // Notify customer
   await createAndQueueNotification(
@@ -576,6 +588,15 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       type: 'food_order_cancelled',
       url: '/entity-manager/food-orders',
     },
+    null,
+    'Food Order Cancelled - WorkLeisure',
+    'food_order_cancelled_owner_email',
+    {
+      ownerName: 'Owner',
+      customerName,
+      orderNumber,
+      reason,
+    }
   );
 }
 
@@ -587,6 +608,8 @@ function buildRefundEmailArgs({ customerName, amount, timeline, headline, reason
   const settlement =
     timeline === 'credits'
       ? 'The amount has been returned to your WorkLeisure credits and is available to use right away.'
+      : timeline === 'pending_user_choice'
+      ? 'Please check your orders dashboard to claim your refund to your preferred destination.'
       : `The amount will be returned to your original payment method within ${timeline}.`;
 
   return [

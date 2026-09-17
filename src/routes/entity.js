@@ -756,6 +756,30 @@ router.post(
 
 /**
  * @swagger
+ * /entity/{entityId}/onboarding-payment/link:
+ *   post:
+ *     summary: Generate a 1-time payment link for onboarding fee
+ *     tags: [Entity]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: entityId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Link generated
+ */
+router.post(
+  '/entity/:entityId/onboarding-payment/link',
+  validateRestaurantId,
+  generateOnboardingPaymentLink,
+);
+
+/**
+ * @swagger
  * /admin/entity/{entityId}:
  *   delete:
  *     summary: Delete an entity (Admin only)

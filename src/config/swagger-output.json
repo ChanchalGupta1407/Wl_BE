@@ -6790,6 +6790,34 @@
         }
       }
     },
+    "/entity/{entityId}/onboarding-payment/link": {
+      "post": {
+        "summary": "Generate a 1-time payment link for onboarding fee",
+        "tags": [
+          "Entity"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entityId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link generated"
+          }
+        }
+      }
+    },
     "/admin/entity/{entityId}": {
       "delete": {
         "summary": "Delete an entity (Admin only)",
@@ -18482,6 +18510,15 @@
                   }
                 }
               },
+              "pricingOptionId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "subscriber": {
                 "type": "object",
                 "properties": {
@@ -22657,6 +22694,60 @@
                   }
                 }
               },
+              "onboardingPayment.plan": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.duration": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.exactExpiryDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.subscriptionStartDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.subscriptionExpiryDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.isTrial": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "kitchenStatus": {
                 "type": "object",
                 "properties": {
@@ -22856,6 +22947,24 @@
                 }
               },
               "status": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "termsAccepted": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "platformFeePaymentId": {
                 "type": "object",
                 "properties": {
                   "type": {
@@ -23646,6 +23755,7 @@
               "endDateTime",
               "capacity",
               "remainingSeats",
+              "termsAccepted",
               "hostId",
               "createdBy"
             ],
@@ -27481,6 +27591,96 @@
                   }
                 }
               },
+              "pricingOptions": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  },
+                  "properties": {
+                    "type": "object",
+                    "properties": {
+                      "duration": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "label": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "price": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "expiryDate": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "_id": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "string"
+                          },
+                          "format": {
+                            "type": "string",
+                            "example": "uuid"
+                          }
+                        }
+                      },
+                      "__v": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "hasFreeTrial": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "freeTrialUntil": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "billingType": {
                 "type": "object",
                 "properties": {
@@ -27728,6 +27928,15 @@
                   }
                 }
               },
+              "professionalId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "entityId": {
                 "type": "object",
                 "properties": {
@@ -27964,7 +28173,6 @@
             "example": [
               "sourceType",
               "sourceId",
-              "entityId",
               "grossAmount",
               "baseAmount",
               "platformCommission",
@@ -29793,6 +30001,78 @@
                   }
                 }
               },
+              "walletBalance": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.accountNumber": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.ifsc": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "bankDetails.beneficiaryName": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "razorpayAccount.contactId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "razorpayAccount.fundAccountId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "cashoutFrequency": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "lastCashoutDate": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "isDeleted": {
                 "type": "object",
                 "properties": {
@@ -30149,6 +30429,24 @@
                   }
                 }
               },
+              "eventId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "lockedUntil": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "amount": {
                 "type": "object",
                 "properties": {
@@ -30311,7 +30609,6 @@
           "required": {
             "type": "array",
             "example": [
-              "entityId",
               "amount",
               "type"
             ],

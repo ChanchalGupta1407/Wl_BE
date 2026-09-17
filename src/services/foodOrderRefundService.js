@@ -53,7 +53,7 @@ const resolvePaymentId = async (order) => {
  *                     refundStatus: string, totalRefunded: number }>}
  */
 const refundFoodOrder = async (order, options = {}) => {
-  const { reason = '', cancelledBy = 'customer', refundMode = 'original' } = options;
+  const { reason = '', cancelledBy = 'customer', refundMode = 'original', refundPercentage = 100 } = options;
 
   const result = {
     creditsRestored: 0,
@@ -98,17 +98,21 @@ const refundFoodOrder = async (order, options = {}) => {
 
   // 3. Money paid through Razorpay goes back to the original payment method or wallet credits
   if (hasGatewayPortion) {
-    if (refundMode === 'credits') {
-      try {
-        const { inrToCredits } = require('../config/creditConfig');
-        const CreditPoint = require('../models/creditpoint');
-        const pointsForGateway = inrToCredits(order.finalAmount);
-        const expiryDate = new Date();
-        expiryDate.setDate(expiryDate.getDate() + 90);
+    const refundableGatewayAmount = Math.round(order.finalAmount * (refundPercentage / 100));
+
+    if (refundableGatewayAmount > 0) {
+      if (refundMode === 'credits') {
+        try {
+          const { inrToCredits } = require('../config/creditConfig');
+          const CreditPoint = require('../models/creditpoint');
+          const pointsForGateway = inrToCredits(refundableGatewayAmount);
+          const expiryDate = new Date();
+          expiryDate.setDate(expiryDate.getDate() + 90);
 
         await CreditPoint.create({
           userId: order.customer,
           points: pointsForGateway,
+          amount: refundableGatewayAmount,
           redeemedPoints: 0,
           source: 'ADMIN_GRANT',
           sourceId: order._id,
@@ -117,46 +121,49 @@ const refundFoodOrder = async (order, options = {}) => {
           remarks: `Refund for cancelled food order ${order.orderNumber}`,
         });
 
-        result.creditsRestored += pointsForGateway;
-        result.gatewayAmount = order.finalAmount;
-        order.refundAmount = (order.refundAmount || 0) + order.finalAmount;
-        order.refundStatus = 'processed';
-        order.paymentStatus = 'REFUNDED';
-        logger.info(`[REFUND] Credits refund processed for order ${order.orderNumber}: ${pointsForGateway} pts`);
-      } catch (creditsErr) {
-        logger.error(`[REFUND] Credits refund failed for order ${order.orderNumber}: %O`, creditsErr);
-        order.refundStatus = 'failed';
-      }
-    } else {
-      try {
-        const paymentId = await resolvePaymentId(order);
-
-        if (!paymentId) {
-          logger.warn(
-            `[REFUND] Food order ${order.orderNumber} is PAID but has no refundable Razorpay payment (paymentId=${order.paymentId}). Skipping gateway refund.`,
-          );
-        } else {
-          logger.info(`[REFUND] Attempting Razorpay refund for order ${order.orderNumber}`);
-          const refund = await razorpayService.createRefund(paymentId, order.finalAmount, {
-            reason:
-              reason || `Order ${cancelledBy === 'entity' ? 'rejected by restaurant' : 'cancelled'}`,
-            orderNumber: order.orderNumber,
-          });
-
-          result.gatewayAmount = order.finalAmount;
-          result.refundId = refund?.id || null;
-
-          order.refundId = result.refundId;
-          order.refundAmount = (order.refundAmount || 0) + order.finalAmount;
+          result.creditsRestored += pointsForGateway;
+          result.gatewayAmount = refundableGatewayAmount;
+          order.refundAmount = (order.refundAmount || 0) + refundableGatewayAmount;
           order.refundStatus = 'processed';
           order.paymentStatus = 'REFUNDED';
-          logger.info(`[REFUND] Razorpay refund processed: ${result.refundId}`);
+          logger.info(`[REFUND] Credits refund processed for order ${order.orderNumber}: ${pointsForGateway} pts`);
+        } catch (creditsErr) {
+          logger.error(`[REFUND] Credits refund failed for order ${order.orderNumber}: %O`, creditsErr);
+          order.refundStatus = 'failed';
         }
-      } catch (refundErr) {
-        logger.error(`[REFUND] Razorpay refund failed for order ${order.orderNumber}: %O`, refundErr);
-        // Do not block the cancellation — flag it for manual intervention instead.
-        order.refundStatus = 'failed';
+      } else {
+        try {
+          const paymentId = await resolvePaymentId(order);
+
+          if (!paymentId) {
+            logger.warn(
+              `[REFUND] Food order ${order.orderNumber} is PAID but has no refundable Razorpay payment (paymentId=${order.paymentId}). Skipping gateway refund.`,
+            );
+          } else {
+            logger.info(`[REFUND] Attempting Razorpay refund for order ${order.orderNumber} amount ${refundableGatewayAmount}`);
+            const refund = await razorpayService.createRefund(paymentId, refundableGatewayAmount, {
+              reason:
+                reason || `Order ${cancelledBy === 'entity' ? 'rejected by restaurant' : 'cancelled'}`,
+              orderNumber: order.orderNumber,
+            });
+
+            result.gatewayAmount = refundableGatewayAmount;
+            result.refundId = refund?.id || null;
+
+            order.refundId = result.refundId;
+            order.refundAmount = (order.refundAmount || 0) + refundableGatewayAmount;
+            order.refundStatus = 'processed';
+            order.paymentStatus = 'REFUNDED';
+            logger.info(`[REFUND] Razorpay refund processed: ${result.refundId}`);
+          }
+        } catch (refundErr) {
+          logger.error(`[REFUND] Razorpay refund failed for order ${order.orderNumber}: %O`, refundErr);
+          // Do not block the cancellation — flag it for manual intervention instead.
+          order.refundStatus = 'failed';
+        }
       }
+    } else if (refundPercentage === 0) {
+      order.paymentStatus = 'REFUNDED'; // Mark as handled if no refund amount
     }
   }
 

@@ -4,6 +4,7 @@ const {
   verifyPaymentAndCreateBooking,
   getTransactionHistory,
   handleRazorpayCallback,
+  createEventCreationOrder,
 } = require('../controllers/paymentController');
 const { auth } = require('../middlewares/auth');
 
@@ -144,6 +145,8 @@ const router = express.Router();
  *           curl -X POST "http://localhost:3000/api/payment/create-payment-order" -H 'Content-Type: application/json' -H 'Authorization: Bearer YOUR_JWT_TOKEN' -d '{"amount": 50000, "currency": "INR", "receipt": "receipt_order_123", "bookingId": "60d0fe4f5311236168a109c0"}'
  * */
 router.post('/create-payment-order', auth, createPaymentOrder);
+
+router.post('/create-event-creation-order', auth, createEventCreationOrder);
 
 /**
  * @swagger

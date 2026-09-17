@@ -67,6 +67,15 @@ const EventSchema = new mongoose.Schema(
       default: 'Pending Approval',
       index: true,
     },
+    termsAccepted: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    platformFeePaymentId: {
+      type: String,
+      default: null,
+    },
     venueApprovalStatus: {
       type: String,
       enum: ['Pending', 'Approved', 'Rejected'],

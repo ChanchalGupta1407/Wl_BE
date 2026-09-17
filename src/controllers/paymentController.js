@@ -305,6 +305,34 @@ exports.createPaymentOrder = asyncErrorHandler(async (req, res) => {
   }
 });
 
+// Create event creation fee order
+exports.createEventCreationOrder = asyncErrorHandler(async (req, res) => {
+  const userId = req.user.user_id;
+
+  // Retrieve platform fee config or default to 99
+  const MasterData = require('../models/masterData');
+  const feeConfig = await MasterData.findOne({ type: 'Config', value: 'EVENT_CREATION_FEE_INR' });
+  const platformFee = feeConfig && !isNaN(Number(feeConfig.description)) ? Number(feeConfig.description) : 99;
+
+  const amountInPaise = Math.round(platformFee * 100);
+
+  if (amountInPaise <= 0) {
+    return res.status(200).json({
+      success: true,
+      order: { id: `free_event_order_${Date.now()}` },
+      finalAmount: 0,
+    });
+  }
+
+  const order = await razorpayService.createRazorpayOrder(amountInPaise / 100, 'INR');
+
+  res.status(200).json({
+    success: true,
+    order,
+    finalAmount: platformFee,
+  });
+});
+
 // ✅ Verify payment & create booking (Step 2)
 exports.verifyPaymentAndCreateBooking = asyncErrorHandler(async (req, res) => {
   const { orderId, paymentId, signature, transactionId } = req.body;
