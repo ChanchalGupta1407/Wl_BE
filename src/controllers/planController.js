@@ -117,6 +117,21 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     config,
   } = req.body;
 
+  // Basic required fields validation
+  if (!planId || !name || !userType) {
+    return error(res, 400, 'planId, name and userType are required fields.');
+  }
+
+  // For recurring plans, ensure planPrice and period are valid
+  if (billingType !== 'one_time') {
+    if (typeof planPrice !== 'number' || planPrice <= 0) {
+      return error(res, 400, 'planPrice must be a positive number for recurring plans.');
+    }
+    if (!period) {
+      return error(res, 400, 'period is required for recurring plans.');
+    }
+  }
+
   const existingPlan = await Plan.findOne({ planId });
   if (existingPlan) {
     return error(res, 400, 'Plan with this planId already exists.');

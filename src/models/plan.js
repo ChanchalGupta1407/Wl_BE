@@ -27,7 +27,8 @@ const planSchema = new mongoose.Schema(
     },
     planPrice: {
       type: Number,
-      required: true,
+      // Required for recurring plans; optional for one_time plans
+      required: function () { return this.billingType !== 'one_time'; },
       min: 0,
     },
     period: {
