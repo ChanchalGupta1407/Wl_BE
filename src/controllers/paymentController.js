@@ -440,22 +440,49 @@ exports.getTransactionHistory = async (req, res) => {
               },
             },
             {
+              $project: {
+                _id: 1,
+                customer: 1,
+                entity: 1,
+                totalAmount: 1,
+                finalAmount: 1,
+                refundAmount: 1,
+                paymentStatus: 1,
+                createdAt: 1,
+                updatedAt: 1,
+                cancelledAt: 1,
+                orderNumber: 1,
+                paymentMethod: 1,
+                refundMode: 1,
+                cancellationReason: 1,
+                events: {
+                  $cond: {
+                    if: { $eq: ['$paymentStatus', 'REFUNDED'] },
+                    then: [
+                      { type: 'food_order', status: 'completed', amount: '$totalAmount', finalAmount: '$finalAmount', isRefundEvent: false, displayDate: '$createdAt' },
+                      { type: 'food_order_refund', status: 'completed', amount: '$refundAmount', finalAmount: '$refundAmount', isRefundEvent: true, displayDate: { $ifNull: ['$cancelledAt', '$updatedAt'] } }
+                    ],
+                    else: [
+                      { type: 'food_order', status: 'completed', amount: '$totalAmount', finalAmount: '$finalAmount', isRefundEvent: false, displayDate: '$createdAt' }
+                    ]
+                  }
+                }
+              }
+            },
+            { $unwind: '$events' },
+            {
               $addFields: {
                 user: '$customer',
                 isFoodOrder: true,
-                type: 'food_order',
-                amount: '$totalAmount',
-                finalAmount: '$finalAmount',
-                status: {
-                  $switch: {
-                    branches: [
-                      { case: { $eq: ['$paymentStatus', 'REFUNDED'] }, then: 'refunded' },
-                    ],
-                    default: 'completed',
-                  },
-                },
+                type: '$events.type',
+                amount: '$events.amount',
+                finalAmount: '$events.finalAmount',
+                status: '$events.status',
+                isRefundEvent: '$events.isRefundEvent',
+                createdAt: '$events.displayDate'
               },
             },
+            { $project: { events: 0 } }
           ],
         },
       },

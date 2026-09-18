@@ -566,6 +566,10 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       url: '/booking/my-bookings',
       refundAmount: refund?.amount || 0,
       refundStatus: refund?.status || 'none',
+      ...(refund?.status === 'pending_user_choice' && {
+        refundOptions: ['credits', 'original'],
+        refundChoicePrompt: 'Please choose how you would like to receive your refund.',
+      }),
     },
     null,
     ...emailArgs,
