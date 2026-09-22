@@ -46,7 +46,7 @@ const getActiveSubscriptionForBooking = async (
     status: { $in: ['active', 'pending_cancellation'] },
   })
     .populate('plan')
-    .sort({ endDate: 1, createdAt: -1 });
+    .sort({ createdAt: -1, endDate: 1 });
 
   let activeSub = null;
   let exhaustedButValidSub = null;

@@ -23641,6 +23641,15 @@
                   }
                 }
               },
+              "isVipOnly": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "hostReminderEmailsSent.threeDays": {
                 "type": "object",
                 "properties": {
