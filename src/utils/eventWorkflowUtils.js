@@ -275,6 +275,11 @@ const normalizeEventPayload = (updateData = {}) => {
     normalizedData.capacity = normalizedCapacity;
   }
 
+  // 4. Normalize isVipOnly
+  if ('isVipOnly' in normalizedData) {
+    normalizedData.isVipOnly = normalizedData.isVipOnly === 'true' || normalizedData.isVipOnly === true;
+  }
+
   return normalizedData;
 };
 

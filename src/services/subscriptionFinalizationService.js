@@ -14,6 +14,7 @@ const {
   getIncludedCredits,
   getQuotaForPlan: resolvePlanQuota,
 } = require('./planRulesService');
+const { creditsToInr } = require('../config/creditConfig');
 
 /**
  * Calculates the end date for a subscription based on the plan's period.
@@ -52,7 +53,7 @@ const awardCreditPoints = async (userId, sourceId, plan, session) => {
         source: 'SUBSCRIPTION',
         sourceId,
         points: pointsToAdd,
-        amount: 0,
+        amount: creditsToInr(pointsToAdd),
         status: 'ACTIVE',
         remarks: `Credits from ${plan.name}`,
       },

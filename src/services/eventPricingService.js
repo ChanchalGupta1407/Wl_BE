@@ -1,5 +1,6 @@
 const { parseEndOfDayIST, parseDateTimeIST } = require('../utils/eventUtils');
 const PromoCode = require('../models/promoCodes');
+const subscriptionService = require('./subscriptionService');
 
 const normalizeBookedSeats = (bookedSeats) => {
   const parsedSeats = Number(bookedSeats);
@@ -187,14 +188,30 @@ const calculateEventPrice = async (event, bookedSeats, options = {}) => {
     throw new Error('Promo codes cannot be combined with group discounts');
   }
 
-  const subtotal = Math.max(0, groupPricing.seatPrice * normalizedBookedSeats);
+  let subtotal = Math.max(0, groupPricing.seatPrice * normalizedBookedSeats);
+  let vipDiscount = 0;
+
+  // VIP Day Pass discount logic
+  if (userId && event.source === 'admin') {
+    try {
+      const activeSub = await subscriptionService.getActiveSubscription(userId, 'User');
+      if (activeSub && activeSub.plan && activeSub.plan.tier === 3 && activeSub.plan.period === 'day') {
+        vipDiscount = Math.min(1000, subtotal);
+        subtotal -= vipDiscount;
+      }
+    } catch (err) {
+      console.error('Error fetching subscription for VIP event discount:', err);
+    }
+  }
+
   const coupon = await applyEventCoupon(event, subtotal, couponCode, { session, userId });
   const amount = Math.max(0, subtotal - coupon.couponDiscount);
 
   return {
     bookedSeats: normalizedBookedSeats,
     seatPrice: groupPricing.seatPrice,
-    subtotal,
+    subtotal: subtotal + vipDiscount, // Original subtotal before VIP discount
+    vipDiscount,
     couponCode: coupon.couponCode,
     couponDiscount: coupon.couponDiscount,
     couponDetails: coupon.couponDetails || null,

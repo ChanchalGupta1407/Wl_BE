@@ -23641,6 +23641,15 @@
                   }
                 }
               },
+              "isVipOnly": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "hostReminderEmailsSent.threeDays": {
                 "type": "object",
                 "properties": {
@@ -24132,6 +24141,15 @@
                 }
               },
               "couponDiscount": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "vipDiscount": {
                 "type": "object",
                 "properties": {
                   "type": {

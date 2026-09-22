@@ -261,6 +261,10 @@ const EventSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isVipOnly: {
+      type: Boolean,
+      default: false,
+    },
     hostReminderEmailsSent: {
       threeDays: { type: Boolean, default: false },
       oneDay: { type: Boolean, default: false },

@@ -68,6 +68,8 @@ const {
   syncEventPromoCodes,
   attachPromoCodesToEvents,
 } = require('../utils/promoCodeUtils');
+const subscriptionService = require('../services/subscriptionService');
+
 
 /**
  * Creates a new event request.
@@ -626,6 +628,13 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         userId,
       });
 
+      if (event.isVipOnly) {
+        const activeSub = await subscriptionService.getActiveSubscription(userId, 'User');
+        if (!activeSub || !activeSub.plan || activeSub.plan.tier < 3) {
+          throw new Error('This event is restricted to VIP members. Please upgrade your subscription to join.');
+        }
+      }
+
       if (event.visibility === 'invite_only' && Number(bookedSeats) > 1) {
         throw new Error('Invite-only events are restricted to 1 seat per invite.');
       }
@@ -685,6 +694,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         totalAmount: amount,
         seatPrice: pricing.seatPrice,
         subtotal: pricing.subtotal,
+        vipDiscount: pricing.vipDiscount || 0,
         couponCode: pricing.couponCode,
         couponDiscount: pricing.couponDiscount,
         groupOfferPeople: pricing.groupOfferPeople,

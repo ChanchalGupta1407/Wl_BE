@@ -3,6 +3,10 @@ const { BUYING_CATEGORIES } = require('../models/Menu');
 const Entity = require('../models/entity');
 const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
+const FoodOrder = require('../models/FoodOrder');
+const subscriptionService = require('../services/subscriptionService');
+const { hasPlanCapability } = require('../services/planRulesService');
+const mongoose = require('mongoose');
 const {
   BedrockRuntimeClient,
   ConverseCommand,
@@ -192,6 +196,73 @@ exports.getMenuByEntity = asyncErrorHandler(async (req, res) => {
     category: cat,
     items: grouped[cat],
   }));
+
+  // VIP Personalized Recommendations
+  if (req.user && req.user.role === 'professional' && req.user.user_id) {
+    try {
+      const activeSub = await subscriptionService.getActiveSubscription(req.user.user_id, 'User');
+      if (activeSub && hasPlanCapability(activeSub.plan, 'personalizedMenuRecommendations')) {
+        
+        // 1. Get user's top ordered items
+        const userOrders = await FoodOrder.aggregate([
+          { $match: { customer: new mongoose.Types.ObjectId(req.user.user_id), entity: new mongoose.Types.ObjectId(entityId) } },
+          { $unwind: "$items" },
+          { $group: { _id: "$items.menuItem", count: { $sum: "$items.quantity" } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 }
+        ]);
+        const userFavoriteIds = userOrders.map(o => o._id.toString());
+
+        // 2. Get entity's popular items
+        const popularOrders = await FoodOrder.aggregate([
+          { $match: { entity: new mongoose.Types.ObjectId(entityId) } },
+          { $unwind: "$items" },
+          { $group: { _id: "$items.menuItem", count: { $sum: "$items.quantity" } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 }
+        ]);
+        const popularIds = popularOrders.map(o => o._id.toString());
+
+        // 3. Recommended items flag
+        const recommendedItems = filteredItems.filter(item => item.isRecommended);
+
+        // Combine and deduplicate
+        const recommendationMap = new Map();
+        
+        // Add user favorites first
+        filteredItems.forEach(item => {
+          if (userFavoriteIds.includes(item._id.toString()) && !recommendationMap.has(item._id.toString())) {
+            recommendationMap.set(item._id.toString(), item);
+          }
+        });
+
+        // Add popular items
+        filteredItems.forEach(item => {
+          if (popularIds.includes(item._id.toString()) && !recommendationMap.has(item._id.toString())) {
+            recommendationMap.set(item._id.toString(), item);
+          }
+        });
+
+        // Add manually recommended
+        recommendedItems.forEach(item => {
+          if (!recommendationMap.has(item._id.toString())) {
+            recommendationMap.set(item._id.toString(), item);
+          }
+        });
+
+        const finalRecommendations = Array.from(recommendationMap.values()).slice(0, 8);
+
+        if (finalRecommendations.length > 0) {
+          categories.unshift({
+            category: 'Recommended for You',
+            items: finalRecommendations
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Error generating VIP menu recommendations:', err);
+    }
+  }
 
   success(res, 200, 'Entity menu fetched successfully', {
     categories,
