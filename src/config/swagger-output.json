@@ -24149,6 +24149,15 @@
                   }
                 }
               },
+              "vipDiscount": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "groupOfferPeople": {
                 "type": "object",
                 "properties": {

@@ -694,6 +694,7 @@ exports.registerForEvent = asyncErrorHandler(async (req, res, next) => {
         totalAmount: amount,
         seatPrice: pricing.seatPrice,
         subtotal: pricing.subtotal,
+        vipDiscount: pricing.vipDiscount || 0,
         couponCode: pricing.couponCode,
         couponDiscount: pricing.couponDiscount,
         groupOfferPeople: pricing.groupOfferPeople,

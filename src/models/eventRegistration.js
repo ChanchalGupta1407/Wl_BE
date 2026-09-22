@@ -46,6 +46,11 @@ const EventRegistrationSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    vipDiscount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     groupOfferPeople: {
       type: Number,
       default: null,
