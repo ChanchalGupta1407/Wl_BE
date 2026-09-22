@@ -90,10 +90,10 @@ const planSchema = new mongoose.Schema(
       index: true,
     },
     config: {
-      isMultiCity: { type: Boolean, default: false },
-      canAccessPremiumVenues: { type: Boolean, default: false },
-      canAccessVipVenues: { type: Boolean, default: false },
-      waiveMandatoryFood: { type: Boolean, default: false },
+      isMultiCity: { type: Boolean },
+      canAccessPremiumVenues: { type: Boolean },
+      canAccessVipVenues: { type: Boolean },
+      waiveMandatoryFood: { type: Boolean },
       /** Credits awarded when subscription activates. 0 = none; omit to use period default. */
       includedCredits: { type: Number, min: 0, default: undefined },
       /** Max subscription-covered booking hours per cycle. 0 = no hour quota. */
@@ -101,17 +101,17 @@ const planSchema = new mongoose.Schema(
       /** Guests covered at subscription rates (extras pay standard). */
       maxCoveredGuests: { type: Number, min: 0, default: undefined },
       /** Premium+ networking hub access */
-      canAccessNetworking: { type: Boolean, default: false },
+      canAccessNetworking: { type: Boolean },
       /** Use wallet credits when paying for F&B orders */
-      canUseCreditsForFnB: { type: Boolean, default: false },
+      canUseCreditsForFnB: { type: Boolean },
       /** Full venue menu browsing / ordering access */
-      canAccessMenu: { type: Boolean, default: false },
+      canAccessMenu: { type: Boolean },
       /** WorkLeisure events access */
-      canAccessEvents: { type: Boolean, default: false },
+      canAccessEvents: { type: Boolean },
       /** Show live available-hour visibility in workspace UI */
-      canSeeAvailableHours: { type: Boolean, default: false },
+      canSeeAvailableHours: { type: Boolean },
       /** VIP personalized menu recommendations */
-      personalizedMenuRecommendations: { type: Boolean, default: false },
+      personalizedMenuRecommendations: { type: Boolean },
     },
     tier: {
       type: Number,

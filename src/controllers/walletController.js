@@ -224,7 +224,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
     const walletTransaction = await WalletTransaction.create({
       professionalId: professionalId,
       entityId: entityId,
-      amount: amountInPaise,
+      amount: finalAmountInPaise,
       pointsRedeemed: creditsRedeemed,
       type: 'purchase',
       status: 'pending',
@@ -270,7 +270,7 @@ const createSendMoneyOrder = asyncHandler(async (req, res, next) => {
   const walletTransaction = await WalletTransaction.create({
     professionalId: professionalId,
     entityId: entityId,
-    amount: amountInPaise,
+    amount: finalAmountInPaise,
     pointsRedeemed: creditsRedeemed,
     type: 'purchase',
     status: 'pending',

@@ -24,6 +24,7 @@ const TIER_2_CAPABILITIES = {
   canAccessNetworking: true,
   canUseCreditsForFnB: true,
   canAccessMenu: true,
+  canAccessPremiumVenues: true,
 };
 
 /** VIP (tier 3) — all Premium rules + VIP-only capabilities */
@@ -74,10 +75,7 @@ const getTierCapabilities = (tier) => {
 const getIncludedCredits = (plan) => {
   if (!plan) return 0;
   
-  // The user explicitly requested that ONLY Economical receives credits.
-  // We enforce this here so it overrides any stale database config for Premium/VIP.
-  const tier = Number(plan.tier) || 1;
-  if (tier > 1) return 0;
+  // Credits are now granted based on plan.config.includedCredits for all tiers.
 
   const config = plan.config || {};
   if (typeof config.includedCredits === 'number') {
