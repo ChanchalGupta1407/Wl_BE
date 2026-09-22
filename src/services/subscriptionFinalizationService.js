@@ -11,7 +11,7 @@ const { formatDateIST } = require('../utils/dateFormatters');
 const PaymentTransaction = require('../models/paymentTransaction');
 const razorpayService = require('./razorpayService');
 const {
-  getIncludedCredits,ack
+  getIncludedCredits,
   getQuotaForPlan: resolvePlanQuota,
 } = require('./planRulesService');
 const { creditsToInr } = require('../config/creditConfig');
