@@ -87,10 +87,38 @@ const finalizeSubscription = async ({
   session,
 }) => {
   const now = new Date();
-  // If a pricingOption had an exact expiryDate, use it directly; otherwise calculate from period
-  const endDate = plan._customExpiryDate
-    ? new Date(plan._customExpiryDate)
-    : calculateEndDate(now, plan.period);
+
+  // Resolve the correct end date:
+  // 1. If the subscription has a pricingOptionId, find the matching option and use its duration
+  // 2. If the plan was given a _customExpiryDate (set by caller), use that
+  // 3. Otherwise fall back to the base plan.period
+  let endDate;
+
+  if (subscription.pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
+    const matchedOption = plan.pricingOptions.find(
+      (opt) => String(opt._id) === String(subscription.pricingOptionId)
+    );
+    if (matchedOption) {
+      if (matchedOption.expiryDate) {
+        // Fixed calendar expiry (e.g. set by admin)
+        endDate = new Date(matchedOption.expiryDate);
+      } else if (matchedOption.duration) {
+        // Duration string like "2_month", "3_month", "6", "12 months" — parseInt handles all formats
+        const months = parseInt(matchedOption.duration, 10);
+        if (!isNaN(months) && months > 0) {
+          endDate = new Date(now);
+          endDate.setMonth(now.getMonth() + months);
+        }
+      }
+    }
+  }
+
+  if (!endDate) {
+    // Fall back to _customExpiryDate set on plan object by caller, or plan.period
+    endDate = plan._customExpiryDate
+      ? new Date(plan._customExpiryDate)
+      : calculateEndDate(now, plan.period);
+  }
 
   subscription.status = 'active';
   subscription.startDate = now;
