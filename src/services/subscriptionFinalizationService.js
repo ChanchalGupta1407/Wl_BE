@@ -18,9 +18,22 @@ const { creditsToInr } = require('../config/creditConfig');
 
 /**
  * Calculates the end date for a subscription based on the plan's period.
+ * Supports standard periods ('month', 'year', 'week', 'day') and
+ * multi-month custom durations in "N months" format (e.g. "3 months", "12 months").
  */
 const calculateEndDate = (now, period) => {
   const endDate = new Date(now);
+
+  // Handle "N months" format from custom pricingOptions (e.g. "3 months", "12 months")
+  if (typeof period === 'string') {
+    const multiMonthMatch = period.match(/^(\d+)\s*months?$/i);
+    if (multiMonthMatch) {
+      const numMonths = parseInt(multiMonthMatch[1], 10);
+      endDate.setMonth(now.getMonth() + numMonths);
+      return endDate;
+    }
+  }
+
   if (period === 'month') endDate.setMonth(now.getMonth() + 1);
   else if (period === 'year') endDate.setFullYear(now.getFullYear() + 1);
   else if (period === 'week') endDate.setDate(now.getDate() + 7);
@@ -74,7 +87,38 @@ const finalizeSubscription = async ({
   session,
 }) => {
   const now = new Date();
-  const endDate = calculateEndDate(now, plan.period);
+
+  // Resolve the correct end date:
+  // 1. If the subscription has a pricingOptionId, find the matching option and use its duration
+  // 2. If the plan was given a _customExpiryDate (set by caller), use that
+  // 3. Otherwise fall back to the base plan.period
+  let endDate;
+
+  if (subscription.pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
+    const matchedOption = plan.pricingOptions.find(
+      (opt) => String(opt._id) === String(subscription.pricingOptionId)
+    );
+    if (matchedOption) {
+      if (matchedOption.expiryDate) {
+        // Fixed calendar expiry (e.g. set by admin)
+        endDate = new Date(matchedOption.expiryDate);
+      } else if (matchedOption.duration) {
+        // Duration string like "2_month", "3_month", "6", "12 months" — parseInt handles all formats
+        const months = parseInt(matchedOption.duration, 10);
+        if (!isNaN(months) && months > 0) {
+          endDate = new Date(now);
+          endDate.setMonth(now.getMonth() + months);
+        }
+      }
+    }
+  }
+
+  if (!endDate) {
+    // Fall back to _customExpiryDate set on plan object by caller, or plan.period
+    endDate = plan._customExpiryDate
+      ? new Date(plan._customExpiryDate)
+      : calculateEndDate(now, plan.period);
+  }
 
   subscription.status = 'active';
   subscription.startDate = now;
