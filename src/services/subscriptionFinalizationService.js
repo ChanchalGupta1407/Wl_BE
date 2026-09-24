@@ -18,9 +18,22 @@ const { creditsToInr } = require('../config/creditConfig');
 
 /**
  * Calculates the end date for a subscription based on the plan's period.
+ * Supports standard periods ('month', 'year', 'week', 'day') and
+ * multi-month custom durations in "N months" format (e.g. "3 months", "12 months").
  */
 const calculateEndDate = (now, period) => {
   const endDate = new Date(now);
+
+  // Handle "N months" format from custom pricingOptions (e.g. "3 months", "12 months")
+  if (typeof period === 'string') {
+    const multiMonthMatch = period.match(/^(\d+)\s*months?$/i);
+    if (multiMonthMatch) {
+      const numMonths = parseInt(multiMonthMatch[1], 10);
+      endDate.setMonth(now.getMonth() + numMonths);
+      return endDate;
+    }
+  }
+
   if (period === 'month') endDate.setMonth(now.getMonth() + 1);
   else if (period === 'year') endDate.setFullYear(now.getFullYear() + 1);
   else if (period === 'week') endDate.setDate(now.getDate() + 7);
@@ -74,7 +87,10 @@ const finalizeSubscription = async ({
   session,
 }) => {
   const now = new Date();
-  const endDate = calculateEndDate(now, plan.period);
+  // If a pricingOption had an exact expiryDate, use it directly; otherwise calculate from period
+  const endDate = plan._customExpiryDate
+    ? new Date(plan._customExpiryDate)
+    : calculateEndDate(now, plan.period);
 
   subscription.status = 'active';
   subscription.startDate = now;
