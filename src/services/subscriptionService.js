@@ -262,7 +262,15 @@ class SubscriptionService {
     let customProrationPlan = { ...newPlan.toObject() };
     if (selectedPricingOption) {
       customProrationPlan.planPrice = selectedPricingOption.price;
-      customProrationPlan.period = selectedPricingOption.durationMonths + ' months';
+      // Use expiryDate if set, otherwise derive from duration (e.g. "3" → "3 months")
+      if (selectedPricingOption.expiryDate) {
+        customProrationPlan._customExpiryDate = new Date(selectedPricingOption.expiryDate);
+      } else if (selectedPricingOption.duration) {
+        const months = parseInt(selectedPricingOption.duration, 10);
+        if (!isNaN(months)) {
+          customProrationPlan.period = `${months} months`;
+        }
+      }
     }
 
     const { proratedCredit, remainingDays, effectivePrice } = calculateSubscriptionProration({

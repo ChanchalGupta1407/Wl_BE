@@ -375,7 +375,15 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
             const selectedOption = plan.pricingOptions.id(subscription.pricingOptionId);
             if (selectedOption) {
               plan = { ...plan.toObject() };
-              plan.period = selectedOption.durationMonths + ' months';
+              // Use expiryDate if set, otherwise derive from duration (e.g. "3" → "3 months")
+              if (selectedOption.expiryDate) {
+                plan._customExpiryDate = new Date(selectedOption.expiryDate);
+              } else if (selectedOption.duration) {
+                const months = parseInt(selectedOption.duration, 10);
+                if (!isNaN(months)) {
+                  plan.period = `${months} months`;
+                }
+              }
             }
           }
 
