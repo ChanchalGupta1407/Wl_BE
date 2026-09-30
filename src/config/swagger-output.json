@@ -22703,6 +22703,24 @@
                   }
                 }
               },
+              "onboardingPayment.planId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
+              "onboardingPayment.pricingOptionId": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "example": "object"
+                  }
+                }
+              },
               "onboardingPayment.duration": {
                 "type": "object",
                 "properties": {
@@ -27647,6 +27665,105 @@
                         }
                       },
                       "expiryDate": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "features": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "array"
+                          },
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "example": "object"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "isFreeTrial": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.name": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.description": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.durationDays": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.includedHours": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.offerStartDate": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.offerEndDate": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.eligibilityCriteria": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "trialOffer.isActive": {
                         "type": "object",
                         "properties": {
                           "type": {

@@ -2711,7 +2711,7 @@ exports.getOnboardingPaymentDetailsViaToken = asyncErrorHandler(async (req, res)
  * @access Public
  */
 exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res) => {
-  const { token, planId, selectedDuration } = req.body;
+  const { token, planId, selectedDuration, pricingOptionId: bodyPricingOptionId } = req.body;
   if (!token) {
     return error(res, 400, 'Token is required');
   }
@@ -2725,6 +2725,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
   let planDuration = 'month';
   let planName = 'Custom Plan';
   let exactExpiryDate = null;
+  let chosenPricingOptionId = null;
   
   if (planId) {
     selectedPlan = await Plan.findById(planId);
@@ -2733,16 +2734,32 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
     }
 
     let chosenOption = null;
-    if (selectedDuration && selectedPlan.pricingOptions && selectedPlan.pricingOptions.length > 0) {
-      chosenOption = selectedPlan.pricingOptions.find(o => o.duration === selectedDuration);
+    if (selectedPlan.pricingOptions && selectedPlan.pricingOptions.length > 0) {
+      if (bodyPricingOptionId) {
+        chosenOption =
+          selectedPlan.pricingOptions.id?.(bodyPricingOptionId) ||
+          selectedPlan.pricingOptions.find((o) => String(o._id) === String(bodyPricingOptionId));
+      }
+      if (!chosenOption && selectedDuration) {
+        chosenOption = selectedPlan.pricingOptions.find(
+          (o) => o.duration === selectedDuration || o.label === selectedDuration,
+        );
+      }
     }
-    
+
     if (chosenOption) {
+      if (
+        (chosenOption.isFreeTrial || Number(chosenOption.price) === 0) &&
+        chosenOption.trialOffer?.isActive === false
+      ) {
+        return error(res, 400, 'This free trial offer is not active.');
+      }
       onboardingFee = chosenOption.price;
       planDuration = chosenOption.duration;
       planName = `${selectedPlan.name} (${chosenOption.label})`;
-      isTrial = chosenOption.price === 0;
+      isTrial = Boolean(chosenOption.isFreeTrial || chosenOption.price === 0);
       exactExpiryDate = chosenOption.expiryDate || null;
+      chosenPricingOptionId = chosenOption._id;
     } else {
       onboardingFee = selectedPlan.planPrice || 0;
       isTrial = selectedPlan.hasFreeTrial;
@@ -2789,26 +2806,23 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       // Handle free trial immediately without Razorpay
       const getExpiryDate = (startDate, dur) => {
         const d = new Date(startDate);
-        const lowerDur = (dur || '').toLowerCase();
+        const durStr = (dur || '').toString().toLowerCase().trim();
         
-        if (lowerDur === 'day') d.setDate(d.getDate() + 1);
-        else if (lowerDur === 'week') d.setDate(d.getDate() + 7);
-        else if (lowerDur === 'month' || lowerDur === '1_month') d.setMonth(d.getMonth() + 1);
-        else if (lowerDur === 'year' || lowerDur === '1_year') d.setFullYear(d.getFullYear() + 1);
-        else {
-          const match = lowerDur.match(/^(\d+)_([a-z]+)s?$/);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            const unit = match[2];
-            if (unit.includes('day')) d.setDate(d.getDate() + num);
-            else if (unit.includes('week')) d.setDate(d.getDate() + (num * 7));
-            else if (unit.includes('month')) d.setMonth(d.getMonth() + num);
-            else if (unit.includes('year')) d.setFullYear(d.getFullYear() + num);
-          } else {
-            // Default fallback
-            d.setMonth(d.getMonth() + 1);
-          }
+        let num = 1;
+        const match = durStr.match(/(\d+)/);
+        if (match) {
+          num = parseInt(match[0], 10);
+        } else if (!isNaN(parseFloat(durStr))) {
+          num = parseFloat(durStr);
         }
+        
+        if (num <= 0) num = 1;
+
+        if (durStr.includes('day')) d.setDate(d.getDate() + num);
+        else if (durStr.includes('week')) d.setDate(d.getDate() + (num * 7));
+        else if (durStr.includes('year') || durStr.includes('yr')) d.setFullYear(d.getFullYear() + num);
+        else d.setMonth(d.getMonth() + num); // Default to months
+
         return d;
       };
 
@@ -2820,6 +2834,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
         paidAt: startDate,
         plan: planName,
         planId: selectedPlan ? selectedPlan._id : undefined,
+        pricingOptionId: chosenPricingOptionId || undefined,
         duration: planDuration,
         isTrial,
         exactExpiryDate: exactExpiryDate || null,
@@ -2831,6 +2846,11 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
 
       const User = require('../models/user');
       await User.findByIdAndUpdate(entity.owner || decoded.entityId, { isNewUser: false });
+
+      const {
+        syncEntitySubscriptionFromOnboarding,
+      } = require('../services/entityOnboardingSubscriptionService');
+      await syncEntitySubscriptionFromOnboarding(entity);
 
       return success(res, 200, 'Free plan activated successfully', {
         data: { isFree: true }
@@ -2846,6 +2866,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       amount: onboardingFee,
       plan: planName,
       planId: selectedPlan ? selectedPlan._id : undefined,
+      pricingOptionId: chosenPricingOptionId || undefined,
       duration: planDuration,
       isTrial,
       exactExpiryDate: exactExpiryDate || null,

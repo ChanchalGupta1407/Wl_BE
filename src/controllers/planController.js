@@ -122,8 +122,11 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'planId, name and userType are required fields.');
   }
 
+  const isEntityCustomPlan =
+    userType === 'entity' && Array.isArray(pricingOptions) && pricingOptions.length > 0;
+
   // For recurring plans, ensure planPrice and period are valid
-  if (billingType !== 'one_time') {
+  if (billingType !== 'one_time' && !isEntityCustomPlan) {
     if (typeof planPrice !== 'number' || planPrice <= 0) {
       return error(res, 400, 'planPrice must be a positive number for recurring plans.');
     }
@@ -184,11 +187,13 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     }
   }
 
+  const resolvedPlanPrice = isEntityCustomPlan ? 0 : planPrice;
+
   const plan = await Plan.create({
     planId,
     name,
     userType,
-    planPrice, // Replaced minPrice and maxPrice
+    planPrice: resolvedPlanPrice,
     period,
     description,
     features,
@@ -356,7 +361,9 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   // Update local plan details
   plan.name = name || plan.name;
   plan.userType = userType || plan.userType;
-  plan.planPrice = planPrice || plan.planPrice;
+  if (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice))) {
+    plan.planPrice = Number(planPrice);
+  }
   plan.period = period || plan.period;
   plan.description = description || plan.description;
   plan.features = features || plan.features;

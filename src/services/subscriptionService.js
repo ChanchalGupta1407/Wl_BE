@@ -10,6 +10,12 @@ const { agenda } = require('../agenda/agendaManager');
 const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
 const { finalizeSubscription, calculateEndDate } = require('./subscriptionFinalizationService');
 
+const resolveRefId = (ref) => {
+  if (!ref) return null;
+  if (ref._id) return ref._id;
+  return ref;
+};
+
 class SubscriptionService {
   /**
    * Retrieves the current active subscription for a given subscriber.
@@ -58,7 +64,18 @@ class SubscriptionService {
     if (pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
       selectedPricingOption = plan.pricingOptions.id(pricingOptionId);
       if (!selectedPricingOption) {
+        selectedPricingOption = plan.pricingOptions.find(
+          (opt) => String(opt._id) === String(pricingOptionId),
+        );
+      }
+      if (!selectedPricingOption) {
         throw new Error('Invalid pricing option selected.');
+      }
+      if (
+        (selectedPricingOption.isFreeTrial || Number(selectedPricingOption.price) === 0) &&
+        selectedPricingOption.trialOffer?.isActive === false
+      ) {
+        throw new Error('This free trial offer is not active.');
       }
     }
 
@@ -74,24 +91,50 @@ class SubscriptionService {
       throw new Error('Subscriber ID could not be determined for the given user and plan type.');
     }
 
-    // If the plan price is 0, directly activate the subscription without Razorpay interaction
-    if (plan.planPrice === 0) {
+    const priceToCharge = selectedPricingOption ? selectedPricingOption.price : plan.planPrice;
+
+    // Free plan or free pricing option — activate immediately (free trial / trial offer)
+    if (Number(priceToCharge) === 0) {
       const newActiveSubscription = new ActiveSubscription({
         plan: planId,
+        pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
         subscriber: subscriberId,
         subscriberType: subscriberType,
-        status: 'active',
-        billingType: plan.billingType,
-        startDate: new Date(),
-        endDate: null, // Or set a default end date for free plans if applicable
+        status: 'pending_payment',
+        billingType: selectedPricingOption ? 'one_time' : plan.billingType,
         paymentGatewaySubscriptionId: 'FREE_PLAN',
       });
-      await newActiveSubscription.save();
+
+      const session = await mongoose.startSession();
+      session.startTransaction();
+      try {
+        await newActiveSubscription.save({ session });
+        const planForFinalize = plan.toObject();
+        if (plan.hasFreeTrial && plan.freeTrialUntil) {
+          planForFinalize._customExpiryDate = new Date(plan.freeTrialUntil);
+        }
+        await finalizeSubscription({
+          subscription: newActiveSubscription,
+          plan: planForFinalize,
+          paymentDetails: null,
+          session,
+        });
+        if (newActiveSubscription.endDate) {
+          newActiveSubscription.trialEndDate = newActiveSubscription.endDate;
+          await newActiveSubscription.save({ session });
+        }
+        await session.commitTransaction();
+      } catch (err) {
+        await session.abortTransaction();
+        throw err;
+      } finally {
+        session.endSession();
+      }
+
       return { subscription: newActiveSubscription, plan: plan };
     }
 
     if (plan.billingType === 'one_time' || selectedPricingOption) {
-      const priceToCharge = selectedPricingOption ? selectedPricingOption.price : plan.planPrice;
       const razorpayOrder = await razorpayService.createRazorpayOrder(priceToCharge);
 
       const newActiveSubscription = new ActiveSubscription({
@@ -202,6 +245,8 @@ class SubscriptionService {
       throw new Error('Active subscription not found.');
     }
 
+    const subscriberRefId = subscription.subscriber;
+
     // Now that we have subscription, we can populate subscriber
     subscription = await subscription.populate({
       path: 'subscriber',
@@ -210,6 +255,11 @@ class SubscriptionService {
 
     if (!subscription) {
       throw new Error('Active subscription not found.');
+    }
+
+    const subscriberIdForDb = resolveRefId(subscription.subscriber) || subscriberRefId;
+    if (!subscriberIdForDb) {
+      throw new Error('Subscription subscriber could not be resolved.');
     }
 
     let authenticatedSubscriberId;
@@ -230,18 +280,23 @@ class SubscriptionService {
 
     // Determine if the authenticated user is the owner of the subscription
     let isOwner = false;
-    if (authenticatedSubscriberId && subscription.subscriber) {
-      // Ensure both exist
-      if (
-        subscription.subscriber._id.toString() === authenticatedSubscriberId.toString() &&
-        subscription.subscriberType === authenticatedSubscriberType
-      ) {
-        isOwner = true;
-      }
+    if (
+      authenticatedSubscriberId &&
+      subscriberIdForDb &&
+      subscriberIdForDb.toString() === authenticatedSubscriberId.toString() &&
+      subscription.subscriberType === authenticatedSubscriberType
+    ) {
+      isOwner = true;
     }
 
     if (!isOwner) {
       throw new Error('You are not authorized to change this subscription.');
+    }
+
+    if (!['active', 'pending_cancellation'].includes(subscription.status)) {
+      throw new Error(
+        'Only an active subscription can be changed. Please purchase the new plan instead.',
+      );
     }
 
     const newPlan = await Plan.findById(newPlanId);
@@ -253,12 +308,31 @@ class SubscriptionService {
     if (pricingOptionId && newPlan.pricingOptions && newPlan.pricingOptions.length > 0) {
       selectedPricingOption = newPlan.pricingOptions.id(pricingOptionId);
       if (!selectedPricingOption) {
+        selectedPricingOption = newPlan.pricingOptions.find(
+          (opt) => String(opt._id) === String(pricingOptionId),
+        );
+      }
+      if (!selectedPricingOption) {
         throw new Error('Invalid pricing option selected.');
+      }
+      if (
+        (selectedPricingOption.isFreeTrial || Number(selectedPricingOption.price) === 0) &&
+        selectedPricingOption.trialOffer?.isActive === false
+      ) {
+        throw new Error('This free trial offer is not active.');
       }
     }
 
     // --- Proration Calculation ---
-    const oldPlan = subscription.plan; // Already populated
+    const previousPlanId = resolveRefId(subscription.plan);
+    let oldPlan =
+      subscription.plan && typeof subscription.plan === 'object' && subscription.plan.name
+        ? subscription.plan
+        : null;
+    if (!oldPlan && previousPlanId) {
+      oldPlan = await Plan.findById(previousPlanId);
+    }
+
     let customProrationPlan = { ...newPlan.toObject() };
     if (selectedPricingOption) {
       customProrationPlan.planPrice = selectedPricingOption.price;
@@ -292,17 +366,17 @@ class SubscriptionService {
       const newActiveSubscription = new ActiveSubscription({
         plan: newPlanId,
         pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
-        subscriber: subscription.subscriber._id,
+        subscriber: subscriberIdForDb,
         subscriberType: subscription.subscriberType,
         status: 'pending_payment',
         billingType: selectedPricingOption ? 'one_time' : newPlan.billingType,
-        previousPlan: oldPlan._id,
+        previousPlan: previousPlanId || undefined,
       });
 
       if (proratedCredit > 0) {
         newActiveSubscription.proratedCredit = {
           amount: proratedCredit,
-          fromPlan: oldPlan._id,
+          fromPlan: previousPlanId || undefined,
           calculatedAt: new Date(),
           remainingDays,
           applied: true,
@@ -334,7 +408,7 @@ class SubscriptionService {
         proration: {
           credit: proratedCredit,
           remainingDays,
-          previousPlan: oldPlan.name,
+          previousPlan: oldPlan?.name || 'Previous plan',
           newPlanPrice: newPlan.planPrice,
           effectivePrice: 0,
         },
@@ -362,11 +436,11 @@ class SubscriptionService {
     const newActiveSubscription = new ActiveSubscription({
       plan: newPlanId,
       pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
-      subscriber: subscription.subscriber._id,
+      subscriber: subscriberIdForDb,
       subscriberType: subscription.subscriberType,
       status: 'pending_payment',
       billingType: selectedPricingOption ? 'one_time' : newPlan.billingType,
-      previousPlan: oldPlan._id,
+      previousPlan: previousPlanId || undefined,
     });
 
     if (useOneTimeCheckout) {
@@ -379,7 +453,7 @@ class SubscriptionService {
     if (proratedCredit > 0) {
       newActiveSubscription.proratedCredit = {
         amount: proratedCredit,
-        fromPlan: oldPlan._id,
+        fromPlan: previousPlanId || undefined,
         calculatedAt: new Date(),
         remainingDays: remainingDays,
         applied: false,
@@ -404,7 +478,7 @@ class SubscriptionService {
       proration: {
         credit: proratedCredit,
         remainingDays: remainingDays,
-        previousPlan: oldPlan.name,
+        previousPlan: oldPlan?.name || 'Previous plan',
         newPlanPrice: newPlan.planPrice,
         effectivePrice,
       },

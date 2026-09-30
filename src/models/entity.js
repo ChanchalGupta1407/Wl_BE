@@ -287,6 +287,13 @@ const entitySchema = new mongoose.Schema(
       plan: {
         type: String, // Dynamic now
       },
+      planId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Plan',
+      },
+      pricingOptionId: {
+        type: mongoose.Schema.Types.ObjectId,
+      },
       duration: {
         type: String, // Dynamic now
       },
