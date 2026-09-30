@@ -15,6 +15,7 @@ const {
 const {
   deductCreditPointsFIFO,
   getAvailableCreditBalance,
+  restoreRedeemedCredits,
 } = require('../helper/creditPointHelpers');
 const {
   creditsToInr,
@@ -604,19 +605,53 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
     return success(res, 200, 'Order cancelled successfully', { order, refund: refundResult });
 
   } else {
-    // Entity Rejection
+    // ── Entity Rejection ────────────────────────────────────────────────────
     order.status = 'REJECTED';
     order.cancelledAt = new Date();
     order.cancellationReason = reason || '';
-    
-    const hasGatewayPortion = order.paymentStatus === 'PAID' && order.finalAmount > 0;
-    const hasCreditPortion = order.creditsUsed > 0;
-    
+
+    // Determine what money was actually collected.
+    // paymentStatus='PENDING' means the Razorpay checkout was never completed — no money
+    // was captured, so there is nothing to refund.
+    const moneyWasCaptured = order.paymentStatus === 'PAID';
+    const hasGatewayPortion =
+      moneyWasCaptured &&
+      order.finalAmount > 0 &&
+      ['razorpay', 'wallet', 'partial'].includes(order.paymentMethod);
+    const hasCreditOnlyPayment =
+      moneyWasCaptured &&
+      order.creditsUsed > 0 &&
+      !hasGatewayPortion; // credits-only or partial that was not captured via gateway
+
     if (hasGatewayPortion) {
+      // User paid via gateway — let them choose: original method or wallet credits.
+      // Also automatically restore any credit portion used in a partial payment.
       order.refundStatus = 'pending_user_choice';
-    } else if (hasCreditPortion) {
-      // If only paid in credits, refund immediately since there is no gateway choice
-      const refundResult = await refundFoodOrder(order, { reason, cancelledBy, refundMode: 'credits', refundPercentage: 100 });
+      await order.save();
+
+      // Restore the credits portion of a partial payment immediately (gateway portion
+      // will be refunded after user makes their choice via /claim-refund).
+      if (order.creditsUsed > 0) {
+        try {
+          await restoreRedeemedCredits(order.customer, order._id, {
+            reason: `Food order ${order.orderNumber} rejected — credits returned`,
+            onModel: 'FoodOrder',
+          });
+          logger.info(`[REFUND] Credits portion restored immediately for partial order ${order.orderNumber}`);
+        } catch (creditErr) {
+          logger.error(`[REFUND] Credit restore failed for partial order ${order.orderNumber}: %O`, creditErr);
+        }
+      }
+
+    } else if (hasCreditOnlyPayment) {
+      // Credits-only payment — refund immediately, no choice needed.
+      // refundFoodOrder internally saves the order so we skip the outer save.
+      const refundResult = await refundFoodOrder(order, {
+        reason,
+        cancelledBy,
+        refundMode: 'credits',
+        refundPercentage: 100,
+      });
       try {
         if (refundResult.refundStatus === 'processed') {
           await reverseCommissionAndDebitEntity({
@@ -630,11 +665,15 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
       } catch (err) {
         logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${err.message}`);
       }
+
     } else {
+      // No money collected (PENDING payment / complementary order).
       order.refundStatus = 'none';
+      await order.save();
     }
 
-    await order.save();
+    // Re-fetch to get the latest saved state (refundFoodOrder may have mutated it).
+    const savedOrder = await FoodOrder.findById(order._id);
 
     try {
       const entityDoc = await Entity.findById(order.entity).populate('owner', '_id name');
@@ -642,23 +681,23 @@ exports.cancelOrder = asyncErrorHandler(async (req, res) => {
       const customer = await User.findById(order.customer, 'name');
 
       await notifyFoodOrderCancelled(order.customer, ownerId, {
-        orderId: order._id,
-        orderNumber: order.orderNumber,
+        orderId: savedOrder._id,
+        orderNumber: savedOrder.orderNumber,
         entityName: entityDoc?.name || 'Workspace',
         customerName: customer?.name || 'Customer',
         cancelledBy,
         reason: reason || '',
         refund: {
-          amount: order.finalAmount,
-          status: order.refundStatus,
-          timeline: 'pending_user_choice',
+          amount: savedOrder.finalAmount,
+          status: savedOrder.refundStatus,
+          timeline: savedOrder.refundStatus === 'pending_user_choice' ? 'pending_user_choice' : savedOrder.refundStatus,
         },
       });
     } catch (notifErr) {
       console.error('Food order rejection notification error:', notifErr);
     }
 
-    return success(res, 200, 'Order rejected successfully. User notified to claim refund.', { order });
+    return success(res, 200, 'Order rejected successfully. User notified to claim refund.', { order: savedOrder });
   }
 });
 
@@ -675,36 +714,58 @@ exports.claimRefund = asyncErrorHandler(async (req, res) => {
   }
 
   if (order.status !== 'REJECTED' || order.refundStatus !== 'pending_user_choice') {
-    return error(res, 400, 'Refund cannot be claimed for this order state.');
+    return error(res, 400, `Refund cannot be claimed for this order (status: ${order.status}, refundStatus: ${order.refundStatus}).`);
   }
 
   if (!['credits', 'original'].includes(refundMode)) {
-    return error(res, 400, 'Invalid refund mode.');
+    return error(res, 400, 'Invalid refund mode. Must be "credits" or "original".');
   }
 
+  logger.info(`[CLAIM-REFUND] Processing refund for order ${order.orderNumber} | mode: ${refundMode} | amount: ₹${order.finalAmount}`);
+
   order.refundMode = refundMode;
-  
-  const refundResult = await refundFoodOrder(order, { 
-    reason: order.cancellationReason || 'Order rejected by entity', 
-    cancelledBy: 'entity', 
+
+  const refundResult = await refundFoodOrder(order, {
+    reason: order.cancellationReason || 'Order rejected by entity',
+    cancelledBy: 'entity',
     refundMode,
-    refundPercentage: 100 
+    refundPercentage: 100,
   });
+
+  logger.info(`[CLAIM-REFUND] Refund result for order ${order.orderNumber}: %O`, refundResult);
+
+  // Re-fetch the saved state (refundFoodOrder mutates and saves the order)
+  const savedOrder = await FoodOrder.findById(order._id);
+
+  // If the refund actually failed at the gateway level, surface it as an error
+  if (refundResult.refundStatus === 'failed') {
+    logger.error(`[CLAIM-REFUND] Refund FAILED for order ${order.orderNumber}. Manual intervention required.`);
+    return error(
+      res,
+      500,
+      'Refund could not be processed at the payment gateway. Please try again or contact support.',
+    );
+  }
 
   try {
     if (refundResult.refundStatus === 'processed') {
       await reverseCommissionAndDebitEntity({
         sourceType: 'FoodOrder',
-        sourceId: order._id,
+        sourceId: savedOrder._id,
         reversalPercentage: 100,
         reason: 'food_order_rejected',
-        refundId: order.refundId || null,
+        refundId: savedOrder.refundId || null,
       });
     }
   } catch (reversalError) {
-    logger.error(`[COMMISSION-REVERSAL] FoodOrder ${order._id} payout reversal failed: ${reversalError.message}`);
+    logger.error(`[COMMISSION-REVERSAL] FoodOrder ${savedOrder._id} payout reversal failed: ${reversalError.message}`);
   }
 
-  return success(res, 200, 'Refund processed successfully.', { order, refund: refundResult });
+  const message =
+    refundMode === 'credits'
+      ? `Refund of ₹${refundResult.totalRefunded} has been added to your WorkLeisure Credits instantly.`
+      : `Refund of ₹${refundResult.totalRefunded} initiated to your original payment method (5-7 business days).`;
+
+  return success(res, 200, message, { order: savedOrder, refund: refundResult });
 });
 

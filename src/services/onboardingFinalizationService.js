@@ -81,26 +81,23 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
 
   const getExpiryDate = (startDate, dur) => {
     const d = new Date(startDate);
-    const lowerDur = (dur || '').toLowerCase();
+    const durStr = (dur || '').toString().toLowerCase().trim();
     
-    if (lowerDur === 'day') d.setDate(d.getDate() + 1);
-    else if (lowerDur === 'week') d.setDate(d.getDate() + 7);
-    else if (lowerDur === 'month' || lowerDur === '1_month') d.setMonth(d.getMonth() + 1);
-    else if (lowerDur === 'year' || lowerDur === '1_year') d.setFullYear(d.getFullYear() + 1);
-    else {
-      const match = lowerDur.match(/^(\d+)_([a-z]+)s?$/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        const unit = match[2];
-        if (unit.includes('day')) d.setDate(d.getDate() + num);
-        else if (unit.includes('week')) d.setDate(d.getDate() + (num * 7));
-        else if (unit.includes('month')) d.setMonth(d.getMonth() + num);
-        else if (unit.includes('year')) d.setFullYear(d.getFullYear() + num);
-      } else {
-        // Default fallback
-        d.setMonth(d.getMonth() + 1);
-      }
+    let num = 1;
+    const match = durStr.match(/(\d+)/);
+    if (match) {
+      num = parseInt(match[0], 10);
+    } else if (!isNaN(parseFloat(durStr))) {
+      num = parseFloat(durStr);
     }
+    
+    if (num <= 0) num = 1;
+
+    if (durStr.includes('day')) d.setDate(d.getDate() + num);
+    else if (durStr.includes('week')) d.setDate(d.getDate() + (num * 7));
+    else if (durStr.includes('year') || durStr.includes('yr')) d.setFullYear(d.getFullYear() + num);
+    else d.setMonth(d.getMonth() + num); // Default to months
+
     return d;
   };
 
@@ -119,6 +116,15 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
   }
   await entity.save();
   invalidateEntityCache(entity._id);
+
+  try {
+    const {
+      syncEntitySubscriptionFromOnboarding,
+    } = require('./entityOnboardingSubscriptionService');
+    await syncEntitySubscriptionFromOnboarding(entity);
+  } catch (syncErr) {
+    logger.error('[OnboardingFinalizationService] Subscription sync failed: %O', syncErr);
+  }
 
   // Send notification to entity owner
   if (entity.owner) {

@@ -12,7 +12,49 @@ const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
-const { getPlanCapabilities } = require('../services/planRulesService');
+const { getPlanCapabilities, getIncludedCredits } = require('../services/planRulesService');
+const {
+  syncEntitySubscriptionFromOnboarding,
+} = require('../services/entityOnboardingSubscriptionService');
+const {
+  buildTrialOfferView,
+  subscriptionLooksLikeTrial,
+} = require('../services/freeTrialOfferService');
+
+const enrichSubscriptionStatus = (subscription) => {
+  const plan = subscription.plan;
+  const trialOffer = buildTrialOfferView(plan, subscription.pricingOptionId);
+  const isTrial = subscriptionLooksLikeTrial(subscription, plan, subscription.pricingOptionId);
+
+  let totalHours = null;
+  let remainingHours = null;
+
+  if (subscription.plan && subscription.plan.period) {
+    const quota = pricingService.getQuotaForPlan(subscription.plan);
+    if (quota) {
+      totalHours = quota.maxHours;
+      remainingHours = totalHours - (subscription.usedHours || 0);
+    }
+  }
+
+  if (trialOffer?.includedHours != null && Number.isFinite(Number(trialOffer.includedHours))) {
+    totalHours = Number(trialOffer.includedHours);
+    remainingHours = totalHours - (subscription.usedHours || 0);
+  }
+
+  return {
+    ...subscription,
+    isTrial,
+    trialStatus: isTrial && subscription.status === 'active' ? 'active' : subscription.status,
+    trialOffer,
+    trialEndDate: subscription.trialEndDate || (isTrial ? subscription.endDate : null),
+    includedCredits: plan ? getIncludedCredits(plan) : 0,
+    includedHours: trialOffer?.includedHours ?? totalHours,
+    totalHours,
+    remainingHours,
+    planCapabilities: plan ? getPlanCapabilities(plan) : {},
+  };
+};
 const emailService = require('../helper/emailService');
 const PaymentTransaction = require('../models/paymentTransaction');
 const {
@@ -157,11 +199,34 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
     { status: 'expired' },
   );
 
+  if (role === 'entity_manager' && entity_id) {
+    const entity = await Entity.findById(entity_id);
+    if (
+      entity?.onboardingPayment?.status === 'completed' ||
+      entity?.onboardingPayment?.status === 'waived'
+    ) {
+      const hasValidActive = await ActiveSubscription.findOne({
+        subscriber: entity_id,
+        subscriberType: 'Entity',
+        status: 'active',
+        $or: [{ endDate: { $gt: new Date() } }, { endDate: null }],
+      });
+      if (!hasValidActive) {
+        try {
+          await syncEntitySubscriptionFromOnboarding(entity);
+        } catch (syncErr) {
+          logger.error('[getSubscriptionStatus] Onboarding sync failed: %s', syncErr.message);
+        }
+      }
+    }
+  }
+
   // Find the most recent active and valid subscription
   let subscription = await ActiveSubscription.findOne({
     subscriber: subscriberId,
     subscriberType: subscriberType,
     status: 'active',
+    $or: [{ endDate: { $gt: new Date() } }, { endDate: null }],
   })
     .populate('plan')
     .sort({ createdAt: -1 })
@@ -178,29 +243,43 @@ exports.getSubscriptionStatus = asyncErrorHandler(async (req, res) => {
       .lean();
   }
 
+  if (!subscription && role === 'entity_manager' && entity_id) {
+    const entity = await Entity.findById(entity_id).lean();
+    const onboarding = entity?.onboardingPayment;
+    if (
+      onboarding?.status === 'completed' &&
+      onboarding.planId &&
+      onboarding.subscriptionExpiryDate &&
+      new Date(onboarding.subscriptionExpiryDate) > new Date()
+    ) {
+      const plan = await Plan.findById(onboarding.planId).lean();
+      const fallbackSub = {
+        status: 'active',
+        startDate: onboarding.subscriptionStartDate || onboarding.paidAt,
+        endDate: onboarding.subscriptionExpiryDate,
+        trialEndDate: onboarding.subscriptionExpiryDate,
+        pricingOptionId: onboarding.pricingOptionId,
+        plan,
+        planName: onboarding.plan,
+        usedHours: 0,
+        lastPayment: { amount: onboarding.amount ?? 0 },
+        paymentGatewaySubscriptionId:
+          Number(onboarding.amount) === 0 || onboarding.isTrial ? 'FREE_TRIAL' : 'ONBOARDING_PAYMENT',
+      };
+      return success(res, 200, 'Subscription status fetched successfully', {
+        data: enrichSubscriptionStatus(fallbackSub),
+      });
+    }
+
+    return success(res, 200, 'No active subscription found.', { data: null });
+  }
+
   if (!subscription) {
     return success(res, 200, 'No active subscription found.', { data: null });
   }
 
-  // Calculate generic quota tracking for the frontend
-  let totalHours = null;
-  let remainingHours = null;
-
-  if (subscription.plan && subscription.plan.period) {
-    const quota = pricingService.getQuotaForPlan(subscription.plan);
-    if (quota) {
-      totalHours = quota.maxHours;
-      remainingHours = totalHours - (subscription.usedHours || 0);
-    }
-  }
-
   success(res, 200, 'Subscription status fetched successfully', {
-    data: {
-      ...subscription,
-      totalHours,
-      remainingHours,
-      planCapabilities: subscription.plan ? getPlanCapabilities(subscription.plan) : {},
-    },
+    data: enrichSubscriptionStatus(subscription),
   });
 });
 
