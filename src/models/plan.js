@@ -67,18 +67,14 @@ const planSchema = new mongoose.Schema(
         label: { type: String, trim: true },
         price: { type: Number, min: 0 },
         expiryDate: { type: Date }, // Exact calendar date for expiry
+        description: { type: String, trim: true },
         features: [{ type: String }], // Separate features per pricing option
         /** Entity: mark this custom pricing row as the Free Trial option (price should be 0). */
         isFreeTrial: { type: Boolean, default: false },
         trialOffer: {
           name: { type: String, trim: true },
-          description: { type: String, trim: true },
           durationDays: { type: Number, min: 0 },
           includedHours: { type: Number, min: 0 },
-          offerStartDate: { type: Date },
-          offerEndDate: { type: Date },
-          eligibilityCriteria: { type: String, trim: true },
-          isActive: { type: Boolean, default: true },
         },
       },
     ],

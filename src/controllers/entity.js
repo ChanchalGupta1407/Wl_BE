@@ -28,6 +28,7 @@ const {
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
 const ServiceLocation = require('../models/serviceLocation');
+const { isPricingOptionFreeTrial, resolveTrialEndDate } = require('../services/freeTrialOfferService');
 
 const {
   getEntityTimeStatus,
@@ -1741,6 +1742,9 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     updateData.contact_no = formatPhoneNumber(updateData.contact_no);
   }
 
+  updateData.isFoodOrderingMandatory = false;
+  updateData.minimumFoodSpend = 0;
+
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
     { $set: updateData },
@@ -2748,17 +2752,11 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
     }
 
     if (chosenOption) {
-      if (
-        (chosenOption.isFreeTrial || Number(chosenOption.price) === 0) &&
-        chosenOption.trialOffer?.isActive === false
-      ) {
-        return error(res, 400, 'This free trial offer is not active.');
-      }
       onboardingFee = chosenOption.price;
       planDuration = chosenOption.duration;
       planName = `${selectedPlan.name} (${chosenOption.label})`;
-      isTrial = Boolean(chosenOption.isFreeTrial || chosenOption.price === 0);
-      exactExpiryDate = chosenOption.expiryDate || null;
+      isTrial = isPricingOptionFreeTrial(chosenOption);
+      exactExpiryDate = null;
       chosenPricingOptionId = chosenOption._id;
     } else {
       onboardingFee = selectedPlan.planPrice || 0;
@@ -2827,6 +2825,14 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       };
 
       const startDate = new Date();
+      let subscriptionExpiryDate;
+      if (isTrial && selectedPlan && chosenPricingOptionId) {
+        subscriptionExpiryDate =
+          resolveTrialEndDate(startDate, selectedPlan, chosenPricingOptionId) ||
+          getExpiryDate(startDate, planDuration);
+      } else {
+        subscriptionExpiryDate = getExpiryDate(startDate, planDuration);
+      }
       entity.onboardingPayment = {
         ...entity.onboardingPayment,
         status: 'completed',
@@ -2837,9 +2843,9 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
         pricingOptionId: chosenPricingOptionId || undefined,
         duration: planDuration,
         isTrial,
-        exactExpiryDate: exactExpiryDate || null,
+        exactExpiryDate: null,
         subscriptionStartDate: startDate,
-        subscriptionExpiryDate: exactExpiryDate ? new Date(exactExpiryDate) : getExpiryDate(startDate, planDuration),
+        subscriptionExpiryDate,
       };
       await entity.save();
       invalidateEntityCache(entity._id);
@@ -2869,7 +2875,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       pricingOptionId: chosenPricingOptionId || undefined,
       duration: planDuration,
       isTrial,
-      exactExpiryDate: exactExpiryDate || null,
+      exactExpiryDate: null,
     };
     await entity.save();
     invalidateEntityCache(entity._id);
