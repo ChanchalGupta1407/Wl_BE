@@ -9,6 +9,7 @@ const { stripAutoCreditsIncludedBenefits, stripMandatoryFoodOrderBenefits } = re
 const {
   isPricingOptionFreeTrial,
   resolveIncludedHoursForPlan,
+  enrichPlanForPublicCatalog,
 } = require('../services/freeTrialOfferService');
 
 const NUMERIC_CONFIG_KEYS = ['includedCredits', 'maxHours', 'maxCoveredGuests'];
@@ -146,6 +147,9 @@ const enrichPlanWithCapabilities = (planDoc) => {
   plain.effectiveCapabilities = getPlanCapabilities(plain);
   return plain;
 };
+
+/** Admin API + preview: capabilities plus catalog fields (e.g. computedIncludedHours on trial rows). */
+const enrichPlanForAdmin = (planDoc) => enrichPlanForPublicCatalog(enrichPlanWithCapabilities(planDoc));
 
 const normalizeEntityPricingOptions = (pricingOptions) => {
   if (!Array.isArray(pricingOptions)) return pricingOptions;
@@ -330,7 +334,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     razorpay_plan_id: razorpayPlan ? razorpayPlan.id : undefined,
   });
 
-  success(res, 201, 'Plan created successfully', enrichPlanWithCapabilities(plan));
+  success(res, 201, 'Plan created successfully', enrichPlanForAdmin(plan));
 });
 
 // @route   GET /api/v1/admin/plans
@@ -375,7 +379,7 @@ exports.getPlans = asyncErrorHandler(async (req, res) => {
   const totalPlans = await Plan.countDocuments(filter);
 
   success(res, 200, 'Plans fetched successfully', {
-    data: plans.map(enrichPlanWithCapabilities),
+    data: plans.map(enrichPlanForAdmin),
     currentPage: page,
     totalPages: Math.ceil(totalPlans / limit),
     totalPlans,
@@ -393,7 +397,7 @@ exports.getPlanById = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
-  success(res, 200, 'Plan fetched successfully', enrichPlanWithCapabilities(plan));
+  success(res, 200, 'Plan fetched successfully', enrichPlanForAdmin(plan));
 });
 
 // @route   PUT /api/v1/admin/plans/:id
@@ -534,14 +538,18 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   if (tier !== undefined && plan.userType !== 'entity') {
     plan.tier = tier;
   }
-  if (config && typeof config === 'object' && plan.userType !== 'entity') {
-    plan.config = sanitizePlanConfig(mergePlanConfig(plan.config, config));
+  if (config && typeof config === 'object') {
+    const merged = mergePlanConfig(plan.config, config);
+    if (plan.userType === 'entity') {
+      merged.waiveMandatoryFood = true;
+    }
+    plan.config = sanitizePlanConfig(merged);
     plan.markModified('config');
   }
 
   await plan.save();
 
-  success(res, 200, 'Plan updated successfully', enrichPlanWithCapabilities(plan));
+  success(res, 200, 'Plan updated successfully', enrichPlanForAdmin(plan));
 });
 
 // @route   DELETE /api/v1/admin/plans/:id
