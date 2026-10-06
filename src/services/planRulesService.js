@@ -121,7 +121,7 @@ const getPlanCapabilities = (plan) => {
   const inherited = getTierCapabilities(tier);
   const config = plan.config || {};
 
-  return PLAN_CAPABILITY_KEYS.reduce((acc, key) => {
+  const caps = PLAN_CAPABILITY_KEYS.reduce((acc, key) => {
     if (typeof config[key] === 'boolean') {
       acc[key] = config[key];
     } else {
@@ -129,6 +129,12 @@ const getPlanCapabilities = (plan) => {
     }
     return acc;
   }, {});
+
+  if (plan.userType === 'entity') {
+    caps.waiveMandatoryFood = true;
+  }
+
+  return caps;
 };
 
 /** Whether a plan grants a specific capability (tier inheritance + config override). */

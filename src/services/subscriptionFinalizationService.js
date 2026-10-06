@@ -14,6 +14,7 @@ const {
   getIncludedCredits,
   getQuotaForPlan: resolvePlanQuota,
 } = require('./planRulesService');
+const { resolveTrialEndDate } = require('./freeTrialOfferService');
 const { creditsToInr } = require('../config/creditConfig');
 
 /**
@@ -99,17 +100,7 @@ const finalizeSubscription = async ({
       (opt) => String(opt._id) === String(subscription.pricingOptionId)
     );
     if (matchedOption) {
-      if (matchedOption.expiryDate) {
-        // Fixed calendar expiry (e.g. set by admin)
-        endDate = new Date(matchedOption.expiryDate);
-      } else if (matchedOption.duration) {
-        // Duration string like "2_month", "3_month", "6", "12 months" — parseInt handles all formats
-        const months = parseInt(matchedOption.duration, 10);
-        if (!isNaN(months) && months > 0) {
-          endDate = new Date(now);
-          endDate.setMonth(now.getMonth() + months);
-        }
-      }
+      endDate = resolveTrialEndDate(now, plan, matchedOption._id);
     }
   }
 

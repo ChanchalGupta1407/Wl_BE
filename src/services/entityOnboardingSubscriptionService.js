@@ -3,7 +3,7 @@ const Entity = require('../models/entity');
 const Plan = require('../models/plan');
 const ActiveSubscription = require('../models/activeSubscription');
 const { finalizeSubscription } = require('./subscriptionFinalizationService');
-const { resolveTrialEndDate } = require('./freeTrialOfferService');
+const { resolveTrialEndDate, isPricingOptionFreeTrial } = require('../services/freeTrialOfferService');
 
 const getExpiryDateFromDuration = (startDate, dur) => {
   const d = new Date(startDate);
@@ -86,10 +86,7 @@ const syncEntitySubscriptionFromOnboarding = async (entityInput) => {
   if (!endDate) return null;
 
   const isTrial = Boolean(
-    onboarding.isTrial ||
-      pricingOption?.isFreeTrial ||
-      Number(onboarding.amount) === 0 ||
-      Number(pricingOption?.price) === 0,
+    onboarding.isTrial || (pricingOption && isPricingOptionFreeTrial(pricingOption)),
   );
 
   let subscription = await ActiveSubscription.findOne({

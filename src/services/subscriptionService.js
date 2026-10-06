@@ -9,6 +9,7 @@ const razorpayService = require('./razorpayService');
 const { agenda } = require('../agenda/agendaManager');
 const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
 const { finalizeSubscription, calculateEndDate } = require('./subscriptionFinalizationService');
+const { isPricingOptionFreeTrial, resolveTrialEndDate } = require('./freeTrialOfferService');
 
 const resolveRefId = (ref) => {
   if (!ref) return null;
@@ -71,12 +72,6 @@ class SubscriptionService {
       if (!selectedPricingOption) {
         throw new Error('Invalid pricing option selected.');
       }
-      if (
-        (selectedPricingOption.isFreeTrial || Number(selectedPricingOption.price) === 0) &&
-        selectedPricingOption.trialOffer?.isActive === false
-      ) {
-        throw new Error('This free trial offer is not active.');
-      }
     }
 
     // Only check for Razorpay plan ID if the plan is not free and is recurring and no custom pricing option is selected
@@ -110,8 +105,14 @@ class SubscriptionService {
       try {
         await newActiveSubscription.save({ session });
         const planForFinalize = plan.toObject();
-        if (plan.hasFreeTrial && plan.freeTrialUntil) {
-          planForFinalize._customExpiryDate = new Date(plan.freeTrialUntil);
+        const activationStart = new Date();
+        const computedEnd = resolveTrialEndDate(
+          activationStart,
+          planForFinalize,
+          selectedPricingOption ? selectedPricingOption._id : null,
+        );
+        if (computedEnd) {
+          planForFinalize._customExpiryDate = computedEnd;
         }
         await finalizeSubscription({
           subscription: newActiveSubscription,
@@ -315,12 +316,6 @@ class SubscriptionService {
       if (!selectedPricingOption) {
         throw new Error('Invalid pricing option selected.');
       }
-      if (
-        (selectedPricingOption.isFreeTrial || Number(selectedPricingOption.price) === 0) &&
-        selectedPricingOption.trialOffer?.isActive === false
-      ) {
-        throw new Error('This free trial offer is not active.');
-      }
     }
 
     // --- Proration Calculation ---
@@ -336,9 +331,9 @@ class SubscriptionService {
     let customProrationPlan = { ...newPlan.toObject() };
     if (selectedPricingOption) {
       customProrationPlan.planPrice = selectedPricingOption.price;
-      // Use expiryDate if set, otherwise derive from duration (e.g. "3" → "3 months")
-      if (selectedPricingOption.expiryDate) {
-        customProrationPlan._customExpiryDate = new Date(selectedPricingOption.expiryDate);
+      const resolvedEnd = resolveTrialEndDate(new Date(), newPlan, selectedPricingOption._id);
+      if (resolvedEnd) {
+        customProrationPlan._customExpiryDate = resolvedEnd;
       } else if (selectedPricingOption.duration) {
         const months = parseInt(selectedPricingOption.duration, 10);
         if (!isNaN(months)) {

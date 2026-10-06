@@ -12,24 +12,43 @@ const razorpayService = require('../services/razorpayService');
 const ErrorHandler = require('../utils/errorHandler');
 const logger = require('../utils/logger');
 const pricingService = require('../services/pricingService');
-const { getPlanCapabilities, getIncludedCredits } = require('../services/planRulesService');
+const { getPlanCapabilities, getIncludedCredits, getPlanQuota } = require('../services/planRulesService');
 const {
   syncEntitySubscriptionFromOnboarding,
 } = require('../services/entityOnboardingSubscriptionService');
 const {
   buildTrialOfferView,
   subscriptionLooksLikeTrial,
+  enrichPlanForPublicCatalog,
+  resolveTrialEndDate,
+  getPricingOption,
+  isPricingOptionFreeTrial,
+  resolveIncludedHoursForPlan,
 } = require('../services/freeTrialOfferService');
 
 const enrichSubscriptionStatus = (subscription) => {
   const plan = subscription.plan;
-  const trialOffer = buildTrialOfferView(plan, subscription.pricingOptionId);
+  const pricingOption = getPricingOption(plan, subscription.pricingOptionId);
+  const isEntityPaidOption =
+    plan?.userType === 'entity' &&
+    pricingOption &&
+    !isPricingOptionFreeTrial(pricingOption);
+  let trialOffer = isEntityPaidOption ? null : buildTrialOfferView(plan, subscription.pricingOptionId);
   const isTrial = subscriptionLooksLikeTrial(subscription, plan, subscription.pricingOptionId);
 
   let totalHours = null;
   let remainingHours = null;
 
-  if (subscription.plan && subscription.plan.period) {
+  if (isTrial) {
+    const hours =
+      trialOffer?.includedHours != null
+        ? Number(trialOffer.includedHours)
+        : resolveIncludedHoursForPlan(plan);
+    if (hours != null && Number.isFinite(hours) && hours > 0) {
+      totalHours = hours;
+      remainingHours = totalHours - (subscription.usedHours || 0);
+    }
+  } else if (!isEntityPaidOption && subscription.plan && subscription.plan.period) {
     const quota = pricingService.getQuotaForPlan(subscription.plan);
     if (quota) {
       totalHours = quota.maxHours;
@@ -37,22 +56,18 @@ const enrichSubscriptionStatus = (subscription) => {
     }
   }
 
-  if (trialOffer?.includedHours != null && Number.isFinite(Number(trialOffer.includedHours))) {
-    totalHours = Number(trialOffer.includedHours);
-    remainingHours = totalHours - (subscription.usedHours || 0);
-  }
-
   return {
     ...subscription,
     isTrial,
     trialStatus: isTrial && subscription.status === 'active' ? 'active' : subscription.status,
-    trialOffer,
+    trialOffer: isTrial ? trialOffer : null,
     trialEndDate: subscription.trialEndDate || (isTrial ? subscription.endDate : null),
     includedCredits: plan ? getIncludedCredits(plan) : 0,
-    includedHours: trialOffer?.includedHours ?? totalHours,
+    includedHours: isTrial ? totalHours : null,
     totalHours,
     remainingHours,
     planCapabilities: plan ? getPlanCapabilities(plan) : {},
+    planQuota: plan ? getPlanQuota(plan) : null,
   };
 };
 const emailService = require('../helper/emailService');
@@ -78,7 +93,7 @@ exports.getAvailablePlans = asyncErrorHandler(async (req, res) => {
 
   const plans = await Plan.find(filter).lean();
   success(res, 200, 'Available subscription plans fetched successfully', {
-    data: plans,
+    data: plans.map(enrichPlanForPublicCatalog),
   });
 });
 
@@ -542,9 +557,9 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       const selectedOption = plan.pricingOptions.id(subscription.pricingOptionId);
       if (selectedOption) {
         plan = { ...plan.toObject() };
-        // Use expiryDate if set, otherwise derive from duration (e.g. "3" → "3 months")
-        if (selectedOption.expiryDate) {
-          plan._customExpiryDate = new Date(selectedOption.expiryDate);
+        const resolvedEnd = resolveTrialEndDate(new Date(), plan, selectedOption._id);
+        if (resolvedEnd) {
+          plan._customExpiryDate = resolvedEnd;
         } else if (selectedOption.duration) {
           const months = parseInt(selectedOption.duration, 10);
           if (!isNaN(months)) {
