@@ -5,8 +5,57 @@ const razorpayService = require('../services/razorpayService');
 const logger = require('../utils/logger');
 const { listDayPassTemplates, DAY_PASS_TEMPLATE_ORDER, DAY_PASS_PLAN_TEMPLATES } = require('../config/dayPassPlanTemplates');
 const { PLAN_CAPABILITY_KEYS, getPlanCapabilities } = require('../services/planRulesService');
+const { stripAutoCreditsIncludedBenefits, stripMandatoryFoodOrderBenefits } = require('../utils/planFeatureUtils');
+const {
+  isPricingOptionFreeTrial,
+  resolveIncludedHoursForPlan,
+} = require('../services/freeTrialOfferService');
 
 const NUMERIC_CONFIG_KEYS = ['includedCredits', 'maxHours', 'maxCoveredGuests'];
+
+const PLAN_ID_SUFFIX_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+const generateStandardPlanId = (suffixSeed) => {
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const suffix = (suffixSeed || '')
+    .toString()
+    .replace(/\+/g, '')
+    .replace(/[^A-Z0-9]/gi, '')
+    .toUpperCase()
+    .slice(0, 6);
+  let randomSuffix = suffix;
+  while (randomSuffix.length < 6) {
+    randomSuffix += PLAN_ID_SUFFIX_CHARS[Math.floor(Math.random() * PLAN_ID_SUFFIX_CHARS.length)];
+  }
+  return `PLAN-${yyyy}${mm}${dd}-${randomSuffix}`;
+};
+
+const sanitizePlanId = (planId) => {
+  if (planId == null) return '';
+  return String(planId).replace(/\+/g, '').trim();
+};
+
+const validateEntityPlanHoursRule = (userType, pricingOptions, config, period, tier) => {
+  if (userType !== 'entity' || !Array.isArray(pricingOptions) || pricingOptions.length === 0) {
+    return null;
+  }
+  const hasFreeTrialRow = pricingOptions.some((o) => o.isFreeTrial === true);
+  if (!hasFreeTrialRow) return null;
+
+  const hours = resolveIncludedHoursForPlan({
+    userType: 'entity',
+    period: period || 'month',
+    tier: tier || 1,
+    config: config || {},
+  });
+  if (hours == null || hours <= 0) {
+    return 'Free trial pricing requires Max Covered Hours in plan rules so entities see included hours.';
+  }
+  return null;
+};
 
 const sanitizePlanConfig = (config = {}) => {
   if (!config || typeof config !== 'object') return undefined;
@@ -58,12 +107,7 @@ exports.syncDayPassPlans = asyncErrorHandler(async (_req, res) => {
       await plan.save();
       results.push({ id: templateId, action: 'updated', planId: plan.planId, name: plan.name });
     } else {
-      const today = new Date();
-      const yyyy = today.getFullYear();
-      const mm = String(today.getMonth() + 1).padStart(2, '0');
-      const dd = String(today.getDate()).padStart(2, '0');
-      const suffix = templateId.toUpperCase().slice(0, 3);
-      const generatedPlanId = `PLAN-${yyyy}${mm}${dd}-${suffix}`;
+      const generatedPlanId = generateStandardPlanId(templateId.toUpperCase().slice(0, 3));
 
       plan = await Plan.create({
         planId: generatedPlanId,
@@ -89,8 +133,68 @@ exports.syncDayPassPlans = asyncErrorHandler(async (_req, res) => {
 const enrichPlanWithCapabilities = (planDoc) => {
   if (!planDoc) return planDoc;
   const plain = planDoc.toObject ? planDoc.toObject() : { ...planDoc };
+  plain.features = stripAutoCreditsIncludedBenefits(plain.features);
+  if (plain.userType === 'entity') {
+    plain.features = stripMandatoryFoodOrderBenefits(plain.features);
+  }
+  if (Array.isArray(plain.pricingOptions)) {
+    plain.pricingOptions = plain.pricingOptions.map((opt) => ({
+      ...opt,
+      features: stripAutoCreditsIncludedBenefits(opt.features),
+    }));
+  }
   plain.effectiveCapabilities = getPlanCapabilities(plain);
   return plain;
+};
+
+const normalizeEntityPricingOptions = (pricingOptions) => {
+  if (!Array.isArray(pricingOptions)) return pricingOptions;
+
+  return pricingOptions.map((raw) => {
+    const isFreeTrial = raw.isFreeTrial === true;
+    const entry = {
+      duration: raw.duration,
+      label: raw.label,
+      price: isFreeTrial ? 0 : Number(raw.price) || 0,
+      description: (raw.description || '').trim(),
+      features: Array.isArray(raw.features)
+        ? stripAutoCreditsIncludedBenefits(raw.features.filter((f) => String(f).trim()))
+        : [],
+      isFreeTrial,
+    };
+
+    if (raw._id) entry._id = raw._id;
+
+    if (isFreeTrial) {
+      const t = raw.trialOffer || {};
+      entry.trialOffer = {
+        name: (t.name || raw.label || 'Free Trial').trim(),
+        durationDays:
+          t.durationDays != null && t.durationDays !== '' ? Number(t.durationDays) : undefined,
+      };
+    }
+
+    return entry;
+  });
+};
+
+/** Replace pricing options and strip nested trialOffer when row is paid (avoids stale Mongoose merge). */
+const applyPricingOptionsToPlan = (plan, pricingOptions) => {
+  if (!Array.isArray(pricingOptions)) return;
+
+  plan.pricingOptions = normalizeEntityPricingOptions(pricingOptions);
+  for (const opt of plan.pricingOptions) {
+    if (!opt.isFreeTrial) {
+      opt.set('trialOffer', undefined);
+    } else if (typeof opt.set === 'function') {
+      opt.set('trialOffer.offerStartDate', undefined);
+      opt.set('trialOffer.offerEndDate', undefined);
+      opt.set('trialOffer.isActive', undefined);
+      opt.set('trialOffer.description', undefined);
+      opt.set('trialOffer.eligibilityCriteria', undefined);
+    }
+  }
+  plan.markModified('pricingOptions');
 };
 
 // @route   POST /api/v1/admin/plans
@@ -118,12 +222,24 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
   } = req.body;
 
   // Basic required fields validation
-  if (!planId || !name || !userType) {
+  const normalizedPlanId = sanitizePlanId(planId);
+  if (!normalizedPlanId || !name || !userType) {
     return error(res, 400, 'planId, name and userType are required fields.');
   }
 
   const isEntityCustomPlan =
     userType === 'entity' && Array.isArray(pricingOptions) && pricingOptions.length > 0;
+
+  const entityHoursError = validateEntityPlanHoursRule(
+    userType,
+    pricingOptions,
+    config,
+    period,
+    tier,
+  );
+  if (entityHoursError) {
+    return error(res, 400, entityHoursError);
+  }
 
   // For recurring plans, ensure planPrice and period are valid
   if (billingType !== 'one_time' && !isEntityCustomPlan) {
@@ -135,7 +251,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     }
   }
 
-  const existingPlan = await Plan.findOne({ planId });
+  const existingPlan = await Plan.findOne({ planId: normalizedPlanId });
   if (existingPlan) {
     return error(res, 400, 'Plan with this planId already exists.');
   }
@@ -173,7 +289,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
           description: description,
         },
         notes: {
-          planId: planId,
+          planId: normalizedPlanId,
           userType: userType,
         },
       });
@@ -190,23 +306,27 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
   const resolvedPlanPrice = isEntityCustomPlan ? 0 : planPrice;
 
   const plan = await Plan.create({
-    planId,
+    planId: normalizedPlanId,
     name,
     userType,
     planPrice: resolvedPlanPrice,
-    period,
-    description,
-    features,
+    period: isEntityCustomPlan ? period || 'month' : period,
+    description: isEntityCustomPlan ? '' : description,
+    features: isEntityCustomPlan ? [] : features,
     isRecommended,
     displayColor,
     isActive,
     isCustomPricing, // New field
-    pricingOptions,
-    hasFreeTrial,
-    freeTrialUntil,
-    billingType,
+    pricingOptions: isEntityCustomPlan
+      ? normalizeEntityPricingOptions(pricingOptions)
+      : pricingOptions,
+    hasFreeTrial: isEntityCustomPlan ? false : hasFreeTrial,
+    freeTrialUntil: isEntityCustomPlan ? null : freeTrialUntil,
+    billingType: isEntityCustomPlan ? 'one_time' : billingType,
     tier,
-    config: sanitizePlanConfig(config),
+    config: sanitizePlanConfig(
+      userType === 'entity' ? { ...(config || {}), waiveMandatoryFood: true } : config,
+    ),
     razorpay_plan_id: razorpayPlan ? razorpayPlan.id : undefined,
   });
 
@@ -305,6 +425,18 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     return error(res, 404, 'Plan not found');
   }
 
+  const resolvedUserType = userType || plan.userType;
+  const entityHoursError = validateEntityPlanHoursRule(
+    resolvedUserType,
+    pricingOptions || plan.pricingOptions,
+    config || plan.config,
+    period || plan.period,
+    tier !== undefined ? tier : plan.tier,
+  );
+  if (entityHoursError) {
+    return error(res, 400, entityHoursError);
+  }
+
   // Determine if we should interact with Razorpay
   // We only interact if it's NOT a one_time plan (either existing or new)
   // If we are changing TO one_time, we might just ignore Razorpay updates?
@@ -364,19 +496,45 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
   if (planPrice !== undefined && planPrice !== null && !Number.isNaN(Number(planPrice))) {
     plan.planPrice = Number(planPrice);
   }
-  plan.period = period || plan.period;
-  plan.description = description || plan.description;
-  plan.features = features || plan.features;
   plan.isRecommended = isRecommended !== undefined ? isRecommended : plan.isRecommended;
   plan.displayColor = displayColor || plan.displayColor;
   plan.isActive = isActive !== undefined ? isActive : plan.isActive;
   plan.isCustomPricing = isCustomPricing !== undefined ? isCustomPricing : plan.isCustomPricing;
-  plan.pricingOptions = pricingOptions || plan.pricingOptions;
-  plan.hasFreeTrial = hasFreeTrial !== undefined ? hasFreeTrial : plan.hasFreeTrial;
-  if (freeTrialUntil !== undefined) plan.freeTrialUntil = freeTrialUntil;
-  plan.billingType = billingType || plan.billingType;
-  if (tier !== undefined) plan.tier = tier;
-  if (config && typeof config === 'object') {
+  if (Array.isArray(pricingOptions)) {
+    applyPricingOptionsToPlan(plan, pricingOptions);
+  }
+
+  const isEntityCustomPlan =
+    plan.userType === 'entity' &&
+    Array.isArray(plan.pricingOptions) &&
+    plan.pricingOptions.length > 0;
+
+  if (!isEntityCustomPlan) {
+    plan.period = period || plan.period;
+    plan.description = description !== undefined && description !== null ? description : plan.description;
+    if (features !== undefined) plan.features = features;
+  } else if (!plan.period) {
+    plan.period = 'month';
+  }
+
+  if (isEntityCustomPlan) {
+    plan.hasFreeTrial = false;
+    plan.freeTrialUntil = null;
+    plan.description = '';
+    plan.features = [];
+    plan.billingType = 'one_time';
+    plan.planPrice = 0;
+  } else {
+    plan.hasFreeTrial = hasFreeTrial !== undefined ? hasFreeTrial : plan.hasFreeTrial;
+    if (freeTrialUntil !== undefined) plan.freeTrialUntil = freeTrialUntil;
+  }
+  if (!isEntityCustomPlan && billingType) {
+    plan.billingType = billingType;
+  }
+  if (tier !== undefined && plan.userType !== 'entity') {
+    plan.tier = tier;
+  }
+  if (config && typeof config === 'object' && plan.userType !== 'entity') {
     plan.config = sanitizePlanConfig(mergePlanConfig(plan.config, config));
     plan.markModified('config');
   }
