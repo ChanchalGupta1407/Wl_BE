@@ -326,7 +326,7 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
       : pricingOptions,
     hasFreeTrial: isEntityCustomPlan ? false : hasFreeTrial,
     freeTrialUntil: isEntityCustomPlan ? null : freeTrialUntil,
-    billingType: isEntityCustomPlan ? 'one_time' : billingType,
+    billingType: billingType || (isEntityCustomPlan ? 'one_time' : 'recurring'),
     tier,
     config: sanitizePlanConfig(
       userType === 'entity' ? { ...(config || {}), waiveMandatoryFood: true } : config,
@@ -514,9 +514,11 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     plan.pricingOptions.length > 0;
 
   if (!isEntityCustomPlan) {
-    plan.period = period || plan.period;
     plan.description = description !== undefined && description !== null ? description : plan.description;
     if (features !== undefined) plan.features = features;
+  }
+  if (period) {
+    plan.period = period;
   } else if (!plan.period) {
     plan.period = 'month';
   }
@@ -526,13 +528,12 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     plan.freeTrialUntil = null;
     plan.description = '';
     plan.features = [];
-    plan.billingType = 'one_time';
     plan.planPrice = 0;
   } else {
     plan.hasFreeTrial = hasFreeTrial !== undefined ? hasFreeTrial : plan.hasFreeTrial;
     if (freeTrialUntil !== undefined) plan.freeTrialUntil = freeTrialUntil;
   }
-  if (!isEntityCustomPlan && billingType) {
+  if (billingType) {
     plan.billingType = billingType;
   }
   if (tier !== undefined && plan.userType !== 'entity') {

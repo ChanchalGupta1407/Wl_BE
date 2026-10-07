@@ -21,6 +21,7 @@ const Event = require('../models/event');
 const EventRegistration = require('../models/eventRegistration');
 const EventInvite = require('../models/eventInvite');
 const Entity = require('../models/entity');
+const Address = require('../models/address');
 const PromoCode = require('../models/promoCodes');
 const mongoose = require('mongoose');
 const PaymentTransaction = require('../models/paymentTransaction');
@@ -250,11 +251,35 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
   return success(res, 201, 'Event created and pending approval', formatEventForClient(populated));
 });
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Match event.location.city or linked venue address city (events often omit location.city). */
+const buildEventCityFilter = async (city) => {
+  const trimmed = String(city || '').trim();
+  if (!trimmed) return null;
+
+  const cityRegex = new RegExp(`^${escapeRegex(trimmed)}$`, 'i');
+  const orClause = [{ 'location.city': cityRegex }];
+
+  const addressIds = await Address.find({ city: cityRegex }).distinct('_id');
+  if (addressIds.length > 0) {
+    const venueIds = await Entity.find({
+      address: { $in: addressIds },
+      isDeleted: { $ne: true },
+    }).distinct('_id');
+    if (venueIds.length > 0) {
+      orClause.push({ venueId: { $in: venueIds } });
+    }
+  }
+
+  return { $or: orClause };
+};
+
 // Get all events with filters
 exports.getEvents = asyncErrorHandler(async (req, res) => {
   const { venueId, category, hostId, city, page = 1, limit = 20 } = req.query;
 
-  const cacheKey = `events_${venueId || 'all'}_${category || 'all'}_${hostId || 'all'}_${city || 'all'}_${page}_${limit}`;
+  const cacheKey = `events_v3_${venueId || 'all'}_${category || 'all'}_${hostId || 'all'}_${city || 'all'}_${page}_${limit}`;
 
   const responseData = await getOrSetCache(eventCache, cacheKey, 60, async () => {
     let query = {
@@ -266,7 +291,11 @@ exports.getEvents = asyncErrorHandler(async (req, res) => {
     if (venueId) query.venueId = venueId;
     if (category) query.category = { $in: [category] };
     if (hostId) query.hostId = hostId;
-    if (city) query['location.city'] = { $regex: new RegExp(`^${city}$`, 'i') };
+
+    const cityFilter = await buildEventCityFilter(city);
+    if (cityFilter) {
+      query = { $and: [query, cityFilter] };
+    }
 
     const parsedPage = Number(page) || 1;
     const parsedLimit = Number(limit) || 20;
