@@ -1,26 +1,127 @@
 /**
- * Calculates the end date for a subscription based on the plan's period.
- * Supports standard periods ('month', 'year', 'week', 'day') and
- * multi-month custom durations in "N months" format (e.g. "3 months", "12 months").
+ * Billing cycle helpers: "1_day", "3 days", "1_month", "month", etc.
+ * Used for local end dates and Razorpay plan period + interval.
  */
-const calculateEndDate = (now, period) => {
-  const endDate = new Date(now);
 
-  if (typeof period === 'string') {
-    const multiMonthMatch = period.match(/^(\d+)\s*months?$/i);
-    if (multiMonthMatch) {
-      const numMonths = parseInt(multiMonthMatch[1], 10);
-      endDate.setMonth(now.getMonth() + numMonths);
-      return endDate;
-    }
+const UNIT_ALIASES = {
+  d: 'day',
+  day: 'day',
+  days: 'day',
+  w: 'week',
+  week: 'week',
+  weeks: 'week',
+  m: 'month',
+  month: 'month',
+  months: 'month',
+  y: 'year',
+  yr: 'year',
+  yrs: 'year',
+  year: 'year',
+  years: 'year',
+};
+
+const RAZORPAY_PERIOD = {
+  day: 'daily',
+  week: 'weekly',
+  month: 'monthly',
+  year: 'yearly',
+};
+
+const singularUnit = (raw) => UNIT_ALIASES[String(raw || '').toLowerCase()] || null;
+
+/**
+ * @returns {{ count: number, unit: 'day'|'week'|'month'|'year' }}
+ */
+const parseBillingDuration = (raw, fallbackPeriod = 'month') => {
+  const fallbackUnit = singularUnit(fallbackPeriod) || 'month';
+
+  if (raw == null || String(raw).trim() === '') {
+    return { count: 1, unit: fallbackUnit };
   }
 
-  if (period === 'month') endDate.setMonth(now.getMonth() + 1);
-  else if (period === 'year') endDate.setFullYear(now.getFullYear() + 1);
-  else if (period === 'week') endDate.setDate(now.getDate() + 7);
-  else if (period === 'day') endDate.setDate(now.getDate() + 1);
-  else endDate.setDate(now.getDate() + 30);
+  const s = String(raw).toLowerCase().trim().replace(/_/g, ' ');
+
+  const numbered = s.match(/(\d+)\s*(days?|weeks?|months?|years?|yrs?|day|week|month|year|yr|d|w|m|y)\b/);
+  if (numbered) {
+    const count = Math.max(1, parseInt(numbered[1], 10) || 1);
+    const unit = singularUnit(numbered[2]) || fallbackUnit;
+    return { count, unit };
+  }
+
+  const unitOnly = singularUnit(s);
+  if (unitOnly) {
+    return { count: 1, unit: unitOnly };
+  }
+
+  return { count: 1, unit: fallbackUnit };
+};
+
+const addBillingDuration = (now, { count, unit }) => {
+  const endDate = new Date(now);
+  const n = Math.max(1, Number(count) || 1);
+  if (unit === 'day') endDate.setDate(endDate.getDate() + n);
+  else if (unit === 'week') endDate.setDate(endDate.getDate() + n * 7);
+  else if (unit === 'year') endDate.setFullYear(endDate.getFullYear() + n);
+  else endDate.setMonth(endDate.getMonth() + n);
   return endDate;
 };
 
-module.exports = { calculateEndDate };
+/**
+ * Calculates the end date for a subscription based on period / pricing-option duration.
+ */
+const calculateEndDate = (now, period, fallbackPeriod = 'month') => {
+  return addBillingDuration(now, parseBillingDuration(period, fallbackPeriod));
+};
+
+const durationInDays = ({ count, unit }) => {
+  const n = Math.max(1, Number(count) || 1);
+  if (unit === 'week') return n * 7;
+  if (unit === 'month') return n * 30;
+  if (unit === 'year') return n * 365;
+  return n;
+};
+
+/**
+ * Razorpay Plans API: daily period requires interval >= 7.
+ * Shorter cycles cannot auto-debit via Razorpay subscriptions.
+ */
+const toRazorpayBilling = (raw, fallbackPeriod = 'month') => {
+  const { count, unit } = parseBillingDuration(raw, fallbackPeriod);
+  const days = durationInDays({ count, unit });
+
+  if (unit === 'day' && count < 7) {
+    return {
+      period: RAZORPAY_PERIOD.day,
+      interval: count,
+      count,
+      unit,
+      unsupported: true,
+      reason:
+        'Razorpay does not allow auto-debit more often than every 7 days. Use 7 days / 1 week / 1 month, or set Billing Type to One Time for shorter plans.',
+    };
+  }
+
+  if (unit === 'day') {
+    return { period: 'daily', interval: count, count, unit, unsupported: false };
+  }
+
+  return {
+    period: RAZORPAY_PERIOD[unit],
+    interval: count,
+    count,
+    unit,
+    unsupported: false,
+    days,
+  };
+};
+
+const resolveOptionDurationRaw = (pricingOption, plan) =>
+  plan?.period || pricingOption?.duration || 'month';
+
+module.exports = {
+  parseBillingDuration,
+  addBillingDuration,
+  calculateEndDate,
+  toRazorpayBilling,
+  resolveOptionDurationRaw,
+};

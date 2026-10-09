@@ -27790,6 +27790,24 @@
                           }
                         }
                       },
+                      "razorpay_interval": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
+                      "razorpay_period": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "example": "object"
+                          }
+                        }
+                      },
                       "_id": {
                         "type": "object",
                         "properties": {
