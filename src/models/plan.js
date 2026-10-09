@@ -84,6 +84,8 @@ const planSchema = new mongoose.Schema(
         },
         /** Razorpay subscription plan for this row when plan billingType is recurring */
         razorpay_plan_id: { type: String, trim: true },
+        razorpay_interval: { type: Number, min: 1 },
+        razorpay_period: { type: String, trim: true },
       },
     ],
     hasFreeTrial: {

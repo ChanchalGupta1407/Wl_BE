@@ -1,5 +1,5 @@
 const pricingService = require('./pricingService');
-const { calculateEndDate } = require('./subscriptionDateUtils');
+const { calculateEndDate, resolveOptionDurationRaw } = require('./subscriptionDateUtils');
 const {
   resolveTrialEndDate,
   isPricingOptionFreeTrial,
@@ -47,32 +47,21 @@ const resolveActivationEndDate = ({
     );
   }
 
-  const billingType = subscription?.billingType || plan?.billingType;
-  if (billingType === 'recurring') {
-    return calculateEndDate(activationStart, plan.period || 'month');
-  }
-
   if (plan._customExpiryDate) {
     return new Date(plan._customExpiryDate);
   }
 
-  if (pricingOption?.duration) {
-    const months = parseInt(String(pricingOption.duration), 10);
-    if (!Number.isNaN(months) && String(pricingOption.duration).match(/^\d+$/)) {
-      return calculateEndDate(activationStart, `${months} months`);
-    }
-    const dur = String(pricingOption.duration).toLowerCase();
-    if (dur.includes('month') || dur.includes('year') || dur.includes('week') || dur.includes('day')) {
-      return calculateEndDate(activationStart, pricingOption.duration);
-    }
-  }
-
-  return calculateEndDate(activationStart, plan.period || 'month');
+  return calculateEndDate(
+    activationStart,
+    resolveOptionDurationRaw(pricingOption, plan),
+    plan.period || 'month',
+  );
 };
 
 /** Extend billing cycle after Razorpay auto-debit (subscription.charged). */
 const extendRecurringBillingCycle = (subscription, plan, { fromDate } = {}) => {
-  const period = plan?.period || 'month';
+  const pricingOption = findPricingOptionOnPlan(plan, subscription?.pricingOptionId);
+  const period = resolveOptionDurationRaw(pricingOption, plan);
   const base =
     fromDate instanceof Date
       ? fromDate
@@ -80,7 +69,7 @@ const extendRecurringBillingCycle = (subscription, plan, { fromDate } = {}) => {
         ? new Date(subscription.endDate)
         : new Date();
 
-  const newEndDate = calculateEndDate(base, period);
+  const newEndDate = calculateEndDate(base, period, plan?.period || 'month');
   subscription.endDate = newEndDate;
   subscription.nextBillingDate = newEndDate;
   if (!subscription.startDate) {
