@@ -118,10 +118,14 @@ const toRazorpayBilling = (raw, fallbackPeriod = 'month') => {
 const resolveOptionDurationRaw = (pricingOption, plan) =>
   plan?.period || pricingOption?.duration || 'month';
 
+const isRazorpayAutoDebitSupported = (raw, fallbackPeriod = 'month') =>
+  !toRazorpayBilling(raw, fallbackPeriod).unsupported;
+
 module.exports = {
   parseBillingDuration,
   addBillingDuration,
   calculateEndDate,
   toRazorpayBilling,
   resolveOptionDurationRaw,
+  isRazorpayAutoDebitSupported,
 };

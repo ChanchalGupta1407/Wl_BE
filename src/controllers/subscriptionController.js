@@ -25,6 +25,7 @@ const {
   isPricingOptionFreeTrial,
   resolveIncludedHoursForPlan,
 } = require('../services/freeTrialOfferService');
+const { isRazorpayAutoDebitSupported } = require('../services/subscriptionDateUtils');
 
 const enrichSubscriptionStatus = (subscription) => {
   const plan = subscription.plan;
@@ -58,14 +59,16 @@ const enrichSubscriptionStatus = (subscription) => {
 
   const plain = subscription.toObject ? subscription.toObject() : { ...subscription };
   const billingType = plain.billingType || plan?.billingType;
+  const autoDebitSupported = isRazorpayAutoDebitSupported(plan?.period, 'month');
 
   return {
     ...plain,
-    billingType,
+    billingType: autoDebitSupported ? billingType : 'one_time',
     autoRenewEnabled:
-      plain.autoRenewEnabled != null
+      autoDebitSupported &&
+      (plain.autoRenewEnabled != null
         ? Boolean(plain.autoRenewEnabled)
-        : billingType === 'recurring',
+        : billingType === 'recurring'),
     isTrial,
     trialStatus: isTrial && subscription.status === 'active' ? 'active' : subscription.status,
     trialOffer: isTrial ? trialOffer : null,

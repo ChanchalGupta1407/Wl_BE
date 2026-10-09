@@ -2863,11 +2863,13 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       });
     }
 
+    const { isRazorpayAutoDebitSupported } = require('../services/subscriptionDateUtils');
     if (
       selectedPlan.billingType === 'recurring' &&
       chosenOption &&
       !isTrial &&
-      onboardingFee > 0
+      onboardingFee > 0 &&
+      isRazorpayAutoDebitSupported(selectedPlan.period, 'month')
     ) {
       const rpPlanId = chosenOption.razorpay_plan_id;
       if (!rpPlanId) {
