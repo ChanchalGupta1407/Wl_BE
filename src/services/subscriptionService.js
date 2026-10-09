@@ -10,6 +10,7 @@ const { agenda } = require('../agenda/agendaManager');
 const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
 const { finalizeSubscription, calculateEndDate } = require('./subscriptionFinalizationService');
 const { isPricingOptionFreeTrial, resolveTrialEndDate } = require('./freeTrialOfferService');
+const { isRazorpayAutoDebitSupported } = require('./subscriptionDateUtils');
 
 const resolveRefId = (ref) => {
   if (!ref) return null;
@@ -142,7 +143,10 @@ class SubscriptionService {
       return { subscription: newActiveSubscription, plan: plan };
     }
 
-    if (plan.billingType === 'one_time') {
+    const useOneTimeCheckout =
+      plan.billingType === 'one_time' || !isRazorpayAutoDebitSupported(plan.period, 'month');
+
+    if (useOneTimeCheckout) {
       const razorpayOrder = await razorpayService.createRazorpayOrder(priceToCharge);
 
       const newActiveSubscription = new ActiveSubscription({
