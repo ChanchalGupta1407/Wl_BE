@@ -27,8 +27,14 @@ const planSchema = new mongoose.Schema(
     },
     planPrice: {
       type: Number,
-      // Required for recurring plans; optional for one_time plans
-      required: function () { return this.billingType !== 'one_time'; },
+      // Required for recurring plans; optional for one_time and entity row-based plans
+      required: function () {
+        if (this.billingType === 'one_time') return false;
+        if (this.userType === 'entity' && Array.isArray(this.pricingOptions) && this.pricingOptions.length > 0) {
+          return false;
+        }
+        return true;
+      },
       min: 0,
     },
     period: {
@@ -76,6 +82,8 @@ const planSchema = new mongoose.Schema(
           durationDays: { type: Number, min: 0 },
           includedHours: { type: Number, min: 0 },
         },
+        /** Razorpay subscription plan for this row when plan billingType is recurring */
+        razorpay_plan_id: { type: String, trim: true },
       },
     ],
     hasFreeTrial: {

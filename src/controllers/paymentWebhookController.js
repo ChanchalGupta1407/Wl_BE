@@ -10,7 +10,6 @@ const asyncErrorHandler = require('../utils/asyncErrorHandler');
 const { success, error } = require('../utils/responseHandler');
 const emailService = require('../helper/emailService');
 const razorpayService = require('../services/razorpayService');
-const pricingService = require('../services/pricingService');
 const ProcessedWebhookEvent = require('../models/ProcessedWebhookEvent');
 const logger = require('../utils/logger');
 const { syncEventRemainingSeats, reserveEventSeats } = require('../utils/eventSeatUtils');
@@ -18,6 +17,31 @@ const {
   assertEventPricingIntegrity,
   maybeNotifyEventJoin,
 } = require('../utils/eventWorkflowUtils');
+const { formatDateIST } = require('../utils/dateFormatters');
+
+const collectSubscriberEmails = (subscription) => {
+  const subscriber = subscription.subscriber;
+  if (!subscriber) return [];
+
+  const emails = [];
+  if (subscription.subscriberType === 'User' && subscriber.email) {
+    emails.push(subscriber.email);
+  } else if (subscription.subscriberType === 'Entity') {
+    if (subscriber.email) emails.push(subscriber.email);
+    if (subscriber.contactPersonEmail) emails.push(subscriber.contactPersonEmail);
+    if (subscriber.owner?.email) emails.push(subscriber.owner.email);
+  } else if (subscription.subscriberType === 'Organisation') {
+    if (subscriber.contactEmail) emails.push(subscriber.contactEmail);
+    if (subscriber.email) emails.push(subscriber.email);
+  }
+
+  return [...new Set(emails.map((e) => String(e).trim().toLowerCase()).filter(Boolean))];
+};
+
+const subscriberDisplayName = (subscription) =>
+  subscription.subscriber?.name ||
+  subscription.subscriber?.companyName ||
+  'User';
 
 /**
  * @description Handles incoming webhooks from Razorpay to manage subscription lifecycle.
@@ -71,101 +95,83 @@ exports.handleRazorpayWebhook = asyncErrorHandler(async (req, res) => {
 
   switch (event) {
     case 'subscription.charged': {
-      // This event occurs when a recurring payment is successfully charged.
-      const subscriptionId = payload.subscription.entity.id;
-      const paymentDetails = payload.payment.entity; // Correctly extract payment details
-
-      const session = await mongoose.startSession();
-      session.startTransaction();
+      const { applyRecurringChargeFromWebhook } = require('../services/subscriptionRenewalService');
+      const razorpaySubscriptionId = payload.subscription.entity.id;
+      const paymentEntity = payload.payment.entity;
 
       try {
-        const subscription = await ActiveSubscription.findOne({
-          paymentGatewaySubscriptionId: subscriptionId,
+        let subscription = await ActiveSubscription.findOne({
+          paymentGatewaySubscriptionId: razorpaySubscriptionId,
         })
-          .session(session)
-          .populate('subscriber') // Let refPath resolve the model (User, Entity, or Organisation)
-          .populate('plan'); // Dynamically populate subscriber model
+          .populate({
+            path: 'subscriber',
+            populate: { path: 'owner', select: 'email name' },
+          })
+          .populate('plan');
 
         if (subscription) {
-          // Update the subscription period and last payment details
-          const newEndDate = new Date(subscription.startDate);
-          if (subscription.plan.period === 'day') {
-            newEndDate.setDate(newEndDate.getDate() + 1);
-          } else if (subscription.plan.period === 'week') {
-            newEndDate.setDate(newEndDate.getDate() + 7);
-          } else if (subscription.plan.period === 'month') {
-            newEndDate.setMonth(newEndDate.getMonth() + 1);
-          } else if (subscription.plan.period === 'year') {
-            newEndDate.setFullYear(newEndDate.getFullYear() + 1);
-          }
+          subscription.razorpaySubscriptionStatus = payload.subscription.entity.status;
+          const chargeResult = await applyRecurringChargeFromWebhook(
+            subscription,
+            subscription.plan,
+            paymentEntity,
+          );
+          subscription = chargeResult.subscription;
 
-          subscription.status = 'active';
-          subscription.endDate = newEndDate;
-          subscription.nextBillingDate = newEndDate; // Assuming next billing is end of current period
+          if (chargeResult.isRenewal) {
+            const amount = paymentEntity.amount / 100;
+            const nextDate = formatDateIST(subscription.nextBillingDate || subscription.endDate);
+            const planName = subscription.plan?.name || 'Subscription';
+            const emails = collectSubscriberEmails(subscription);
 
-          // Reset hour quota for the new billing cycle but carry over any excess un-used hours
-          const quota = pricingService.getQuotaForPlan(subscription.plan);
-          const totalHours = quota ? quota.maxHours : 0;
-          subscription.usedHours = Math.max(0, (subscription.usedHours || 0) - totalHours);
-
-          subscription.lastPayment = {
-            paymentId: paymentDetails.id,
-            amount: paymentDetails.amount / 100, // Convert from paise to rupees
-            date: new Date(paymentDetails.created_at * 1000),
-          };
-
-          // Push this payment into payment history
-          subscription.paymentHistory.push({
-            paymentId: paymentDetails.id,
-            amount: paymentDetails.amount / 100,
-            currency: paymentDetails.currency,
-            method: paymentDetails.method,
-            status: 'captured',
-            date: new Date(paymentDetails.created_at * 1000),
-          });
-
-          await subscription.save({ session });
-          await session.commitTransaction();
-
-          let subscriberEmail;
-          if (subscription.subscriberType === 'User') {
-            subscriberEmail = subscription.subscriber.email;
-          } else if (subscription.subscriberType === 'Entity') {
-            subscriberEmail =
-              subscription.subscriber.contactPersonEmail || subscription.subscriber.email;
-          } else if (subscription.subscriberType === 'Organisation') {
-            subscriberEmail = subscription.subscriber.contactEmail || subscription.subscriber.email;
-          }
-
-          if (subscriberEmail) {
-            await emailService.sendEmail(
-              subscriberEmail,
-              'Subscription Payment Successful',
-              'subscription_notification',
-              {
-                title: 'Subscription Payment Successful',
-                name: subscription.subscriber.name || subscription.subscriber.companyName || 'User',
-                message: `Your subscription payment of ${paymentDetails.amount / 100} INR was successful.`,
-                planName: subscription.plan?.name || 'Subscription',
-                year: new Date().getFullYear(),
-                logo: process.env.LOGO_URL,
-                roundLogo: process.env.ROUND_LOGO,
-              },
+            await Promise.all(
+              emails.map((to) =>
+                emailService
+                  .sendEmail(to, 'Your WorkLeisure plan has been auto-renewed', 'subscription_notification', {
+                    title: 'Plan auto-renewed',
+                    name: subscriberDisplayName(subscription),
+                    message: `Your ${planName} plan was auto-renewed successfully. ₹${amount} was auto-debited. Your next renewal is on ${nextDate}.`,
+                    planName,
+                    year: new Date().getFullYear(),
+                    logo: process.env.LOGO_URL,
+                    roundLogo: process.env.ROUND_LOGO,
+                  })
+                  .catch((mailErr) =>
+                    logger.error(
+                      `[Webhook] Failed to send plan-renewed email to ${to}: ${mailErr.message}`,
+                    ),
+                  ),
+              ),
             );
+
+            if (!emails.length) {
+              logger.warn(
+                `[Webhook] Plan renewed for subscription ${subscription._id} but no subscriber email was found.`,
+              );
+            }
           }
         } else {
-          await session.abortTransaction();
           logger.warn(
             "Webhook Warning: Received 'subscription.charged' for unknown subscription ID: %s",
-            subscriptionId,
+            razorpaySubscriptionId,
           );
         }
       } catch (err) {
-        await session.abortTransaction();
         logger.error(`[Webhook] Error in subscription.charged handler: ${err.message}`);
         throw err;
-      } finally {
-        session.endSession();
+      }
+      break;
+    }
+
+    case 'subscription.activated': {
+      const razorpaySubscriptionId = payload.subscription.entity.id;
+      const subscription = await ActiveSubscription.findOne({
+        paymentGatewaySubscriptionId: razorpaySubscriptionId,
+      });
+      if (subscription) {
+        subscription.razorpaySubscriptionStatus = payload.subscription.entity.status || 'active';
+        subscription.autoRenewEnabled = subscription.billingType === 'recurring';
+        await subscription.save();
       }
       break;
     }

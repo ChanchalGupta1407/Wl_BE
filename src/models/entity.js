@@ -301,6 +301,9 @@ const entitySchema = new mongoose.Schema(
       subscriptionStartDate: { type: Date },
       subscriptionExpiryDate: { type: Date },
       isTrial: { type: Boolean, default: false },
+      billingType: { type: String, enum: ['recurring', 'one_time'] },
+      workleisureSubscriptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'ActiveSubscription' },
+      razorpaySubscriptionId: { type: String, trim: true },
     },
 
     kitchenStatus: {
