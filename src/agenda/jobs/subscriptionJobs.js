@@ -36,6 +36,22 @@ module.exports = function (agenda) {
         return;
       }
 
+      // Recurring auto-debit is owned by Razorpay. Do not expire at endDate —
+      // that was killing 1-day plans before the next charge could land.
+      const isRazorpayRecurring =
+        sub.billingType === 'recurring' &&
+        sub.autoRenewEnabled !== false &&
+        sub.paymentGatewaySubscriptionId &&
+        !['FREE_PLAN', 'FREE_TRIAL', 'ONBOARDING_PAYMENT'].includes(
+          sub.paymentGatewaySubscriptionId,
+        );
+      if (isRazorpayRecurring) {
+        logger.info(
+          `[Agenda] Skipping expire_subscription for recurring auto-renew ${subscriptionId}.`,
+        );
+        return;
+      }
+
       const session = await mongoose.startSession();
       session.startTransaction();
 

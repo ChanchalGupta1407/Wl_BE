@@ -25,6 +25,7 @@ const {
   isPricingOptionFreeTrial,
   resolveIncludedHoursForPlan,
 } = require('../services/freeTrialOfferService');
+const { isRazorpayAutoDebitSupported } = require('../services/subscriptionDateUtils');
 
 const enrichSubscriptionStatus = (subscription) => {
   const plan = subscription.plan;
@@ -56,8 +57,18 @@ const enrichSubscriptionStatus = (subscription) => {
     }
   }
 
+  const plain = subscription.toObject ? subscription.toObject() : { ...subscription };
+  const billingType = plain.billingType || plan?.billingType;
+  const autoDebitSupported = isRazorpayAutoDebitSupported(plan?.period, 'month');
+
   return {
-    ...subscription,
+    ...plain,
+    billingType: autoDebitSupported ? billingType : 'one_time',
+    autoRenewEnabled:
+      autoDebitSupported &&
+      (plain.autoRenewEnabled != null
+        ? Boolean(plain.autoRenewEnabled)
+        : billingType === 'recurring'),
     isTrial,
     trialStatus: isTrial && subscription.status === 'active' ? 'active' : subscription.status,
     trialOffer: isTrial ? trialOffer : null,
@@ -451,6 +462,26 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
     return error(res, 400, 'Missing required payment verification fields.');
   }
 
+  if (razorpay_subscription_id) {
+    const isValidSubSig = razorpayService.verifySubscriptionPaymentSignature(
+      razorpay_payment_id,
+      razorpay_subscription_id,
+      razorpay_signature,
+    );
+    if (!isValidSubSig) {
+      return error(res, 400, 'Invalid subscription payment signature.');
+    }
+  } else if (razorpay_order_id) {
+    const isValidOrderSig = razorpayService.verifyPaymentSignature(
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+    );
+    if (!isValidOrderSig) {
+      return error(res, 400, 'Invalid payment signature.');
+    }
+  }
+
   // 1. First, fetch payment details from Razorpay OUTSIDE the transaction.
   // This prevents slow external API calls from holding database locks or causing transaction timeouts.
   const payment = await razorpayService.fetchPayment(razorpay_payment_id);
@@ -569,23 +600,37 @@ exports.verifySubscriptionPayment = asyncErrorHandler(async (req, res) => {
       }
     }
 
+    const { mapRazorpayPaymentEntity } = require('../services/subscriptionRenewalService');
+    const paymentDetails = mapRazorpayPaymentEntity(payment) || {
+      paymentId: razorpay_payment_id,
+      orderId: razorpay_order_id,
+      amount: payment.amount / 100,
+      currency: payment.currency,
+      method: payment.method,
+      created_at: new Date(payment.created_at * 1000),
+    };
+    paymentDetails.signature = razorpay_signature;
+    paymentDetails.subscriptionId = razorpay_subscription_id || null;
+
     await finalizeSubscription({
       subscription,
       plan,
-      paymentDetails: {
-        paymentId: razorpay_payment_id,
-        orderId: razorpay_order_id,
-        amount: payment.amount / 100,
-        currency: payment.currency,
-        method: payment.method,
-        created_at: new Date(payment.created_at * 1000),
-      },
+      paymentDetails,
       session,
     });
 
-    // Update signature and subscription ID explicitly as finalizeSubscription does not do it
-    subscription.paymentDetails.signature = razorpay_signature;
-    subscription.paymentDetails.subscriptionId = razorpay_subscription_id || null;
+    if (razorpay_subscription_id) {
+      subscription.paymentGatewaySubscriptionId = razorpay_subscription_id;
+      subscription.autoRenewEnabled = subscription.billingType === 'recurring';
+      try {
+        const rzpSub = await razorpayService.fetchSubscription(razorpay_subscription_id);
+        subscription.razorpaySubscriptionStatus = rzpSub.status;
+      } catch (fetchErr) {
+        logger.warn(
+          `[verifySubscriptionPayment] Could not fetch Razorpay subscription ${razorpay_subscription_id}: ${fetchErr.message}`,
+        );
+      }
+    }
     await subscription.save({ session });
 
     await session.commitTransaction();

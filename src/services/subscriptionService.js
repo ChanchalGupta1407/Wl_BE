@@ -10,6 +10,7 @@ const { agenda } = require('../agenda/agendaManager');
 const { calculateSubscriptionProration } = require('../utils/subscriptionProration');
 const { finalizeSubscription, calculateEndDate } = require('./subscriptionFinalizationService');
 const { isPricingOptionFreeTrial, resolveTrialEndDate } = require('./freeTrialOfferService');
+const { isRazorpayAutoDebitSupported } = require('./subscriptionDateUtils');
 
 const resolveRefId = (ref) => {
   if (!ref) return null;
@@ -74,19 +75,26 @@ class SubscriptionService {
       }
     }
 
-    // Only check for Razorpay plan ID if the plan is not free and is recurring and no custom pricing option is selected
-    if (plan.planPrice > 0 && plan.billingType === 'recurring' && !selectedPricingOption && !plan.razorpay_plan_id) {
-      throw new Error(
-        'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
-      );
-    }
-
     // Ensure subscriberId is valid before proceeding
     if (!subscriberId) {
       throw new Error('Subscriber ID could not be determined for the given user and plan type.');
     }
 
     const priceToCharge = selectedPricingOption ? selectedPricingOption.price : plan.planPrice;
+
+    const resolveCheckoutRazorpayPlanId = () => {
+      if (selectedPricingOption?.razorpay_plan_id) {
+        return selectedPricingOption.razorpay_plan_id;
+      }
+      return plan.razorpay_plan_id;
+    };
+
+    // Recurring paid checkout needs a Razorpay plan (plan-level or per pricing row for entity)
+    if (plan.billingType === 'recurring' && Number(priceToCharge) > 0 && !resolveCheckoutRazorpayPlanId()) {
+      throw new Error(
+        'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
+      );
+    }
 
     // Free plan or free pricing option — activate immediately (free trial / trial offer)
     if (Number(priceToCharge) === 0) {
@@ -135,7 +143,10 @@ class SubscriptionService {
       return { subscription: newActiveSubscription, plan: plan };
     }
 
-    if (plan.billingType === 'one_time' || selectedPricingOption) {
+    const useOneTimeCheckout =
+      plan.billingType === 'one_time' || !isRazorpayAutoDebitSupported(plan.period, 'month');
+
+    if (useOneTimeCheckout) {
       const razorpayOrder = await razorpayService.createRazorpayOrder(priceToCharge);
 
       const newActiveSubscription = new ActiveSubscription({
@@ -163,20 +174,31 @@ class SubscriptionService {
       };
     }
 
-    const razorpaySubscription = await razorpayService.createSubscription(plan.razorpay_plan_id, {
-      customer_notify: 1,
-      total_count: 360, // Reduced to 360 to comply with Razorpay's 30-year limit for UPI payments
-    });
-
     const newActiveSubscription = new ActiveSubscription({
       plan: planId,
+      pricingOptionId: selectedPricingOption ? selectedPricingOption._id : undefined,
       subscriber: subscriberId,
       subscriberType: subscriberType,
       status: 'pending_payment',
       billingType: 'recurring',
-      paymentGatewaySubscriptionId: razorpaySubscription.id,
+      autoRenewEnabled: true,
     });
 
+    await newActiveSubscription.save();
+
+    const checkoutRazorpayPlanId = resolveCheckoutRazorpayPlanId();
+    const razorpaySubscription = await razorpayService.createSubscription(checkoutRazorpayPlanId, {
+      customer_notify: 1,
+      total_count: 360, // Reduced to 360 to comply with Razorpay's 30-year limit for UPI payments
+      notes: {
+        workleisureSubscriptionId: String(newActiveSubscription._id),
+        planId: String(planId),
+        subscriberType,
+      },
+    });
+
+    newActiveSubscription.paymentGatewaySubscriptionId = razorpaySubscription.id;
+    newActiveSubscription.razorpaySubscriptionStatus = razorpaySubscription.status;
     await newActiveSubscription.save();
 
     if (agenda) {
@@ -355,7 +377,7 @@ class SubscriptionService {
     let newPaymentGatewaySubscriptionId;
     let razorpayOrder = null;
     let razorpaySubscription = null;
-    const useOneTimeCheckout = newPlan.billingType === 'one_time' || selectedPricingOption || proratedCredit > 0;
+    const useOneTimeCheckout = newPlan.billingType === 'one_time' || proratedCredit > 0;
 
     if (effectivePrice === 0) {
       const newActiveSubscription = new ActiveSubscription({
@@ -420,8 +442,15 @@ class SubscriptionService {
         notes: {},
       };
 
+      const upgradeRazorpayPlanId =
+        selectedPricingOption?.razorpay_plan_id || newPlan.razorpay_plan_id;
+      if (!upgradeRazorpayPlanId) {
+        throw new Error(
+          'Razorpay plan ID is missing for the selected plan. Please configure the plan in the database.',
+        );
+      }
       razorpaySubscription = await razorpayService.createSubscription(
-        newPlan.razorpay_plan_id,
+        upgradeRazorpayPlanId,
         razorpayOptions,
       );
       newPaymentGatewaySubscriptionId = razorpaySubscription.id;
@@ -434,7 +463,8 @@ class SubscriptionService {
       subscriber: subscriberIdForDb,
       subscriberType: subscription.subscriberType,
       status: 'pending_payment',
-      billingType: selectedPricingOption ? 'one_time' : newPlan.billingType,
+      billingType: useOneTimeCheckout ? 'one_time' : newPlan.billingType,
+      autoRenewEnabled: !useOneTimeCheckout && newPlan.billingType === 'recurring',
       previousPlan: previousPlanId || undefined,
     });
 

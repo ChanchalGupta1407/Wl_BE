@@ -74,6 +74,17 @@ const syncEntitySubscriptionFromOnboarding = async (entityInput) => {
   const plan = await Plan.findById(planId);
   if (!plan) return null;
 
+  if (onboarding.workleisureSubscriptionId) {
+    const existing = await ActiveSubscription.findById(onboarding.workleisureSubscriptionId).populate(
+      'plan',
+    );
+    if (existing && ['active', 'pending_cancellation'].includes(existing.status)) {
+      entity.activeSubscription = existing._id;
+      await entity.save();
+      return existing;
+    }
+  }
+
   const startDate = onboarding.subscriptionStartDate || onboarding.paidAt || new Date();
   const pricingOption = resolvePricingOption(plan, onboarding);
   const pricingOptionId = onboarding.pricingOptionId || pricingOption?._id;
@@ -120,16 +131,23 @@ const syncEntitySubscriptionFromOnboarding = async (entityInput) => {
     { status: 'expired' },
   );
 
+  const resolvedBillingType =
+    onboarding.billingType === 'recurring' && plan.billingType === 'recurring'
+      ? 'recurring'
+      : 'one_time';
+
   subscription = new ActiveSubscription({
     plan: planId,
     pricingOptionId: pricingOptionId || undefined,
     subscriber: entity._id,
     subscriberType: 'Entity',
     status: 'pending_payment',
-    billingType: 'one_time',
+    billingType: resolvedBillingType,
+    autoRenewEnabled: resolvedBillingType === 'recurring',
     trialEndDate: isTrial ? endDate : undefined,
     paymentGatewaySubscriptionId:
-      Number(onboarding.amount) === 0 ? 'FREE_TRIAL' : 'ONBOARDING_PAYMENT',
+      onboarding.razorpaySubscriptionId ||
+      (Number(onboarding.amount) === 0 ? 'FREE_TRIAL' : 'ONBOARDING_PAYMENT'),
     paymentGatewayOrderId: onboarding.orderId || undefined,
     lastPayment:
       onboarding.amount != null

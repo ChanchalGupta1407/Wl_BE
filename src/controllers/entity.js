@@ -2863,6 +2863,85 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       });
     }
 
+    const { isRazorpayAutoDebitSupported } = require('../services/subscriptionDateUtils');
+    if (
+      selectedPlan.billingType === 'recurring' &&
+      chosenOption &&
+      !isTrial &&
+      onboardingFee > 0 &&
+      isRazorpayAutoDebitSupported(selectedPlan.period, 'month')
+    ) {
+      const rpPlanId = chosenOption.razorpay_plan_id;
+      if (!rpPlanId) {
+        return error(
+          res,
+          400,
+          'This recurring plan is not linked to Razorpay yet. Please ask your admin to re-save the plan.',
+        );
+      }
+
+      await ActiveSubscription.updateMany(
+        {
+          subscriber: entity._id,
+          subscriberType: 'Entity',
+          status: 'pending_payment',
+        },
+        { status: 'expired' },
+      );
+
+      const pendingSub = await ActiveSubscription.create({
+        plan: selectedPlan._id,
+        pricingOptionId: chosenPricingOptionId || undefined,
+        subscriber: entity._id,
+        subscriberType: 'Entity',
+        status: 'pending_payment',
+        billingType: 'recurring',
+        autoRenewEnabled: true,
+      });
+
+      const razorpaySubscription = await razorpayService.createSubscription(rpPlanId, {
+        customer_notify: 1,
+        total_count: 360,
+        notes: {
+          entityId: String(entity._id),
+          workleisureSubscriptionId: String(pendingSub._id),
+          purpose: 'entity_onboarding',
+        },
+      });
+
+      pendingSub.paymentGatewaySubscriptionId = razorpaySubscription.id;
+      pendingSub.razorpaySubscriptionStatus = razorpaySubscription.status;
+      await pendingSub.save();
+
+      entity.onboardingPayment = {
+        ...entity.onboardingPayment,
+        status: 'pending',
+        orderId: undefined,
+        amount: onboardingFee,
+        plan: planName,
+        planId: selectedPlan._id,
+        pricingOptionId: chosenPricingOptionId || undefined,
+        duration: planDuration,
+        isTrial: false,
+        exactExpiryDate: null,
+        billingType: 'recurring',
+        workleisureSubscriptionId: pendingSub._id,
+        razorpaySubscriptionId: razorpaySubscription.id,
+      };
+      await entity.save();
+      invalidateEntityCache(entity._id);
+
+      return success(res, 200, 'Onboarding auto-renew subscription created', {
+        data: {
+          isFree: false,
+          isRecurring: true,
+          razorpaySubscriptionId: razorpaySubscription.id,
+          subscriptionId: pendingSub._id,
+          amount: onboardingFee,
+        },
+      });
+    }
+
     const order = await razorpayService.createRazorpayOrder(onboardingFee, 'INR');
 
     entity.onboardingPayment = {
@@ -2876,6 +2955,9 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       duration: planDuration,
       isTrial,
       exactExpiryDate: null,
+      billingType: selectedPlan?.billingType === 'recurring' ? 'recurring' : 'one_time',
+      workleisureSubscriptionId: undefined,
+      razorpaySubscriptionId: undefined,
     };
     await entity.save();
     invalidateEntityCache(entity._id);
@@ -2884,8 +2966,9 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       data: {
         orderId: order.id,
         amount: onboardingFee,
-        isFree: false
-      }
+        isFree: false,
+        isRecurring: false,
+      },
     });
   } catch (err) {
     logger.error('Error creating razorpay order via token: %O', err);
@@ -2899,10 +2982,10 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
  * @access Public
  */
 exports.verifyOnboardingPaymentViaToken = asyncErrorHandler(async (req, res) => {
-  const { token, orderId, paymentId, signature } = req.body;
+  const { token, orderId, paymentId, signature, razorpay_subscription_id } = req.body;
   
   if (!token) return error(res, 400, 'Token is required');
-  if (!orderId || !paymentId || !signature) return error(res, 400, 'Payment details missing');
+  if (!paymentId || !signature) return error(res, 400, 'Payment details missing');
 
   let decoded;
   try {
@@ -2914,9 +2997,40 @@ exports.verifyOnboardingPaymentViaToken = asyncErrorHandler(async (req, res) => 
     return error(res, 401, 'Invalid or expired token');
   }
 
-  const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+  const entity = await Entity.findById(decoded.entityId).populate('owner');
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  const {
+    finalizeOnboardingPayment,
+    finalizeRecurringOnboardingPayment,
+  } = require('../services/onboardingFinalizationService');
 
   try {
+    if (
+      entity.onboardingPayment?.billingType === 'recurring' &&
+      entity.onboardingPayment?.workleisureSubscriptionId
+    ) {
+      const recurringResult = await finalizeRecurringOnboardingPayment(entity, {
+        paymentId,
+        razorpay_subscription_id,
+        signature,
+      });
+      if (!recurringResult.success) {
+        return error(res, 400, recurringResult.reason || 'Recurring payment verification failed');
+      }
+      return success(res, 200, 'Onboarding subscription activated successfully', {
+        entityId: recurringResult.entity._id,
+        paymentStatus: 'completed',
+        autoRenewEnabled: true,
+      });
+    }
+
+    if (!orderId) {
+      return error(res, 400, 'Order id is required for one-time onboarding payment');
+    }
+
     const result = await finalizeOnboardingPayment(orderId, {
       paymentId,
       signature,

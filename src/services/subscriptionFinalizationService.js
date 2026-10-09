@@ -15,33 +15,9 @@ const {
   getQuotaForPlan: resolvePlanQuota,
 } = require('./planRulesService');
 const { resolveTrialEndDate } = require('./freeTrialOfferService');
+const { resolveActivationEndDate } = require('./subscriptionRenewalService');
+const { calculateEndDate } = require('./subscriptionDateUtils');
 const { creditsToInr } = require('../config/creditConfig');
-
-/**
- * Calculates the end date for a subscription based on the plan's period.
- * Supports standard periods ('month', 'year', 'week', 'day') and
- * multi-month custom durations in "N months" format (e.g. "3 months", "12 months").
- */
-const calculateEndDate = (now, period) => {
-  const endDate = new Date(now);
-
-  // Handle "N months" format from custom pricingOptions (e.g. "3 months", "12 months")
-  if (typeof period === 'string') {
-    const multiMonthMatch = period.match(/^(\d+)\s*months?$/i);
-    if (multiMonthMatch) {
-      const numMonths = parseInt(multiMonthMatch[1], 10);
-      endDate.setMonth(now.getMonth() + numMonths);
-      return endDate;
-    }
-  }
-
-  if (period === 'month') endDate.setMonth(now.getMonth() + 1);
-  else if (period === 'year') endDate.setFullYear(now.getFullYear() + 1);
-  else if (period === 'week') endDate.setDate(now.getDate() + 7);
-  else if (period === 'day') endDate.setDate(now.getDate() + 1);
-  else endDate.setDate(now.getDate() + 30); // Default 30 days
-  return endDate;
-};
 
 /**
  * Awards credit points for professional users based on plan.config.includedCredits.
@@ -89,32 +65,18 @@ const finalizeSubscription = async ({
 }) => {
   const now = new Date();
 
-  // Resolve the correct end date:
-  // 1. If the subscription has a pricingOptionId, find the matching option and use its duration
-  // 2. If the plan was given a _customExpiryDate (set by caller), use that
-  // 3. Otherwise fall back to the base plan.period
-  let endDate;
-
-  if (subscription.pricingOptionId && plan.pricingOptions && plan.pricingOptions.length > 0) {
-    const matchedOption = plan.pricingOptions.find(
-      (opt) => String(opt._id) === String(subscription.pricingOptionId)
-    );
-    if (matchedOption) {
-      endDate = resolveTrialEndDate(now, plan, matchedOption._id);
-    }
-  }
-
-  if (!endDate) {
-    // Fall back to _customExpiryDate set on plan object by caller, or plan.period
-    endDate = plan._customExpiryDate
-      ? new Date(plan._customExpiryDate)
-      : calculateEndDate(now, plan.period);
-  }
+  const endDate = resolveActivationEndDate({
+    subscription,
+    plan,
+    activationStart: now,
+  });
 
   subscription.status = 'active';
   subscription.startDate = now;
   subscription.endDate = endDate;
   subscription.nextBillingDate = endDate;
+  subscription.autoRenewEnabled =
+    subscription.billingType === 'recurring' || plan.billingType === 'recurring';
 
   // Add payment details if provided
   if (paymentDetails) {
@@ -250,17 +212,27 @@ const finalizeSubscription = async ({
       );
   }
 
-  // Schedule point-in-time expiry
-  try {
-    const { agenda } = require('../agenda/agendaManager');
-    if (agenda) {
-      agenda.schedule(endDate, 'expire_subscription', { subscriptionId: subscription._id });
-      logger.info(`[Agenda] Scheduled expire_subscription for ${subscription._id} at ${endDate}`);
-    }
-  } catch (err) {
-    logger.error(
-      `[Agenda] Failed to schedule expiry for subscription ${subscription._id}: ${err.message}`,
+  // One-time (and free) plans expire at endDate. Recurring plans renew via Razorpay.
+  const isRazorpayRecurring =
+    (subscription.billingType === 'recurring' || plan.billingType === 'recurring') &&
+    subscription.autoRenewEnabled !== false &&
+    subscription.paymentGatewaySubscriptionId &&
+    !['FREE_PLAN', 'FREE_TRIAL', 'ONBOARDING_PAYMENT'].includes(
+      subscription.paymentGatewaySubscriptionId,
     );
+
+  if (!isRazorpayRecurring) {
+    try {
+      const { agenda } = require('../agenda/agendaManager');
+      if (agenda) {
+        agenda.schedule(endDate, 'expire_subscription', { subscriptionId: subscription._id });
+        logger.info(`[Agenda] Scheduled expire_subscription for ${subscription._id} at ${endDate}`);
+      }
+    } catch (err) {
+      logger.error(
+        `[Agenda] Failed to schedule expiry for subscription ${subscription._id}: ${err.message}`,
+      );
+    }
   }
 
   return subscription;

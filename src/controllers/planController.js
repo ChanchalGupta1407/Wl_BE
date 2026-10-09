@@ -11,6 +11,7 @@ const {
   resolveIncludedHoursForPlan,
   enrichPlanForPublicCatalog,
 } = require('../services/freeTrialOfferService');
+const { toRazorpayBilling } = require('../services/subscriptionDateUtils');
 
 const NUMERIC_CONFIG_KEYS = ['includedCredits', 'maxHours', 'maxCoveredGuests'];
 
@@ -151,8 +152,119 @@ const enrichPlanWithCapabilities = (planDoc) => {
 /** Admin API + preview: capabilities plus catalog fields (e.g. computedIncludedHours on trial rows). */
 const enrichPlanForAdmin = (planDoc) => enrichPlanForPublicCatalog(enrichPlanWithCapabilities(planDoc));
 
-const normalizeEntityPricingOptions = (pricingOptions) => {
+const RAZORPAY_PERIOD_MAP = {
+  day: 'daily',
+  week: 'weekly',
+  month: 'monthly',
+  year: 'yearly',
+};
+
+const resolveRazorpayPeriod = (period) => {
+  if (!period || typeof period !== 'string') return null;
+  return RAZORPAY_PERIOD_MAP[period.toLowerCase()] || null;
+};
+
+const createRazorpayPlanForPricingOption = async ({
+  planId,
+  planName,
+  userType,
+  period,
+  option,
+}) => {
+  const billing = toRazorpayBilling(period || option.duration, period || 'month');
+  if (billing.unsupported) {
+    throw new Error(billing.reason);
+  }
+  if (!billing.period) {
+    throw new Error('Invalid period provided for Razorpay plan.');
+  }
+  const amount = Number(option.price);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return null;
+  }
+  const label = (option.label || option.duration || 'Option').trim();
+  const razorpayPlan = await razorpayService.createPlan({
+    period: billing.period,
+    interval: billing.interval,
+    item: {
+      name: `${planName} – ${label}`,
+      amount: amount * 100,
+      currency: 'INR',
+      description: (option.description || '').trim(),
+    },
+    notes: {
+      planId,
+      userType,
+      pricingOption: option.duration || label,
+      billingUnit: billing.unit,
+      billingCount: String(billing.count),
+    },
+  });
+  return { razorpayPlan, billing };
+};
+
+/** Create or refresh Razorpay plans on paid entity pricing rows when billing is recurring. */
+const syncEntityRecurringRazorpayPricingOptions = async ({
+  planId,
+  planName,
+  userType,
+  period,
+  pricingOptions,
+  previousOptions = [],
+}) => {
   if (!Array.isArray(pricingOptions)) return pricingOptions;
+
+  const previousById = new Map(
+    (previousOptions || []).map((o) => [String(o._id), o]),
+  );
+
+  for (const opt of pricingOptions) {
+    if (opt.isFreeTrial || Number(opt.price) <= 0) {
+      opt.razorpay_plan_id = undefined;
+      continue;
+    }
+
+    const prev = opt._id ? previousById.get(String(opt._id)) : null;
+    const priceChanged = prev && Number(prev.price) !== Number(opt.price);
+    const labelChanged = prev && String(prev.label || '') !== String(opt.label || '');
+    const durationChanged =
+      prev && String(prev.duration || '') !== String(opt.duration || '');
+    const expected = toRazorpayBilling(period || opt.duration, period || 'month');
+    const cycleMismatch =
+      Number(opt.razorpay_interval) !== expected.interval ||
+      String(opt.razorpay_period || '') !== expected.period;
+    const needsNewPlan =
+      !opt.razorpay_plan_id ||
+      priceChanged ||
+      labelChanged ||
+      durationChanged ||
+      cycleMismatch;
+
+    if (!needsNewPlan) continue;
+
+    const created = await createRazorpayPlanForPricingOption({
+      planId,
+      planName,
+      userType,
+      period,
+      option: opt,
+    });
+    if (created?.razorpayPlan?.id) {
+      opt.razorpay_plan_id = created.razorpayPlan.id;
+      opt.razorpay_interval = created.billing.interval;
+      opt.razorpay_period = created.billing.period;
+    }
+  }
+
+  return pricingOptions;
+};
+
+const normalizeEntityPricingOptions = (pricingOptions, existingOptions = []) => {
+  if (!Array.isArray(pricingOptions)) return pricingOptions;
+
+  const existingById = new Map(
+    (existingOptions || []).map((o) => [String(o._id), o]),
+  );
 
   return pricingOptions.map((raw) => {
     const isFreeTrial = raw.isFreeTrial === true;
@@ -167,7 +279,19 @@ const normalizeEntityPricingOptions = (pricingOptions) => {
       isFreeTrial,
     };
 
-    if (raw._id) entry._id = raw._id;
+    if (raw._id) {
+      entry._id = raw._id;
+      const prev = existingById.get(String(raw._id));
+      if (prev?.razorpay_plan_id && !isFreeTrial) {
+        entry.razorpay_plan_id = prev.razorpay_plan_id;
+        if (prev.razorpay_interval) entry.razorpay_interval = prev.razorpay_interval;
+        if (prev.razorpay_period) entry.razorpay_period = prev.razorpay_period;
+      }
+    } else if (raw.razorpay_plan_id && !isFreeTrial) {
+      entry.razorpay_plan_id = raw.razorpay_plan_id;
+      if (raw.razorpay_interval) entry.razorpay_interval = raw.razorpay_interval;
+      if (raw.razorpay_period) entry.razorpay_period = raw.razorpay_period;
+    }
 
     if (isFreeTrial) {
       const t = raw.trialOffer || {};
@@ -186,7 +310,10 @@ const normalizeEntityPricingOptions = (pricingOptions) => {
 const applyPricingOptionsToPlan = (plan, pricingOptions) => {
   if (!Array.isArray(pricingOptions)) return;
 
-  plan.pricingOptions = normalizeEntityPricingOptions(pricingOptions);
+  plan.pricingOptions = normalizeEntityPricingOptions(
+    pricingOptions,
+    plan.pricingOptions || [],
+  );
   for (const opt of plan.pricingOptions) {
     if (!opt.isFreeTrial) {
       opt.set('trialOffer', undefined);
@@ -262,30 +389,20 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
 
   let razorpayPlan;
 
-  // Only create Razorpay plan if it is NOT a one-time plan
-  if (billingType !== 'one_time') {
-    const razorpayPeriodMap = {
-      day: 'daily',
-      week: 'weekly',
-      month: 'monthly',
-      year: 'yearly',
-    };
-
-    // Validate period before normalization
-    if (!period || typeof period !== 'string') {
-      return error(res, 400, 'Invalid period provided for Razorpay plan.');
+  // Entity master plans bill per pricing row (orders), not one Razorpay subscription plan.
+  if (billingType !== 'one_time' && !isEntityCustomPlan) {
+    const billing = toRazorpayBilling(period, period || 'month');
+    if (billing.unsupported) {
+      return error(res, 400, billing.reason);
     }
-
-    const razorpayPeriod = razorpayPeriodMap[period.toLowerCase()];
-
-    if (!razorpayPeriod) {
+    if (!billing.period) {
       return error(res, 400, 'Invalid period provided for Razorpay plan.');
     }
 
     try {
       razorpayPlan = await razorpayService.createPlan({
-        period: razorpayPeriod,
-        interval: razorpayPeriod === 'daily' ? 7 : 1,
+        period: billing.period,
+        interval: billing.interval,
         item: {
           name: name,
           amount: planPrice * 100,
@@ -308,6 +425,39 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
   }
 
   const resolvedPlanPrice = isEntityCustomPlan ? 0 : planPrice;
+  const resolvedBillingType = billingType || 'recurring';
+
+  let entityPricingOptions = isEntityCustomPlan
+    ? normalizeEntityPricingOptions(pricingOptions)
+    : null;
+
+  if (
+    isEntityCustomPlan &&
+    resolvedBillingType !== 'one_time'
+  ) {
+    if (!period) {
+      return error(res, 400, 'period is required for recurring entity plans.');
+    }
+    try {
+      entityPricingOptions = await syncEntityRecurringRazorpayPricingOptions({
+        planId: normalizedPlanId,
+        planName: name,
+        userType,
+        period,
+        pricingOptions: entityPricingOptions,
+      });
+    } catch (razorpayError) {
+      logger.error('Error creating Razorpay plans for entity pricing options: %O', razorpayError);
+      const message =
+        razorpayError?.error?.description ||
+        razorpayError?.message ||
+        'Failed to create plan in Razorpay. Please check plan details and try again.';
+      const isClientError =
+        razorpayError?.statusCode === 400 ||
+        /Razorpay does not allow auto-debit/i.test(String(razorpayError?.message || ''));
+      return error(res, isClientError ? 400 : 500, message);
+    }
+  }
 
   const plan = await Plan.create({
     planId: normalizedPlanId,
@@ -321,12 +471,10 @@ exports.createPlan = asyncErrorHandler(async (req, res) => {
     displayColor,
     isActive,
     isCustomPricing, // New field
-    pricingOptions: isEntityCustomPlan
-      ? normalizeEntityPricingOptions(pricingOptions)
-      : pricingOptions,
+    pricingOptions: isEntityCustomPlan ? entityPricingOptions : pricingOptions,
     hasFreeTrial: isEntityCustomPlan ? false : hasFreeTrial,
     freeTrialUntil: isEntityCustomPlan ? null : freeTrialUntil,
-    billingType: isEntityCustomPlan ? 'one_time' : billingType,
+    billingType: resolvedBillingType,
     tier,
     config: sanitizePlanConfig(
       userType === 'entity' ? { ...(config || {}), waiveMandatoryFood: true } : config,
@@ -441,11 +589,16 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     return error(res, 400, entityHoursError);
   }
 
-  // Determine if we should interact with Razorpay
-  // We only interact if it's NOT a one_time plan (either existing or new)
-  // If we are changing TO one_time, we might just ignore Razorpay updates?
-  // For simplicity, let's assume we only update Razorpay if the target state is recurring.
-  const isRecurring = (billingType || plan.billingType) !== 'one_time';
+  const isEntityCustomPlan =
+    resolvedUserType === 'entity' &&
+    Array.isArray(pricingOptions || plan.pricingOptions) &&
+    (pricingOptions || plan.pricingOptions).length > 0;
+
+  const resolvedBillingTypeForUpdate = billingType || plan.billingType || 'recurring';
+
+  // Top-level Razorpay plan (non-entity or entity without pricing rows)
+  const isRecurring =
+    !isEntityCustomPlan && resolvedBillingTypeForUpdate !== 'one_time';
 
   const hasRazorpayRelevantChanges =
     (name && name !== plan.name) ||
@@ -454,24 +607,19 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     (period && period !== plan.period);
 
   if (isRecurring && hasRazorpayRelevantChanges) {
-    const razorpayPeriodMap = {
-      day: 'daily',
-      week: 'weekly',
-      month: 'monthly',
-      year: 'yearly',
-    };
-
     const newPeriod = period || plan.period;
-    const razorpayPeriod = razorpayPeriodMap[newPeriod.toLowerCase()];
-
-    if (!razorpayPeriod) {
+    const billing = toRazorpayBilling(newPeriod, newPeriod || 'month');
+    if (billing.unsupported) {
+      return error(res, 400, billing.reason);
+    }
+    if (!billing.period) {
       return error(res, 400, 'Invalid period provided for Razorpay plan.');
     }
 
     try {
       const newRazorpayPlan = await razorpayService.createPlan({
-        period: razorpayPeriod,
-        interval: razorpayPeriod === 'daily' ? 7 : 1,
+        period: billing.period,
+        interval: billing.interval,
         item: {
           name: name || plan.name,
           amount: (planPrice || plan.planPrice) * 100,
@@ -508,33 +656,71 @@ exports.updatePlan = asyncErrorHandler(async (req, res) => {
     applyPricingOptionsToPlan(plan, pricingOptions);
   }
 
-  const isEntityCustomPlan =
+  const isEntityCustomPlanAfterSave =
     plan.userType === 'entity' &&
     Array.isArray(plan.pricingOptions) &&
     plan.pricingOptions.length > 0;
 
-  if (!isEntityCustomPlan) {
-    plan.period = period || plan.period;
+  if (!isEntityCustomPlanAfterSave) {
     plan.description = description !== undefined && description !== null ? description : plan.description;
     if (features !== undefined) plan.features = features;
+  }
+  if (period) {
+    plan.period = period;
   } else if (!plan.period) {
     plan.period = 'month';
   }
 
-  if (isEntityCustomPlan) {
+  if (isEntityCustomPlanAfterSave) {
     plan.hasFreeTrial = false;
     plan.freeTrialUntil = null;
     plan.description = '';
     plan.features = [];
-    plan.billingType = 'one_time';
     plan.planPrice = 0;
+    if (billingType) {
+      plan.billingType = billingType;
+    }
   } else {
     plan.hasFreeTrial = hasFreeTrial !== undefined ? hasFreeTrial : plan.hasFreeTrial;
     if (freeTrialUntil !== undefined) plan.freeTrialUntil = freeTrialUntil;
+    if (billingType) {
+      plan.billingType = billingType;
+    }
   }
-  if (!isEntityCustomPlan && billingType) {
-    plan.billingType = billingType;
+
+  if (
+    isEntityCustomPlanAfterSave &&
+    plan.billingType !== 'one_time'
+  ) {
+    const previousOptions = (plan.pricingOptions || []).map((o) =>
+      o.toObject ? o.toObject() : { ...o },
+    );
+    try {
+      const synced = await syncEntityRecurringRazorpayPricingOptions({
+        planId: plan.planId,
+        planName: plan.name,
+        userType: plan.userType,
+        period: plan.period,
+        pricingOptions: plan.pricingOptions.map((o) =>
+          o.toObject ? o.toObject() : { ...o },
+        ),
+        previousOptions,
+      });
+      plan.pricingOptions = synced;
+      plan.markModified('pricingOptions');
+    } catch (razorpayError) {
+      logger.error('Error syncing Razorpay plans for entity pricing options: %O', razorpayError);
+      const message =
+        razorpayError?.error?.description ||
+        razorpayError?.message ||
+        'Failed to update plan in Razorpay. Please check plan details and try again.';
+      const isClientError =
+        razorpayError?.statusCode === 400 ||
+        /Razorpay does not allow auto-debit/i.test(String(razorpayError?.message || ''));
+      return error(res, isClientError ? 400 : 500, message);
+    }
   }
+
   if (tier !== undefined && plan.userType !== 'entity') {
     plan.tier = tier;
   }
