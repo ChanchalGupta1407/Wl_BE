@@ -141,7 +141,7 @@ const getAvailableCreditBalance = async (userId, session) => {
  * @returns {Promise<number>} points returned to the user
  */
 const restoreRedeemedCredits = async (userId, referenceId, options = {}) => {
-  const { reason = 'Redemption reverted', session } = options;
+  const { reason = 'Redemption reverted', session, onModel = 'Booking' } = options;
 
   const entries = await CreditPoint.find({
     userId,
@@ -199,8 +199,8 @@ const restoreRedeemedCredits = async (userId, referenceId, options = {}) => {
           source: 'CANCELLATION_CREDIT_RESTORE',
           sourceId: referenceId,
           bookingId: referenceId,
-          onModel: 'Booking',
-          remarks: `Restored ${totalRestored} redeemed points for cancelled booking${venueText}`,
+          onModel: onModel,
+          remarks: `Restored ${totalRestored} redeemed points for cancelled ${onModel === 'FoodOrder' ? 'food order' : 'booking'}${venueText}`,
           status: 'ACTIVE',
         },
       ],

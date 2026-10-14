@@ -30,7 +30,7 @@ const creditPointSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED', 'REVOKED'],
+      enum: ['ACTIVE', 'INACTIVE', 'REDEEMED', 'EXPIRED', 'REVOKED', 'REVERTED'],
       default: 'ACTIVE',
       index: true,
     },

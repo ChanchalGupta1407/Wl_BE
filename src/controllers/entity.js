@@ -28,6 +28,7 @@ const {
 const razorpayService = require('../services/razorpayService');
 const referralConfig = require('../config/referral');
 const ServiceLocation = require('../models/serviceLocation');
+const { isPricingOptionFreeTrial, resolveTrialEndDate } = require('../services/freeTrialOfferService');
 
 const {
   getEntityTimeStatus,
@@ -1741,6 +1742,9 @@ exports.updateProfile = asyncErrorHandler(async function (req, res) {
     updateData.contact_no = formatPhoneNumber(updateData.contact_no);
   }
 
+  updateData.isFoodOrderingMandatory = false;
+  updateData.minimumFoodSpend = 0;
+
   const updatedProfile = await Entity.findByIdAndUpdate(
     id,
     { $set: updateData },
@@ -2711,7 +2715,7 @@ exports.getOnboardingPaymentDetailsViaToken = asyncErrorHandler(async (req, res)
  * @access Public
  */
 exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res) => {
-  const { token, planId, selectedDuration } = req.body;
+  const { token, planId, selectedDuration, pricingOptionId: bodyPricingOptionId } = req.body;
   if (!token) {
     return error(res, 400, 'Token is required');
   }
@@ -2725,6 +2729,7 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
   let planDuration = 'month';
   let planName = 'Custom Plan';
   let exactExpiryDate = null;
+  let chosenPricingOptionId = null;
   
   if (planId) {
     selectedPlan = await Plan.findById(planId);
@@ -2733,16 +2738,26 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
     }
 
     let chosenOption = null;
-    if (selectedDuration && selectedPlan.pricingOptions && selectedPlan.pricingOptions.length > 0) {
-      chosenOption = selectedPlan.pricingOptions.find(o => o.duration === selectedDuration);
+    if (selectedPlan.pricingOptions && selectedPlan.pricingOptions.length > 0) {
+      if (bodyPricingOptionId) {
+        chosenOption =
+          selectedPlan.pricingOptions.id?.(bodyPricingOptionId) ||
+          selectedPlan.pricingOptions.find((o) => String(o._id) === String(bodyPricingOptionId));
+      }
+      if (!chosenOption && selectedDuration) {
+        chosenOption = selectedPlan.pricingOptions.find(
+          (o) => o.duration === selectedDuration || o.label === selectedDuration,
+        );
+      }
     }
-    
+
     if (chosenOption) {
       onboardingFee = chosenOption.price;
       planDuration = chosenOption.duration;
       planName = `${selectedPlan.name} (${chosenOption.label})`;
-      isTrial = chosenOption.price === 0;
-      exactExpiryDate = chosenOption.expiryDate || null;
+      isTrial = isPricingOptionFreeTrial(chosenOption);
+      exactExpiryDate = null;
+      chosenPricingOptionId = chosenOption._id;
     } else {
       onboardingFee = selectedPlan.planPrice || 0;
       isTrial = selectedPlan.hasFreeTrial;
@@ -2789,30 +2804,35 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       // Handle free trial immediately without Razorpay
       const getExpiryDate = (startDate, dur) => {
         const d = new Date(startDate);
-        const lowerDur = (dur || '').toLowerCase();
+        const durStr = (dur || '').toString().toLowerCase().trim();
         
-        if (lowerDur === 'day') d.setDate(d.getDate() + 1);
-        else if (lowerDur === 'week') d.setDate(d.getDate() + 7);
-        else if (lowerDur === 'month' || lowerDur === '1_month') d.setMonth(d.getMonth() + 1);
-        else if (lowerDur === 'year' || lowerDur === '1_year') d.setFullYear(d.getFullYear() + 1);
-        else {
-          const match = lowerDur.match(/^(\d+)_([a-z]+)s?$/);
-          if (match) {
-            const num = parseInt(match[1], 10);
-            const unit = match[2];
-            if (unit.includes('day')) d.setDate(d.getDate() + num);
-            else if (unit.includes('week')) d.setDate(d.getDate() + (num * 7));
-            else if (unit.includes('month')) d.setMonth(d.getMonth() + num);
-            else if (unit.includes('year')) d.setFullYear(d.getFullYear() + num);
-          } else {
-            // Default fallback
-            d.setMonth(d.getMonth() + 1);
-          }
+        let num = 1;
+        const match = durStr.match(/(\d+)/);
+        if (match) {
+          num = parseInt(match[0], 10);
+        } else if (!isNaN(parseFloat(durStr))) {
+          num = parseFloat(durStr);
         }
+        
+        if (num <= 0) num = 1;
+
+        if (durStr.includes('day')) d.setDate(d.getDate() + num);
+        else if (durStr.includes('week')) d.setDate(d.getDate() + (num * 7));
+        else if (durStr.includes('year') || durStr.includes('yr')) d.setFullYear(d.getFullYear() + num);
+        else d.setMonth(d.getMonth() + num); // Default to months
+
         return d;
       };
 
       const startDate = new Date();
+      let subscriptionExpiryDate;
+      if (isTrial && selectedPlan && chosenPricingOptionId) {
+        subscriptionExpiryDate =
+          resolveTrialEndDate(startDate, selectedPlan, chosenPricingOptionId) ||
+          getExpiryDate(startDate, planDuration);
+      } else {
+        subscriptionExpiryDate = getExpiryDate(startDate, planDuration);
+      }
       entity.onboardingPayment = {
         ...entity.onboardingPayment,
         status: 'completed',
@@ -2820,11 +2840,12 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
         paidAt: startDate,
         plan: planName,
         planId: selectedPlan ? selectedPlan._id : undefined,
+        pricingOptionId: chosenPricingOptionId || undefined,
         duration: planDuration,
         isTrial,
-        exactExpiryDate: exactExpiryDate || null,
+        exactExpiryDate: null,
         subscriptionStartDate: startDate,
-        subscriptionExpiryDate: exactExpiryDate ? new Date(exactExpiryDate) : getExpiryDate(startDate, planDuration),
+        subscriptionExpiryDate,
       };
       await entity.save();
       invalidateEntityCache(entity._id);
@@ -2832,8 +2853,92 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       const User = require('../models/user');
       await User.findByIdAndUpdate(entity.owner || decoded.entityId, { isNewUser: false });
 
+      const {
+        syncEntitySubscriptionFromOnboarding,
+      } = require('../services/entityOnboardingSubscriptionService');
+      await syncEntitySubscriptionFromOnboarding(entity);
+
       return success(res, 200, 'Free plan activated successfully', {
         data: { isFree: true }
+      });
+    }
+
+    const { isRazorpayAutoDebitSupported } = require('../services/subscriptionDateUtils');
+    if (
+      selectedPlan.billingType === 'recurring' &&
+      chosenOption &&
+      !isTrial &&
+      onboardingFee > 0 &&
+      isRazorpayAutoDebitSupported(selectedPlan.period, 'month')
+    ) {
+      const rpPlanId = chosenOption.razorpay_plan_id;
+      if (!rpPlanId) {
+        return error(
+          res,
+          400,
+          'This recurring plan is not linked to Razorpay yet. Please ask your admin to re-save the plan.',
+        );
+      }
+
+      await ActiveSubscription.updateMany(
+        {
+          subscriber: entity._id,
+          subscriberType: 'Entity',
+          status: 'pending_payment',
+        },
+        { status: 'expired' },
+      );
+
+      const pendingSub = await ActiveSubscription.create({
+        plan: selectedPlan._id,
+        pricingOptionId: chosenPricingOptionId || undefined,
+        subscriber: entity._id,
+        subscriberType: 'Entity',
+        status: 'pending_payment',
+        billingType: 'recurring',
+        autoRenewEnabled: true,
+      });
+
+      const razorpaySubscription = await razorpayService.createSubscription(rpPlanId, {
+        customer_notify: 1,
+        total_count: 360,
+        notes: {
+          entityId: String(entity._id),
+          workleisureSubscriptionId: String(pendingSub._id),
+          purpose: 'entity_onboarding',
+        },
+      });
+
+      pendingSub.paymentGatewaySubscriptionId = razorpaySubscription.id;
+      pendingSub.razorpaySubscriptionStatus = razorpaySubscription.status;
+      await pendingSub.save();
+
+      entity.onboardingPayment = {
+        ...entity.onboardingPayment,
+        status: 'pending',
+        orderId: undefined,
+        amount: onboardingFee,
+        plan: planName,
+        planId: selectedPlan._id,
+        pricingOptionId: chosenPricingOptionId || undefined,
+        duration: planDuration,
+        isTrial: false,
+        exactExpiryDate: null,
+        billingType: 'recurring',
+        workleisureSubscriptionId: pendingSub._id,
+        razorpaySubscriptionId: razorpaySubscription.id,
+      };
+      await entity.save();
+      invalidateEntityCache(entity._id);
+
+      return success(res, 200, 'Onboarding auto-renew subscription created', {
+        data: {
+          isFree: false,
+          isRecurring: true,
+          razorpaySubscriptionId: razorpaySubscription.id,
+          subscriptionId: pendingSub._id,
+          amount: onboardingFee,
+        },
       });
     }
 
@@ -2846,9 +2951,13 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       amount: onboardingFee,
       plan: planName,
       planId: selectedPlan ? selectedPlan._id : undefined,
+      pricingOptionId: chosenPricingOptionId || undefined,
       duration: planDuration,
       isTrial,
-      exactExpiryDate: exactExpiryDate || null,
+      exactExpiryDate: null,
+      billingType: selectedPlan?.billingType === 'recurring' ? 'recurring' : 'one_time',
+      workleisureSubscriptionId: undefined,
+      razorpaySubscriptionId: undefined,
     };
     await entity.save();
     invalidateEntityCache(entity._id);
@@ -2857,8 +2966,9 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
       data: {
         orderId: order.id,
         amount: onboardingFee,
-        isFree: false
-      }
+        isFree: false,
+        isRecurring: false,
+      },
     });
   } catch (err) {
     logger.error('Error creating razorpay order via token: %O', err);
@@ -2872,10 +2982,10 @@ exports.createOnboardingPaymentOrderViaToken = asyncErrorHandler(async (req, res
  * @access Public
  */
 exports.verifyOnboardingPaymentViaToken = asyncErrorHandler(async (req, res) => {
-  const { token, orderId, paymentId, signature } = req.body;
+  const { token, orderId, paymentId, signature, razorpay_subscription_id } = req.body;
   
   if (!token) return error(res, 400, 'Token is required');
-  if (!orderId || !paymentId || !signature) return error(res, 400, 'Payment details missing');
+  if (!paymentId || !signature) return error(res, 400, 'Payment details missing');
 
   let decoded;
   try {
@@ -2887,9 +2997,40 @@ exports.verifyOnboardingPaymentViaToken = asyncErrorHandler(async (req, res) => 
     return error(res, 401, 'Invalid or expired token');
   }
 
-  const { finalizeOnboardingPayment } = require('../services/onboardingFinalizationService');
+  const entity = await Entity.findById(decoded.entityId).populate('owner');
+  if (!entity) {
+    return error(res, 404, 'Entity not found');
+  }
+
+  const {
+    finalizeOnboardingPayment,
+    finalizeRecurringOnboardingPayment,
+  } = require('../services/onboardingFinalizationService');
 
   try {
+    if (
+      entity.onboardingPayment?.billingType === 'recurring' &&
+      entity.onboardingPayment?.workleisureSubscriptionId
+    ) {
+      const recurringResult = await finalizeRecurringOnboardingPayment(entity, {
+        paymentId,
+        razorpay_subscription_id,
+        signature,
+      });
+      if (!recurringResult.success) {
+        return error(res, 400, recurringResult.reason || 'Recurring payment verification failed');
+      }
+      return success(res, 200, 'Onboarding subscription activated successfully', {
+        entityId: recurringResult.entity._id,
+        paymentStatus: 'completed',
+        autoRenewEnabled: true,
+      });
+    }
+
+    if (!orderId) {
+      return error(res, 400, 'Order id is required for one-time onboarding payment');
+    }
+
     const result = await finalizeOnboardingPayment(orderId, {
       paymentId,
       signature,

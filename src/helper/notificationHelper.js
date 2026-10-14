@@ -563,9 +563,14 @@ async function notifyFoodOrderCancelled(customerId, entityOwnerId, orderDetails 
       orderId: orderId?.toString(),
       orderNumber,
       type: 'food_order_cancelled',
-      url: '/booking/my-bookings',
+      // Direct user to food orders page where the Claim Refund button lives
+      url: refund?.status === 'pending_user_choice' ? '/booking/food-orders' : '/booking/my-bookings',
       refundAmount: refund?.amount || 0,
       refundStatus: refund?.status || 'none',
+      ...(refund?.status === 'pending_user_choice' && {
+        refundOptions: ['credits', 'original'],
+        refundChoicePrompt: 'Please choose how you would like to receive your refund.',
+      }),
     },
     null,
     ...emailArgs,

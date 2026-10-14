@@ -1,11 +1,11 @@
 {
   "name": "restaurantbackend",
-  "version": "0.3.53",
+  "version": "0.3.66",
   "main": "server.js",
   "scripts": {
     "start": "cross-env TZ=UTC node server.js",
     "dev": "cross-env TZ=UTC nodemon --ignore src/config/swagger-output.json --exec \"npm run swagger && node server.js\"",
-    "swagger": "node scripts/generate-swagger.js",
+    "swagger":"node scripts/generate-swagger.js",
     "build": "babel src -d dist",
     "lint": "eslint .",
     "format": "prettier --write .",

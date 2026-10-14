@@ -58,6 +58,17 @@ const activeSubscriptionSchema = new mongoose.Schema(
       enum: ['recurring', 'one_time'],
       default: 'recurring',
     },
+    /** When true, Razorpay subscription handles auto-debit / auto-renew (recurring plans). */
+    autoRenewEnabled: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    /** Last known Razorpay subscription status (active, halted, cancelled, etc.) */
+    razorpaySubscriptionStatus: {
+      type: String,
+      trim: true,
+    },
     // ID from the payment gateway (e.g., Razorpay) for managing recurring payments
     paymentGatewaySubscriptionId: {
       type: String,

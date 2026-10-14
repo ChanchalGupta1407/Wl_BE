@@ -71,11 +71,13 @@ const PREMIUM_DAY_PASS = {
     'Food ordering is compulsory',
   ],
   config: mergeConfig(ECONOMICAL_DAY_PASS.config, {
-    includedCredits: 0,
+    includedCredits: 250,
     canAccessNetworking: true,
     canUseCreditsForFnB: true,
     canAccessMenu: true,
+    canAccessPremiumVenues: true,
   }),
+
 };
 
 const VIP_DAY_PASS = {
@@ -93,12 +95,19 @@ const VIP_DAY_PASS = {
     'Personalized menu recommendations',
   ],
   config: mergeConfig(PREMIUM_DAY_PASS.config, {
+    includedCredits: 400,
     canAccessPremiumVenues: true,
     canAccessVipVenues: true,
     canAccessEvents: true,
     waiveMandatoryFood: true,
     personalizedMenuRecommendations: true,
   }),
+
+
+
+
+
+
 };
 
 const DAY_PASS_PLAN_TEMPLATES = {

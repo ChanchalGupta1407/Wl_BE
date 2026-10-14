@@ -27,7 +27,14 @@ const planSchema = new mongoose.Schema(
     },
     planPrice: {
       type: Number,
-      required: true,
+      // Required for recurring plans; optional for one_time and entity row-based plans
+      required: function () {
+        if (this.billingType === 'one_time') return false;
+        if (this.userType === 'entity' && Array.isArray(this.pricingOptions) && this.pricingOptions.length > 0) {
+          return false;
+        }
+        return true;
+      },
       min: 0,
     },
     period: {
@@ -66,7 +73,20 @@ const planSchema = new mongoose.Schema(
         label: { type: String, trim: true },
         price: { type: Number, min: 0 },
         expiryDate: { type: Date }, // Exact calendar date for expiry
-      }
+        description: { type: String, trim: true },
+        features: [{ type: String }], // Separate features per pricing option
+        /** Entity: mark this custom pricing row as the Free Trial option (price should be 0). */
+        isFreeTrial: { type: Boolean, default: false },
+        trialOffer: {
+          name: { type: String, trim: true },
+          durationDays: { type: Number, min: 0 },
+          includedHours: { type: Number, min: 0 },
+        },
+        /** Razorpay subscription plan for this row when plan billingType is recurring */
+        razorpay_plan_id: { type: String, trim: true },
+        razorpay_interval: { type: Number, min: 1 },
+        razorpay_period: { type: String, trim: true },
+      },
     ],
     hasFreeTrial: {
       type: Boolean,
@@ -89,10 +109,10 @@ const planSchema = new mongoose.Schema(
       index: true,
     },
     config: {
-      isMultiCity: { type: Boolean, default: false },
-      canAccessPremiumVenues: { type: Boolean, default: false },
-      canAccessVipVenues: { type: Boolean, default: false },
-      waiveMandatoryFood: { type: Boolean, default: false },
+      isMultiCity: { type: Boolean },
+      canAccessPremiumVenues: { type: Boolean },
+      canAccessVipVenues: { type: Boolean },
+      waiveMandatoryFood: { type: Boolean },
       /** Credits awarded when subscription activates. 0 = none; omit to use period default. */
       includedCredits: { type: Number, min: 0, default: undefined },
       /** Max subscription-covered booking hours per cycle. 0 = no hour quota. */
@@ -100,17 +120,17 @@ const planSchema = new mongoose.Schema(
       /** Guests covered at subscription rates (extras pay standard). */
       maxCoveredGuests: { type: Number, min: 0, default: undefined },
       /** Premium+ networking hub access */
-      canAccessNetworking: { type: Boolean, default: false },
+      canAccessNetworking: { type: Boolean },
       /** Use wallet credits when paying for F&B orders */
-      canUseCreditsForFnB: { type: Boolean, default: false },
+      canUseCreditsForFnB: { type: Boolean },
       /** Full venue menu browsing / ordering access */
-      canAccessMenu: { type: Boolean, default: false },
+      canAccessMenu: { type: Boolean },
       /** WorkLeisure events access */
-      canAccessEvents: { type: Boolean, default: false },
+      canAccessEvents: { type: Boolean },
       /** Show live available-hour visibility in workspace UI */
-      canSeeAvailableHours: { type: Boolean, default: false },
+      canSeeAvailableHours: { type: Boolean },
       /** VIP personalized menu recommendations */
-      personalizedMenuRecommendations: { type: Boolean, default: false },
+      personalizedMenuRecommendations: { type: Boolean },
     },
     tier: {
       type: Number,

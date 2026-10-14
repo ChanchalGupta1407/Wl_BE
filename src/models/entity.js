@@ -287,6 +287,13 @@ const entitySchema = new mongoose.Schema(
       plan: {
         type: String, // Dynamic now
       },
+      planId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Plan',
+      },
+      pricingOptionId: {
+        type: mongoose.Schema.Types.ObjectId,
+      },
       duration: {
         type: String, // Dynamic now
       },
@@ -294,6 +301,9 @@ const entitySchema = new mongoose.Schema(
       subscriptionStartDate: { type: Date },
       subscriptionExpiryDate: { type: Date },
       isTrial: { type: Boolean, default: false },
+      billingType: { type: String, enum: ['recurring', 'one_time'] },
+      workleisureSubscriptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'ActiveSubscription' },
+      razorpaySubscriptionId: { type: String, trim: true },
     },
 
     kitchenStatus: {

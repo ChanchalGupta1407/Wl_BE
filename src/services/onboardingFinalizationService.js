@@ -1,7 +1,11 @@
 const mongoose = require('mongoose');
 const Entity = require('../models/entity');
+const Plan = require('../models/plan');
+const ActiveSubscription = require('../models/activeSubscription');
 const razorpayService = require('./razorpayService');
 const logger = require('../utils/logger');
+const { finalizeSubscription } = require('./subscriptionFinalizationService');
+const { mapRazorpayPaymentEntity } = require('./subscriptionRenewalService');
 const { NOTIFICATION_TYPES } = require('../config/notificationTypes');
 const { createAndQueueNotification } = require('../services/notificationService');
 const { invalidateEntityCache } = require('../utils/cache');
@@ -81,26 +85,23 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
 
   const getExpiryDate = (startDate, dur) => {
     const d = new Date(startDate);
-    const lowerDur = (dur || '').toLowerCase();
+    const durStr = (dur || '').toString().toLowerCase().trim();
     
-    if (lowerDur === 'day') d.setDate(d.getDate() + 1);
-    else if (lowerDur === 'week') d.setDate(d.getDate() + 7);
-    else if (lowerDur === 'month' || lowerDur === '1_month') d.setMonth(d.getMonth() + 1);
-    else if (lowerDur === 'year' || lowerDur === '1_year') d.setFullYear(d.getFullYear() + 1);
-    else {
-      const match = lowerDur.match(/^(\d+)_([a-z]+)s?$/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        const unit = match[2];
-        if (unit.includes('day')) d.setDate(d.getDate() + num);
-        else if (unit.includes('week')) d.setDate(d.getDate() + (num * 7));
-        else if (unit.includes('month')) d.setMonth(d.getMonth() + num);
-        else if (unit.includes('year')) d.setFullYear(d.getFullYear() + num);
-      } else {
-        // Default fallback
-        d.setMonth(d.getMonth() + 1);
-      }
+    let num = 1;
+    const match = durStr.match(/(\d+)/);
+    if (match) {
+      num = parseInt(match[0], 10);
+    } else if (!isNaN(parseFloat(durStr))) {
+      num = parseFloat(durStr);
     }
+    
+    if (num <= 0) num = 1;
+
+    if (durStr.includes('day')) d.setDate(d.getDate() + num);
+    else if (durStr.includes('week')) d.setDate(d.getDate() + (num * 7));
+    else if (durStr.includes('year') || durStr.includes('yr')) d.setFullYear(d.getFullYear() + num);
+    else d.setMonth(d.getMonth() + num); // Default to months
+
     return d;
   };
 
@@ -119,6 +120,15 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
   }
   await entity.save();
   invalidateEntityCache(entity._id);
+
+  try {
+    const {
+      syncEntitySubscriptionFromOnboarding,
+    } = require('./entityOnboardingSubscriptionService');
+    await syncEntitySubscriptionFromOnboarding(entity);
+  } catch (syncErr) {
+    logger.error('[OnboardingFinalizationService] Subscription sync failed: %O', syncErr);
+  }
 
   // Send notification to entity owner
   if (entity.owner) {
@@ -143,4 +153,114 @@ const finalizeOnboardingPayment = async (identifier, options = {}) => {
   return { success: true, isDuplicate: false, entity };
 };
 
-module.exports = { finalizeOnboardingPayment };
+/**
+ * Entity onboarding via Razorpay Subscription (auto-renew / auto-debit mandate).
+ */
+const finalizeRecurringOnboardingPayment = async (entity, { paymentId, razorpay_subscription_id, signature }) => {
+  if (!entity?.onboardingPayment?.workleisureSubscriptionId) {
+    return { success: false, reason: 'No recurring onboarding session found' };
+  }
+
+  const rzpSubId =
+    razorpay_subscription_id || entity.onboardingPayment.razorpaySubscriptionId;
+  if (!rzpSubId || !paymentId || !signature) {
+    return { success: false, reason: 'Missing subscription payment details' };
+  }
+
+  const isValid = razorpayService.verifySubscriptionPaymentSignature(
+    paymentId,
+    rzpSubId,
+    signature,
+  );
+  if (!isValid) {
+    return { success: false, reason: 'Invalid payment signature' };
+  }
+
+  let payment = await razorpayService.fetchPayment(paymentId);
+  if (payment.status === 'authorized') {
+    try {
+      payment = await razorpayService.capturePayment(
+        paymentId,
+        payment.amount / 100,
+        payment.currency,
+      );
+    } catch (captureErr) {
+      logger.error(
+        `[OnboardingFinalizationService] Recurring capture failed for ${paymentId}: ${captureErr.message}`,
+      );
+    }
+  }
+  if (payment.status !== 'captured') {
+    return { success: false, reason: `Payment not captured (${payment.status})` };
+  }
+
+  const subscription = await ActiveSubscription.findById(
+    entity.onboardingPayment.workleisureSubscriptionId,
+  );
+  if (!subscription) {
+    return { success: false, reason: 'Pending subscription not found' };
+  }
+
+  const plan = await Plan.findById(subscription.plan);
+  if (!plan) {
+    return { success: false, reason: 'Plan not found' };
+  }
+
+  const session = await mongoose.startSession();
+  session.startTransaction();
+  try {
+    const paymentDetails = mapRazorpayPaymentEntity(payment);
+    paymentDetails.signature = signature;
+    paymentDetails.subscriptionId = rzpSubId;
+
+    subscription.paymentGatewaySubscriptionId = rzpSubId;
+    subscription.billingType = 'recurring';
+    subscription.autoRenewEnabled = true;
+
+    await finalizeSubscription({
+      subscription,
+      plan,
+      paymentDetails,
+      session,
+    });
+
+    try {
+      const rzpSub = await razorpayService.fetchSubscription(rzpSubId);
+      subscription.razorpaySubscriptionStatus = rzpSub.status;
+      await subscription.save({ session });
+    } catch (fetchErr) {
+      logger.warn(`[OnboardingFinalizationService] fetchSubscription: ${fetchErr.message}`);
+    }
+
+    const startDate = new Date();
+    entity.onboardingPayment.status = 'completed';
+    entity.onboardingPayment.paymentId = paymentId;
+    entity.onboardingPayment.paidAt = startDate;
+    entity.onboardingPayment.subscriptionStartDate = startDate;
+    entity.onboardingPayment.subscriptionExpiryDate = subscription.endDate;
+    entity.onboardingPayment.billingType = 'recurring';
+    await entity.save({ session });
+
+    await session.commitTransaction();
+  } catch (err) {
+    await session.abortTransaction();
+    throw err;
+  } finally {
+    session.endSession();
+  }
+
+  invalidateEntityCache(entity._id);
+
+  if (entity.owner) {
+    try {
+      const User = require('../models/user');
+      await User.findByIdAndUpdate(entity.owner._id || entity.owner, { isNewUser: false });
+    } catch (userErr) {
+      logger.error('[OnboardingFinalizationService] owner update failed: %O', userErr);
+    }
+  }
+
+  return { success: true, entity, subscription };
+};
+
+module.exports = { finalizeOnboardingPayment, finalizeRecurringOnboardingPayment };
