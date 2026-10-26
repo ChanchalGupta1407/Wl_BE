@@ -112,6 +112,21 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, venueValidationError);
   }
 
+  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // Prevent rapid duplicate submissions within 15 seconds
+  if (req.body?.title) {
+    const recentDuplicate = await Event.findOne({
+      hostId,
+      title: { $regex: new RegExp(`^${escapeRegex(String(req.body.title).trim())}$`, 'i') },
+      createdAt: { $gte: new Date(Date.now() - 15000) },
+    });
+    if (recentDuplicate) {
+      const populated = await Event.findById(recentDuplicate._id).populateForType('admin');
+      return success(res, 201, 'Admin event created successfully', formatEventForClient(populated));
+    }
+  }
+
   const newEvent = new Event({
     ...normalizedData,
     venueId: venueResolution.normalizedVenueId,
@@ -119,6 +134,7 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
     venueAddress: typeof req.body.venueAddress === 'string' ? req.body.venueAddress : '',
     hostId,
     createdBy: hostId,
+    remainingSeats: req.body?.remainingSeats !== undefined ? Number(req.body.remainingSeats) : normalizedData.capacity,
     status: 'Approved',
     venueApprovalStatus: 'Approved',
     internalNotes: typeof internalNotes === 'string' ? internalNotes : '',
@@ -146,6 +162,7 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
   void scheduleEventLifecycleJobs(newEvent);
 
+  invalidateEventCache();
   return success(res, 201, 'Admin event created successfully', formatEventForClient(populated));
 });
 
@@ -349,20 +366,74 @@ exports.cancelEvent = asyncErrorHandler(async (req, res) => {
 // DELETE /api/admin/events/:id
 exports.deleteEvent = asyncErrorHandler(async (req, res) => {
   const { id: eventId } = req.params;
+  const adminNote = req.body?.adminNote || req.query?.adminNote || '';
 
-  const updated = await Event.findOneAndUpdate(
-    { _id: eventId },
-    { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
-    { new: true, runValidators: true },
-  ).populateForType('admin');
+  const event = await Event.findById(eventId);
+  if (!event) return sendError(res, 404, 'Event not found');
 
-  if (!updated) return sendError(res, 404, 'Event not found');
-
+  const PromoCode = require('../models/promoCodes');
+  const PaymentTransaction = require('../models/paymentTransaction');
+  const EventRegistration = require('../models/eventRegistration');
+  const EventInvite = require('../models/eventInvite');
+  const EventMagicLink = require('../models/eventMagicLink');
+  const WalletTransaction = require('../models/walletTransaction');
+  const Notification = require('../models/notification');
   const { cancelEventLifecycleJobs } = require('../helper/eventAgendaHelper');
-  void cancelEventLifecycleJobs(eventId);
+  const { sendEventDeletedByAdminToHost } = require('../helper/eventEmailHelper');
+
+  // Fetch host user details before event is deleted (for notifying professional / entity_manager)
+  let hostUser = null;
+  if (event.hostId) {
+    hostUser = await User.findById(event.hostId).select('name email role').lean();
+  }
+
+  // 1. Delete associated promocodes / coupons
+  await PromoCode.deleteMany({ event_id: eventId });
+
+  // 2. Delete payment transactions related to this event (platform fee & ticket payments)
+  await PaymentTransaction.deleteMany({
+    $or: [
+      { 'metadata.eventId': eventId },
+      { 'metadata.eventId': eventId.toString() },
+      { eventId },
+    ],
+  });
+
+  // 3. Delete event registrations / tickets
+  await EventRegistration.deleteMany({ eventId });
+
+  // 4. Delete event invites & magic links
+  await EventInvite.deleteMany({ eventId });
+  await EventMagicLink.deleteMany({ eventId });
+
+  // 5. Delete wallet transactions linked to this event
+  await WalletTransaction.deleteMany({ eventId });
+
+  // 6. Delete notifications tied to this event
+  await Notification.deleteMany({
+    $or: [
+      { 'data.eventId': eventId },
+      { 'data.eventId': eventId.toString() },
+    ],
+  });
+
+  // 7. Cancel scheduled agenda background reminder/broadcast jobs
+  try {
+    await cancelEventLifecycleJobs(eventId);
+  } catch (err) {
+    // Keep deletion resilient even if agenda manager is inactive
+  }
+
+  // 8. Delete the event itself permanently
+  await Event.findByIdAndDelete(eventId);
+
+  // 9. Send email notification to the creator (professional / entity_manager / host)
+  if (hostUser?.email) {
+    void sendEventDeletedByAdminToHost(event, hostUser, adminNote);
+  }
 
   invalidateEventCache();
-  return success(res, 200, 'Event deleted', formatEventForClient(updated));
+  return success(res, 200, 'Event and all associated data deleted successfully', { id: eventId });
 });
 
 /**
