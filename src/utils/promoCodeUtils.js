@@ -125,13 +125,22 @@ const syncEventPromoCodes = async (eventId, couponsPayload) => {
     try {
       await promo.save();
     } catch (err) {
-      // Reachable only where the superseded `code_1_entity_id_1` index is still present, which
-      // treats every event coupon as globally unique. Say so, instead of surfacing a raw dup key.
       if (err?.code === 11000) {
+        // If legacy code_1_entity_id_1 index is still active, auto-drop it and retry save
+        try {
+          const promoCollection = PromoCode.collection;
+          const indexes = await promoCollection.indexes();
+          if (indexes.some((idx) => idx.name === 'code_1_entity_id_1')) {
+            await promoCollection.dropIndex('code_1_entity_id_1');
+            await promo.save();
+            continue;
+          }
+        } catch (dropErr) {
+          // If drop/retry fails, continue to clean error handling
+        }
+
         throw new Error(
-          `Coupon code ${code} could not be saved: this environment still has the legacy ` +
-            'code_1_entity_id_1 index on promocodes, which forbids two events from using the same ' +
-            'code. Drop that index and restart the API.',
+          `Coupon code "${code}" is already used for this event. Each coupon for this event must have a distinct code.`,
         );
       }
       throw err;

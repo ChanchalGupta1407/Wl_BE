@@ -174,6 +174,18 @@ exports.createEvent = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, venueValidationError);
   }
 
+  if (title) {
+    const recentDuplicate = await Event.findOne({
+      hostId,
+      title: { $regex: new RegExp(`^${escapeRegex(String(title).trim())}$`, 'i') },
+      createdAt: { $gte: new Date(Date.now() - 15000) },
+    });
+    if (recentDuplicate) {
+      const populated = await Event.findById(recentDuplicate._id).populateForType('admin');
+      return success(res, 201, 'Event created and pending approval', formatEventForClient(populated));
+    }
+  }
+
   const newEvent = new Event({
     ...normalizedData,
     title,
@@ -256,7 +268,7 @@ const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$
 /** Match event.location.city or linked venue address city (events often omit location.city). */
 const buildEventCityFilter = async (city) => {
   const trimmed = String(city || '').trim();
-  if (!trimmed) return null;
+  if (!trimmed  || trimmed.toLowerCase() === 'all') return null;
 
   const cityRegex = new RegExp(`^${escapeRegex(trimmed)}$`, 'i');
   const orClause = [{ 'location.city': cityRegex }];

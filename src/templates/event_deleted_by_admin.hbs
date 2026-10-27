@@ -1,0 +1,49 @@
+<div style="padding: 10px 0 26px;">
+  <p style="font-size: 16px; color: #1f2937; margin: 0 0 16px;">
+    Hi <strong>{{recipientName}}</strong>,
+  </p>
+  <p style="font-size: 18px; color: #dc2626; font-weight: 700; margin: 0 0 12px;">
+    Event Deleted by Workleisure Admin
+  </p>
+  <p style="font-size: 15px; color: #334155; line-height: 1.7; margin: 0 0 18px;">
+    We are writing to inform you that your event <strong>"{{eventTitle}}"</strong> has been deleted from Workleisure by the administrator.
+  </p>
+  
+  {{#if showNotes}}
+  <div style="margin: 0 0 18px; padding: 14px 16px; border-radius: 12px; background: #fef2f2; border: 1px solid #fecaca;">
+    <p style="margin: 0 0 6px; font-size: 13px; font-weight: 600; color: #991b1b;">Reason / Note from Admin</p>
+    <p style="margin: 0; font-size: 14px; color: #7f1d1d; white-space: pre-wrap;">{{adminNote}}</p>
+  </div>
+  {{/if}}
+
+  <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;margin-bottom:20px;">
+    <tr style="background:#f8fafc;">
+      <td colspan="2" style="padding:14px 16px;font-size:16px;font-weight:700;color:#1e293b;">Event Summary</td>
+    </tr>
+    <tr><td style="padding:12px 16px;font-weight:600;width:36%;">Event Name</td><td style="padding:12px 16px;font-weight:600;color:#0f766e;">{{eventTitle}}</td></tr>
+    {{#if dateLine}}
+    <tr style="background:#fafafa;"><td style="padding:12px 16px;font-weight:600;">Date & Time</td><td style="padding:12px 16px;">{{dateLine}}<br/><span style="font-size:14px;color:#64748b;">{{timeLine}}</span></td></tr>
+    {{/if}}
+    {{#if venueName}}
+    <tr><td style="padding:12px 16px;font-weight:600;">Venue</td><td style="padding:12px 16px;">{{venueName}}</td></tr>
+    {{/if}}
+  </table>
+
+  <div style="margin: 20px 0 0; padding: 18px 20px; border-radius: 12px; background: #f0fdfa; border: 1px solid #ccfbf1;">
+    <p style="margin: 0 0 8px; font-size: 15px; font-weight: 700; color: #0f766e;">
+      Have questions or concerns?
+    </p>
+    <p style="margin: 0 0 12px; font-size: 14px; color: #334155; line-height: 1.6;">
+      If you believe this was done in error or would like more information, please reach out to our team:
+    </p>
+    <p style="margin: 0 0 6px; font-size: 14px; color: #334155;">
+      <strong>Website:</strong> <a ses:no-track href="https://www.workleisure.in" target="_blank" style="color: #0d9488; font-weight: 600; text-decoration: underline;">www.workleisure.in</a>
+    </p>
+    <p style="margin: 0 0 6px; font-size: 14px; color: #334155;">
+      <strong>Phone:</strong> <a href="tel:+917877531410" style="color: #0d9488; font-weight: 600; text-decoration: none;">+91 7877531410</a>
+    </p>
+    <p style="margin: 0; font-size: 14px; color: #334155;">
+      <strong>Email:</strong> <a href="mailto:info@workleisure.in" style="color: #0d9488; font-weight: 600; text-decoration: none;">info@workleisure.in</a>
+    </p>
+  </div>
+</div>

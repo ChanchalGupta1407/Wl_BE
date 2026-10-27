@@ -15,6 +15,7 @@ const User = require('../models/user');
 const { formatEventForClient, isEventPast } = require('../utils/eventUtils');
 const { syncEventRemainingSeats, getConfirmedBookedSeats } = require('../utils/eventSeatUtils');
 const {
+  formatRange,
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
   sendEventModerationToHost,
@@ -112,6 +113,21 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
     return sendError(res, 400, venueValidationError);
   }
 
+  const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // Prevent rapid duplicate submissions within 15 seconds
+  if (req.body?.title) {
+    const recentDuplicate = await Event.findOne({
+      hostId,
+      title: { $regex: new RegExp(`^${escapeRegex(String(req.body.title).trim())}$`, 'i') },
+      createdAt: { $gte: new Date(Date.now() - 15000) },
+    });
+    if (recentDuplicate) {
+      const populated = await Event.findById(recentDuplicate._id).populateForType('admin');
+      return success(res, 201, 'Admin event created successfully', formatEventForClient(populated));
+    }
+  }
+
   const newEvent = new Event({
     ...normalizedData,
     venueId: venueResolution.normalizedVenueId,
@@ -119,6 +135,7 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
     venueAddress: typeof req.body.venueAddress === 'string' ? req.body.venueAddress : '',
     hostId,
     createdBy: hostId,
+    remainingSeats: req.body?.remainingSeats !== undefined ? Number(req.body.remainingSeats) : normalizedData.capacity,
     status: 'Approved',
     venueApprovalStatus: 'Approved',
     internalNotes: typeof internalNotes === 'string' ? internalNotes : '',
@@ -146,6 +163,7 @@ exports.createAdminEvent = asyncErrorHandler(async (req, res) => {
   const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
   void scheduleEventLifecycleJobs(newEvent);
 
+  invalidateEventCache();
   return success(res, 201, 'Admin event created successfully', formatEventForClient(populated));
 });
 
@@ -349,20 +367,74 @@ exports.cancelEvent = asyncErrorHandler(async (req, res) => {
 // DELETE /api/admin/events/:id
 exports.deleteEvent = asyncErrorHandler(async (req, res) => {
   const { id: eventId } = req.params;
+  const adminNote = req.body?.adminNote || req.query?.adminNote || '';
 
-  const updated = await Event.findOneAndUpdate(
-    { _id: eventId },
-    { $set: { isDeleted: true, status: 'Cancelled', visibility: 'private' } },
-    { new: true, runValidators: true },
-  ).populateForType('admin');
+  const event = await Event.findById(eventId);
+  if (!event) return sendError(res, 404, 'Event not found');
 
-  if (!updated) return sendError(res, 404, 'Event not found');
-
+  const PromoCode = require('../models/promoCodes');
+  const PaymentTransaction = require('../models/paymentTransaction');
+  const EventRegistration = require('../models/eventRegistration');
+  const EventInvite = require('../models/eventInvite');
+  const EventMagicLink = require('../models/eventMagicLink');
+  const WalletTransaction = require('../models/walletTransaction');
+  const Notification = require('../models/notification');
   const { cancelEventLifecycleJobs } = require('../helper/eventAgendaHelper');
-  void cancelEventLifecycleJobs(eventId);
+  const { sendEventDeletedByAdminToHost } = require('../helper/eventEmailHelper');
+
+  // Fetch host user details before event is deleted (for notifying professional / entity_manager)
+  let hostUser = null;
+  if (event.hostId) {
+    hostUser = await User.findById(event.hostId).select('name email role').lean();
+  }
+
+  // 1. Delete associated promocodes / coupons
+  await PromoCode.deleteMany({ event_id: eventId });
+
+  // 2. Delete payment transactions related to this event (platform fee & ticket payments)
+  await PaymentTransaction.deleteMany({
+    $or: [
+      { 'metadata.eventId': eventId },
+      { 'metadata.eventId': eventId.toString() },
+      { eventId },
+    ],
+  });
+
+  // 3. Delete event registrations / tickets
+  await EventRegistration.deleteMany({ eventId });
+
+  // 4. Delete event invites & magic links
+  await EventInvite.deleteMany({ eventId });
+  await EventMagicLink.deleteMany({ eventId });
+
+  // 5. Delete wallet transactions linked to this event
+  await WalletTransaction.deleteMany({ eventId });
+
+  // 6. Delete notifications tied to this event
+  await Notification.deleteMany({
+    $or: [
+      { 'data.eventId': eventId },
+      { 'data.eventId': eventId.toString() },
+    ],
+  });
+
+  // 7. Cancel scheduled agenda background reminder/broadcast jobs
+  try {
+    await cancelEventLifecycleJobs(eventId);
+  } catch (err) {
+    // Keep deletion resilient even if agenda manager is inactive
+  }
+
+  // 8. Delete the event itself permanently
+  await Event.findByIdAndDelete(eventId);
+
+  // 9. Send email notification to the creator (professional / entity_manager / host)
+  if (hostUser?.email) {
+    void sendEventDeletedByAdminToHost(event, hostUser, adminNote);
+  }
 
   invalidateEventCache();
-  return success(res, 200, 'Event deleted', formatEventForClient(updated));
+  return success(res, 200, 'Event and all associated data deleted successfully', { id: eventId });
 });
 
 /**
@@ -479,13 +551,83 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   }
 
   if (wasApproved) {
-    const coreFieldsChanged =
-      existingEvent.title !== updated.title ||
+    const changes = [];
+
+    if (existingEvent.title !== updated.title) {
+      changes.push({
+        label: 'Event Title',
+        oldValue: existingEvent.title || '—',
+        newValue: updated.title || '—',
+      });
+    }
+
+    if (
       existingEvent.startDateTime?.getTime() !== updated.startDateTime?.getTime() ||
-      existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime() ||
+      existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime()
+    ) {
+      const { dateLine: oldDate, timeLine: oldTime } = formatRange(existingEvent.startDateTime, existingEvent.endDateTime);
+      const { dateLine: newDate, timeLine: newTime } = formatRange(updated.startDateTime, updated.endDateTime);
+      changes.push({
+        label: 'Date & Time',
+        oldValue: `${oldDate} (${oldTime})`,
+        newValue: `${newDate} (${newTime})`,
+      });
+    }
+
+    if (
       String(existingEvent.venueId || '') !== String(updated.venueId || '') ||
-      existingEvent.venueName !== updated.venueName ||
-      existingEvent.location?.fullAddress !== updated.location?.fullAddress;
+      existingEvent.venueName !== updated.venueName
+    ) {
+      changes.push({
+        label: 'Venue',
+        oldValue: existingEvent.venueName || '—',
+        newValue: updated.venueName || '—',
+      });
+    }
+
+    const oldAddr = existingEvent.location?.fullAddress || existingEvent.venueAddress;
+    const newAddr = updated.location?.fullAddress || updated.venueAddress;
+    if (oldAddr !== newAddr) {
+      changes.push({
+        label: 'Venue Address',
+        oldValue: oldAddr || '—',
+        newValue: newAddr || '—',
+      });
+    }
+
+    if (existingEvent.pricingType !== updated.pricingType || Number(existingEvent.price) !== Number(updated.price)) {
+      changes.push({
+        label: 'Price',
+        oldValue: existingEvent.pricingType === 'Free' ? 'Free' : `₹${existingEvent.price}`,
+        newValue: updated.pricingType === 'Free' ? 'Free' : `₹${updated.price}`,
+      });
+    }
+
+    if (existingEvent.capacity !== updated.capacity) {
+      changes.push({
+        label: 'Capacity',
+        oldValue: `${existingEvent.capacity} seats`,
+        newValue: `${updated.capacity} seats`,
+      });
+    }
+
+    if (existingEvent.tagline !== updated.tagline && (existingEvent.tagline || updated.tagline)) {
+      changes.push({
+        label: 'Tagline',
+        oldValue: existingEvent.tagline || '—',
+        newValue: updated.tagline || '—',
+      });
+    }
+
+    if (existingEvent.visibility !== updated.visibility) {
+      changes.push({
+        label: 'Visibility',
+        oldValue: existingEvent.visibility || '—',
+        newValue: updated.visibility || '—',
+      });
+    }
+
+    const coreFieldsChanged = changes.length > 0;
 
     if (coreFieldsChanged) {
       const hostId = existingEvent.hostId;
@@ -507,7 +649,7 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
         );
       }
 
-      void sendEventUpdatedNotifications(eventId);
+      void sendEventUpdatedNotifications(eventId, { changes });
     }
     const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
     void scheduleEventLifecycleJobs(updated);
