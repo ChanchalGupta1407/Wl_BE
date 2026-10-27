@@ -15,6 +15,7 @@ const User = require('../models/user');
 const { formatEventForClient, isEventPast } = require('../utils/eventUtils');
 const { syncEventRemainingSeats, getConfirmedBookedSeats } = require('../utils/eventSeatUtils');
 const {
+  formatRange,
   sendEventCreatedToHost,
   sendEventCreatedToEntity,
   sendEventModerationToHost,
@@ -550,13 +551,83 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
   }
 
   if (wasApproved) {
-    const coreFieldsChanged =
-      existingEvent.title !== updated.title ||
+    const changes = [];
+
+    if (existingEvent.title !== updated.title) {
+      changes.push({
+        label: 'Event Title',
+        oldValue: existingEvent.title || '—',
+        newValue: updated.title || '—',
+      });
+    }
+
+    if (
       existingEvent.startDateTime?.getTime() !== updated.startDateTime?.getTime() ||
-      existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime() ||
+      existingEvent.endDateTime?.getTime() !== updated.endDateTime?.getTime()
+    ) {
+      const { dateLine: oldDate, timeLine: oldTime } = formatRange(existingEvent.startDateTime, existingEvent.endDateTime);
+      const { dateLine: newDate, timeLine: newTime } = formatRange(updated.startDateTime, updated.endDateTime);
+      changes.push({
+        label: 'Date & Time',
+        oldValue: `${oldDate} (${oldTime})`,
+        newValue: `${newDate} (${newTime})`,
+      });
+    }
+
+    if (
       String(existingEvent.venueId || '') !== String(updated.venueId || '') ||
-      existingEvent.venueName !== updated.venueName ||
-      existingEvent.location?.fullAddress !== updated.location?.fullAddress;
+      existingEvent.venueName !== updated.venueName
+    ) {
+      changes.push({
+        label: 'Venue',
+        oldValue: existingEvent.venueName || '—',
+        newValue: updated.venueName || '—',
+      });
+    }
+
+    const oldAddr = existingEvent.location?.fullAddress || existingEvent.venueAddress;
+    const newAddr = updated.location?.fullAddress || updated.venueAddress;
+    if (oldAddr !== newAddr) {
+      changes.push({
+        label: 'Venue Address',
+        oldValue: oldAddr || '—',
+        newValue: newAddr || '—',
+      });
+    }
+
+    if (existingEvent.pricingType !== updated.pricingType || Number(existingEvent.price) !== Number(updated.price)) {
+      changes.push({
+        label: 'Price',
+        oldValue: existingEvent.pricingType === 'Free' ? 'Free' : `₹${existingEvent.price}`,
+        newValue: updated.pricingType === 'Free' ? 'Free' : `₹${updated.price}`,
+      });
+    }
+
+    if (existingEvent.capacity !== updated.capacity) {
+      changes.push({
+        label: 'Capacity',
+        oldValue: `${existingEvent.capacity} seats`,
+        newValue: `${updated.capacity} seats`,
+      });
+    }
+
+    if (existingEvent.tagline !== updated.tagline && (existingEvent.tagline || updated.tagline)) {
+      changes.push({
+        label: 'Tagline',
+        oldValue: existingEvent.tagline || '—',
+        newValue: updated.tagline || '—',
+      });
+    }
+
+    if (existingEvent.visibility !== updated.visibility) {
+      changes.push({
+        label: 'Visibility',
+        oldValue: existingEvent.visibility || '—',
+        newValue: updated.visibility || '—',
+      });
+    }
+
+    const coreFieldsChanged = changes.length > 0;
 
     if (coreFieldsChanged) {
       const hostId = existingEvent.hostId;
@@ -578,7 +649,7 @@ exports.adminUpdateEvent = asyncErrorHandler(async (req, res) => {
         );
       }
 
-      void sendEventUpdatedNotifications(eventId);
+      void sendEventUpdatedNotifications(eventId, { changes });
     }
     const { scheduleEventLifecycleJobs } = require('../helper/eventAgendaHelper');
     void scheduleEventLifecycleJobs(updated);

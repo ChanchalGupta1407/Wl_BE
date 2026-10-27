@@ -372,12 +372,15 @@ const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
   });
 };
 
-const sendEventUpdatedNotifications = async (eventId) => {
+const sendEventUpdatedNotifications = async (eventId, options = {}) => {
   await safeSend('sendEventUpdatedNotifications', async () => {
     const populated = await loadEventForEmail(eventId);
     if (!populated) return;
 
     const data = buildTemplateData(populated);
+    const changes = Array.isArray(options.changes) ? options.changes : [];
+    const hasChanges = changes.length > 0;
+
     const registrations = await EventRegistration.find({
       eventId,
       joinedStatus: 'Confirmed',
@@ -434,6 +437,8 @@ const sendEventUpdatedNotifications = async (eventId) => {
               ...data,
               recipientName: recipient.name,
               isHost: recipient.audience === 'host',
+              hasChanges,
+              changes,
             },
             { isTransactional: true },
           );
@@ -707,6 +712,7 @@ const sendEventDeletedByAdminToHost = async (eventDoc, hostUser = null, adminNot
 };
 
 module.exports = {
+  formatRange,
   frontendBaseUrl,
   publicEventUrl,
   buildTemplateData,
