@@ -372,12 +372,15 @@ const sendEventChangeRequestToAdmins = async (eventId, changeRequest = {}) => {
   });
 };
 
-const sendEventUpdatedNotifications = async (eventId) => {
+const sendEventUpdatedNotifications = async (eventId, options = {}) => {
   await safeSend('sendEventUpdatedNotifications', async () => {
     const populated = await loadEventForEmail(eventId);
     if (!populated) return;
 
     const data = buildTemplateData(populated);
+    const changes = Array.isArray(options.changes) ? options.changes : [];
+    const hasChanges = changes.length > 0;
+
     const registrations = await EventRegistration.find({
       eventId,
       joinedStatus: 'Confirmed',
@@ -434,6 +437,8 @@ const sendEventUpdatedNotifications = async (eventId) => {
               ...data,
               recipientName: recipient.name,
               isHost: recipient.audience === 'host',
+              hasChanges,
+              changes,
             },
             { isTransactional: true },
           );
@@ -672,7 +677,42 @@ const sendEventInviteApprovedEmail = async (eventId, invite) => {
   });
 };
 
+const sendEventDeletedByAdminToHost = async (eventDoc, hostUser = null, adminNote = '') => {
+  await safeSend('sendEventDeletedByAdminToHost', async () => {
+    let host = hostUser;
+    if (!host?.email && eventDoc.hostId) {
+      host = await User.findById(eventDoc.hostId).select('name email').lean();
+    }
+    const email = host?.email;
+    if (!email) {
+      logger.warn(`[EVENT_EMAIL] Cannot send deletion email: host has no email | eventId: ${eventDoc._id}`);
+      return;
+    }
+
+    const { dateLine, timeLine } = formatRange(eventDoc.startDateTime, eventDoc.endDateTime);
+    const recipientName = host.name || email.split('@')[0];
+    const data = {
+      eventTitle: eventDoc.title || 'Event',
+      dateLine,
+      timeLine,
+      venueName: eventDoc.venueName || '',
+      recipientName,
+      showNotes: Boolean(adminNote && String(adminNote).trim()),
+      adminNote: String(adminNote || '').trim(),
+    };
+
+    await sendEmail(
+      email,
+      `Your Event "${data.eventTitle}" was deleted by Admin`,
+      'event_deleted_by_admin',
+      data,
+      { isTransactional: true },
+    );
+  });
+};
+
 module.exports = {
+  formatRange,
   frontendBaseUrl,
   publicEventUrl,
   buildTemplateData,
@@ -694,4 +734,5 @@ module.exports = {
   sendEventInviteRequestNotifyHost,
   sendEventInviteRequestRejected,
   sendEventInviteApprovedEmail,
+  sendEventDeletedByAdminToHost,
 };
