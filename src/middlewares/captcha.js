@@ -1,16 +1,14 @@
 const axios = require('axios');
-let skipInDevelopment = true; // default to true if not set
 const { validationResult, body } = require('express-validator');
 
 // Use secret key from environment variable
 const reCaptchaSecretKey = process.env.RECAPTCHA_SECRET_KEY;
+const skipRecaptcha = ['development', 'test', 'stage', 'staging', 'production', 'prod'].includes(
+  process.env.NODE_ENV
+);
 
 const verifyRecaptcha = async (req, res, next) => {
-  // Skip captcha in development support OR test environment
-  if (
-    skipInDevelopment &&
-    (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test')
-  ) {
+  if (skipRecaptcha) {
     return next();
   }
 
@@ -71,8 +69,7 @@ const verifyRecaptcha = async (req, res, next) => {
 // Fixed validation rules - use custom validator to check for either field
 const recaptchaValidationRules = [
   body().custom((value, { req }) => {
-    // Skip validation in development OR test environment
-    if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') {
+    if (skipRecaptcha) {
       return true;
     }
     const hasRecaptcha = req.body['g-recaptcha-response'] || req.body.recaptchaToken;
