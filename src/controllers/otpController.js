@@ -260,8 +260,19 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
   const otp = buildOtp();
   const expiresAt = new Date(Date.now() + otpExpiryMs);
 
-  // TEMPORARY: Log OTP to console for login assistance
-  console.log(`[DEBUG OTP] Email OTP for ${normalizedEmail}: ${otp}`);
+  try {
+    await sendEmailOtpMessage({
+      email: normalizedEmail,
+      otp,
+      name: name || normalizedEmail.split('@')[0],
+      action,
+      source,
+      eventTitle,
+    });
+  } catch (emailErr) {
+    logger.error('Failed to send OTP email to %s: %O', normalizedEmail, emailErr);
+    return error(res, 500, 'Unable to send OTP email. Please try again later.');
+  }
 
   if (session) {
     // Update existing session (Pre-save hook handles attempts reset and lastSentAt)
@@ -278,15 +289,6 @@ exports.sendEmailOtp = asyncErrorHandler(async (req, res) => {
       metadata: { action, source, eventTitle, name },
     });
   }
-
-  await sendEmailOtpMessage({
-    email: normalizedEmail,
-    otp,
-    name: name || normalizedEmail.split('@')[0],
-    action,
-    source,
-    eventTitle,
-  });
 
   return success(res, 200, 'OTP sent successfully to your email', {
     email: normalizedEmail,
