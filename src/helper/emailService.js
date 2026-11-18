@@ -62,6 +62,7 @@ const htmlToPlainText = (html) => {
 const sendEmail = async (to, subject, templateName, templateData = {}, options = {}) => {
   const MAX_RETRIES = 3;
   let attempts = 0;
+  let lastError = null;
   let { isTransactional = true, replyTo, fromName, fromEmail } = options;
 
   // Intercept emails during tests to prevent SMTP failures and logs clutter
@@ -141,7 +142,6 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       const isProdOrStage = !['development', 'test', 'local'].includes(process.env.NODE_ENV);
       const useSES = process.env.SES_ENABLED === 'true' && isProdOrStage;
 
-      // If SES is enabled and we are in stage/prod, try it first
       if (useSES) {
         try {
           mailOptions.bcc = process.env.SES_BCC_EMAIL || defaultSenderEmail;
@@ -151,7 +151,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
           );
           return;
         } catch (sesError) {
-          // If SES fails with a permanent error, don't fallback, just throw
+          lastError = sesError;
           const errorCode = sesError?.code || sesError?.name || '';
           if (PERMANENT_FAILURE_CODES.includes(errorCode)) {
             // Bypass throw for unverified email in sandbox to allow Gmail fallback
@@ -181,6 +181,7 @@ const sendEmail = async (to, subject, templateName, templateData = {}, options =
       );
       return; // Email sent successfully via fallback, exit function
     } catch (error) {
+      lastError = error;
       attempts++;
 
       // Don't retry permanent SES failures — they will never succeed

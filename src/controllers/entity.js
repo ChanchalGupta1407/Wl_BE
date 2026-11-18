@@ -2391,7 +2391,7 @@ exports.generateEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   try {
     const frontendBaseUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
     const redirectPath = `/send-money/${entityId}`;
-    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
+    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}&qr=true`;
 
     logger.debug('Generated QR Code URL: %s', signInUrl); // Log the URL for testing
 
@@ -2412,7 +2412,7 @@ exports.downloadEntityQRCode = asyncErrorHandler(async (req, res, next) => {
   try {
     const frontendBaseUrl = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
     const redirectPath = `/send-money/${entityId}`;
-    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}`;
+    const signInUrl = `${frontendBaseUrl}/signin?redirect=${encodeURIComponent(redirectPath)}&qr=true`;
 
     const qrCodeBuffer = await QRCode.toBuffer(signInUrl, {
       width: 500,
