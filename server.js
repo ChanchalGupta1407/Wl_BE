@@ -1,4 +1,12 @@
-require('dotenv').config();
+const fs = require('fs');
+const dotenv = require('dotenv');
+
+const renderEnvPath = '/etc/secrets/.env';
+if (fs.existsSync(renderEnvPath)) {
+  dotenv.config({ path: renderEnvPath });
+} else {
+  dotenv.config();
+}
 const { Worker } = require('worker_threads');
 const path = require('path');
 const http = require('http');
