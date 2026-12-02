@@ -1,4 +1,12 @@
-require('dotenv').config();
+const fs = require('fs');
+const dotenv = require('dotenv');
+
+const renderEnvPath = '/etc/secrets/.env';
+if (fs.existsSync(renderEnvPath)) {
+  dotenv.config({ path: renderEnvPath });
+} else {
+  dotenv.config();
+}
 const { Worker } = require('worker_threads');
 const path = require('path');
 const http = require('http');
@@ -21,6 +29,11 @@ const app = require('./src/app');
 connectDB();
 
 // 2. Setup HTTP & Socket.io (Main Thread)
+const extraCorsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const whitelist = [
   'http://localhost:3000',
   'http://localhost:5173',
@@ -31,6 +44,7 @@ const whitelist = [
   'https://stage.workleisure.in',
   'https://www.dev.workleisure.in',
   'https://www.stage.workleisure.in',
+  ...extraCorsOrigins,
 ];
 
 const httpServer = http.createServer(app);

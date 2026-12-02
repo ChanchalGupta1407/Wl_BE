@@ -11,6 +11,7 @@ const {
   refresh_token,
   requestEventMagicLink,
   verifyEventMagicLink,
+  magicLogin,
 } = require('../controllers/auth');
 const { verifyRecaptcha, recaptchaValidationRules } = require('../middlewares/captcha');
 const {
@@ -1674,5 +1675,53 @@ router.post('/event-magic-link', requestEventMagicLink);
  *         description: Bad Request - Token is required or invalid/expired.
  */
 router.post('/verify-magic-link', verifyEventMagicLink);
+
+/**
+ * @swagger
+ * /magic-login:
+ *   post:
+ *     summary: Log in using a magic link token
+ *     tags: [Authentication]
+ *     description: Authenticates a user using a magic link token and returns access and refresh tokens.
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - token
+ *             properties:
+ *               token:
+ *                 type: string
+ *             example:
+ *               token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+ *     responses:
+ *       200:
+ *         description: Login successful
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 accessToken:
+ *                   type: string
+ *                 refreshToken:
+ *                   type: string
+ *                 user:
+ *                   type: object
+ *       400:
+ *         description: Bad Request - Token is required
+ *       401:
+ *         description: Unauthorized - Invalid or expired token
+ *       403:
+ *         description: Forbidden - User is blocked
+ *       404:
+ *         description: User not found
+ */
+router.post('/magic-login', magicLogin);
 
 module.exports = router;

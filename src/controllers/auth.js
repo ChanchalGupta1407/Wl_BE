@@ -672,11 +672,14 @@ exports.login = asyncErrorHandler(async (req, res) => {
   user.lastLogin = new Date();
   await user.save();
 
-  res.cookie('refreshToken', refreshToken, {
+  const cookieOptions = {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production', // Use secure in production
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
-  });
+  };
+
+  res.cookie('refreshToken', refreshToken, cookieOptions);
 
   // Prepare response data based on role
   let responseData = {
@@ -752,7 +755,7 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'Invalid refresh token');
   }
 
-  const user = await User.findById(decoded.id);
+  const user = await User.findById(decoded.user_id || decoded.id);
   if (!user || user.refreshToken !== refreshToken) {
     return error(res, 403, 'Invalid refresh token');
   }
@@ -795,25 +798,31 @@ exports.logout = asyncErrorHandler(async (req, res) => {
     return success(res, 200, 'Logged out successfully.');
   }
 
+  const clearCookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  };
+
   let decoded;
   try {
     decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET);
   } catch (err) {
     // If refresh token is invalid or expired, still attempt to clear cookie and log out
-    res.clearCookie('refreshToken');
+    res.clearCookie('refreshToken', clearCookieOptions);
     return success(res, 200, 'User logged out successfully (invalid token).');
   }
 
   const user = await User.findById(decoded.user_id);
   if (!user) {
-    res.clearCookie('refreshToken');
+    res.clearCookie('refreshToken', clearCookieOptions);
     return error(res, 400, 'User not found.');
   }
 
   user.refreshToken = null;
   await user.save();
 
-  res.clearCookie('refreshToken'); // Clear the refresh token cookie
+  res.clearCookie('refreshToken', clearCookieOptions); // Clear the refresh token cookie
   success(res, 200, 'User logged out successfully');
 });
 /**
@@ -1197,6 +1206,7 @@ exports.googleLogin = asyncErrorHandler(async (req, res) => {
     res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
     });
 
@@ -1401,6 +1411,7 @@ exports.verifyEventMagicLink = asyncErrorHandler(async (req, res) => {
   res.cookie('refreshToken', refreshToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     maxAge: 60 * 24 * 60 * 60 * 1000,
   });
 
@@ -1505,6 +1516,7 @@ exports.magicLogin = asyncErrorHandler(async (req, res) => {
   res.cookie('refreshToken', refreshToken, {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
+    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
     maxAge: 60 * 24 * 60 * 60 * 1000, // 60 days
   });
 
