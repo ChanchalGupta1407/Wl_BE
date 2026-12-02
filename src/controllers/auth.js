@@ -755,7 +755,7 @@ exports.refresh_token = asyncErrorHandler(async (req, res) => {
     return error(res, 403, 'Invalid refresh token');
   }
 
-  const user = await User.findById(decoded.id);
+  const user = await User.findById(decoded.user_id || decoded.id);
   if (!user || user.refreshToken !== refreshToken) {
     return error(res, 403, 'Invalid refresh token');
   }
