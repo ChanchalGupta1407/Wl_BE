@@ -76,6 +76,11 @@ app.set('trust proxy', 1);
 app.use(cookieParser());
 
 // CORS configuration for allowing specific origins to access the API
+const extraCorsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const whitelist = [
   'http://localhost:3000',
   'http://localhost:5173',
@@ -86,6 +91,7 @@ const whitelist = [
   'https://stage.workleisure.in',
   'https://www.dev.workleisure.in',
   'https://www.stage.workleisure.in',
+  ...extraCorsOrigins,
 ];
 const corsOptions = {
   origin: function (origin, callback) {
@@ -225,6 +231,11 @@ if (isDevToolsAllowed) {
 }
 
 // Apply authentication middleware to routes that require it
+
+// Public health check endpoint for Render
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 
 app.use('/api', eventRoutes); // Public event routes MUST come before auth middleware
 app.use('/api/service-locations', serviceLocationRoutes); // Mount service locations before auth middleware because it has a public route

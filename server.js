@@ -21,6 +21,11 @@ const app = require('./src/app');
 connectDB();
 
 // 2. Setup HTTP & Socket.io (Main Thread)
+const extraCorsOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const whitelist = [
   'http://localhost:3000',
   'http://localhost:5173',
@@ -31,6 +36,7 @@ const whitelist = [
   'https://stage.workleisure.in',
   'https://www.dev.workleisure.in',
   'https://www.stage.workleisure.in',
+  ...extraCorsOrigins,
 ];
 
 const httpServer = http.createServer(app);
